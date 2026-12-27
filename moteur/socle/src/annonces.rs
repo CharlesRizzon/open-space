@@ -11,11 +11,7 @@ pub fn court(s: &str, n: usize) -> String {
 }
 
 // ---------- Ce que dit un message ----------
-// Un message attend-il quelque chose de l'utilisateur ? On regarde ses deux derniers paragraphes, phrase par phrase.
-const ATTENTE: &str = r"j['’]attends\b|\battend(?:ent)? (?:(?:toujours|encore|maintenant) )?(?:ton|ta|tes|que tu)\b|\bdis[- ]moi\b|(?<!\p{L})à toi de\b|\btu dois\b|\bil reste (?:donc )?(?:ton|ta) (?:essai|test|réponse|avis|accord|validation)|\b(?:avant|sur|avec|donnes?|jusqu['’]à|besoin de|il me faut|il me manque|en attente de|donne-moi|donner|demande) (?:ton|ta) (?:avis|accord|feu vert|réponse|décision|choix|validation|signal|retour|go|oui)\b|\b(?:ton|ta) (?:avis|accord|feu vert|réponse|décision|choix|validation)\b[^.]*\b(?:reste|manque|attend)|\bj['’]ai besoin (?:de toi|que tu)|\b(?:reste|restent) à (?:valider|confirmer|choisir) (?:avec|par) toi|^(?:choisis|confirme|valide|réponds)\b|\blet me know (?:which|if you want me|how|what)|\bwaiting (?:for|on) (?:you|your)|\bneeds? your (?:approval|decision|input|review)";
-// « Sans ton accord » est le plus souvent une règle ou un rappel : « rien n'est installé sans ton accord ». Il n'attend quelque chose qu'en tête de phrase, ou dans « je ne publie pas sans ton accord ».
-const SANS: &str = r"^sans (?:ton|ta) |^(?!.*\bai\b).*\bje n(?:e |['’]).*\bsans (?:ton|ta) (?:avis|accord|feu vert|réponse|décision|choix|validation|signal|go|oui)\b";
-const FACULTATIF: &str = r"^(?:si|s['’]ils?|quand|dès que|lorsque|if|when)\b"; // « Si ça te plaît, dis-le-moi » n'oblige à rien
+// Un agent te demande quelque chose quand son app te montre une carte à boutons (`carte`, voir cartes.rs), et seulement là. Une question restée dans le texte ne compte pas : la tâche est finie.
 const PANNE: &str = r"^(?:API Error|You['’]ve (?:hit|reached) your|Claude (?:AI )?usage limit|Prompt is too long|Credit balance|Invalid API key|Please run \/login)";
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -24,36 +20,27 @@ pub struct Extrait {
     pub panne: bool,
     pub texte: String,
 }
-/// Ce qu'il attend de toi ; sinon le premier paragraphe, là où se trouve le résultat.
-pub fn extrait(texte: &str, panne: bool) -> Extrait {
+fn paragraphes(texte: &str) -> Vec<String> {
     let sans_code = motif!(r"```[\s\S]*?(```|$)").remplace(texte, |_| String::new());
-    let paragraphes: Vec<String> = motif!(r"\n\s*\n").coupe(&sans_code).into_iter().map(|p| {
+    motif!(r"\n\s*\n").coupe(&sans_code).into_iter().map(|p| {
         let p = motif!(r"!?\[([^\]]*)\]\([^)]*\)").remplace(p, |m| m.t(1).into());
         let p = motif!(r"^\s*(#+|[-*>]|\d+\.)\s+", "m").remplace(&p, |_| String::new());
         net(&motif!(r"[*`]|__").remplace(&p, |_| String::new())).to_string()
-    }).filter(|p| !p.is_empty() && !p.starts_with('|') && !p.starts_with("::") && !p.starts_with('<')).collect();
-    let premier = paragraphes.first().map_or("", |s| s);
-    let question = |t: &str, panne| Extrait { question: true, panne, texte: court(t, 220) };
-    if panne { return question(if premier.is_empty() { "Claude a renvoyé une erreur." } else { premier }, true); }
-    let fin = paragraphes.last().map_or("", |s| s);
-    if motif!(r"\?\s*$").test(fin) { return question(fin, false); }
-    if motif!(PANNE, "i").test(premier) { return question(premier, true); }
-    for p in paragraphes.iter().rev().take(2) {
-        for s in motif!(r"\n|(?<=[.!?…])\s+(?![\s»”])").coupe(p) {
-            let nu = motif!("«[^»]*»|\"[^\"]*\"|“[^”]*”").remplace(s, |_| String::new());
-            let nu = net(&nu);
-            if nu.ends_with('?') || (motif!(ATTENTE, "iu").test(nu) || motif!(SANS, "iu").test(nu)) && !motif!(FACULTATIF, "i").test(nu) { return question(net(s), false); }
-        }
-    }
-    Extrait { question: false, panne: false, texte: court(premier, 220) }
+    }).filter(|p| !p.is_empty() && !p.starts_with('|') && !p.starts_with("::") && !p.starts_with('<')).collect()
 }
-/// `extrait(texte, false).panne`, sans lire tout le message quand aucune panne n'y est nommée.
+/// La panne, ou la question de sa carte ; sinon le premier paragraphe, là où se trouve le résultat.
+pub fn extrait(texte: &str, panne: bool, carte: Option<&str>) -> Extrait {
+    let p = paragraphes(texte);
+    let premier = p.first().map_or("", |s| s);
+    let panne = panne || motif!(PANNE, "i").test(premier);
+    let texte = if panne && premier.is_empty() { "Claude a renvoyé une erreur." } else if panne { premier } else { carte.unwrap_or(premier) };
+    Extrait { question: panne || carte.is_some(), panne, texte: court(texte, 220) }
+}
+/// L'app Claude dessine ses boutons sous une réponse qui finit par une question, quelques secondes après elle.
+pub fn finit_par_question(texte: &str) -> bool { paragraphes(texte).last().is_some_and(|p| motif!(r"\?[\s»”\x22)]*$").test(p)) }
+/// `extrait(texte, …).panne`, sans lire tout le message quand aucune panne n'y est nommée.
 pub fn est_panne(texte: &str) -> bool {
-    motif!(r"API Error|(?:hit|reached) your|usage limit|Prompt is too long|Credit balance|Invalid API key|\/login", "i").test(texte) && extrait(texte, false).panne
-}
-/// Un travail tourne encore : « j'attends la fin des tests » parle de lui, pas de l'utilisateur.
-pub fn demande_en_attendant(texte: &str, panne: bool) -> bool {
-    extrait(&motif!(r"\bj['’]attends\b(?! (?:(?:toujours|encore|maintenant|juste|donc) )?(?:ton|ta|tes|que tu)\b)", "i").remplace(texte, |_| "je patiente".into()), panne).question
+    motif!(r"API Error|(?:hit|reached) your|usage limit|Prompt is too long|Credit balance|Invalid API key|\/login", "i").test(texte) && extrait(texte, false, None).panne
 }
 
 // ---------- Annonces ----------

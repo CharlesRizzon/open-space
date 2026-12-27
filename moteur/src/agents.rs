@@ -5,7 +5,7 @@ use crate::moteur::*;
 use crate::reglages::*;
 use machine::quota;
 use serde_json::{Value, json};
-use socle::annonces::{court, demande_en_attendant};
+use socle::annonces::{court, est_panne, finit_par_question};
 use socle::attente::Travail;
 use socle::js::{self, Lire};
 use socle::{antigravity, journal, motif};
@@ -15,6 +15,7 @@ use std::path::Path;
 
 pub const COUPE: &str = "S'est arrêté avant d'avoir fini.";
 const MUET: &str = "Aucun signe depuis 30 minutes : il est peut-être bloqué.";
+const BOITE: i64 = 12_000; // les boutons de l'app Claude arrivent trois à quatre secondes après la réponse ; au-delà, il n'y en aura pas
 const RONDE: i64 = 3 * MIN; // le gardien reste un moment après son dernier contrôle
 const ALERTE: i64 = MIN / 2;
 // Claude résume tout seul une conversation vers 367 000 tokens (médiane de plus de 450 résumés relevés sur ce poste en décembre 2026). Codex annonce sa propre limite.
@@ -73,10 +74,14 @@ impl Moteur {
             let mut etat = if statut.is_empty() || statut == "idle" { "pause" } else if motif!("wait|perm|input|block", "i").test(statut) { "attend" } else { "travail" };
             let genre_vu = fin.map_or("", |f| f.action.0);
             if etat == "travail" && genre_vu == "attend" { etat = "attend"; }
-            // Il a rendu la main, mais un travail lancé en arrière-plan tourne encore et le fera reprendre : il n'a pas fini. Une question ou une panne passe avant.
+            // Il a rendu la main, mais un travail lancé en arrière-plan tourne encore et le fera reprendre : il n'a pas fini. Une carte ou une panne passe avant.
             let attend = fin.filter(|f| etat == "pause" && f.tour == 0).and_then(|f| f.fond.attendu(now, s["startedAt"].n()));
             let dit = fin.and_then(|f| f.dit.clone().filter(|d| d.t >= f.demande));
-            if attend.is_some() && !dit.as_ref().is_some_and(|d| demande_en_attendant(&d.texte, d.panne)) { etat = "travail"; }
+            let hote = Some(s["hostSessionId"].s()).filter(|h| s["entrypoint"] == "claude-desktop" && motif!(r"^local_[\w-]+$").test(h));
+            let carte = fin.filter(|f| etat == "pause" && f.tour == 0).and_then(|f| f.carte().or_else(|| self.boites.question(hote?, &f.dernier)));
+            let panne = dit.as_ref().is_some_and(|d| d.panne || est_panne(&d.texte));
+            let bientot = etat == "pause" && hote.is_some() && carte.is_none() && !panne && fin.is_some_and(|f| f.tour == 0) && dit.as_ref().is_some_and(|d| now - d.t < BOITE && finit_par_question(&d.texte)); // ni fini, ni en attente : on le saura quand l'app aura dessiné ses boutons
+            if attend.is_some() && carte.is_none() && !panne || bientot { etat = "travail"; }
             self.garder(fin.map_or(0, |f| f.refus), vec![format!("claude:{id}")], now);
             let action = match (etat, attend) {
                 ("pause", _) => "En pause".into(),
@@ -84,7 +89,6 @@ impl Moteur {
                 ("attend", _) => fin.filter(|_| genre_vu == "attend").map_or("Attend ta réponse".into(), |f| f.action.1.clone()),
                 _ => fin.map_or("Réfléchit".into(), |f| f.action.1.clone()),
             };
-            let hote = s["hostSessionId"].s();
             let entree = s["entrypoint"].s();
             let dossier = net(s["cwd"].s());
             let contexte = fin.map(|f| contexte(f.ctx, SEUIL_CLAUDE, self.compter(journal.as_deref().unwrap_or(""), r#""subtype":"compact_boundary""#))).unwrap_or(Value::Null);
@@ -93,8 +97,8 @@ impl Moteur {
                 genre: if etat != "travail" { etat } else if attend.is_some() { "cafe" } else if genre_vu.is_empty() { "pense" } else { genre_vu },
                 action, projet: projet(&dossier), modele: fin.map_or(String::new(), |f| f.modele.clone()), origine: origine(entree).into(),
                 depuis: ["statusUpdatedAt", "updatedAt", "startedAt"].iter().map(|c| s[c].n()).find(|t| *t != 0).unwrap_or(0), lance: s["startedAt"].n(),
-                dit, journal: journal.clone(), coupe: fin.filter(|f| etat == "pause" && f.tour != 0).map(|f| Coupe { t: f.tour, texte: COUPE.into(), muet: false }),
-                lien: if entree == "claude-desktop" && motif!(r"^local_[\w-]+$").test(hote) { format!("claude://claude.ai/epitaxy/{hote}") } else { String::new() }, dossier,
+                dit, carte, journal: journal.clone(), coupe: fin.filter(|f| etat == "pause" && f.tour != 0).map(|f| Coupe { t: f.tour, texte: COUPE.into(), muet: false }),
+                lien: hote.map_or(String::new(), |h| format!("claude://claude.ai/epitaxy/{h}")), dossier,
                 avancement: Some(fin.filter(|_| etat != "pause").map_or(Value::Null, |f| f.plan.avancement())), contexte: Some(contexte), ..Default::default()
             });
             if let Some(j) = journal { self.sous_agents_claude(&j[..j.len() - 6], &s, now, &mut agents); }
@@ -162,8 +166,8 @@ impl Moteur {
                 genre: if etat == "travail" { fin.action.0 } else { etat },
                 action: match etat { "pause" => "En pause".into(), "attend" => "Te pose une question".into(), _ => fin.action.1.clone() },
                 projet: projet(&cwd), modele, origine: if sous { "Sous-agent".into() } else if auteur.is_empty() { "Codex".into() } else { auteur },
-                depuis: match etat { "pause" if fin.fin != 0 => fin.fin, "pause" | "attend" => fin.ts, _ => 0 },
-                dit: fin.dit.clone().map(|d| crate::journaux::Dit { t: if fin.fin != 0 { fin.fin } else { d.t }, ..d }), lien: if sous { String::new() } else { format!("codex://threads/{id}") }, dossier: net(&cwd),
+                depuis: match etat { "pause" if fin.fin != 0 => fin.fin, "attend" => fin.carte().map_or(fin.ts, |c| c.t), "pause" => fin.ts, _ => 0 },
+                dit: fin.dit.clone().map(|d| crate::journaux::Dit { t: if fin.fin != 0 { fin.fin } else { d.t }, ..d }), carte: fin.carte().map(|c| c.texte.clone()), lien: if sous { String::new() } else { format!("codex://threads/{id}") }, dossier: net(&cwd),
                 coupe: if actif { None } else if fin.en_tour { Some(Coupe { t: fin.ts, texte: MUET.into(), muet: true }) } else if fin.arret != 0 { Some(Coupe { t: fin.arret, texte: COUPE.into(), muet: false }) } else { None },
                 contexte: Some(if sous { Value::Null } else { let n = self.compter(&journal, r#""type":"compacted""#); contexte(fin.ctx, fin.limite, n) }), debut: fin.debut,
                 chef: Some(&src["subagent"]["thread_spawn"]).filter(|t| t.vrai()).map(|t| format!("codex:{}", t["parent_thread_id"].texte())),
@@ -190,7 +194,7 @@ impl Moteur {
             let actif = milieu && !pose && self.silence(vu, now) < SILENCE_MAX;
             let attend = if !milieu && c.fond { fin.fond.attendu(now, 0) } else { None };
             let demande = fin.dit.clone().filter(|d| d.t >= fin.demande);
-            let etat = if milieu && !pose && pas.attend { "attend" } else if actif || attend.is_some() && !demande.as_ref().is_some_and(|d| demande_en_attendant(&d.texte, false)) { "travail" } else { "pause" };
+            let etat = if milieu && !pose && pas.attend { "attend" } else if actif || attend.is_some() && !demande.as_ref().is_some_and(|d| est_panne(&d.texte)) { "travail" } else { "pause" };
             if sous && etat == "pause" { continue; } // un sous-agent qui a fini rentre chez lui
             let panne = etat == "pause" && !pas.erreur.is_empty();
             agents.push(Agent {

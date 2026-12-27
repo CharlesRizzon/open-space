@@ -17,11 +17,18 @@ fn ids(m: Option<Annonce>) -> Vec<String> { m.map_or(vec![], |m| m.taches.iter()
 
 #[test]
 fn reconnait_une_question_une_fin_et_une_panne() {
-    for x in ["Les tests passent.\n\nJe publie la version ?", "C'est installé.\n\nDis-moi si la vitesse te convient.", "Le plan est prêt.\n\nJ’attends ton accord avant de supprimer.", "Reste une étape.\n\nIl reste ton essai en jeu.", "La PR est verte.\n\nJe ne fusionne pas sans ton feu vert.", "Tout est prêt.\n\nSans ton accord ce soir, la mise en ligne attendra lundi."] { assert!(extrait(x, false).question, "{x}"); }
-    for x in ["Les tests passent. Deux fichiers modifiés.", "C'est corrigé.\n\nSi ça ne te plaît pas, dis-moi.", "Le menu demande « Continuer ? » avant de quitter.", "C'est transmis.\n\nJe lui ai rappelé de ne rien installer ni publier sans ton accord.", "C'est corrigé.\n\nAucun commit sans ton accord.", "C'est corrigé.\n\nJe n'ai rien téléchargé sans ton accord."] { assert!(!extrait(x, false).question, "{x}"); }
-    assert!(extrait("API Error: 500", false).panne);
+    let e = extrait("Les tests passent.\n\nJe publie la version ?", false, Some("Je publie ?"));
+    assert_eq!(e, Extrait { question: true, panne: false, texte: "Je publie ?".into() }, "sa carte à boutons");
+    for x in ["Les tests passent.\n\nJe publie la version ?", "C'est installé.\n\nDis-moi si la vitesse te convient.", "Le plan est prêt.\n\nJ’attends ton accord avant de supprimer."] { assert!(!extrait(x, false, None).question, "sans carte, c'est fini : {x}"); }
+    assert_eq!(extrait("**Fait.**\n\nJe publie ?", false, None).texte, "Fait.");
+    assert!(extrait("API Error: 500", false, Some("Et ?")).panne);
     let e = "Failed to authenticate: OAuth session expired."; // signalée par Claude, quelle que soit la phrase
-    assert_eq!(extrait(e, true), Extrait { question: true, panne: true, texte: e.into() });
+    assert_eq!(extrait(e, true, None), Extrait { question: true, panne: true, texte: e.into() });
+}
+#[test]
+fn une_reponse_qui_finit_par_une_question_attend_les_boutons_de_l_app() {
+    for x in ["Fait.\n\nJe publie ?", "Fait. **Je publie ?**", "Tu gardes « A » ou « B » ?\n\n```\nx\n```"] { assert!(finit_par_question(x), "{x}"); }
+    for x in ["Je publie ?\n\nSinon, tout est prêt.", "Fait.", ""] { assert!(!finit_par_question(x), "{x}"); }
 }
 #[test]
 fn une_question_part_apres_le_delai_de_calme_avec_le_son_une_seule_fois() {
