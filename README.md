@@ -147,6 +147,7 @@ La barre verte au-dessus d'un agent donne la part des étapes finies dans sa lis
 
 Au-dessus de la bulle de l'agent : la part du processeur (bleu) et de la carte graphique (vert) que prennent les programmes qu'il a lancés. Rien ne s'affiche sous 2 %. Une flamme marque le plus gourmand des agents, à partir de 10 %. Clique sur l'agent pour voir quel programme pèse le plus. En haut à gauche : le PC entier ; au survol, qui le charge le plus, agent ou autre programme.
 
+- **Le feu.** Un agent qui prend beaucoup de CPU ou de GPU met le feu à son poste : des flammèches sortent de son PC à 25 %, le PC brûle à 50 %, tout le bureau à 80 %. Il gagne ou perd un cran à la fois, et s'éteint quand la charge retombe. Les seuils sont dans `FEUX` (`bureau.js`), les flammes dans `feu` (`dessin.js`). Pour voir les trois : `?demo=feu`.
 - 100 % de CPU veut dire tous les cœurs : un seul cœur à fond, sur 32, fait 3 %. Le GPU compte comme le Gestionnaire des tâches.
 - Un programme revient à la conversation qui l'a lancé, même s'il lui survit : un éditeur Unreal ouvert par un agent compte pour lui. Claude, Codex et Antigravity notent leur numéro de conversation dans l'environnement de leurs commandes ; `mesure.rs` ne lit que ce numéro.
 - Les sous-agents de Claude comptent avec leur chef : ils partagent le même programme.
@@ -256,6 +257,8 @@ Il repart 3 minutes après le dernier contrôle ou refus (`RONDE`, dans `moteur/
 
 Chaque pièce a une horloge numérique au mur, avec l'heure et la date du PC. Dans la grande salle, elle est posée sur le mur et grandit avec la pièce, pour que les bulles ne la cachent pas. Sa place est dans `placeHorloge` (`bureau.js`), son dessin dans `horloge` (`dessin.js`), pour les deux thèmes.
 
+Dans Geek, la pièce vit un peu : les néons ont de brefs faux contacts, la guirlande de la chambre alterne, des fenêtres de la ville s'allument et s'éteignent, les serveurs clignotent, et le chat regarde autour de lui, remue la queue, s'endort et bâille (`decorVivant` et `vieChat`, dans `bureau.js`). Rien de tout cela ne bouge, feu compris, si Windows demande de réduire les animations.
+
 ## Gros logiciels
 
 Au-dessus du CPU et du GPU, la bulle nomme les gros logiciels que l'agent fait tourner, et ce qu'ils font : « Unreal : build », « Blender : rendu ». Deux au plus, le dernier lancé d'abord, puis « +1 ». Un logiciel ouvert reste affiché même s'il ne consomme rien.
@@ -291,7 +294,7 @@ Les seuils sont en haut de `moteur/machine/src/quota.rs`.
 
 ## Barre du haut
 
-La barre de titre de Windows est remplacée par celle de l'app : le nom, trois onglets (« Bureau », « Semaine », « Mémoire »), puis « Chercher » et « Réglages ». On la saisit pour déplacer la fenêtre, un double clic l'agrandit. Les onglets sont les mêmes dans tous les modes. Au clavier : les flèches passent de l'un à l'autre, Échap ramène au bureau, comme un clic sur le nom. Un nouvel onglet s'ajoute dans `#onglets` et déclare dans `VUES_ONGLETS` ce qu'il fait à l'arrivée et au départ (`onglets.js`). En mode Sérieux, sur le bureau, « Chercher » est un grand champ au-dessus du tableau. Elle est dessinée par la page (`#barre` dans `index.html`) ; `Programme.cs` retire le cadre du haut, garde une bande de 4 px pour redimensionner et dessine les trois boutons. Un nouveau thème doit donner à `--barre` la couleur de fond de `Habiller`, et `--haut` (36 px dans l'app) va avec `Page`.
+La barre de titre de Windows est remplacée par celle de l'app : trois blocs (« Open Space », l'app elle-même, puis « Semaine » et « Mémoire »), puis « Chercher » et « Réglages ». On la saisit pour déplacer la fenêtre, un double clic l'agrandit. Les blocs sont les mêmes dans tous les modes, le bloc ouvert est teinté. Au clavier : les flèches passent de l'un à l'autre, Échap ramène à « Open Space ». Un nouveau bloc s'ajoute dans `#onglets` et déclare dans `VUES_ONGLETS` ce qu'il fait à l'arrivée et au départ (`onglets.js`). En mode Sérieux, sur le bureau, « Chercher » est un grand champ au-dessus du tableau. Elle est dessinée par la page (`#barre` dans `index.html`) ; `Programme.cs` retire le cadre du haut, garde une bande de 4 px pour redimensionner et dessine les trois boutons. Un nouveau thème doit donner à `--barre` la couleur de fond de `Habiller`, et `--haut` (36 px dans l'app) va avec `Page`.
 
 ## Chercher
 
@@ -299,7 +302,7 @@ La barre de titre de Windows est remplacée par celle de l'app : le nom, trois o
 
 ## Réglages
 
-« Réglages », en haut à droite de la fenêtre, ou `Ctrl + ,`. Quatre rubriques : « Apparence » (mode et thème), « Notifications » (et leur son), « Projets » (leur dossier, en ajouter, retirer ceux ajoutés à la main) et « Aide » (l'accueil et les raccourcis clavier). Chaque choix s'applique et s'enregistre tout de suite. Un nouveau raccourci s'ajoute aussi dans `#g-touches`, dans `index.html`.
+« Réglages », en haut à droite de la fenêtre, ou `Ctrl + ,`. Quatre rubriques : « Apparence » (mode, thème et, dans Geek, le chat), « Notifications » (et leur son), « Projets » (leur dossier, en ajouter, retirer ceux ajoutés à la main) et « Aide » (l'accueil et les raccourcis clavier). Chaque choix s'applique et s'enregistre tout de suite. Un nouveau raccourci s'ajoute aussi dans `#g-touches`, dans `index.html`.
 
 ## Thèmes
 
@@ -325,7 +328,7 @@ Les fichiers en `.rs` sont ceux du moteur, dans `moteur/`. Les autres sont ceux 
 - `moteur/reseau/src/dictee.rs`, `dictee.js` : la dictée avec Whisper.
 - `moteur/fiche/src/lire.rs`, `lire.js` : le dernier message entier d'un agent.
 - `moteur/archives/src/git.rs`, `veille.js` : les commits à envoyer.
-- `onglets.js` : les onglets du haut.
+- `onglets.js` : les blocs du haut.
 - `moteur/archives/src/semaine.rs`, `semaine.js` : le journal de la semaine.
 - `moteur/fiche/src/lieu.rs` : le projet d'une conversation ouverte sans dossier.
 - `moteur/machine/src/conso.rs`, `mesure.rs` : la part de CPU et de GPU de chaque agent.
@@ -334,6 +337,7 @@ Les fichiers en `.rs` sont ceux du moteur, dans `moteur/`. Les autres sont ceux 
 - `moteur/archives/src/recherche.rs`, `recherche.js` : l'index des conversations et la recherche.
 - `moteur/archives/src/memoire.rs`, `memoire.js` : la vue mémoire, par projet. Lecture seule.
 - `index.html`, `bureau.js`, `dessin.js` : la page et ses dessins.
+- `chats.js` : les chats de Geek, au choix dans les réglages. Le roux dort toujours ; les autres prennent les poses de `vieChat`. En ajouter un : une robe dans `CHATS`, et son nom dans `CHATS` de `moteur/src/suivi.rs`.
 - `office.js` : les dessins du thème Office.
 - `actions.js` : le clic et le double-clic sur un agent de la pièce.
 - `reglages.js`, `reglages.css` : la fenêtre des réglages.
@@ -343,7 +347,7 @@ Les fichiers en `.rs` sont ceux du moteur, dans `moteur/`. Les autres sont ceux 
 - `moteur/CONVENTIONS.md` : comment écrire, compiler et essayer le moteur.
 - `app/moteur.mjs` : fabrique le moteur pour l'app, et rassemble ses licences.
 - `app/publier.mjs` : fabrique et publie une version.
-- `sons/` : les sons de notification, fabriqués par calcul pour l'app.
+- `sons/` : les sons de notification, fabriqués par calcul pour l'app. `sons/fabriquer.mjs` refait les six modernes : Bulle, Verre, Pulse, Néon, Orbite, Déclic.
 - `tests/` : les essais.
 - `app/Programme.cs` : la fenêtre Windows et les notifications.
 - `app/icone.html`, `app/icone.mjs` : le dessin de l'icône. `node app/icone.mjs` refait `icone.ico`.

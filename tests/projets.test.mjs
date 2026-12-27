@@ -31,10 +31,10 @@ test('premier lancement, sans Claude ni Codex, puis avec', { timeout: 60_000 }, 
   assert.equal((await page('', 'choisirProjet')).status, 200); assert.equal(choisir, 1, "l'app est appelée"); await dormir(1100);
   r = await lire('agents'); assert.equal(r.accueil.codex, true);
   // les choix faits pendant l'accueil sont gardés, et il reste ouvert
-  await page('', 'theme', 'office'); await page('', 'notif'); await page('', 'son', 'harpe'); r = await lire('agents');
-  assert.deepEqual([r.theme, r.notif, r.son, !!r.accueil], ['office', false, 'harpe', true]);
+  await page('', 'theme', 'office'); await page('', 'notif'); await page('', 'son', 'harpe'); assert.equal((await page('', 'chat', 'noir')).status, 200); assert.equal((await page('', 'chat', 'chien')).status, 400); r = await lire('agents');
+  assert.deepEqual([r.theme, r.notif, r.son, r.chat, !!r.accueil], ['office', false, 'harpe', 'noir', true]);
   for (const t of ['geek', 'office', 'light', 'dark']) { const i = await fetch(`http://localhost:${port}/apercus/${t}.png`); assert.equal(i.status, 200, t); assert.match(i.headers.get('content-type'), /^image\/png/); }
-  for (const f of ['reglages.js', 'reglages.css', 'actions.js']) assert.equal((await fetch(`http://localhost:${port}/${f}`)).status, 200, f);
+  for (const f of ['reglages.js', 'reglages.css', 'actions.js', 'chats.js']) assert.equal((await fetch(`http://localhost:${port}/${f}`)).status, 200, f);
   await page('', 'accueilVu'); assert.equal((await lire('agents')).accueil, null);
   await page('', 'revoirAccueil'); assert.ok((await lire('agents')).accueil, 'rouvert depuis les réglages'); await page('', 'accueilVu'); assert.equal((await lire('agents')).accueil, null);
 });
