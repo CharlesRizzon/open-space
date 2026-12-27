@@ -11,6 +11,17 @@ test("l'app emporte tous les fichiers de la page, et le moteur fabriqué", () =>
   assert.ok(projet.includes('bin\\fabrique\\**'));
 });
 
+test('le jour et la nuit suivent le soleil, été comme hiver', () => {
+  const avant = process.env.TZ; process.env.TZ = 'Europe/Paris';
+  try {
+    const source = fs.readFileSync(path.join(import.meta.dirname, '..', 'dessin.js'), 'utf8'), lumiere = vm.runInNewContext(source.match(/^function lumiere[\s\S]*?^}/m)[0] + ';lumiere'), a = (m, j, h, min = 0) => lumiere(new Date(2026, m - 1, j, h, min).getTime());
+    for (const [m, j] of [[6, 21], [12, 21], [3, 29], [10, 25]]) { assert.equal(a(m, j, 13).jour, 1); assert.equal(a(m, j, 13).dore, 0); assert.equal(a(m, j, 1).jour, 0); assert.equal(a(m, j, 1).dore, 0); }
+    assert.ok(a(6, 21, 20).jour > .9, 'encore plein jour en juin'); assert.equal(a(12, 21, 20).jour, 0, 'nuit noire en décembre');
+    assert.ok(a(12, 21, 17).dore > .8 && !a(12, 21, 17).matin, 'coucher en hiver'); assert.ok(a(6, 21, 6).dore > .8 && a(6, 21, 6).matin, 'lever en été');
+    const crans = new Set(Array.from({ length: 1440 }, (_, i) => a(12, 21, 0, i).cle)); assert.ok(crans.size < 150, `${crans.size} crans dans la journée`);
+  } finally { if (avant === undefined) delete process.env.TZ; else process.env.TZ = avant; }
+});
+
 // La mise en forme de la page, avec de faux éléments : ce qu'on teste est l'arbre produit.
 const elt = (n, k, ...c) => { const x = { n, childNodes: [], append(...l) { this.childNodes.push(...l); } }; x.append(...c.filter(v => v !== null && v !== undefined && v !== false && v !== '')); return x; };
 const code = fs.readFileSync(path.join(import.meta.dirname, '..', 'lire.js'), 'utf8').split('// ---------- La fenêtre')[0].replace(/^const lecture = .*$/m, ''), { miseEnForme } = vm.runInNewContext(code + ';({ miseEnForme })', { elt });

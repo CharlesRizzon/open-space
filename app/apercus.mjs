@@ -6,7 +6,7 @@ const moteur = spawn(...MOTEUR, { cwd: racine, env: { ...process.env, BUREAU_APP
 try {
   const port = await new Promise((oui, non) => { let r = ''; moteur.stdout.setEncoding('utf8').on('data', d => { const m = (r += d).match(/^PORT (\d+)/m); if (m) oui(m[1]); }); moteur.on('exit', () => non(new Error('Le moteur s\'est arrêté'))); });
   for (const theme of ['geek', 'office', 'light', 'dark']) {
-    execFileSync('C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', ['--headless=new', `--user-data-dir=${path.join(tmp, 'edge')}`, '--hide-scrollbars', '--window-size=960,600', '--force-device-scale-factor=0.6667', '--virtual-time-budget=12000', `--screenshot=${path.join(sortie, theme + '.png')}`, `http://localhost:${port}/?demo=neufs&replie&theme=${theme}`], { stdio: 'ignore' });
+    execFileSync('C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', ['--headless=new', `--user-data-dir=${path.join(tmp, 'edge')}`, '--hide-scrollbars', '--window-size=960,600', '--force-device-scale-factor=0.6667', '--virtual-time-budget=12000', `--screenshot=${path.join(sortie, theme + '.png')}`, `http://localhost:${port}/?demo=neufs&replie&theme=${theme}&heure=${theme === 'geek' ? 22 : 13}`], { stdio: 'ignore' });
     console.log(theme, Math.round(fs.statSync(path.join(sortie, theme + '.png')).size / 1024) + ' Ko');
   }
 } finally { moteur.kill(); }
