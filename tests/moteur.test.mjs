@@ -45,6 +45,8 @@ test('le moteur distingue fin, interruption, erreur et arrêt brutal', { timeout
   ecrire(journal('ferme'), [moi('Vas-y', 60), outil(50)]); session('ferme', d, 'busy');
   ecrire(journal('question'), [moi('Vas-y', 60), dit('Je publie ?', 50)]); session('question', e, 'idle');
   ecrire(journal('fini-vieux'), [moi('Vas-y', 1300), dit('Tout est fait.', 1200)]); session('fini-vieux', vivant(), 'idle');
+  // arrêtés sur l'utilisateur : une question, un plan, et une commande qui attend son accord
+  for (const [id, nom] of [['pose', 'AskUserQuestion'], ['planifie', 'ExitPlanMode'], ['demande', 'Bash']]) { const o = outil(30); o.message.content[0].name = nom; ecrire(journal(id), [moi('Vas-y', 60), o]); session(id, vivant(), 'waiting'); }
   // sans dossier : l'une travaille dans ce projet, avec un sous-agent, et en a lancé une autre ; la dernière ne touche à aucun projet
   const ici = path.join(import.meta.dirname, '..'), g = vivant(), i = vivant(), k = vivant(), geste5 = Array.from({ length: 5 }, () => { const o = outil(30); o.message.content[0].input.command = `ls "${ici}"`; return o; });
   ecrire(journal('ailleurs'), [moi('Vas-y', 60), ...geste5]); session('ailleurs', g, 'busy'); fs.mkdirSync(path.join(claude, 'projects', 'p', 'ailleurs', 'subagents'), { recursive: true }); ecrire(path.join(claude, 'projects', 'p', 'ailleurs', 'subagents', 'agent-aide.jsonl'), [moi('Mission', 50), outil(20)]);
@@ -64,6 +66,7 @@ test('le moteur distingue fin, interruption, erreur et arrêt brutal', { timeout
   assert.deepEqual(r.vigile.surveille.map(s => [s.id, s.verifie, s.refus]), [['claude:refuse', true, true], ['claude:refuse-arrete', false, true], ['claude:second', false, true]]);
   const T = n => r.taches.find(t => t.nom === n);
   assert.equal(T('erreur').panne, true); assert.equal(T('stoppe'), undefined); assert.equal(T('question').type, 'question'); assert.equal(T('plante'), undefined);
+  assert.deepEqual(['pose', 'planifie', 'demande', 'refuse'].map(n => { const a = r.agents.find(x => x.nom === n); return [a.etat, a.demande, n === 'refuse' ? '' : a.action]; }), [['attend', 'question', 'Te pose une question'], ['attend', 'plan', 'Attend ta validation du plan'], ['attend', 'accord', 'Attend ton accord'], ['travail', undefined, '']]);
   assert.ok(codexVu, 'Codex lu'); assert.equal(T('cx-fini').type, 'fini'); assert.equal(T('cx-interrompu'), undefined); assert.equal(T('cx-coupe').coupe, true); assert.match(T('cx-muet').texte, /Aucun signe/);
   assert.ok(r.agents.every(x => !('journal' in x) && !('coupe' in x)), 'aucun chemin envoyé à la page');
   assert.ok(!JSON.stringify(r).includes('Projets'));

@@ -52,6 +52,7 @@ impl<T: Journal> Cache<T> {
 
 // ---------- Claude ----------
 fn fichier_de(v: &Value) -> String { if v.vrai() { js::nom_de(&v.texte()).into() } else { String::new() } }
+const PLAN: &str = "Attend ta validation du plan";
 fn action_claude(nom: &str, i: &Value) -> Action {
     let f = || fichier_de(if i["file_path"].vrai() { &i["file_path"] } else { &i["notebook_path"] });
     let court = |s: &str| court(s, 90);
@@ -67,7 +68,7 @@ fn action_claude(nom: &str, i: &Value) -> Action {
         "WebSearch" | "WebFetch" => ("web", "Cherche sur le web".into()),
         "Agent" | "Task" | "Workflow" => ("equipe", court(&format!("Délègue : {}", ou(quoi, "une tâche")))),
         "AskUserQuestion" => ("attend", "Te pose une question".into()),
-        "ExitPlanMode" => ("attend", "Attend ta validation du plan".into()),
+        "ExitPlanMode" => ("attend", PLAN.into()),
         n if motif!("browser|chrome", "i").test(n) => ("web", "Pilote le navigateur".into()),
         n if motif!("computer-use", "i").test(n) => ("terminal", "Pilote l'ordinateur".into()),
         n if n.starts_with("mcp__") => ("outil", format!("Utilise {}", n.rsplit("__").next().unwrap_or("").replace('_', " "))),
@@ -116,6 +117,12 @@ pub struct FinClaude {
     pub muette: i64, // heure d'un message resté sans réponse
     pub refus: i64,  // heure de la dernière action refusée
     pub fond: Fond,  // ce qu'il a laissé tourner en arrière-plan
+}
+impl FinClaude {
+    /// Ce qu'attend une session arrêtée sur toi, d'après son dernier outil. Un autre outil, encore sans résultat, attend ton accord.
+    pub fn attendu(&self) -> &'static str {
+        if self.action.0 == "attend" { if self.action.1 == PLAN { "plan" } else { "question" } } else if self.en_cours.is_empty() { "question" } else { "accord" }
+    }
 }
 impl Journal for FinClaude {
     fn suffit(&self) -> bool { self.ctx != 0 && self.plan != Plan::Inconnu }

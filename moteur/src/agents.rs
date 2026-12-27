@@ -81,7 +81,7 @@ impl Moteur {
             let action = match (etat, attend) {
                 ("pause", _) => "En pause".into(),
                 ("travail", Some(a)) => attente(a),
-                ("attend", _) => fin.filter(|_| genre_vu == "attend").map_or("Attend ta réponse".into(), |f| f.action.1.clone()),
+                ("attend", _) => match fin { Some(f) if genre_vu == "attend" => f.action.1.clone(), Some(f) if f.attendu() == "accord" => "Attend ton accord".into(), _ => "Attend ta réponse".into() },
                 _ => fin.map_or("Réfléchit".into(), |f| f.action.1.clone()),
             };
             let hote = s["hostSessionId"].s();
@@ -91,6 +91,7 @@ impl Moteur {
             agents.push(Agent {
                 id: format!("claude:{id}"), pid: Some(s["pid"].n() as u32), equipe: "claude".into(), nom: if s["name"].vrai() { s["name"].texte() } else { "Session Claude".into() }, etat,
                 genre: if etat != "travail" { etat } else if attend.is_some() { "cafe" } else if genre_vu.is_empty() { "pense" } else { genre_vu },
+                demande: fin.filter(|_| etat == "attend").map(FinClaude::attendu),
                 action, projet: projet(&dossier), modele: fin.map_or(String::new(), |f| f.modele.clone()), origine: origine(entree).into(),
                 depuis: ["statusUpdatedAt", "updatedAt", "startedAt"].iter().map(|c| s[c].n()).find(|t| *t != 0).unwrap_or(0), lance: s["startedAt"].n(),
                 dit, journal: journal.clone(), coupe: fin.filter(|f| etat == "pause" && f.tour != 0).map(|f| Coupe { t: f.tour, texte: COUPE.into(), muet: false }),

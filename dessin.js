@@ -132,14 +132,14 @@ function coiffeDevant(l, dos) {
   else if (l.coiffe === 'bonnet') { forme('M-64 -34 C-72 -84 -34 -101 4 -101 C44 -101 78 -82 70 -32 C32 -46 -24 -46 -64 -34Z', C[0], C[1], -10, -8); forme('M-69 -27 C-71 -42 -67 -48 -61 -50 C-24 -62 32 -62 67 -48 C75 -44 77 -36 74 -25 C32 -41 -26 -41 -69 -27Z', C[2], C[1], -4, -5); for (let i = 0; i < 8; i++) ligne(`M${-53 + i * 16.5} ${-46 - Math.sin((i + .5) / 8 * 3.1) * 7} l0 11`, 2.4, C[1]); forme(rond(4, -104, 14, 13), '#f1eafc', '#a08cd0', -4, -4); }
 }
 const CRANE = l => rr(-64, -66, 134, 118, l.carre ? 36 : 50);
-function tete(l, yeux = 'ouverts', lueur, tourne) { // trois quarts, regard vers la gauche, centre du visage en 0,0 ; tourne : le visage pointe vers l'écran, en bas à gauche
-  g.save(); g.scale(.96, .96); const [c, o] = l.coque, k = yeux === 'appel' ? JAUNE : l.accent; coiffeDerriere(l);
+function tete(l, yeux = 'ouverts', lueur, tourne, miroir) { // trois quarts, regard vers la gauche, centre du visage en 0,0 ; tourne : le visage pointe vers l'écran, en bas à gauche
+  g.save(); g.scale(.96, .96); const [c, o] = l.coque, k = VISAGES[yeux] ? COULEURS[yeux] || JAUNE : l.accent; coiffeDerriere(l); // VISAGES : ceux qui t'attendent, dans signaux.js
   for (const x of [-72, 62]) forme(rr(x, -18, 16, 42, 8), melange(c, o, .4), o, -4, -3);
   forme(CRANE(l), c, o, -11, -9, () => { if (!lueur) return; g.globalCompositeOperation = 'screen'; plein(rond(-60, 44, 44, 36, .5), lueur, .4); }); plein('M-38 -52 Q-10 -62 24 -58 Q-6 -52 -36 -40Z', '#fff', .5);
   g.save(); if (tourne) { g.translate(-10, 6); g.scale(.92, 1); }
   const v = forme(rr(-54, -40, 106, 74, l.carre ? 24 : 32), '#0d0a2a', '#080618', -4, -4); g.save(); g.clip(v); plein(rond(-2, 0, 60, 42), k, .07); plein('M10 -46 L46 -46 L4 44 L-32 44Z', '#6a62e0', .13); g.restore();
   const E = (d, w = 7) => [].concat(d).forEach(q => neon(q, k, w, .55)), B = BOUCHES[l.bouche];
-  if (yeux === 'appel') { E('M-1 -24 V4', 12); E('M-1 21 v.1', 13); }
+  if (VISAGES[yeux]) VISAGES[yeux](E, miroir);
   else if (yeux === 'fermes') { E('M-37 0 q10 8 20 0 M15 0 q10 8 20 0', 6); E(rond(-1, 19, 4, 4), 4); }
   else if (yeux === 'content') { E('M-38 1 q11 -18 22 0 M14 1 q11 -18 22 0', 7); E(...BOUCHES[3]); }
   else { if (yeux === 'clin') E('M-36 -3 h19 M16 -3 h19', 6.5); else { const y = YEUX[l.yeux]; E(y[0], y[1]); if (y[2]) E(y[2], y[3]); } E(...B); }
@@ -187,13 +187,12 @@ const debout = (l, dos, pose, f) => image(`d|${l.id}|${dos}|${pose}|${f}`, 290, 
 // au bureau : l'origine est le siège, le bureau est devant, vers le bas à gauche
 const ZB = 1.08, relatif = (x, y, z) => [(x - y) * AX, (x + y) * AY - z * U];
 const siege = k => OFFICE ? siegePro(k) : image('siege' + k, 170, 260, 80, 225, () => { ombre(6, 4, 78, 32); ligne('M6 -60 L6 -14 M6 -14 L-34 6 M6 -14 L46 6 M6 -14 L4 18', 9, '#1a1540'); forme('M-50 -44 C-60 -160 -40 -206 8 -208 C60 -206 80 -160 74 -44 C40 -26 -24 -26 -50 -44Z', '#2f2760', '#1a1540', -8, -5); forme('M44 -196 C74 -178 82 -110 74 -44 L56 -36 C64 -100 60 -160 44 -196Z', k, melange(k, '#1a1540', .45), -4, 0); forme('M-30 -196 C-54 -170 -56 -100 -50 -44 L-36 -36 C-42 -100 -42 -160 -30 -196Z', k, melange(k, '#1a1540', .45), -4, 0); });
-const auBureau = (l, mode) => image(`b|${l.id}|${mode}`, 275, 365, 135, 330, () => { // mode : travail, clin, attend, content
-  const att = mode === 'attend', eclat = att ? '#c9922a' : '#2f62c8', C = l.pull; g.translate(2, -180);
+const auBureau = (l, mode) => image(`b|${l.id}|${mode}`, 275, 365, 135, 330, () => { // mode : travail, clin, content, ou la pose de celui qui attend (`poseSignal`)
+  const att = mode.includes('|'), eclat = !att ? '#2f62c8' : /^(panne|coupe)/.test(mode) ? '#8f1f33' : '#c9922a', C = l.pull; g.translate(2, -180);
   forme('M-16 34 C-48 40 -62 62 -62 150 L62 150 C66 70 50 46 26 38Z', C[0], C[1], -12, -6, () => { g.globalCompositeOperation = 'screen'; plein(rond(-62, 118, 44, 70, .3), eclat, OFFICE ? .2 : .42); });
   if (l.cravate) costume(l, 0, 58); else {
   forme('M-34 40 C-30 26 38 24 44 42 C42 62 24 70 2 70 C-20 70 -36 58 -34 40Z', C[2], C[1], -5, -6); ligne('M-14 60 L-17 92 M12 62 L13 94', 3.6, l.accent); }
-  tete(l, att ? 'appel' : mode === 'travail' ? 'ouverts' : mode, eclat, !att); // au travail il regarde son écran ; s'il t'attend, il te regarde
-  if (att) { membre('M48 64 Q94 52 96 14', 25, C); main(97, 0, l, 13); for (const [a, b] of [[87, -17], [97, -21], [108, -16]]) membre(`M97 -2 L${a} ${b}`, 8, l.peau); }
+  att ? poseAttend(l, mode) : tete(l, mode === 'travail' ? 'ouverts' : mode, eclat, true); // au travail il regarde son écran ; s'il t'attend, il te regarde
 });
 const brasClavier = (l, f, un) => image(`c|${l.id}|${f}|${un}`, 260, 160, 130, 150, () => {
   const [x, y] = relatif(-.27, .87, ZB), [a, b] = relatif(.09, .87, ZB), u = f ? -5 : 0, v = f ? 0 : -5;
