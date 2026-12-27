@@ -79,7 +79,7 @@ sealed class Fenetre : Form
         Load += async (_, _) => await Demarrer();
         presence.Tick += (_, _) => Presence(); presence.Start();
         Resize += (_, _) => { if (vue.CoreWebView2 is { } c) c.MemoryUsageTargetLevel = WindowState == FormWindowState.Minimized ? CoreWebView2MemoryUsageTargetLevel.Low : CoreWebView2MemoryUsageTargetLevel.Normal; }; // réduite, elle rend sa mémoire
-        FormClosing += (_, _) => { fermeture = true; notif.Visible = false; notif.Dispose(); Memoriser(); ArreterMoteur(); };
+        FormClosing += (_, e) => { if (e.CloseReason != CloseReason.WindowsShutDown && !FermerQuandMeme("Fermer")) { e.Cancel = true; return; } fermeture = true; notif.Visible = false; notif.Dispose(); Memoriser(); ArreterMoteur(); };
     }
 
     protected override void OnHandleCreated(EventArgs e)
@@ -176,18 +176,31 @@ sealed class Fenetre : Form
         p.OutputDataReceived += (_, e) =>
         {
             var d = e.Data ?? ""; if (d.StartsWith("NOTIF ")) { SurFenetre(() => Notifier(d[6..])); return; } if (d.StartsWith("THEME ")) { SurFenetre(() => Habiller(d[6..])); return; } if (d.StartsWith("SON ")) { SurFenetre(() => Ecouter(d[4..])); return; } if (d == "CHOISIRSON") { SurFenetre(ChoisirSon); return; } if (d == "CHOISIRPROJET") { SurFenetre(ChoisirProjet); return; } if (d.StartsWith("PROJET ")) { SurFenetre(() => vue.CoreWebView2?.PostWebMessageAsString("projet " + d[7..])); return; } if (d.StartsWith("OUVRIR ")) { SurFenetre(() => Ouvrir(d[7..])); return; }
-            if (d == "REDEMARRER") { SurFenetre(() => { if (MiseAJour.Lancer()) Close(); }); return; }
+            if (d == "REDEMARRER") { SurFenetre(() => { if (!FermerQuandMeme("Mettre à jour")) return; entendu = MiseAJour.Lancer(); if (entendu) Close(); }); return; } // demandé avant de lancer la mise à jour, qui attend la fermeture
+            if (d.StartsWith("VIVANTS ")) { if (int.TryParse(d[8..], out var n)) SurFenetre(() => vivants = n); return; }
             var m = Regex.Match(d, @"^PORT (\d+)$");
             if (m.Success) SurFenetre(() => { absent = false; origine = $"http://localhost:{m.Groups[1].Value}/"; vue.CoreWebView2.Navigate(origine); });
         };
         p.Exited += (_, _) => SurFenetre(async () =>
         {
-            if (fermeture) return;
+            if (fermeture) return; vivants = 0;
             if (++relances > 3) { MessageBox.Show(this, "Le moteur du bureau s'est arrêté.\n\n" + erreurs, "Open Space", MessageBoxButtons.OK, MessageBoxIcon.Error); Close(); return; }
             await Task.Delay(1000); if (!fermeture) LancerMoteur();
         });
         try { p.Start(); p.BeginOutputReadLine(); p.BeginErrorReadLine(); moteur = p; try { p.PriorityClass = ProcessPriorityClass.BelowNormal; } catch { /* sans gravité */ } }
         catch (Exception e) { MessageBox.Show(this, "Le moteur du bureau est introuvable.\n\n" + e.Message, "Open Space", MessageBoxButtons.OK, MessageBoxIcon.Error); Close(); }
+    }
+
+    // Les agents lancés d'ici s'arrêtent avec l'app : on le dit avant. Windows qui s'éteint n'attend pas de réponse.
+    int vivants; bool entendu; // entendu : tu as déjà dit oui
+    bool FermerQuandMeme(string action)
+    {
+        if (vivants == 0 || entendu) return true; Montrer(); bool seul = vivants == 1;
+        var oui = new TaskDialogButton(action); var non = new TaskDialogButton("Annuler");
+        var page = new TaskDialogPage { Caption = "Open Space", Icon = TaskDialogIcon.Warning, AllowCancel = true, Buttons = { oui, non }, DefaultButton = non,
+            Heading = seul ? "Un agent travaille encore" : $"{vivants} agents travaillent encore",
+            Text = seul ? "Fermer Open Space l'arrête. Ce qu'il a déjà fait reste, et sa conversation pourra reprendre." : "Fermer Open Space les arrête. Ce qu'ils ont déjà fait reste, et leurs conversations pourront reprendre." };
+        return TaskDialog.ShowDialog(this, page) == oui;
     }
 
     void ArreterMoteur()

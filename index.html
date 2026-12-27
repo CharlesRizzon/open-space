@@ -180,6 +180,7 @@ dialog{top:var(--haut);width:min(560px,calc(100vw - 32px));max-height:calc(100vh
 <link rel="stylesheet" href="/serieux.css">
 <link rel="stylesheet" href="/reglages.css">
 <link rel="stylesheet" href="/maj.css">
+<link rel="stylesheet" href="/fil.css">
 </head>
 <body>
 <script>if (window.chrome?.webview) document.documentElement.classList.add('app')</script>
@@ -229,7 +230,7 @@ dialog{top:var(--haut);width:min(560px,calc(100vw - 32px));max-height:calc(100vh
 <div class="l-rang"><span aria-hidden="true">Projet</span><div id="l-projet" role="radiogroup" aria-label="Projet"></div></div>
 <div class="l-rang" id="l-avec"><span aria-hidden="true">Avec</span><div class="l-ia" role="group" aria-label="Avec qui"><button type="button" data-equipe="claude" aria-pressed="true">Claude</button><button type="button" data-equipe="codex" aria-pressed="false">Codex</button><button type="button" data-equipe="antigravity" aria-pressed="false" hidden>Antigravity</button><button type="button" data-equipe="gemini" aria-pressed="false" hidden>Gemini</button></div></div>
 <p id="l-erreur" role="alert"></p>
-<div class="l-bas"><button type="button" id="l-lourd" aria-pressed="false" title="Gardée pour plus tard, elle attendra qu'Unreal ait fini, quel que soit le projet"><i></i>Tâche lourde</button><button type="button" id="l-garder" title="Ctrl + Entrée">Garder pour plus tard</button><button type="button" id="l-demarrer" hidden>Démarrer tout de suite</button><button type="submit" id="l-lancer" title="Entrée">Ouvrir dans Claude</button></div>
+<div class="l-bas"><button type="button" id="l-lourd" aria-pressed="false" title="Gardée pour plus tard, elle attendra qu'Unreal ait fini, quel que soit le projet"><i></i>Tâche lourde</button><button type="button" id="l-garder" title="Ctrl + Entrée">Garder pour plus tard</button><button type="button" id="l-lancer">Ouvrir dans Claude</button><button type="button" id="l-demarrer" title="Entrée" hidden>Démarrer</button></div>
 <p class="d-aide" id="l-aide" aria-live="polite"></p>
 </form></dialog>
 <dialog id="accueil" aria-labelledby="b-titre"><div class="d-tete"><h2 id="b-titre"></h2><div id="b-pas" role="img"></div><button class="rond" id="b-x" type="button" title="Passer l'accueil (Échap)" aria-label="Passer l'accueil"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div>
@@ -244,7 +245,7 @@ dialog{top:var(--haut);width:min(560px,calc(100vw - 32px));max-height:calc(100vh
 <ul id="b-ia"></ul>
 <div id="b-ligne"><h3 id="b-titre-projets"></h3><button type="button" id="b-ajouter" title="Choisir le dossier du projet">+ Ajouter un projet</button></div><div id="b-projets"></div><p id="b-aide"></p><p id="b-erreur" role="alert"></p></section>
 <section data-etape="Tout est prêt" hidden><p>Trois gestes suffisent pour commencer.</p>
-<ul id="b-gestes"><li><b>Lancer un agent</b><span>« Nouvelle tâche » ouvre une conversation avec ta demande déjà écrite.<span id="b-raccourci" hidden> Depuis n'importe quelle app : <kbd></kbd></span></span></li><li><b>Suivre un agent</b><span class="b-piece">Clique sur son personnage pour voir ce qu'il fait. Double-clique pour ouvrir sa conversation.</span><span class="x-seul">Clique sur sa ligne pour voir ce qu'il fait et ouvrir sa conversation.</span></li><li><b>Changer d'avis</b><span>« Réglages », en haut à droite : le mode, le thème, les notifications, le son, tes IA, et cet accueil.</span></li></ul></section>
+<ul id="b-gestes"><li><b>Lancer un agent</b><span>« Nouvelle tâche » fait partir Claude ou Codex d'ici, dans un de tes projets, ou ouvre son app avec ta demande déjà écrite.<span id="b-raccourci" hidden> Depuis n'importe quelle app : <kbd></kbd></span></span></li><li><b>Suivre un agent</b><span class="b-piece">Clique sur son personnage pour suivre sa conversation en direct. Double-clique pour l'ouvrir dans son app.</span><span class="x-seul">« Suivre », sur sa ligne, montre sa conversation en direct.</span></li><li><b>Changer d'avis</b><span>« Réglages », en haut à droite : le mode, le thème, les notifications, le son, tes IA, et cet accueil.</span></li></ul></section>
 </div>
 <p id="b-voix"></p>
 <div class="l-bas"><button type="button" id="b-retour" hidden>Retour</button><button type="button" id="b-tache" hidden>Créer une première tâche</button><button type="button" id="b-suite">Continuer</button></div></dialog>
@@ -308,6 +309,7 @@ dialog{top:var(--haut);width:min(560px,calc(100vw - 32px));max-height:calc(100vh
 <script src="/bilan.js"></script>
 <script src="/changements.js"></script>
 <script src="/lire.js"></script>
+<script src="/fil.js"></script>
 <script src="/veille.js"></script>
 <script src="/dictee.js"></script>
 <script src="/repondre.js"></script>

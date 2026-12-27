@@ -14,7 +14,7 @@ Port fidèle du moteur JavaScript (`../*.mjs`). La page ne change pas : mêmes a
 
 - `cargo build --release` donne `target/release/moteur.exe`, qui sert la page du premier dossier parent contenant `index.html`.
 - `cargo test --workspace` lance les essais unitaires. `node` doit être dans le PATH pour les faux agents.
-- Les essais du vrai moteur (`moteur`, `projets`, `antigravity`, `depart` et `repondre` dans `../tests`) visent ce programme si `BUREAU_MOTEUR` donne son chemin, sinon `serveur.mjs`. Un essai de `projets` échoue dans un dossier `.claude/worktrees`.
+- Les essais du vrai moteur (`moteur`, `projets`, `antigravity`, `direct` et `repondre` dans `../tests`) visent ce programme si `BUREAU_MOTEUR` donne son chemin, sinon `serveur.mjs`. `direct` ne tourne qu'avec ce programme : le moteur en JavaScript lance encore ses agents à part, sans accords ni suivi (`depart`). Un essai de `projets` échoue dans un dossier `.claude/worktrees`.
 
 ## L'app avec ce moteur
 

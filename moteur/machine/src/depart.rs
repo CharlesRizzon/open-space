@@ -1,21 +1,18 @@
-//! « Démarrer tout de suite » : l'agent part en arrière-plan, sans ouvrir son app. Personne ne peut lui donner d'accord : il ne modifie que le dossier du projet, et le reste est refusé.
-//! Il survit à la fermeture d'Open Space. Sa conversation se reprend ensuite dans son app.
+//! Les agents lancés d'ici : leurs programmes, leurs limites, leur suivi et leur arrêt. repondre.rs leur parle.
 use crate::{mesure, verrou};
 use serde_json::{Value, json};
 use socle::js::{self, Lire, maintenant, net};
 use socle::motif;
 use std::ffi::OsString;
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, Read};
 use std::os::windows::process::CommandExt;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
-const OUBLI: f64 = 7. * 24. * 3_600_000.;
 const PAQUETS: &str = r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages";
 pub(crate) const SANS_FENETRE: u32 = 0x0800_0000; // CREATE_NO_WINDOW
-const GROUPE_A_PART: u32 = 0x0000_0200; // CREATE_NEW_PROCESS_GROUP
 
 /// Pour les essais (`BUREAU_FAUX_AGENT`) : un script lancé par Node à la place de Claude et de Codex.
 pub fn faux() -> &'static str {
@@ -58,17 +55,7 @@ pub fn programmes(claude: &Path, codex: &Path) -> Programmes {
 }
 
 // ---------- Les limites ----------
-/// Claude : les modifications du dossier passent, et ce qui demanderait un accord est refusé. Ses réglages habituels, dont les commandes déjà autorisées, restent valables.
-/// Codex : son bac à sable n'écrit que dans le dossier, sans le dossier temporaire qu'il ouvre d'habitude. Ses serveurs MCP et ses extensions agissent hors du bac à sable : ils sont coupés.
-pub fn reglages(equipe: &str, id: &str, nom: &str, config: &str) -> Vec<String> {
-    let nom = format!("--name={nom}");
-    if equipe == "claude" { return ["-p", "--session-id", id, &nom, "--permission-mode", "acceptEdits", "--permission-prompts", "none"].map(String::from).into(); }
-    let mut r: Vec<String> = ["exec", "-s", "workspace-write", "--skip-git-repo-check", "-c", "approval_policy=\"never\""].map(String::from).into();
-    r.extend(sans_outils(config));
-    r.push("-".into());
-    r
-}
-/// Ni serveurs MCP, ni extensions, ni dossier en plus ; sert aussi à repondre.rs.
+/// Pour Codex : ni serveurs MCP, ni extensions, qui agissent hors de son bac à sable. Il n'écrit que dans le dossier, sans le dossier temporaire qu'il ouvre d'habitude.
 pub fn sans_outils(config: &str) -> Vec<String> {
     let mut mcp: Vec<&str> = vec![];
     for m in motif!(r#"^\s*\[mcp_servers\.([\w-]+|"[^"\r\n]+")"#, "m").toutes(config) { if !mcp.contains(&m.t(1)) { mcp.push(m.t(1)); } }
@@ -123,6 +110,8 @@ pub struct Depart {
     pub etat: String,
     pub connu: bool,
     pub reponse: bool,
+    /// Lancé d'ici, avec tes accords. Sans lui ni `reponse`, il date de la 1.1.0 : il travaillait seul, même app fermée.
+    pub direct: bool,
     /// La réponse, gardée tant qu'elle n'est pas arrivée.
     pub texte: Option<String>,
     /// Pourquoi elle n'est pas arrivée, ou s'est arrêtée.
@@ -137,7 +126,7 @@ impl Depart {
     pub fn lire(v: &Value) -> Option<Depart> {
         let (s, si) = (|c: &str| v[c].texte(), |c: &str| v[c].vrai().then(|| v[c].texte()));
         if !v["id"].vrai() || !v["sortie"].vrai() { return None; }
-        Some(Depart { id: s("id"), t: v["t"].n(), pid: v["pid"].n() as u32, nom: s("nom"), projet: s("projet"), equipe: s("equipe"), dossier: s("dossier"), lien: s("lien"), sortie: s("sortie"), etat: s("etat"), connu: v["connu"].vrai(), reponse: v["reponse"].vrai(), texte: si("texte"), echec: si("echec"), fin: v["fin"].n(), mot: si("mot") })
+        Some(Depart { id: s("id"), t: v["t"].n(), pid: v["pid"].n() as u32, nom: s("nom"), projet: s("projet"), equipe: s("equipe"), dossier: s("dossier"), lien: s("lien"), sortie: s("sortie"), etat: s("etat"), connu: v["connu"].vrai(), reponse: v["reponse"].vrai(), direct: v["direct"].vrai(), texte: si("texte"), echec: si("echec"), fin: v["fin"].n(), mot: si("mot") })
     }
     pub fn json(&self) -> Value {
         let mut r = json!({ "id": self.id, "t": self.t, "pid": self.pid, "nom": self.nom, "projet": self.projet, "equipe": self.equipe, "dossier": self.dossier });
@@ -147,61 +136,13 @@ impl Depart {
         mettre(true, "etat", json!(self.etat));
         mettre(self.connu, "connu", json!(true));
         mettre(self.reponse, "reponse", json!(true));
+        mettre(self.direct, "direct", json!(true));
         mettre(self.texte.is_some(), "texte", json!(self.texte));
         mettre(self.echec.is_some(), "echec", json!(self.echec));
         mettre(self.fin != 0, "fin", json!(self.fin));
         mettre(self.mot.is_some(), "mot", json!(self.mot));
         r
     }
-}
-/// Ce qu'on lui demande.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Demarrage<'a> {
-    pub equipe: &'a str,
-    pub dossier: &'a str,
-    pub texte: &'a str,
-    pub nom: &'a str,
-    pub projet: &'a str,
-}
-/// Les dossiers de Claude, de Codex et d'Open Space.
-#[derive(Clone, Copy, Debug)]
-pub struct Dossiers<'a> {
-    pub claude: &'a Path,
-    pub codex: &'a Path,
-    pub donnees: &'a Path,
-}
-static EN_VIE: Mutex<Vec<Lien>> = Mutex::new(vec![]); // ceux que ce moteur a lancés et qui tournent
-fn finir(l: &Lien) {
-    { let mut l = verrou(l); if l.etat == "cours" { l.etat = "fini".into(); } }
-    verrou(&EN_VIE).retain(|x| !Arc::ptr_eq(x, l));
-}
-pub fn demarrer(d: &Demarrage, chez: &Dossiers) -> Option<Lien> {
-    let progs = programmes(chez.claude, chez.codex);
-    let exe = progs.de(d.equipe);
-    if exe.is_empty() || d.dossier.is_empty() || d.texte.is_empty() || !la(d.dossier) { return None; }
-    let (n, ici) = (uuid::Uuid::new_v4().to_string(), chez.donnees.join("departs"));
-    let sortie = ici.join(format!("{n}.log"));
-    let config = std::fs::read(chez.codex.join("config.toml")).map_or(String::new(), |b| String::from_utf8_lossy(&b).into_owned());
-    std::fs::create_dir_all(&ici).ok()?;
-    for f in std::fs::read_dir(&ici).ok()?.flatten() { if f.metadata().is_ok_and(|m| maintenant() as f64 - js::modifie(&m) > OUBLI) { let _ = std::fs::remove_file(f.path()); } }
-    let mut fichier = std::fs::File::create(&sortie).ok()?; // un fichier, pas un tuyau : il continue si Open Space se ferme
-    let args = reglages(d.equipe, &n, d.nom, &config);
-    let lance = commande(exe, d.equipe, &args, d.dossier).creation_flags(SANS_FENETRE | GROUPE_A_PART).stdout(fichier.try_clone().ok()?).stderr(fichier.try_clone().ok()?).spawn();
-    let pid = lance.as_ref().map_or(0, Child::id);
-    let l: Lien = Arc::new(Mutex::new(Depart { id: format!("{}:{n}", d.equipe), t: maintenant(), pid, nom: d.nom.into(), projet: d.projet.into(), equipe: d.equipe.into(), dossier: d.dossier.into(), sortie: sortie.to_string_lossy().into(), etat: "cours".into(), ..Depart::default() }));
-    match lance {
-        Ok(mut p) => {
-            verrou(&EN_VIE).push(l.clone());
-            let (texte, l) = (d.texte.to_string(), l.clone());
-            std::thread::spawn(move || {
-                if let Some(mut e) = p.stdin.take() { let _ = e.write_all(texte.as_bytes()); }
-                let _ = p.wait();
-                finir(&l);
-            });
-        }
-        Err(e) => { let _ = fichier.write_all(pas_lance(exe, &e).as_bytes()); finir(&l); }
-    }
-    Some(l)
 }
 fn lire(sortie: &str) -> String { std::fs::read(sortie).map_or(String::new(), |b| String::from_utf8_lossy(&b).into_owned()) }
 /// tourne(pid) : le programme est-il toujours là ? Après un redémarrage d'Open Space, seul moyen de le savoir.
@@ -212,7 +153,7 @@ pub fn suivre(l: &Lien, tourne: &dyn Fn(u32) -> bool) {
         l.id = format!("codex:{}", m.t(1));
         l.connu = true;
     }
-    if d.etat == "cours" && !verrou(&EN_VIE).iter().any(|x| Arc::ptr_eq(x, l)) && !tourne(d.pid) { finir(l); }
+    if d.etat == "cours" && !tourne(d.pid) { let mut l = verrou(l); if l.etat == "cours" { l.etat = "fini".into(); } }
 }
 /// Vaut aussi pour les agents de repondre.rs.
 pub fn arreter(l: &Lien) -> bool {

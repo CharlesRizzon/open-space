@@ -2,6 +2,16 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
+## 1.2.0 · 27 décembre 2026
+
+Tes agents se lancent et se suivent ici, sans ouvrir leur app.
+
+- **Démarrer.** Dans « Nouvelle tâche », Entrée fait partir Claude ou Codex tout de suite, dans le projet choisi. « Ouvrir dans… » reste à côté.
+- **Suivre en direct.** Un clic sur un agent montre sa conversation : ce qu'il écrit, ses commandes, ses fichiers.
+- **Lui écrire pendant qu'il travaille.** Un agent lancé d'ici lit ton message sans s'arrêter.
+- **Tes accords.** S'il veut sortir du dossier du projet, il te le demande. Codex te le demande aussi quand tu lui réponds d'ici : avant, son relecteur automatique pouvait accepter à ta place.
+- **À la fermeture.** Fermer Open Space arrête ces agents : l'app te prévient avant.
+
 ## 1.1.0 · 27 décembre 2026
 
 Même app, plus légère.

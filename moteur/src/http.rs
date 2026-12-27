@@ -76,6 +76,7 @@ pub fn repondre(mut q: Request) {
             match semaine_de(d.clamp(-520, 0)) { Ok(r) => rendre_json(q, &r), Err(e) => { eprintln!("{url} {e}"); rendre(q, 500, "", "") } }
         }
         "/api/lire" => rendre_ou_rien(q, &fiches::lire_de(&id)),
+        "/api/fil" => rendre_ou_rien(q, &fiches::fil_de(&id)),
         "/api/nouveautes" => rendre_json(q, &maj().notes()),
         "/api/dictee" | "/api/dictee/voix" if post || url == "/api/dictee" => {
             if post && !chez_nous { return rendre(q, 403, "", ""); }
@@ -89,8 +90,10 @@ pub fn repondre(mut q: Request) {
             let (ok, r) = {
                 let mut m = moteur();
                 let ok = serde_json::from_slice(&b).is_ok_and(|d: Value| m.traiter(&d, js::maintenant(), false));
-                let (r, lien) = (m.relever(), std::mem::take(&mut m.a_ouvrir));
-                (ok, if lien.is_empty() { r } else { avec(js::json(r.as_bytes()).unwrap_or_default(), json!({ "ouvrir": lien })).to_string() })
+                let mut plus = json!({});
+                for (c, v) in [("ouvrir", std::mem::take(&mut m.a_ouvrir)), ("suivre", std::mem::take(&mut m.a_suivre))] { if !v.is_empty() { plus[c] = v.into(); } }
+                let r = m.relever();
+                (ok, if plus == json!({}) { r } else { avec(js::json(r.as_bytes()).unwrap_or_default(), plus).to_string() })
             };
             rendre(q, if ok { 200 } else { 400 }, JSON, r)
         }
@@ -108,9 +111,9 @@ fn fichier(url: &str) -> Option<(String, &'static str)> {
     let nom = url.strip_prefix('/')?;
     if nom.is_empty() { return Some(("index.html".into(), "text/html")); }
     if let Some(t) = nom.strip_prefix("apercus/").and_then(|n| n.strip_suffix(".png")) { return THEMES.contains(&t).then(|| (nom.into(), "image/png")); }
-    let scripts = ["bureau", "dessin", "office", "actions", "memoire", "lanceur", "accueil", "dictee", "repondre", "recherche", "medias", "bilan", "changements", "lire", "veille", "maj", "semaine", "onglets", "serieux", "reglages"];
+    let scripts = ["bureau", "dessin", "office", "actions", "memoire", "lanceur", "accueil", "dictee", "repondre", "recherche", "medias", "bilan", "changements", "lire", "fil", "veille", "maj", "semaine", "onglets", "serieux", "reglages"];
     if nom.strip_suffix(".js").is_some_and(|n| scripts.contains(&n)) { return Some((nom.into(), "text/javascript")); }
-    matches!(nom, "maj.css" | "serieux.css" | "reglages.css").then(|| (nom.into(), "text/css"))
+    matches!(nom, "maj.css" | "fil.css" | "serieux.css" | "reglages.css").then(|| (nom.into(), "text/css"))
 }
 /// La page est affichée : c'est le moment de mesurer, sans la faire attendre.
 fn mesurer() {

@@ -84,7 +84,7 @@ function parlerCodex({ l, c, dire, demander, finir, mode }) {
   const input = [{ type: 'text', text: l.texte, text_elements: [] }];
   (async () => {
     await appeler('initialize', { clientInfo: { name: 'open-space', title: 'Open Space', version: '1' }, capabilities: { experimentalApi: true } }); dire({ method: 'initialized' });
-    try { await appeler('thread/resume', { threadId, sandbox: mode, approvalPolicy: 'on-request', excludeTurns: true }); }
+    try { await appeler('thread/resume', { threadId, sandbox: mode, approvalPolicy: 'on-request', approvalsReviewer: 'user', excludeTurns: true }); }
     catch (e) { if (!/active writer/i.test(e.message)) throw e; await appeler('thread/queue/add', { threadId, clientUserMessageId: randomUUID(), input }); l.etat = 'file'; delete l.texte; finir(); return; } // ouverte ailleurs : elle partira de là-bas
     await appeler('turn/start', { threadId, input }); delete l.texte;
   })().catch(e => { l.echec = `Ta réponse n'est pas partie : ${court(e.message, 180)}`; finir(); });
