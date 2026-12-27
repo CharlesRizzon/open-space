@@ -1,4 +1,4 @@
-//! « Lancer » et « Répondre » : ta demande part à l'agent sans ouvrir son app, et tu peux lui écrire pendant qu'il travaille. S'il veut dépasser ses limites, il demande ton accord.
+//! « Lancer » et « Répondre » : ta demande part à l'agent sans ouvrir son app, et tu peux lui écrire pendant qu'il travaille. Il garde le mode choisi dans son app : en automatique, il ne te demande rien.
 //! L'agent vit avec Open Space, qui lui transmet tes accords : fermer l'app l'arrête. Codex déjà ouvert ailleurs reçoit la réponse par sa file ; Claude, jamais, car les deux copies divergeraient (le serveur le vérifie).
 use crate::depart::{self, Depart, Lien, sans_outils};
 use crate::{mesure, verrou};
@@ -53,15 +53,45 @@ pub fn fermer() {
 }
 
 // ---------- Limites ----------
-/// Claude garde le mode de la conversation, « plan » compris. Codex garde son bac à sable. Sans limites dans l'app, ils en retrouvent ici : ce qui dépasse le dossier passe par un accord.
-pub fn mode_claude(m: &str) -> &'static str { match m { "acceptEdits" | "bypassPermissions" => "acceptEdits", "auto" => "auto", "plan" => "plan", "dontAsk" => "dontAsk", _ => "manual" } }
-pub fn bac_codex(politique: &str) -> &'static str { if motif!(r#""access":"write"|workspace-write|danger-full-access|"type":"disabled""#).test(politique) { "workspace-write" } else { "read-only" } }
+/// Une conversation garde son mode, « plan » compris ; une nouvelle prend celui choisi dans l'app. Un mode inconnu demande.
+pub fn mode_claude(m: &str) -> &'static str { match m { "acceptEdits" => "acceptEdits", "bypassPermissions" => "bypassPermissions", "auto" => "auto", "plan" => "plan", "dontAsk" => "dontAsk", _ => "manual" } }
+pub fn bac_codex(politique: &str) -> &'static str { if motif!(r#"danger-full-access|"type":"disabled""#).test(politique) { "danger-full-access" } else if motif!(r#""access":"write"|workspace-write"#).test(politique) { "workspace-write" } else { "read-only" } }
+/// Son settings.json. Sans choix, il modifie le dossier et demande le reste.
+pub fn reglage_claude(reglages: &Value) -> &'static str { match reglages["permissions"]["defaultMode"].s() { "" => "acceptEdits", m => mode_claude(m) } }
+/// Les modes de Codex, ici : « read-only », « workspace-write », « auto » (le même, où son relecteur donne les accords) et « danger-full-access ».
+/// choix : celui de son app ; sans app, ou « custom », c'est son config.toml qui décide.
+pub fn reglage_codex(choix: Option<&str>, config: &str) -> &'static str {
+    match choix {
+        Some("read-only") => "read-only",
+        Some("guardian-approvals") => "auto",
+        Some("full-access") => "danger-full-access",
+        None | Some("custom") => {
+            let c: toml::Table = config.trim_start_matches('\u{feff}').parse().unwrap_or_default();
+            let de = |k: &str| c.get(k).and_then(|v| v.as_str()).unwrap_or("");
+            match (de("sandbox_mode"), de("approval_policy"), de("approvals_reviewer")) {
+                ("read-only", ..) => "read-only",
+                ("danger-full-access", "never", _) => "danger-full-access",
+                (_, _, "auto_review" | "guardian_subagent") => "auto",
+                _ => "workspace-write",
+            }
+        }
+        _ => "workspace-write",
+    }
+}
+/// Une réponse garde le bac à sable de la conversation. En automatique dans l'app, le relecteur donne aussi ses accords ici.
+pub fn reprise_codex(politique: &str, reglage: &str) -> &'static str { match bac_codex(politique) { "workspace-write" if matches!(reglage, "auto" | "danger-full-access") => "auto", b => b } }
+fn droits_codex(mode: &str) -> Value {
+    let (bac, accords, qui) = match mode { "auto" => ("workspace-write", "on-request", "auto_review"), "danger-full-access" => (mode, "never", "user"), _ => (mode, "on-request", "user") };
+    json!({ "sandbox": bac, "approvalPolicy": accords, "approvalsReviewer": qui })
+}
 #[derive(Clone, Debug, PartialEq)]
 pub struct EnTete {
     /// Celui du début, où la conversation est rangée.
     pub cwd: String,
     /// Le dernier choisi.
     pub mode: &'static str,
+    /// Donné par Open Space, et non choisi dans l'app.
+    pub ici: bool,
 }
 pub fn en_tete_claude(journal: &str) -> EnTete {
     let lire = || {
@@ -72,10 +102,11 @@ pub fn en_tete_claude(journal: &str) -> EnTete {
         let fin = socle::journal::morceau(&f, taille.saturating_sub(8 << 20), taille.min(8 << 20) as usize).ok()?;
         // la première mention de la dernière ligne qui en a une
         let fin = String::from_utf8_lossy(&fin);
-        let mode = fin.rsplit(['\n', '\r', '\u{2028}', '\u{2029}']).filter(|l| l.starts_with('{') && l.contains("\"permissionMode\":\"")).find_map(|l| motif!(r#""permissionMode":"(\w+)""#).trouve(l).map(|m| mode_claude(m.t(1))));
-        Some(EnTete { cwd, mode: mode.unwrap_or("manual") })
+        let mode = fin.rsplit(['\n', '\r', '\u{2028}', '\u{2029}']).filter(|l| l.starts_with('{') && l.contains("\"permissionMode\":\"")).find_map(|l| motif!(r#""permissionMode":"(\w+)""#).trouve(l).map(|m| (mode_claude(m.t(1)), l.contains("\"entrypoint\":\"sdk-cli\""))));
+        let (mode, ici) = mode.unwrap_or(("manual", false));
+        Some(EnTete { cwd, mode, ici })
     };
-    lire().unwrap_or(EnTete { cwd: String::new(), mode: "manual" })
+    lire().unwrap_or(EnTete { cwd: String::new(), mode: "manual", ici: false })
 }
 
 // ---------- Accords ----------
@@ -181,7 +212,7 @@ pub fn trancher(id: &str, cle: &Value, oui: bool) -> bool {
 }
 
 // ---------- Envoi ----------
-/// neuf : une conversation qui commence, au lieu d'une réponse. lien : celui de la conversation ; mode : celui de `en_tete_claude`, ou le bac à sable de Codex ; config : le config.toml de Codex.
+/// neuf : une conversation qui commence, au lieu d'une réponse. lien : celui de la conversation ; mode : celui de Claude, ou de Codex (`reglage_codex`) ; config : le config.toml de Codex.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Envoi<'a> {
     pub neuf: bool,
@@ -232,9 +263,9 @@ impl Conversation {
     }
 }
 fn pas_partie(reponse: bool, pourquoi: &str) -> String { format!("{} : {}", if reponse { "Ta réponse n'est pas partie" } else { "L'agent n'a pas démarré" }, court(pourquoi, 180)) }
-/// Un agent neuf ne modifie que son dossier sans demander ; le reste passe par un accord. Il pose ses questions dans son message, où « Répondre » les attend.
+/// Ce que son mode ne permet pas passe par un accord. Il pose ses questions dans son message, où « Répondre » les attend.
 pub fn arguments(e: &Envoi, n: &str) -> Vec<String> {
-    if e.equipe != "claude" { return std::iter::once("app-server".into()).chain(sans_outils(e.config)).collect(); }
+    if e.equipe != "claude" { return std::iter::once("app-server".into()).chain(sans_outils(e.config, !matches!(e.mode, "auto" | "danger-full-access"))).collect(); }
     let mut r = vec!["-p".to_string(), if e.neuf { "--session-id" } else { "--resume" }.into(), n.into()];
     if e.neuf { r.push(format!("--name={}", e.nom)); }
     r.extend(["--input-format", "stream-json", "--output-format", "stream-json", "--include-partial-messages", "--verbose", "--permission-mode", e.mode, "--permission-prompts", "host", "--permission-prompt-tool", "stdio", "--disallowedTools", "AskUserQuestion"].map(String::from));
@@ -360,19 +391,21 @@ impl Codex {
             Err(RecvTimeoutError::Disconnected) => Err(None),
         }
     }
-    /// « user » : sans lui, le relecteur automatique de Codex donne les accords à ta place.
     fn commencer(&self, c: &Arc<Conversation>, e: &Premier) -> Result<(), Option<String>> {
         self.appeler(c, "initialize", json!({ "clientInfo": { "name": "open-space", "title": "Open Space", "version": "1" }, "capabilities": { "experimentalApi": true } }))?;
         c.dire(json!({ "method": "initialized" }));
+        let mut droits = droits_codex(&e.mode);
         if e.neuf {
-            let r = self.appeler(c, "thread/start", json!({ "cwd": e.dossier, "sandbox": e.mode, "approvalPolicy": "on-request", "approvalsReviewer": "user" }))?;
+            droits["cwd"] = e.dossier.as_str().into();
+            let r = self.appeler(c, "thread/start", droits)?;
             let n = r["thread"]["id"].texte();
             if n.is_empty() { return Err(Some("Codex n'a pas ouvert de conversation".into())); }
             *verrou(&self.fil) = n.clone();
             c.nommer(format!("codex:{n}"));
         } else {
             let fil = verrou(&self.fil).clone();
-            if let Err(x) = self.appeler(c, "thread/resume", json!({ "threadId": fil, "sandbox": e.mode, "approvalPolicy": "on-request", "approvalsReviewer": "user", "excludeTurns": true })) {
+            (droits["threadId"], droits["excludeTurns"]) = (fil.as_str().into(), true.into());
+            if let Err(x) = self.appeler(c, "thread/resume", droits) {
                 if !x.as_deref().is_some_and(|m| motif!(r"active writer", "i").test(m)) { return Err(x); }
                 self.appeler(c, "thread/queue/add", json!({ "threadId": fil, "clientUserMessageId": uuid::Uuid::new_v4().to_string(), "input": entree(&e.texte) }))?; // ouverte ailleurs : elle partira de là-bas
                 { let mut l = verrou(&c.l); l.etat = "file".into(); l.texte = None; }

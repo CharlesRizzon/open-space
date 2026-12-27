@@ -1,10 +1,29 @@
-use machine::repondre::{bac_codex, demande_claude, demande_codex, mode_claude};
+use machine::repondre::{bac_codex, demande_claude, demande_codex, en_tete_claude, mode_claude, reglage_claude, reglage_codex, reprise_codex};
 use serde_json::{Value, json};
 
 #[test]
-fn jamais_plus_de_droits_que_la_conversation_ni_sans_limites() {
-    assert_eq!(["default", "plan", "auto", "acceptEdits", "bypassPermissions", "nouveau", ""].map(mode_claude), ["manual", "plan", "auto", "acceptEdits", "acceptEdits", "manual", "manual"]);
-    for (p, b) in [(r#"{"type":"read-only"}"#, "read-only"), (r#"{"type":"managed","entries":[{"access":"read"}]}"#, "read-only"), (r#"{"entries":[{"access":"read"},{"access":"write"}]}"#, "workspace-write"), (r#"{"type":"danger-full-access"}"#, "workspace-write"), ("", "read-only")] { assert_eq!(bac_codex(p), b, "{p}"); }
+fn une_conversation_garde_son_mode() {
+    assert_eq!(["default", "plan", "auto", "acceptEdits", "bypassPermissions", "nouveau", ""].map(mode_claude), ["manual", "plan", "auto", "acceptEdits", "bypassPermissions", "manual", "manual"]);
+    for (p, b) in [(r#"{"type":"read-only"}"#, "read-only"), (r#"{"type":"managed","entries":[{"access":"read"}]}"#, "read-only"), (r#"{"entries":[{"access":"read"},{"access":"write"}]}"#, "workspace-write"), (r#"{"type":"danger-full-access"}"#, "danger-full-access"), (r#"{"type":"disabled"}"#, "danger-full-access"), ("", "read-only")] { assert_eq!(bac_codex(p), b, "{p}"); }
+    let (lecture, ecriture) = (r#"{"type":"read-only"}"#, r#"{"type":"workspace-write"}"#);
+    for (p, r, b) in [(lecture, "auto", "read-only"), (lecture, "danger-full-access", "read-only"), (ecriture, "auto", "auto"), (ecriture, "danger-full-access", "auto"), (ecriture, "workspace-write", "workspace-write"), (ecriture, "read-only", "workspace-write")] { assert_eq!(reprise_codex(p, r), b, "{p} {r}"); }
+}
+#[test]
+fn une_nouvelle_prend_le_mode_choisi_dans_l_app() {
+    for (r, m) in [(json!({}), "acceptEdits"), (Value::Null, "acceptEdits"), (json!({ "permissions": { "defaultMode": "auto" } }), "auto"), (json!({ "permissions": { "defaultMode": "bypassPermissions" } }), "bypassPermissions"), (json!({ "permissions": { "defaultMode": "default" } }), "manual"), (json!({ "permissions": { "defaultMode": "nouveau" } }), "manual")] { assert_eq!(reglage_claude(&r), m, "{r}"); }
+    let auto = "approvals_reviewer = \"auto_review\"";
+    for (c, t, m) in [(Some("guardian-approvals"), "", "auto"), (Some("read-only"), auto, "read-only"), (Some("full-access"), "", "danger-full-access"), (Some("auto"), auto, "workspace-write"), (Some("nouveau"), auto, "workspace-write"), (Some("custom"), auto, "auto"), (None, auto, "auto"), (None, "", "workspace-write"), (None, "[illisible", "workspace-write"), (None, "sandbox_mode = \"danger-full-access\"\napproval_policy = \"never\"", "danger-full-access"), (None, "sandbox_mode = \"danger-full-access\"", "workspace-write"), (None, "sandbox_mode = \"read-only\"", "read-only")] { assert_eq!(reglage_codex(c, t), m, "{c:?} {t}"); }
+}
+#[test]
+fn on_sait_si_le_mode_vient_d_ici_ou_de_l_app() {
+    let f = std::env::temp_dir().join(format!("open-space-mode-{}.jsonl", std::process::id()));
+    let ligne = |mode: &str, entree: &str| json!({ "type": "user", "permissionMode": mode, "entrypoint": entree, "cwd": "C:\\p" }).to_string() + "\n";
+    for (t, m, ici) in [(ligne("acceptEdits", "sdk-cli"), "acceptEdits", true), (ligne("acceptEdits", "sdk-cli") + &ligne("acceptEdits", "claude-desktop"), "acceptEdits", false), (String::new(), "manual", false)] {
+        std::fs::write(&f, t).unwrap();
+        let e = en_tete_claude(f.to_str().unwrap());
+        assert_eq!((e.mode, e.ici), (m, ici));
+    }
+    std::fs::remove_file(f).unwrap();
 }
 #[test]
 fn une_demande_ne_s_accepte_sur_la_carte_que_si_elle_y_est_entiere() {

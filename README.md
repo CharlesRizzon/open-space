@@ -118,7 +118,7 @@ Un clic sur un personnage, ou « Suivre » sur une ligne « En cours », montre 
 - **Codex** : si la conversation est ouverte dans son app, la réponse passe par sa file et part en dix secondes environ. Au bout d'une minute et demie sans départ, la carte revient et le dit.
 - **Claude** : si la conversation est ouverte ailleurs, le bouton devient « Copier et ouvrir », à coller avec `Ctrl + V`. Deux programmes dans la même conversation la couperaient en deux. L'app Claude garde ses conversations ouvertes longtemps après leur fin : ce cas est fréquent.
 - **Accords** : si l'agent veut dépasser ses limites, sa carte le demande, avec « Accepter » et « Refuser ». Une demande trop longue pour la carte s'accepte dans la fenêtre, où elle est entière. Un accord ne vaut que pour cette demande.
-- **Limites** : Claude garde le mode de la conversation, « plan » compris ; « sans limites » devient « modifications acceptées ». Codex garde son bac à sable, écriture ou lecture seule, sans ses serveurs MCP ni ses extensions : pour eux, passe par « Ouvrir ». Ses accords passent par toi, pas par son relecteur automatique (`approvalsReviewer`).
+- **Limites** : la conversation garde son mode, « plan », lecture seule et « sans limites » compris. Si Codex est en approbation automatique dans son app, son relecteur (`approvalsReviewer`) donne aussi ses accords ici ; sinon, ils passent par toi. Il n'a ni ses serveurs MCP ni ses extensions : pour eux, passe par « Ouvrir ».
 - **Une réponse qui ne part pas** revient sur la carte, avec la raison. Ton texte est toujours dans le champ.
 - **Fermer Open Space arrête l'agent** à qui tu viens de répondre, car il lui transmet tes accords. L'app te prévient avant de se fermer, et sa carte le dit au retour.
 
@@ -220,7 +220,7 @@ Ces liens n'envoient rien : seul « Démarrer » lance l'agent. Liens utilisés 
 
 Avec un projet et Claude ou Codex, l'agent part sans ouvrir son app, et sa conversation s'affiche (« Suivre en direct »). Depuis une autre app, par `Ctrl + Alt + N`, il part et tu y restes. Une tâche gardée part de la même façon avec « Lancer avec… ».
 
-- **Limites** : il modifie le dossier du projet sans demander. Pour en sortir, il attend ton accord. Claude (`acceptEdits`) le demande aussi pour les commandes que tes réglages n'autorisent pas déjà. Codex (`workspace-write`) lance ses commandes dans son bac à sable, sans ses serveurs MCP ni ses extensions.
+- **Autorisations** : il part avec le mode choisi dans son app, relu à chaque départ (`moteur/src/modes.rs`). En automatique, rien ne t'est demandé d'habitude ; en accès complet, il n'a pas de limites ici non plus. Pour Claude, c'est `permissions.defaultMode` dans `~/.claude/settings.json` ; pour Codex, le mode de son app, sinon `config.toml`. Sans choix, il modifie le dossier du projet et demande ton accord pour le reste. Codex n'a ni ses serveurs MCP ni ses extensions.
 - **Pendant qu'il travaille** : « Arrêter » remplace « Ouvrir », car l'app Claude refuse une conversation en cours ailleurs. Ce qu'il a déjà modifié reste.
 - **Fermer Open Space l'arrête**, mise à jour comprise : l'app le dit avant, et tu peux annuler. Sa conversation reste, et peut reprendre.
 - **À la fin** : « Ouvrir » reprend la conversation dans son app, par `claude://resume?session=…` ou `codex://threads/…`. S'il n'a pas pu démarrer, la carte dit pourquoi, avec ton texte.

@@ -26,7 +26,7 @@ async function envoyer(g, id = '', valeur, conflit) {
 
 // ---------- Nouvelle tâche ----------
 const lanceur = parId('lanceur'), champ = parId('l-texte'), choixProjet = parId('l-projet'), erreurLanceur = parId('l-erreur');
-let equipes = {}, iaActives = ['claude', 'codex'], demarrables = [], noteOuverte = null, parRaccourci = false, chezAntigravity = new Set(); // chezAntigravity : les projets qu'il connaît déjà
+let equipes = {}, iaActives = ['claude', 'codex'], demarrables = [], modesApps = {}, noteOuverte = null, parRaccourci = false, chezAntigravity = new Set(); // chezAntigravity : les projets qu'il connaît déjà ; modesApps : le mode choisi dans l'app de chacun
 const equipeChoisie = () => lanceur.querySelector('[data-equipe][aria-pressed=true]')?.dataset.equipe || 'claude';
 const projetChoisi = () => choixProjet.querySelector('input:checked')?.value ?? '';
 // Seulement si la branche du projet n'inclut pas la dernière révision principale connue.
@@ -109,14 +109,14 @@ async function ouvrirLanceur(note = null) {
   if (!lanceur.open) lanceur.showModal(); champ.focus();
   await chargerProjets(note ? note.projet : null); choisirEquipe(note?.equipe || iaDuProjet(projetChoisi()));
 }
-const lireProjets = async () => DEMO ? { dernier: 'Projet A', ia: iaDemo, demarrables: ['claude', 'codex'], projets: [...new Set(derniers.map(a => a.projet))].filter(p => p !== 'Hors projet').map((nom, i) => ({ nom, equipe: '', antigravity: !(i % 2) })) } : (await fetch('/api/projets', { signal: AbortSignal.timeout(8000) })).json();
+const lireProjets = async () => DEMO ? { dernier: 'Projet A', ia: iaDemo, demarrables: ['claude', 'codex'], modes: { claude: 'auto', codex: 'auto' }, projets: [...new Set(derniers.map(a => a.projet))].filter(p => p !== 'Hors projet').map((nom, i) => ({ nom, equipe: '', antigravity: !(i % 2) })) } : (await fetch('/api/projets', { signal: AbortSignal.timeout(8000) })).json();
 // voulu : le projet à choisir ; null pour celui de l'agent choisi dans le bureau, ou le dernier utilisé
 async function chargerProjets(voulu) {
   oublierBase();
   let d = { dernier: '', projets: [] };
   try { d = await lireProjets(); } catch { erreurLanceur.textContent = "Les projets n'ont pas pu être lus. Ferme et réessaie."; }
   equipes = Object.fromEntries(d.projets.map(p => [p.nom, p.equipe])); chezAntigravity = new Set(d.projets.filter(p => p.antigravity).map(p => p.nom));
-  demarrables = d.demarrables || []; if (d.ia) iaActives = d.ia.filter(x => x.active).map(x => x.id);
+  demarrables = d.demarrables || []; modesApps = d.modes || {}; if (d.ia) iaActives = d.ia.filter(x => x.active).map(x => x.id);
   for (const [p, r] of d.couleurs || []) rangs.set(p, r);
   const noms = d.projets.map(p => p.nom);
   const ajoutes = new Set(d.projets.filter(p => p.ajoute).map(p => p.nom)), vise = [...derniers, ...lesTaches].find(a => a.id === choisi)?.projet; // l'agent choisi dans le bureau donne le projet

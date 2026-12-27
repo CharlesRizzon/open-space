@@ -7,17 +7,18 @@ const filDessine = [], filTete = elt('p', 'i-note'), filListe = elt('div', 'f-fi
 // Indiquer les droits du lancement réel. Un journal externe ne donne aucun droit de pilotage.
 function droitsAgent(equipe, mode, ici, ecoute) {
   if (!ici) return ['Suivi en lecture seule', "Open Space lit le journal. Gère les outils et les autorisations dans l’application de l’agent."];
-  const acces = { 'workspace-write': 'Écriture dans le projet', 'read-only': 'Lecture seule', acceptEdits: 'Modifications acceptées', plan: 'Planification', dontAsk: 'Sans demande d’accord', manual: 'Accords manuels', auto: 'Autorisations automatiques' };
+  const acces = { 'workspace-write': 'Écriture dans le projet', 'read-only': 'Lecture seule', acceptEdits: 'Modifications acceptées', plan: 'Planification', dontAsk: 'Sans demande d’accord', manual: 'Accords manuels', auto: 'Autorisations automatiques', bypassPermissions: 'Sans limites', 'danger-full-access': 'Accès complet' };
   const titre = [acces[mode] || 'Mode inconnu', ecoute && 'Message possible'].filter(Boolean).join(' · ');
   const outils = equipe === 'codex' ? 'Commandes et fichiers selon les droits Windows. Serveurs MCP, extensions et pilotage du navigateur et du PC désactivés dans Open Space.'
     : 'Les règles locales de Claude s’appliquent aux outils. Les questions à choix sont désactivées ici.';
-  return [titre, outils + (mode === 'dontAsk' ? ' Les actions exigeant un accord sont refusées.' : ' Les demandes d’autorisation apparaissent ici.')];
+  const accords = { dontAsk: ' Les actions exigeant un accord sont refusées.', auto: ' Les autorisations se décident sans toi, comme dans son app.', bypassPermissions: ' Rien ne t’est demandé.', 'danger-full-access': ' Rien ne t’est demandé.' };
+  return [titre, outils + (accords[mode] || ' Les demandes d’autorisation apparaissent ici.')];
 }
 function montrerCapacites(e, direct) {
   const d = parId('l-droits');
   d.hidden = !['codex', 'claude'].includes(e);
   if (d.hidden) return;
-  const [titre, texte] = droitsAgent(e, e === 'codex' ? 'workspace-write' : 'acceptEdits', direct);
+  const [titre, texte] = droitsAgent(e, modesApps[e], direct);
   d.querySelector('summary').textContent = direct ? 'Démarrer ici · ' + titre : 'Ouvrir dans ' + nomIA(e);
   d.querySelector('p').textContent = direct ? texte : "Les outils et les accords dépendent de l’application choisie. Open Space suit son journal en lecture seule.";
 }

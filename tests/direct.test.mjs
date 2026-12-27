@@ -7,6 +7,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { spawn } from 'node:child_process';
 import { setTimeout as dormir } from 'node:timers/promises';
+import { DatabaseSync } from 'node:sqlite';
 import { MOTEUR } from './lancer.mjs';
 
 const D = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'open-space-direct-'))), claude = path.join(D, 'claude'), codex = path.join(D, 'codex'), donnees = path.join(D, 'donnees'), projet = path.join(D, 'Clients', 'Acme'), faux = path.join(D, 'faux.mjs'), procs = [];
@@ -16,10 +17,11 @@ fs.writeFileSync(faux, `import fs from 'node:fs'; import path from 'node:path'; 
 const [equipe, ...args] = process.argv.slice(2), C = process.env.CLAUDE_CONFIG_DIR, D = path.dirname(C), dire = o => console.log(JSON.stringify(o));
 if (equipe === 'codex') {
   if (!fs.existsSync(path.join(D, 'lent'))) { console.error('Error: quota épuisé'); process.exit(1); }
-  const threadId = '01234567-89ab-cdef-0123-456789abcdef';
+  const threadId = '01234567-89ab-cdef-0123-456789abcde' + (fs.existsSync(path.join(D, 'autre')) ? 'e' : 'f');
   for await (const l of readline.createInterface({ input: process.stdin })) {
     const m = JSON.parse(l);
     if (m.method === 'thread/start') {
+      fs.writeFileSync(path.join(D, 'depart.json'), JSON.stringify(m.params));
       for (const fin = Date.now() + 25000; !fs.existsSync(path.join(D, 'pret'));) {
         if (Date.now() > fin) process.exit(1);
         await new Promise(r => setTimeout(r, 50));
@@ -120,6 +122,19 @@ test('Codex démarre lentement, reste contrôlable et entre une seule fois dans 
   assert.equal(await geste(id, 'repondre', 'La suite'), 200);
   await jusque('fil?id=' + id, f => f?.vif === 'La suite');
   assert.equal(await geste(depart, 'arreter'), 200, 'la carte précédente sait encore l’arrêter');
+});
+
+test('chacun part avec le mode choisi dans son app, relu à chaque départ', { timeout: 60_000 }, async () => {
+  const modeDe = async equipe => { const id = await partir({ texte: 'Selon le mode', equipe }), f = await jusque('fil?id=' + id, f => f?.ecoute && f); assert.equal(await geste(id, 'arreter'), 200); await jusque('fil?id=' + id, f => !f?.ici); return f.mode; };
+  assert.deepEqual((await lire('projets')).modes, { claude: 'acceptEdits', codex: 'workspace-write' });
+  fs.writeFileSync(path.join(claude, 'settings.json'), JSON.stringify({ permissions: { defaultMode: 'auto' } }));
+  fs.writeFileSync(path.join(codex, '.codex-global-state.json'), JSON.stringify({ 'electron-owner-atoms:a': { 'agent-mode-by-host-id': { local: 'guardian-approvals' } } }));
+  assert.deepEqual((await lire('projets')).modes, { claude: 'auto', codex: 'auto' });
+  const b = new DatabaseSync(path.join(codex, '.codex-global-state.sqlite')); b.exec('CREATE TABLE settings (scope TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (scope, key)) WITHOUT ROWID');
+  const choisir = (scope, agentMode) => b.prepare('INSERT OR REPLACE INTO settings VALUES (?, ?, ?)').run(scope, 'permission-selection-by-host-id:local', JSON.stringify({ kind: 'agent-mode', agentMode })), lu = async () => (await lire('projets')).modes.codex;
+  assert.equal(await lu(), 'workspace-write', "la base fait foi, pas l'ancien fichier"); choisir('a', 'read-only'); assert.equal(await lu(), 'read-only'); choisir('a', 'guardian-approvals'); assert.equal(await lu(), 'auto'); choisir('b', 'full-access'); assert.equal(await lu(), 'workspace-write', 'deux comptes en désaccord : il demande'); choisir('b', 'guardian-approvals'); b.close();
+  assert.equal(await modeDe('claude'), 'auto'); const x = recus().at(-1); assert.equal(x.args[x.args.indexOf('--permission-mode') + 1], 'auto');
+  fs.writeFileSync(path.join(D, 'autre'), ''); assert.equal(await modeDe('codex'), 'auto'); assert.deepEqual(JSON.parse(fs.readFileSync(path.join(D, 'depart.json'), 'utf8')), { sandbox: 'workspace-write', approvalPolicy: 'on-request', approvalsReviewer: 'auto_review', cwd: projet });
 });
 
 test("fermer Open Space arrête l'agent, et sa carte le dit au retour", { timeout: 60_000 }, async () => {

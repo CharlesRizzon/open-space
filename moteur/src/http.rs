@@ -173,7 +173,8 @@ impl Moteur {
         let demarrables: Vec<&str> = [("claude", &p.claude), ("codex", &p.codex)].into_iter().filter(|x| !x.1.is_empty()).map(|x| x.0).collect();
         let (agy, ajouts, v) = (antigravity::projets(), crate::lieux::ajouts(), &self.s().v);
         let projets: Vec<Value> = l.iter().map(|p| json!({ "nom": p.nom, "dossier": p.dossier, "equipe": v["choix"][&p.nom].s(), "antigravity": numero_antigravity(p, &agy).is_some(), "ajoute": ajouts.iter().any(|a| a.nom == p.nom) })).collect();
-        json!({ "dernier": v["dernierProjet"], "couleurs": couleurs, "ia": ia, "demarrables": demarrables, "projets": projets })
+        let modes = json!({ "claude": crate::modes::claude(), "codex": crate::modes::codex(&std::fs::read_to_string(CODEX.join("config.toml")).unwrap_or_default()) });
+        json!({ "dernier": v["dernierProjet"], "couleurs": couleurs, "ia": ia, "demarrables": demarrables, "modes": modes, "projets": projets })
     }
     fn retenir<'a>(&mut self, l: impl Iterator<Item = (&'a String, &'a String)>) { // la page ne pourra ouvrir que ce qu'on lui a montré
         if self.trouves.len() > 2000 { self.trouves.clear(); }

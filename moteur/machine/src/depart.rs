@@ -55,14 +55,15 @@ pub fn programmes(claude: &Path, codex: &Path) -> Programmes {
 }
 
 // ---------- Les limites ----------
-/// Pour Codex : ni serveurs MCP, ni extensions, qui agissent hors de son bac à sable. Il n'écrit que dans le dossier, sans le dossier temporaire qu'il ouvre d'habitude.
-pub fn sans_outils(config: &str) -> Vec<String> {
+/// Pour Codex : ni serveurs MCP, ni extensions, qui agissent hors de son bac à sable.
+/// serre : il n'écrit que dans le dossier, sans le dossier temporaire ni ceux que son app lui ouvre d'habitude.
+pub fn sans_outils(config: &str, serre: bool) -> Vec<String> {
     let config: toml::Table = config.trim_start_matches('\u{feff}').parse().unwrap_or_default(); // illisible : Codex ne démarrera pas non plus
     let mcp: Vec<String> = config.get("mcp_servers").and_then(|m| m.as_table()).map_or(vec![], |m| m.keys().map(|n| format!("{}={{enabled=false}}", json!(n))).collect());
     let mcp = (!mcp.is_empty()).then(|| format!("mcp_servers={{{}}}", mcp.join(","))); // d'un bloc : Codex coupe aux points un nom donné à part, guillemets ou non
     let mut r: Vec<String> = ["plugins", "apps", "browser_use", "computer_use"].iter().flat_map(|f| ["--disable".into(), f.to_string()]).collect();
     let c = ["sandbox_workspace_write.writable_roots=[]", "sandbox_workspace_write.exclude_tmpdir_env_var=true", "sandbox_workspace_write.exclude_slash_tmp=true"];
-    r.extend(c.into_iter().map(String::from).chain(mcp).flat_map(|x| ["-c".into(), x]));
+    r.extend(c.into_iter().filter(|_| serre).map(String::from).chain(mcp).flat_map(|x| ["-c".into(), x]));
     r
 }
 /// Les variables du moteur dont le nom convient.

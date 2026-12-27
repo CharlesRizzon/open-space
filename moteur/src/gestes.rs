@@ -3,7 +3,7 @@ use crate::lieux::{self, Ajout, HORS, net, projet, racine};
 use crate::moteur::*;
 use crate::reglages::*;
 use crate::suivi::*;
-use crate::{fiches, maj};
+use crate::{fiches, maj, modes};
 use archives::memoire::travail_de;
 use machine::travail::{self, Lieu, Neuf, Note, Projet};
 use machine::{depart, repondre};
@@ -130,13 +130,13 @@ impl Moteur {
     fn choisir(&mut self, n: &Note) { let s = self.s(); s.v["dernierProjet"] = n.projet.as_str().into(); s.table("choix").insert(n.projet.clone(), n.equipe.as_str().into()); }
     /// Peut-il partir d'ici ? Il lui faut un projet, et son programme installé et connecté.
     pub fn demarrable(&self, n: &Value) -> bool { n["projet"].vrai() && !depart::programmes(&CLAUDE, &CODEX).de(n["equipe"].s()).is_empty() }
-    fn demarrer(&mut self, v: &Value) -> bool { // sans ouvrir d'app. Un projet est obligatoire : c'est le seul dossier que l'agent peut modifier
+    fn demarrer(&mut self, v: &Value) -> bool { // sans ouvrir d'app, avec le mode choisi dans la sienne. Un projet est obligatoire : c'est là qu'il travaille
         let Some(n) = travail::propre(v, false).filter(|n| matches!(n.equipe.as_str(), "claude" | "codex")) else { return false };
         let Some(p) = self.destination(&n.projet, v) else { return false };
         if !Path::new(&p.dossier).exists() { return false; }
         let (x, codex, id) = (depart::programmes(&CLAUDE, &CODEX), n.equipe == "codex", repondre::id_neuf(&n.equipe));
         let config = if codex { std::fs::read_to_string(CODEX.join("config.toml")).unwrap_or_default() } else { String::new() };
-        let e = repondre::Envoi { neuf: true, id: &id, nom: &court(&n.texte, 60), projet: &p.nom, equipe: &n.equipe, dossier: &p.dossier, lien: "", texte: &n.texte, mode: if codex { "workspace-write" } else { "acceptEdits" }, config: &config };
+        let e = repondre::Envoi { neuf: true, id: &id, nom: &court(&n.texte, 60), projet: &p.nom, equipe: &n.equipe, dossier: &p.dossier, lien: "", texte: &n.texte, mode: if codex { modes::codex(&config) } else { modes::claude() }, config: &config };
         let Some(l) = repondre::envoyer(&e, x.de(&n.equipe), &DONNEES) else { return false };
         self.choisir(&n);
         self.a_suivre = id;
@@ -171,11 +171,12 @@ impl Moteur {
         let (n, equipe) = (id.split_once(':').map_or("", |x| x.1), q["equipe"].s());
         let (dossier, mode, config) = if equipe == "claude" {
             let e = repondre::en_tete_claude(&self.journal_claude(n).unwrap_or_default());
-            (e.cwd, e.mode, String::new())
+            (e.cwd, if e.ici && e.mode == "acceptEdits" { modes::claude() } else { e.mode }, String::new()) // les départs d'avant étaient tous en acceptEdits, sans que tu l'aies choisi
         } else {
             let _ = self.ouvrir_codex();
             let Some([cwd, bac]) = self.fil_codex(n, ["cwd", "sandbox_policy"]) else { return false };
-            (net(&cwd), repondre::bac_codex(&bac), std::fs::read_to_string(CODEX.join("config.toml")).unwrap_or_default())
+            let config = std::fs::read_to_string(CODEX.join("config.toml")).unwrap_or_default();
+            (net(&cwd), repondre::reprise_codex(&bac, modes::codex(&config)), config)
         };
         if dossier.is_empty() || !Path::new(&dossier).exists() { return false; }
         let p = depart::programmes(&CLAUDE, &CODEX);
