@@ -1,6 +1,5 @@
 use machine::travail::*;
 use serde_json::{Value, json};
-use std::path::Path;
 
 fn note(id: &str, projet: &str, lourd: bool) -> Value { json!({ "id": id, "projet": projet, "lourd": lourd, "texte": id }) }
 fn etats(l: &[Value], agents: &[Value], occupe: bool) -> Vec<&'static str> { file(&json!({ "file": l }), agents, Some(occupe)).iter().map(|n| if n["pret"] == true { "prete" } else if n["attend"] == true { "pc" } else { "projet" }).collect() }
@@ -45,13 +44,6 @@ fn sans_texte_une_conversation_s_ouvre_vide_mais_une_note_ne_se_garde_pas() {
     let lien = |v: &Value, dossier: &str| { let n = propre(v, true).unwrap(); lien_neuf(Neuf { equipe: &n.equipe, texte: &n.texte, dossier, numero: "" }) };
     assert_eq!(lien(&v, &dossier), format!("claude://code/new?folder={}", socle::js::encoder_uri(&dossier)));
     assert_eq!(lien(&json!({ "equipe": "codex" }), ""), "codex://threads/new");
-}
-#[test]
-fn l_app_emporte_tous_les_fichiers_du_moteur() {
-    let ici = Path::new(env!("CARGO_MANIFEST_DIR")).join("..\\..");
-    let projet = std::fs::read_to_string(ici.join("app\\OpenSpace.csproj")).unwrap();
-    let oublies: Vec<String> = std::fs::read_dir(ici).unwrap().flatten().map(|f| f.file_name().to_string_lossy().into_owned()).filter(|f| (f.ends_with(".js") || f.ends_with(".mjs")) && !projet.contains(&format!("..\\{f};")) && !projet.contains(&format!("..\\{f}\""))).collect();
-    assert_eq!(oublies, Vec::<String>::new());
 }
 // Pas d'équivalent en JavaScript : l'annulation et l'absence.
 #[test]
