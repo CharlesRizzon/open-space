@@ -6,3 +6,4 @@ pub mod attente;
 pub mod cartes;
 pub mod js;
 pub mod journal;
+pub mod questions;

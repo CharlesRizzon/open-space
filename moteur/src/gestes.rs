@@ -152,7 +152,7 @@ impl Moteur {
         let n = id.split_once(':').map_or(id, |x| x.1);
         let p = depart::programmes(&CLAUDE, &CODEX);
         let direct = match equipe {
-            "codex" => !p.codex.is_empty(),
+            "codex" => !p.codex.is_empty() && !agents.unwrap_or(&self.dernier.agents).iter().any(|a| a.id == id && a.etat == "attend"), // sa question attend dans son app : une réponse mise dans la file ne partirait qu'après
             "claude" => !p.claude.is_empty() && self.journal_claude(n).is_some() && !agents.map_or_else(|| self.claude_ouvert(n), |l| l.iter().any(|a| a.id == id)),
             _ => false,
         };
@@ -264,6 +264,7 @@ impl Moteur {
             }
             "montrerMedia" => fiches::montrer_media(id),
             "repondre" => !app && self.repondre(id, valeur),
+            "choisir" => !app && repondre::choisir(id, &valeur["cle"], &valeur["reponses"]),
             "accepter" | "refuser" => !app && repondre::trancher(id, valeur, geste == "accepter"),
             "relancerEssai" => !app && self.relancer_essai(id, &valeur.texte()),
             "fraiche" | "relais" | "neuve" | "sansRelais" => self.relayer(id, geste, now),

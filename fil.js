@@ -10,8 +10,8 @@ function droitsAgent(equipe, mode, ici, ecoute) {
   const acces = { 'workspace-write': 'Écriture dans le projet', 'read-only': 'Lecture seule', acceptEdits: 'Modifications acceptées', plan: 'Planification', dontAsk: 'Sans demande d’accord', manual: 'Accords manuels', auto: 'Autorisations automatiques', bypassPermissions: 'Sans limites', 'danger-full-access': 'Accès complet' };
   const titre = [acces[mode] || 'Mode inconnu', ecoute && 'Message possible'].filter(Boolean).join(' · ');
   const outils = equipe === 'codex' ? 'Commandes et fichiers selon les droits Windows. Serveurs MCP, extensions et pilotage du navigateur et du PC désactivés dans Open Space.'
-    : 'Les règles locales de Claude s’appliquent aux outils. Les questions à choix sont désactivées ici.';
-  const accords = { dontAsk: ' Les actions exigeant un accord sont refusées.', auto: ' Les autorisations se décident sans toi, comme dans son app.', bypassPermissions: ' Rien ne t’est demandé.', 'danger-full-access': ' Rien ne t’est demandé.' };
+    : 'Les règles locales de Claude s’appliquent aux outils.' + (mode === 'dontAsk' ? '' : ' Les questions à choix apparaissent ici.');
+  const accords = { dontAsk: ' Les actions exigeant un accord et les questions à choix sont refusées.', auto: ' Les autorisations se décident sans toi, comme dans son app.', bypassPermissions: ' Aucun accord ne t’est demandé.', 'danger-full-access': ' Rien ne t’est demandé.' };
   return [titre, outils + (accords[mode] || ' Les demandes d’autorisation apparaissent ici.')];
 }
 function montrerCapacites(e, direct) {
@@ -29,9 +29,10 @@ function ligneFil(e) {
   return e.detail && e.detail !== e.texte ? elt('details', k, elt('summary', '', ...tete), elt('pre', '', e.detail)) : elt('p', k, ...tete);
 }
 function dessinerFil() {
+  const posees = filVu.accord ? filVu.accord.questions : !filEchos.length && filVu.questions, cle = filVu.accord?.cle;
   const f = filVu, q = lesTaches.find(q => q.id === filDe), a = derniers.find(a => a.id === filDe), bas = lectureCorps.scrollHeight - lectureCorps.scrollTop - lectureCorps.clientHeight < 60, actif = f.ici || a && a.etat !== 'pause';
   const dits = f.entrees.filter(e => e.k === 'moi').slice(-8).map(e => e.texte.trim()); filEchos = filEchos.filter(t => !dits.includes(t));
-  parId('i-info').replaceChildren(elt('span', 'proj', a?.projet || q?.projet || ''), ` · ${nomIA(filDe.split(':')[0])} · ${f.accord ? 'Attend ton accord' : actif ? a?.action || 'Démarre' : q ? `${q.verification ? 'Vérification bloquée' : q.panne ? panneDe(q) : q.type === 'question' ? 'Te demande' : 'Fini'} · ${passe(heure() - q.t)}` : 'En pause'}`);
+  parId('i-info').replaceChildren(elt('span', 'proj', a?.projet || q?.projet || ''), ` · ${nomIA(filDe.split(':')[0])} · ${f.accord?.questions ? 'Te pose une question' : f.accord ? 'Attend ton accord' : actif ? a?.action || 'Démarre' : q ? `${q.verification ? 'Vérification bloquée' : q.panne ? panneDe(q) : q.type === 'question' ? 'Te demande' : 'Fini'} · ${passe(heure() - q.t)}` : 'En pause'}`);
   if (a?.nom || q?.nom) parId('i-titre').textContent = a?.nom || q.nom;
   const d = parId('i-droits'), [titre, texte] = droitsAgent(filDe.split(':')[0], f.mode, f.ici, f.ecoute);
   d.hidden = !actif;
@@ -43,17 +44,17 @@ function dessinerFil() {
     const ouverts = [...filListe.children].slice(n).map(x => !!x.open); while (filListe.children.length > n) filListe.lastChild.remove(); // un détail déplié le reste quand la commande finit
     filListe.append(...f.entrees.slice(n).map((e, i) => { const x = ligneFil(e); if (ouverts[i] && x.tagName === 'DETAILS') x.open = true; return x; })); filDessine.splice(0, Infinity, ...cles);
   }
-  const attente = [...new Set([f.attente, ...filEchos].filter(Boolean))], fin = JSON.stringify([f.vif, attente, f.accord?.cle, !actif && q?.panne && q.texte, !cles.length && !attente.length && !f.vif]);
+  const attente = [...new Set([f.attente, ...filEchos].filter(Boolean))], fin = JSON.stringify([f.vif, attente, cle, posees, !actif && q?.panne && q.texte, !cles.length && !attente.length && !f.vif]);
   if (fin !== filFinVue) {
-    filFinVue = fin; filFin.replaceChildren(...(f.vif ? [elt('div', 'f-dit vif', ...miseEnForme(f.vif))] : []), ...attente.map(t => elt('div', 'f-moi attente', t)), ...(f.accord ? [elt('p', 'i-accord', f.accord.titre), elt('pre', '', f.accord.detail)] : []), ...(!actif && q?.panne ? [elt('p', 'f-panne', q.texte)] : []), ...(!cles.length && !attente.length && !f.vif ? [elt('p', 'i-note', 'Rien à montrer pour le moment.')] : []));
+    filFinVue = fin; if (cartes && !(posees && cartes.marque === marqueCartes(posees, cle))) quitterCartes(); filFin.replaceChildren(...(f.vif ? [elt('div', 'f-dit vif', ...miseEnForme(f.vif))] : []), ...attente.map(t => elt('div', 'f-moi attente', t)), ...(posees ? [poserCartes(posees, cle)] : f.accord ? [elt('p', 'i-accord', f.accord.titre), elt('pre', '', f.accord.detail)] : []), ...(!actif && q?.panne ? [elt('p', 'f-panne', q.texte)] : []), ...(!cles.length && !attente.length && !f.vif ? [elt('p', 'i-note', 'Rien à montrer pour le moment.')] : [])); if (posees) montrerCarte(cartes.n);
   }
-  if (bas) lectureCorps.scrollTop = lectureCorps.scrollHeight;
+  if (bas && !cartes) lectureCorps.scrollTop = lectureCorps.scrollHeight;
   if (!actif && q?.panne && !champReponse.value && (q.brouillon || filEchos.length)) { champReponse.value = q.brouillon || filEchos.join('\n\n'); filEchos = []; } // pas parti : ton texte revient dans le champ
   const g = JSON.stringify(gestesFil(q)); if (g !== filGestes) { filGestes = g; dessinerGestes(); } suivreReponse();
 }
 function gestesFil(q) { // les boutons sous le fil
   const a = derniers.find(a => a.id === filDe), arret = (filVu?.ici || a?.arretable) && ['arreter', 'Arrêter'];
-  if (filVu?.accord) return [['accepter', 'Accepter', filVu.accord.cle], ['refuser', 'Refuser', filVu.accord.cle], arret].filter(Boolean);
+  if (filVu?.accord?.questions) return [arret].filter(Boolean); if (filVu?.accord) return [['accepter', 'Accepter', filVu.accord.cle], ['refuser', 'Refuser', filVu.accord.cle], arret].filter(Boolean);
   if (filVu?.ici) return [arret]; if (q) return gestesDe(q).filter(([g]) => g !== 'lire'); return [a?.ouvrable && ['ouvrir', motOuvrir(a.equipe)], arret].filter(Boolean);
 }
 async function suivreAgent(id) {
@@ -66,7 +67,7 @@ async function suivreAgent(id) {
     if (n !== filN || !lecture.open) return;
     if (r) {
       const finit = filVu?.ici && !r.ici; rates = 0; if (r.id !== filDe) filDe = lue = reponseA = r.id; // Codex vient de choisir son numéro
-      filVu = r; dessinerFil(); if (premier) { lectureCorps.scrollTop = lectureCorps.scrollHeight; if (document.activeElement !== champReponse) (zoneReponse.hidden ? lectureCorps : champReponse).focus({ preventScroll: true }); } premier = false;
+      filVu = r; dessinerFil(); if (premier) { lectureCorps.scrollTop = lectureCorps.scrollHeight; if (cartes) voirCartes(); if (document.activeElement !== champReponse) (zoneReponse.hidden ? lectureCorps : champReponse).focus({ preventScroll: true }); } premier = false;
       if (finit && !DEMO) fetch('/api/agents').then(r => r.json()).then(recevoir).catch(() => {}); // sa carte arrive sans attendre le prochain relevé
     } else if (premier && ++rates > 2) { if (q) { lireReponse(id); return; } filTete.textContent = "Cette conversation n'a pas pu être lue. Ouvre-la dans son app."; }
     await new Promise(r => setTimeout(r, document.hidden ? 4000 : filVu?.ici || derniers.find(a => a.id === filDe)?.etat === 'travail' ? 600 : 2000));
