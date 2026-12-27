@@ -9,6 +9,7 @@ Il lit les traces des agents et sert la page. Il vient d'un moteur en JavaScript
 - Aucune panique sur une donnée abîmée : elle est ignorée. Attention aux coupes au milieu d'un caractère.
 - Tout programme lancé l'est sans fenêtre (`CREATE_NO_WINDOW`).
 - Lecture seule de `~/.claude`, `~/.codex`, `~/.gemini`. Les réglages passent par `BUREAU_DONNEES`.
+- La page ne charge que ses propres fichiers (`regles`, dans `http.rs`) : ni adresse extérieure, ni `blob:`, ni attribut `onclick`. Avec `BUREAU_CLE`, la première ligne de l'entrée est la clé de l'app, jamais une variable.
 
 ## Compiler et essayer
 

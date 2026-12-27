@@ -63,6 +63,7 @@ sealed class Fenetre : Form
     readonly NotifyIcon notif = new() { Text = "Open Space" };
     int relances, attendent;
     string origine = "";
+    readonly string cle = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)); // sans elle, le moteur ne répond pas : un autre programme du PC ne peut ni lire tes conversations, ni accepter à ta place
 
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attribut, ref int valeur, int taille);
     [StructLayout(LayoutKind.Sequential)] struct FLASHWINFO { public uint cbSize; public IntPtr hwnd; public uint dwFlags, uCount, dwTimeout; }
@@ -92,8 +93,21 @@ sealed class Fenetre : Form
     // Barre de titre, bord et fond de la fenêtre, selon le thème choisi dans la page
     void Habiller(string choix)
     {
-        theme = choix; bool light = choix == "light", clair = choix == "office" || light, dark = choix == "dark"; var fond = light ? Color.FromArgb(237, 241, 241) : clair ? Color.FromArgb(230, 235, 240) : dark ? Color.FromArgb(15, 20, 22) : Fond; BackColor = fond; vue.DefaultBackgroundColor = fond;
-        int sombre = clair ? 0 : 1, barre = ColorTranslator.ToWin32(fond), bord = ColorTranslator.ToWin32(light ? Color.FromArgb(169, 183, 184) : clair ? Color.FromArgb(154, 165, 177) : dark ? Color.FromArgb(74, 90, 94) : Color.FromArgb(143, 91, 255));
+        theme = choix;
+        var (fond, trait, clair) = choix switch // fond : la couleur --barre du thème
+        {
+            "light" => (Color.FromArgb(237, 241, 241), Color.FromArgb(169, 183, 184), true),
+            "dark" => (Color.FromArgb(15, 20, 22), Color.FromArgb(74, 90, 94), false),
+            "office" => (Color.FromArgb(230, 235, 240), Color.FromArgb(154, 165, 177), true),
+            "taverne" => (Color.FromArgb(26, 17, 12), Color.FromArgb(138, 90, 44), false),
+            "station" => (Color.FromArgb(10, 16, 25), Color.FromArgb(62, 110, 140), false),
+            "jardin" => (Color.FromArgb(235, 230, 216), Color.FromArgb(168, 158, 128), true),
+            "ile" => (Color.FromArgb(217, 238, 238), Color.FromArgb(110, 165, 168), true),
+            "usine" => (Color.FromArgb(19, 20, 21), Color.FromArgb(156, 69, 34), false),
+            _ => (Fond, Color.FromArgb(143, 91, 255), false),
+        };
+        BackColor = fond; vue.DefaultBackgroundColor = fond;
+        int sombre = clair ? 0 : 1, barre = ColorTranslator.ToWin32(fond), bord = ColorTranslator.ToWin32(trait);
         DwmSetWindowAttribute(Handle, 20, ref sombre, 4); DwmSetWindowAttribute(Handle, 35, ref barre, 4); DwmSetWindowAttribute(Handle, 34, ref bord, 4);
     }
 
@@ -170,7 +184,7 @@ sealed class Fenetre : Form
                 StandardOutputEncoding = System.Text.Encoding.UTF8,
             },
         };
-        p.StartInfo.Environment["BUREAU_APP"] = "1";
+        p.StartInfo.Environment["BUREAU_APP"] = "1"; p.StartInfo.Environment["BUREAU_CLE"] = "1"; // la clé elle-même passe par l'entrée, que personne d'autre ne lit
         var erreurs = "";
         p.ErrorDataReceived += (_, e) => { if (e.Data != null && erreurs.Length < 1500) erreurs += e.Data + "\n"; };
         p.OutputDataReceived += (_, e) =>
@@ -179,7 +193,7 @@ sealed class Fenetre : Form
             if (d == "REDEMARRER") { SurFenetre(() => { if (!FermerQuandMeme("Mettre à jour")) return; entendu = MiseAJour.Lancer(); if (entendu) Close(); }); return; } // demandé avant de lancer la mise à jour, qui attend la fermeture
             if (d.StartsWith("VIVANTS ")) { if (int.TryParse(d[8..], out var n)) SurFenetre(() => vivants = n); return; }
             var m = Regex.Match(d, @"^PORT (\d+)$");
-            if (m.Success) SurFenetre(() => { absent = false; origine = $"http://localhost:{m.Groups[1].Value}/"; vue.CoreWebView2.Navigate(origine); });
+            if (m.Success) SurFenetre(() => { absent = false; origine = $"http://localhost:{m.Groups[1].Value}/"; DonnerCle(vue.CoreWebView2.CookieManager); vue.CoreWebView2.Navigate(origine); });
         };
         p.Exited += (_, _) => SurFenetre(async () =>
         {
@@ -187,7 +201,7 @@ sealed class Fenetre : Form
             if (++relances > 3) { MessageBox.Show(this, "Le moteur du bureau s'est arrêté.\n\n" + erreurs, "Open Space", MessageBoxButtons.OK, MessageBoxIcon.Error); Close(); return; }
             await Task.Delay(1000); if (!fermeture) LancerMoteur();
         });
-        try { p.Start(); p.BeginOutputReadLine(); p.BeginErrorReadLine(); moteur = p; try { p.PriorityClass = ProcessPriorityClass.BelowNormal; } catch { /* sans gravité */ } }
+        try { p.Start(); p.StandardInput.WriteLine(cle); p.StandardInput.Flush(); p.BeginOutputReadLine(); p.BeginErrorReadLine(); moteur = p; try { p.PriorityClass = ProcessPriorityClass.BelowNormal; } catch { /* sans gravité */ } }
         catch (Exception e) { MessageBox.Show(this, "Le moteur du bureau est introuvable.\n\n" + e.Message, "Open Space", MessageBoxButtons.OK, MessageBoxIcon.Error); Close(); }
     }
 
@@ -202,6 +216,9 @@ sealed class Fenetre : Form
             Text = seul ? "Fermer Open Space l'arrête. Ce qu'il a déjà fait reste, et sa conversation pourra reprendre." : "Fermer Open Space les arrête. Ce qu'ils ont déjà fait reste, et leurs conversations pourront reprendre." };
         return TaskDialog.ShowDialog(this, page) == oui;
     }
+
+    // Un cookie de session, invisible pour la page elle-même : il part avec chacune de ses demandes, et disparaît avec l'app.
+    void DonnerCle(CoreWebView2CookieManager m) { var c = m.CreateCookie("cle", cle, "localhost", "/"); c.IsHttpOnly = true; c.SameSite = CoreWebView2CookieSameSiteKind.Strict; m.AddOrUpdateCookie(c); }
 
     void ArreterMoteur()
     {

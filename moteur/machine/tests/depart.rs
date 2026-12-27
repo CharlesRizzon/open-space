@@ -10,7 +10,14 @@ fn chaque_agent_est_limite_au_dossier_du_projet() {
     assert!(!c.iter().any(|x| x == "--dangerously-skip-permissions"), "le nom ne peut pas devenir un réglage");
     let x = arguments(&Envoi { neuf: true, equipe: "codex", config: "[mcp_servers.unreal]\ncommand = \"x\"\n[mcp_servers.unreal.env]\nA = \"1\"\n[mcp_servers.\"a b\"]\n", ..Envoi::default() }, "");
     assert_eq!(x[0], "app-server");
-    for r in ["sandbox_workspace_write.writable_roots=[]", "sandbox_workspace_write.exclude_tmpdir_env_var=true", "mcp_servers.unreal.enabled=false", "mcp_servers.\"a b\".enabled=false"] { assert_eq!(x.iter().filter(|y| *y == r).count(), 1, "{r}"); }
+    for r in ["sandbox_workspace_write.writable_roots=[]", "sandbox_workspace_write.exclude_tmpdir_env_var=true", "mcp_servers={\"unreal\"={enabled=false},\"a b\"={enabled=false}}"] { assert_eq!(x.iter().filter(|y| *y == r).count(), 1, "{r}"); }
+}
+/// Codex accepte plusieurs écritures. Un serveur oublié resterait actif hors du bac à sable, un nom inconnu l'empêcherait de démarrer.
+#[test]
+fn aucun_serveur_mcp_n_echappe_a_la_coupure() {
+    let mcp = |c: &str| arguments(&Envoi { neuf: true, equipe: "codex", config: c, ..Envoi::default() }, "").into_iter().filter(|x| x.starts_with("mcp_servers")).collect::<Vec<_>>();
+    for c in ["[mcp_servers.\"x.y\"]\ncommand='c'", "[ mcp_servers . 'x.y' ]\ncommand='c'", "[mcp_servers]\n'x.y' = { command = 'c' }", "mcp_servers.'x.y'.command = 'c'", "\u{feff}[mcp_servers.'x.y']\r\ncommand='c'\r\n"] { assert_eq!(mcp(c), ["mcp_servers={\"x.y\"={enabled=false}}"], "{c}"); }
+    for c in ["", "# [mcp_servers.x]", "a = \"\"\"\n[mcp_servers.x]\n\"\"\""] { assert!(mcp(c).is_empty(), "{c}"); }
 }
 #[test]
 fn un_depart_relu_se_reecrit_a_l_identique() {
