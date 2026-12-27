@@ -28,6 +28,9 @@
     <None Include="..\maj.mjs;..\maj.js;..\maj.css;..\NOUVEAUTES.md" LinkBase="moteur" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\apercus\*.png" LinkBase="moteur\apercus" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\sons\*.wav" LinkBase="moteur\sons" CopyToOutputDirectory="PreserveNewest" />
+    <!-- « construire.cmd rust » : le moteur en Rust remplace les fichiers que Node lisait -->
+    <None Remove="..\*.mjs;..\mesure.ps1" Condition="'$(Rust)' == 'true'" />
+    <None Include="..\moteur\target\release\moteur.exe" Link="moteur\moteur.exe" CopyToOutputDirectory="PreserveNewest" Condition="'$(Rust)' == 'true'" />
     <None Include="..\LICENSE" Link="licences\Open Space.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="lib\LICENSE.txt" Link="licences\WebView2.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="lib\NOTICE.txt" Link="licences\WebView2 - composants.txt" CopyToOutputDirectory="PreserveNewest" />

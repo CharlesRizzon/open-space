@@ -159,18 +159,18 @@ sealed class Fenetre : Form
 
     void LancerMoteur()
     {
-        var dossier = Path.Combine(AppContext.BaseDirectory, "moteur");
+        var dossier = Path.Combine(AppContext.BaseDirectory, "moteur"); var rust = Path.Combine(dossier, "moteur.exe"); bool enRust = File.Exists(rust); // fabriquée avec « construire.cmd rust »
         var p = new Process
         {
             EnableRaisingEvents = true,
-            StartInfo = new ProcessStartInfo(Path.Combine(dossier, "node.exe"))
+            StartInfo = new ProcessStartInfo(enRust ? rust : Path.Combine(dossier, "node.exe"))
             {
                 WorkingDirectory = dossier, UseShellExecute = false, CreateNoWindow = true,
                 RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
                 StandardOutputEncoding = System.Text.Encoding.UTF8,
             },
         };
-        p.StartInfo.ArgumentList.Add("serveur.mjs");
+        if (!enRust) p.StartInfo.ArgumentList.Add("serveur.mjs");
         p.StartInfo.Environment["BUREAU_APP"] = "1";
         p.StartInfo.Environment.Remove("NODE_OPTIONS");
         var erreurs = "";
