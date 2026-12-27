@@ -19,8 +19,8 @@ const FICHIER: &str = "Open-Space.zip"; // le même nom que dans app/publier.mjs
 pub const PAGE: &str = "https://github.com/CharlesRizzon/open-space/releases/latest"; // la même adresse que dans app/Programme.cs
 const API: &str = "https://api.github.com/repos/CharlesRizzon/open-space/releases/latest";
 const BASE: &str = "https://github.com/CharlesRizzon/open-space/releases/download/";
-/// Ce qu'une version reçue doit contenir, dans « Open Space ». Les mêmes fichiers que dans maj.mjs : une version publiée doit convenir aux deux moteurs tant que l'ancien est installé quelque part.
-pub const ATTENDUS: [&str; 3] = ["Open Space.exe", "moteur/node.exe", "moteur/serveur.mjs"];
+/// Ce qu'une version reçue doit contenir, dans « Open Space ». La 1.0.0, encore en JavaScript, cherche node.exe et serveur.mjs : app/moteur.mjs les y laisse pour elle.
+pub const ATTENDUS: [&str; 2] = ["Open Space.exe", "moteur/moteur.exe"];
 const PREMIERE: Duration = Duration::from_secs(30); // première vérification après l'ouverture
 const ENSUITE: Duration = Duration::from_secs(4 * 3600);
 
@@ -231,8 +231,7 @@ mod essais {
             let s = t.0.join("zip").join(v).join("Open Space");
             effacer(&s).unwrap();
             ecrire(s.join("Open Space.exe"), v);
-            if complet { ecrire(s.join("moteur").join("node.exe"), v); }
-            ecrire(s.join("moteur").join("serveur.mjs"), v);
+            if complet { ecrire(s.join("moteur").join("moteur.exe"), v); }
             ecrire(s.join("moteur").join("NOUVEAUTES.md"), &format!("## {v}\n\nNotes {v}\n"));
             let zip = t.0.join(format!("{v}.zip"));
             lancer(Command::new(systeme("tar.exe")).arg("-a").arg("-cf").arg(&zip).arg("Open Space").current_dir(s.parent().unwrap()), None).unwrap();

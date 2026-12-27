@@ -4,16 +4,16 @@ App Windows qui montre les agents Claude, Codex et Antigravity au travail dans u
 
 ## Fabriquer et installer
 
-Pour la fabriquer, il faut Windows, le SDK .NET 9, Node.js et, la première fois, Internet (.NET vient de nuget.org).
+Pour la fabriquer, il faut Windows, le SDK .NET 9, Rust (avec les outils C++ de Visual Studio), Node.js pour les scripts et, la première fois, Internet (.NET vient de nuget.org, les bibliothèques Rust de crates.io).
 
 1. `app\construire.cmd` fabrique l'app dans `Open Space\`.
 2. `powershell -ExecutionPolicy Bypass -File app\installer.ps1` l'installe dans `%LOCALAPPDATA%\Programs\Open Space` et pose un raccourci sur le Bureau. Il télécharge ensuite Whisper, pour la dictée, s'il n'y est pas déjà ; `Ctrl + C` le remet à plus tard.
 
-`Ouvrir Open Space.cmd` lance la même page dans le navigateur, sans l'app.
+`Ouvrir Open Space.cmd` lance la même page dans le navigateur, sans l'app, avec l'ancien moteur en JavaScript.
 
 ## Sur un autre PC
 
-Télécharger `Open-Space.zip` sur la [page des versions](https://github.com/CharlesRizzon/open-space/releases/latest), le décompresser et lancer `Open Space.exe`. L'app n'est pas signée : au premier lancement, Windows peut demander « Informations complémentaires », puis « Exécuter quand même ». Il faut Windows 10 ou 11 en 64 bits, avec WebView2. .NET et Node.js sont dans le dossier. Whisper, pour la dictée, n'y est pas : l'app le télécharge pendant l'accueil du premier lancement.
+Télécharger `Open-Space.zip` sur la [page des versions](https://github.com/CharlesRizzon/open-space/releases/latest), le décompresser et lancer `Open Space.exe`. L'app n'est pas signée : au premier lancement, Windows peut demander « Informations complémentaires », puis « Exécuter quand même ». Il faut Windows 10 ou 11 en 64 bits, avec WebView2. .NET est dans le dossier. Whisper, pour la dictée, n'y est pas : l'app le télécharge pendant l'accueil du premier lancement.
 
 ## Mises à jour
 
@@ -27,7 +27,9 @@ L'app regarde la dernière version publiée sur GitHub 30 secondes après son ou
 
 1. Ajouter la version en haut de `NOUVEAUTES.md` : `## 1.1.0 · 3 janvier 2027`, puis ce qui change, écrit pour ceux qui s'en servent. C'est le seul endroit où le numéro s'écrit : l'app et la page GitHub le lisent là.
 2. Commiter sur `main` et envoyer.
-3. `node app/publier.mjs` lance les essais, fabrique l'app depuis ce commit et vérifie qu'elle démarre, sans rien envoyer. Avec `--publier`, il l'envoie ensuite sur GitHub, avec les notes. Il faut `gh` connecté.
+3. `node app/publier.mjs` lance les essais, fabrique l'app depuis ce commit et vérifie qu'elle démarre, sans rien envoyer. Compter cinq à dix minutes. Avec `--publier`, il l'envoie ensuite sur GitHub, avec les notes. Il faut `gh` connecté.
+
+La 1.0.0 n'accepte une version que si elle contient `moteur/node.exe` et `moteur/serveur.mjs`. `app/moteur.mjs` les y met donc, vides. Les retirer couperait les mises à jour de ceux qui l'ont encore.
 
 Le dépôt doit être public : sinon GitHub répond qu'il n'y a rien, et personne ne reçoit de mise à jour.
 
@@ -128,7 +130,9 @@ Les délais sont en haut de la partie « Annonces » d'`annonces.mjs`.
 
 ## Essais
 
-`node --test tests/` : les règles de notification, de rattachement à un projet et d'attribution du CPU et du GPU, puis le vrai moteur sur de faux journaux, premier lancement et projets ajoutés compris, dans un dossier jetable. Compter une minute et demie.
+`node --test tests/` : les règles de notification, de rattachement à un projet et d'attribution du CPU et du GPU, puis le vrai moteur sur de faux journaux, premier lancement et projets ajoutés compris, dans un dossier jetable. Compter deux minutes. Ces essais portent sur l'ancien moteur ; avec le chemin d'un `moteur.exe` dans `BUREAU_MOTEUR`, ceux du vrai moteur portent sur lui.
+
+`cargo test --workspace`, dans `moteur/` : les mêmes règles, dans le moteur en Rust.
 
 ## Ouvrir une conversation
 
@@ -304,6 +308,8 @@ Il y a deux modes, et deux thèmes dans chacun. Mode « Fun » : « Geek » et �
 
 ## Où est quoi
 
+L'app se sert du moteur en Rust, dans `moteur/`. Celui en JavaScript (`*.mjs`) reste comme référence : un fichier cité ici, comme `conso.mjs`, a son équivalent du même nom, `conso.rs`, et celui de `serveur.mjs` est partagé entre les fichiers de `moteur/src/`. Un réglage changé seulement dans le `.mjs` ne change rien dans l'app.
+
 - `serveur.mjs` : lit les sessions de Claude, de Codex et d'Antigravity, et mesure leur contexte.
 - `antigravity.mjs` : lit les conversations d'Antigravity et les traduit dans la forme de celles de Claude.
 - `travail.mjs`, `lanceur.js` : nouvelle tâche, file d'attente, absence, suivi d'Unreal.
@@ -334,6 +340,8 @@ Il y a deux modes, et deux thèmes dans chacun. Mode « Fun » : « Geek » et �
 - `serieux.js`, `serieux.css` : le mode Sérieux, et les couleurs de Light et de Dark.
 - `maj.mjs`, `maj.js`, `maj.css` : la mise à jour et la fenêtre « Nouveautés ».
 - `NOUVEAUTES.md` : le numéro de version et les notes.
+- `moteur/` : le moteur en Rust. Ses règles d'écriture sont dans `moteur/CONVENTIONS.md`.
+- `app/moteur.mjs` : fabrique le moteur pour l'app, et rassemble ses licences.
 - `app/publier.mjs` : fabrique et publie une version.
 - `sons/` : les sons de notification, fabriqués par calcul pour l'app.
 - `tests/` : les essais.
@@ -345,4 +353,4 @@ Les réglages restent dans `%LOCALAPPDATA%\LeBureau`, l'ancien nom de l'app. La 
 
 ## Licence
 
-Open Space est sous [licence MIT](LICENSE). L'app fabriquée contient aussi Node.js, .NET et WebView2, chacun sous sa licence : les textes sont dans son dossier `licences`. Ceux de WebView2 sont dans `app/lib/`, les autres sont copiés pendant la fabrication.
+Open Space est sous [licence MIT](LICENSE). L'app fabriquée contient aussi .NET, WebView2 et des bibliothèques Rust, chacun sous sa licence : les textes sont dans son dossier `licences`. Ceux de WebView2 sont dans `app/lib/`, les autres sont copiés pendant la fabrication.

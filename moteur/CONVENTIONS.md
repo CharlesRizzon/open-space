@@ -14,10 +14,8 @@ Port fidèle du moteur JavaScript (`../*.mjs`). La page ne change pas : mêmes a
 
 - `cargo build --release` donne `target/release/moteur.exe`, qui sert la page du premier dossier parent contenant `index.html`.
 - `cargo test --workspace` lance les essais unitaires. `node` doit être dans le PATH pour les faux agents.
-- Les essais du vrai moteur (`moteur`, `projets`, `antigravity`, `depart` et `repondre` dans `../tests`) visent ce programme si `BUREAU_MOTEUR` donne son chemin, sinon `serveur.mjs`. Un essai de `projets` suppose que le dossier du dépôt n'est pas un worktree.
+- Les essais du vrai moteur (`moteur`, `projets`, `antigravity`, `depart` et `repondre` dans `../tests`) visent ce programme si `BUREAU_MOTEUR` donne son chemin, sinon `serveur.mjs`. Un essai de `projets` échoue dans un dossier `.claude/worktrees`.
 
 ## L'app avec ce moteur
 
-`app\construire.cmd rust` fabrique une copie dans `Open Space Rust\`, sans Node. `Essayer Open Space Rust.cmd` l'ouvre à côté de la vraie app, avec ses propres réglages. L'app lance `moteur\moteur.exe` s'il est là, sinon `node.exe serveur.mjs`.
-
-Avant de la publier : la 1.0.0 refuse une version sans `moteur/node.exe` et `moteur/serveur.mjs` (`maj.mjs`), et les licences des bibliothèques Rust doivent être jointes.
+`app\construire.cmd` appelle `app/moteur.mjs`, qui fabrique `moteur.exe` sans dépendance à installer ni chemin de ce PC, et rassemble les licences des bibliothèques.

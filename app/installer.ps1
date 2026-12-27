@@ -23,5 +23,5 @@ if (Test-Path $epingle) { $e = $shell.CreateShortcut($epingle); $e.IconLocation 
 Write-Host "INSTALLE $cible"
 Write-Host "RACCOURCI $lien"
 # La dictee en dernier : si elle echoue ou si on l'arrete, l'app est deja installee.
-& (Join-Path $cible 'moteur\node.exe') (Join-Path $cible 'moteur\dictee.mjs') installer
+& (Join-Path $cible 'moteur\moteur.exe') installer-dictee
 exit 0
