@@ -69,7 +69,7 @@ const decor = () => piece({ socle: ['#9fb0c0', '#5a6d80', '#47586a'], sol: '#c3c
 });
 HABITS.station = { claire: true, ombre: ['#0e1c2c', .5], nuit: ['#0a1a42', .24], jour: ['#ffffff', 0], ciel: [['#141d3d', '#1b2046', '#1d2c52'], ['#04060f', '#070a18', '#0a1022']], fumee: '#7f91a3', vapeur: 'rgba(110,135,158,.7)', absent: 'En orbite', coiffes: ['bulle', 'cosmonaute', 'antennes', 'casque', 'bulle', 'antenne'],
   verre: { fond: 'rgba(16,26,39,.95)', ombre: 'rgba(3,7,14,.55)', texte: '#f0f8fd', doux: '#a9c0d3', puce: '#c5d9e8', rail: 'rgba(220,240,255,.18)', fini: '#7fe3b8', lien: '#2f6f96' },
-  horloge: { z: 3.06, pieds: '#7a8c9e', cadre: ['#ffffff', '#a9b9c8'], ecran: ENCRE_, chiffre: '#7fdcff', eteint: '#22364a', neon: true, date: '#d6ecf8' },
+  horloge: { z: 3.06, genre: 'neon', r: 22, boitier: [COQUE[0], '#ffffff', '#8fa1b3'], ecran: ENCRE_, chiffre: '#7fdcff', date: '#d6ecf8' },
   tenue: k => ({ vif: k, pull: ['#f6fafc', '#a3b4c5', '#ffffff'], jean: ['#e6edf3', '#93a6b8'] }), costume: combinaison, dos: sac, tasse: gobelet,
   loisir(dort) { if (dort) return; forme(rr(-30, 76, 60, 42, 7), '#ffffff', '#a9b9c8', -3, -3); plein(rr(-25, 81, 50, 32, 4), '#10243a'); terre(-8, 97, 11); ligne('M10 90 h11 M10 97 h11 M10 104 h7', 2.6, BLEU); },
   autour(w, h) { for (let i = 0; i < w * h / 3800; i++) plein(rond(au('e', i) * w, au('e', i + 'y') * h, .5 + au('e', i + 'r') ** 3 * 1.5), ['#ffffff', '#bfe0ff', '#ffe6c4'][i % 3], .25 + au('e', i + 'a') * .65); g.globalAlpha = .8; terre(w * .95, h * 1.06, Math.min(w, h) * .32, .35); },

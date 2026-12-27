@@ -128,12 +128,17 @@ fn fichier(url: &str) -> Option<(String, &'static str)> {
     if nom.strip_suffix(".js").is_some_and(|n| scripts.contains(&n)) { return Some((nom.into(), "text/javascript")); }
     matches!(nom, "maj.css" | "fil.css" | "habits.css" | "serieux.css" | "reglages.css").then(|| (nom.into(), "text/css"))
 }
-/// La page est affichée : c'est le moment de mesurer, sans la faire attendre.
+/// La page est affichée : c'est le moment de mesurer, sans la faire attendre longtemps.
 fn mesurer() {
     conso::regarder();
     quota::relever_claude(&CLAUDE, |q| moteur().s().v["quotaClaude"] = q);
     let l: Vec<git::Projet> = moteur().liste_projets().iter().map(|p| git::Projet { nom: p.nom.clone(), dossier: p.dossier.clone() }).collect();
-    std::thread::spawn(move || git::relever_git(&l, js::maintenant()));
+    let (dire, rendu) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        if git::relever_git(&l, js::maintenant()) { moteur().dernier.t = 0; } // le relevé gardé ne le sait pas encore
+        let _ = dire.send(());
+    });
+    let _ = rendu.recv_timeout(std::time::Duration::from_millis(300)); // un commit tout juste fait est dans cette réponse ; si Git traîne, il sera dans la suivante
 }
 /// Les projets à l'écran d'abord : ils gardent leur couleur.
 fn a_colorer(vus: impl Iterator<Item = String>, suite: impl Iterator<Item = String>) -> Vec<String> {

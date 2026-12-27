@@ -120,7 +120,7 @@ Un clic sur un personnage, ou « Suivre » sur une ligne « En cours », montre 
 
 En haut à gauche : seulement les projets qui ont des commits à envoyer vers leur dépôt distant (GitHub ou autre), et leur nombre. Rien à envoyer nulle part : le bloc disparaît. Au survol, la branche. Les dépôts rangés côte à côte dans un projet sont additionnés, les copies de travail n'y sont pas. Seule la branche ouverte compte, même jamais envoyée.
 
-Relu chaque minute au plus, fenêtre affichée. Lecture seule, sans bloquer Git pour les agents (`moteur/archives/src/git.rs`).
+Fenêtre affichée, un commit, un envoi ou un changement de branche est vu en quelques secondes, et dès que la fenêtre revient. Le nombre se fonde sur ce que ce PC sait du dépôt distant : Open Space ne l'interroge pas. Lecture seule, sans bloquer Git pour les agents (`moteur/archives/src/git.rs`).
 
 ## Journal de la semaine
 
@@ -272,7 +272,7 @@ Il repart 3 minutes après le dernier contrôle ou refus (`RONDE`, dans `moteur/
 
 ## Horloge
 
-Chaque pièce a une horloge numérique au mur, avec l'heure et la date du PC. Dans la grande salle, elle est posée sur le mur et grandit avec la pièce, pour que les bulles ne la cachent pas. Sa place est dans `placeHorloge` (`bureau.js`), son dessin dans `horloge` (`dessin.js`), avec les couleurs de chaque thème.
+Chaque pièce a une horloge au mur, avec l'heure et la date du PC. Son style suit le thème : néon pour Geek et Station, volets pour Bureau, tubes pour Usine, chiffres peints pour les autres. Dans la grande salle, elle est posée sur le mur et grandit avec la pièce, pour que les bulles ne la cachent pas. Sa place est dans `placeHorloge` (`bureau.js`), son dessin dans `horloge` et `CADRANS` (`dessin.js`), avec les réglages `horloge` de chaque thème.
 
 Dans Geek, la pièce vit un peu : les néons ont de brefs faux contacts, la guirlande de la chambre alterne, des fenêtres de la ville s'allument et s'éteignent, les serveurs clignotent, et le chat regarde autour de lui, remue la queue, s'endort et bâille (`decorVivant` et `vieChat`, dans `bureau.js`). Rien de tout cela ne bouge, feu compris, si Windows demande de réduire les animations.
 
