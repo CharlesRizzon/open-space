@@ -1,7 +1,7 @@
-// Mode « Sérieux » : ni pièce ni personnages. Un logiciel de travail : les vues à gauche, toutes les conversations dans un tableau.
+// Mode « Sérieux » : ni pièce ni personnages. Un poste de contrôle : les vues à gauche, ce qui t'attend en cartes, le reste dans un tableau.
 // Chargé avant bureau.js, qui garde la main : mêmes listes, mêmes gestes. Ici, seulement la forme des lignes, les vues et les mesures. Les couleurs et la mise en page sont dans serieux.css.
 let SERIEUX = false, veilleVue = [], vueListe = '', listesVues = [], vuesDessinees = '';
-const COLONNES = ['', 'Conversation', 'Activité', 'Avancement', 'Depuis'], VUES = ['À traiter', 'En cours', 'À lancer', 'Terminé', 'Plus tard', 'En pause'];
+const COLONNES = ['', 'Conversation', 'Projet', 'Activité', 'Avancement', 'Charge', 'Depuis'], VUES = ['À traiter', 'En cours', 'À lancer', 'Terminé', 'Plus tard', 'En pause'];
 const navVues = elt('nav', 'x-seul'), entetes = elt('div', 'x-seul', ...COLONNES.map(t => elt('span', '', t))), videVue = elt('p', 'x-seul', 'Rien dans cette liste.'), grille = elt('div', ''), detail = elt('section', 'x-seul'), detailCorps = elt('div', 'x-d-corps');
 navVues.id = 'x-vues'; navVues.setAttribute('aria-label', 'Listes'); entetes.id = 'x-entetes'; entetes.setAttribute('aria-hidden', 'true'); videVue.id = 'x-vide'; videVue.hidden = true; grille.id = 'x-table'; detail.id = 'x-detail'; detail.hidden = true; detail.setAttribute('aria-label', 'Détail');
 const dessinIcone = d => { const m = document.createElement('template'); m.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`; return m.content.firstChild; }, CERCLE = 'M12 4a8 8 0 1 0 0 16a8 8 0 0 0 0-16z';
@@ -11,7 +11,8 @@ const ETATS = { question: ['Te demande', 'M5 5.500h14v10.500h-7.500L8 19.500V16H
 const etatLigne = x => / panne$/.test(x.k) ? 'panne' : x.gestes.some(([g]) => g === 'annuler') ? 'tard' : x.mode === 'appel' ? 'question' : /fini|fait/.test(x.k) ? 'fini' : x.mode === 'ouverts' ? 'cours' : 'pause';
 const ICONES_GESTES = { lire: 'M5 6h14M5 10.500h14M5 15h9', repondre: 'M5 5.500h14v10.500h-7.500L8 19.500V16H5z', tardVu: ETATS.tard[1], vu: ETATS.fini[1], retirer: 'M7 7l10 10M17 7L7 17', annuler: 'M9 5L5 9l4 4M5 9h9a5 5 0 0 1 0 10h-3' };
 const boutonChercher = elt('button', 'x-seul', dessinIcone('M11 5a6 6 0 1 0 0 12a6 6 0 0 0 0-12zM15.500 15.500L20 20'), elt('span', '', 'Chercher dans les conversations'), elt('kbd', '', 'Ctrl + K')); boutonChercher.id = 'x-chercher';
-boutonChercher.addEventListener('click', () => parId('ouvrir-recherche').click()); parId('panneau').before(boutonChercher);
+boutonChercher.addEventListener('click', () => parId('ouvrir-recherche').click()); 
+const titreVue = elt('p', 'x-seul'); titreVue.id = 'x-titre'; titreVue.hidden = true; parId('bilan').after(titreVue); parId('panneau').querySelector('header').append(boutonChercher); // la vue choisie prend la place du titre
 parId('camera').append(navVues); parId('absence').before(grille); grille.append(parId('absence'), entetes, parId('listes'), videVue); parId('projets').append(detail);
 
 // Les cellules d'une ligne. Toutes les lignes ont la même forme ; le reste est dans le détail, à droite.
@@ -55,7 +56,7 @@ function mesurer(agents) {
   for (const b of [...parId('listes').querySelectorAll('.corps'), ...(detail.hidden ? [] : [detail])]) {
     const a = agents.find(a => a.id === b.dataset.id), actif = a && a.etat !== 'pause', v = actif && a.avancement, c = actif && a.conso, charge = c ? [c.cpu && `CPU ${c.cpu} %`, c.gpu && `GPU ${c.gpu} %`].filter(Boolean).join(' · ') : '', log = actif ? (a.logiciels || []).map(l => l.nom + (l.quoi ? ` : ${l.quoi.toLowerCase()}` : '')).join(', ') : '';
     ecrire(b.querySelector('.x-mesure'), JSON.stringify([v, charge]), () => {
-      const r = []; if (v) { const j = elt('i'); j.style.setProperty('--part', v.pct + '%'); const x = elt('span', 'x-avance', j, `${v.fait}/${v.total}`); x.title = `${v.fait} étapes finies sur ${v.total}`; r.push(x); }
+      const r = []; if (v) { const j = elt('i'); j.style.setProperty('--part', v.pct + '%'); if (v.total <= 12) j.style.setProperty('--n', v.total); const x = elt('span', 'x-avance', j, `${v.fait}/${v.total}`); x.title = `${v.fait} étapes finies sur ${v.total}`; r.push(x); }
       if (charge) { const x = elt('span', 'x-charge' + (c.premier ? ' premier' : ''), charge); x.title = c.quoi || ''; r.push(x); } return r;
     });
     ecrire(b.querySelector('.x-log'), log, () => [log]);
@@ -67,7 +68,8 @@ function dessinerVues(listes = listesVues) {
   const neuves = listes !== listesVues; listesVues = listes; if (!SERIEUX) return; if (neuves) { detailler(listes); alleger(); }
   const nombres = new Map(listes.map(([t, l, , n = l.length]) => [t, n])); nombres.set('À lancer', travailVu.file.length);
   for (const s of parId('listes').querySelectorAll(':scope > section')) s.classList.toggle('x-cache', !!vueListe && (s.id === 'notes' ? 'À lancer' : s.dataset.liste) !== vueListe);
-  entetes.hidden = vueListe === 'À lancer'; videVue.hidden = vueListe ? nombres.get(vueListe) > 0 : [...nombres.values()].some(n => n);
+  entetes.hidden = /^À (lancer|traiter)$/.test(vueListe) || !listes.some(([t, l]) => t !== 'À traiter' && l.length); grille.classList.toggle('x-une', !!vueListe); titreVue.hidden = !vueListe; titreVue.replaceChildren(vueListe, elt('span', '', String(nombres.get(vueListe) || '')));
+  videVue.hidden = vueListe ? nombres.get(vueListe) > 0 : [...nombres.values()].some(n => n);
   const cle = JSON.stringify([vueListe, [...nombres]]); if (cle === vuesDessinees) return; vuesDessinees = cle; const foyer = navVues.contains(document.activeElement) && document.activeElement.dataset.vue;
   navVues.replaceChildren(...['', ...VUES].map(t => { const b = elt('button', t === 'À traiter' && nombres.get(t) ? 'appel' : '', dessinIcone(ICONES_VUES[t]), elt('span', '', t || 'Tout'), t && elt('b', '', String(nombres.get(t) || ''))); b.dataset.vue = t; b.setAttribute('aria-pressed', t === vueListe); return b; }));
   if (foyer !== false) navVues.querySelector(`[data-vue="${foyer}"]`)?.focus();

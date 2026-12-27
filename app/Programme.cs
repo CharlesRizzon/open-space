@@ -92,8 +92,8 @@ sealed class Fenetre : Form
     // Barre de titre, bord et fond de la fenêtre, selon le thème choisi dans la page
     void Habiller(string choix)
     {
-        theme = choix; bool light = choix == "light", clair = choix == "office" || light, dark = choix == "dark"; var fond = light ? Color.FromArgb(248, 250, 253) : clair ? Color.FromArgb(230, 235, 240) : dark ? Color.FromArgb(19, 19, 20) : Fond; BackColor = fond; vue.DefaultBackgroundColor = fond;
-        int sombre = clair ? 0 : 1, barre = ColorTranslator.ToWin32(fond), bord = ColorTranslator.ToWin32(light ? Color.FromArgb(196, 199, 197) : clair ? Color.FromArgb(154, 165, 177) : dark ? Color.FromArgb(68, 71, 70) : Color.FromArgb(143, 91, 255));
+        theme = choix; bool light = choix == "light", clair = choix == "office" || light, dark = choix == "dark"; var fond = light ? Color.FromArgb(237, 241, 241) : clair ? Color.FromArgb(230, 235, 240) : dark ? Color.FromArgb(15, 20, 22) : Fond; BackColor = fond; vue.DefaultBackgroundColor = fond;
+        int sombre = clair ? 0 : 1, barre = ColorTranslator.ToWin32(fond), bord = ColorTranslator.ToWin32(light ? Color.FromArgb(169, 183, 184) : clair ? Color.FromArgb(154, 165, 177) : dark ? Color.FromArgb(74, 90, 94) : Color.FromArgb(143, 91, 255));
         DwmSetWindowAttribute(Handle, 20, ref sombre, 4); DwmSetWindowAttribute(Handle, 35, ref barre, 4); DwmSetWindowAttribute(Handle, 34, ref bord, 4);
     }
 
