@@ -53,6 +53,7 @@ impl<T: Journal> Cache<T> {
 
 // ---------- Claude ----------
 fn fichier_de(v: &Value) -> String { if v.vrai() { js::nom_de(&v.texte()).into() } else { String::new() } }
+const PLAN: &str = "Attend ta validation du plan";
 pub fn action_claude(nom: &str, i: &Value) -> Action {
     let f = || fichier_de(if i["file_path"].vrai() { &i["file_path"] } else { &i["notebook_path"] });
     let court = |s: &str| court(s, 90);
@@ -68,7 +69,7 @@ pub fn action_claude(nom: &str, i: &Value) -> Action {
         "WebSearch" | "WebFetch" => ("web", "Cherche sur le web".into()),
         "Agent" | "Task" | "Workflow" => ("equipe", court(&format!("Délègue : {}", ou(quoi, "une tâche")))),
         "AskUserQuestion" => ("attend", "Te pose une question".into()),
-        "ExitPlanMode" => ("attend", "Attend ta validation du plan".into()),
+        "ExitPlanMode" => ("attend", PLAN.into()),
         n if n.ends_with("__start_session") && i["initiation"] == "offer" => ("attend", "Te propose une nouvelle session".into()),
         n if motif!("browser|chrome", "i").test(n) => ("web", "Pilote le navigateur".into()),
         n if motif!("computer-use", "i").test(n) => ("terminal", "Pilote l'ordinateur".into()),
@@ -121,7 +122,13 @@ pub struct FinClaude {
     pub dernier: String, // le numéro de son dernier message : la boîte de l'app le cite
     boite: Option<(String, String)>, // la boîte à boutons qu'il a demandée : numéro de l'appel, question
 }
-impl FinClaude { pub fn carte(&self) -> Option<String> { self.boite.as_ref().map(|b| b.1.clone()) } }
+impl FinClaude {
+    pub fn carte(&self) -> Option<String> { self.boite.as_ref().map(|b| b.1.clone()) }
+    /// Ce qu'attend une session arrêtée sur toi, d'après son dernier outil. Un autre outil, encore sans résultat, attend ton accord.
+    pub fn attendu(&self) -> &'static str {
+        if self.action.0 == "attend" { if self.action.1 == PLAN { "plan" } else { "question" } } else if self.en_cours.is_empty() { "question" } else { "accord" }
+    }
+}
 impl Journal for FinClaude {
     fn suffit(&self) -> bool { self.ctx != 0 && self.plan != Plan::Inconnu }
     fn analyser(evts: &[Value], complet: bool, prec: Option<&Self>) -> Option<Self> {

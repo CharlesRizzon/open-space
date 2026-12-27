@@ -24,7 +24,7 @@
     <Reference Include="lib\Microsoft.Web.WebView2.Core.dll" />
     <Reference Include="lib\Microsoft.Web.WebView2.WinForms.dll" />
     <None Include="lib\WebView2Loader.dll" Link="WebView2Loader.dll" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\memoire.js;..\medias.js;..\bilan.js;..\changements.js;..\repondre.js;..\lire.js;..\fil.js;..\fil.css;..\dictee.js;..\veille.js;..\semaine.js;..\onglets.js;..\lanceur.js;..\accueil.js;..\recherche.js;..\index.html;..\bureau.js;..\actions.js;..\dessin.js;..\chats.js;..\office.js;..\habits.js;..\habits.css;..\taverne.js;..\station.js;..\jardin.js;..\ile.js;..\usine.js;..\serieux.js;..\serieux.css;..\reglages.js;..\reglages.css" LinkBase="moteur" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\memoire.js;..\medias.js;..\bilan.js;..\changements.js;..\repondre.js;..\lire.js;..\fil.js;..\fil.css;..\dictee.js;..\veille.js;..\semaine.js;..\onglets.js;..\lanceur.js;..\accueil.js;..\recherche.js;..\index.html;..\bureau.js;..\actions.js;..\dessin.js;..\chats.js;..\office.js;..\habits.js;..\habits.css;..\taverne.js;..\station.js;..\jardin.js;..\ile.js;..\usine.js;..\signaux.js;..\serieux.js;..\serieux.css;..\reglages.js;..\reglages.css" LinkBase="moteur" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\maj.js;..\maj.css;..\NOUVEAUTES.md" LinkBase="moteur" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\apercus\*.png" LinkBase="moteur\apercus" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\sons\*.wav" LinkBase="moteur\sons" CopyToOutputDirectory="PreserveNewest" />

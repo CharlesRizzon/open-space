@@ -191,7 +191,7 @@ impl Moteur {
                 let a = &mut agents[*i.get_or_insert(dernier)];
                 a.arretable = true;
                 a.lien = if a.etat == "pause" { lien_de(&l) } else { String::new() };
-                if let Some(d) = repondre::accord_de(&l.id, false) { a.mettre("attend", "attend", d["titre"].s()); a.depuis = d["t"].n(); }
+                if let Some(d) = repondre::accord_de(&l.id, false) { a.mettre("attend", "attend", d["titre"].s()); (a.depuis, a.demande) = (d["t"].n(), Some("accord")); }
                 else if (l.reponse || l.direct) && a.etat == "attend" { a.mettre("travail", "pense", "Lit ton choix"); } // sa session dit encore qu'il attend
                 continue;
             }

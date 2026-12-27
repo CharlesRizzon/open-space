@@ -22,6 +22,17 @@ test('le jour et la nuit suivent le soleil, été comme hiver', () => {
   } finally { if (avant === undefined) delete process.env.TZ; else process.env.TZ = avant; }
 });
 
+test("chaque blocage a sa pose, et l'attente se voit après 10 puis 30 minutes", () => {
+  const lire = f => fs.readFileSync(path.join(import.meta.dirname, '..', f), 'utf8'), { patience, poseSignal, enPanne, VISAGES, ICONES_SIGNAL, aLeurPoste } = vm.runInNewContext(`const JAUNE = '';${lire('signaux.js').replace("'use strict';", '')};${lire('bureau.js').match(/^function aLeurPoste[\s\S]*?^}/m)[0]};({ patience, poseSignal, enPanne, VISAGES, ICONES_SIGNAL, aLeurPoste })`);
+  const now = 1e12, a = (min, x) => ({ etat: 'attend', signal: 'question', depuis: now - min * 60000, ...x });
+  assert.deepEqual([0, 9, 10, 29, 30, 600].map(m => patience(a(m), now)), [0, 0, 1, 1, 2, 2]); assert.equal(patience(a(600, { signal: 'panne' }), now), 0, 'une panne ne s\'impatiente pas'); assert.equal(patience(a(600, { etat: 'travail' }), now), 0); assert.equal(patience(a(0, { depuis: 0 }), now), 0, 'heure inconnue');
+  assert.equal(poseSignal(a(12, { signal: 'plan' }), now, true), 'plan|1|m'); assert.ok(enPanne(a(1, { signal: 'coupe' })) && !enPanne(a(1)));
+  for (const s of ['question', 'accord', 'plan', 'panne', 'coupe']) assert.ok(ICONES_SIGNAL[s], s); assert.ok(VISAGES.croix && VISAGES.eteint);
+  const agents = [{ id: 'a', etat: 'attend', demande: 'accord' }, { id: 'b', etat: 'attend' }, ...'cdef'.split('').map(id => ({ id, etat: 'pause' }))], q = (id, x) => ({ id, type: 'question', t: 1, ...x });
+  const signal = Object.fromEntries(aLeurPoste(agents, [q('c', { panne: true }), q('d', { panne: true, coupe: true }), q('e', { accord: {} }), q('f'), q('partie', { panne: true })]).map(x => [x.id, x.signal]));
+  assert.deepEqual(signal, { a: 'accord', b: 'question', c: 'panne', d: 'coupe', e: 'accord', f: 'question', partie: 'panne' });
+});
+
 // La mise en forme de la page, avec de faux éléments : ce qu'on teste est l'arbre produit.
 const elt = (n, k, ...c) => { const x = { n, childNodes: [], append(...l) { this.childNodes.push(...l); } }; x.append(...c.filter(v => v !== null && v !== undefined && v !== false && v !== '')); return x; };
 const code = fs.readFileSync(path.join(import.meta.dirname, '..', 'lire.js'), 'utf8').split('// ---------- La fenêtre')[0].replace(/^const lecture = .*$/m, ''), { miseEnForme } = vm.runInNewContext(code + ';({ miseEnForme })', { elt });

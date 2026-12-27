@@ -55,6 +55,8 @@ test('le moteur distingue fin, interruption, erreur et arrêt brutal', { timeout
   const cloture = (id, input, rendu = 'Shown in the next-step box.') => { const o = outil(55); o.message.content[0] = { type: 'tool_use', id: 'w', name: 'mcp__ccd_turn__wrap_up', input }; ecrire(journal(id), [moi('Vas-y', 60), o, { type: 'user', timestamp: h(54), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'w', content: [{ type: 'text', text: rendu }] }] } }, dit('Tout est prêt.', 50)]); session(id, vivant(), 'idle'); }, choix = [{ label: 'Oui' }];
   cloture('bilan-carte', { recap: 'Prêt.', ask: 'Je lance ?', actions: choix }); cloture('bilan-seul', { recap: 'Prêt.' }); cloture('bilan-archive', { recap: 'Prêt.', ask: "J'archive ?", actions: [{ action: 'archive' }] }); cloture('bilan-refuse', { recap: 'Prêt.', ask: 'Je lance ?', actions: choix }, 'Not shown: x');
   ecrire(journal('fini-vieux'), [moi('Vas-y', 1300), dit('Tout est fait.', 1200)]); session('fini-vieux', vivant(), 'idle');
+  // arrêtés sur l'utilisateur : une question, un plan, et une commande qui attend son accord
+  for (const [id, nom] of [['pose', 'AskUserQuestion'], ['planifie', 'ExitPlanMode'], ['demande', 'Bash']]) { const o = outil(30); o.message.content[0].name = nom; ecrire(journal(id), [moi('Vas-y', 60), o]); session(id, vivant(), 'waiting'); }
   // sans dossier : l'une travaille dans ce projet, avec un sous-agent, et en a lancé une autre ; la dernière ne touche à aucun projet
   const ici = path.join(import.meta.dirname, '..'), g = vivant(), i = vivant(), k = vivant(), geste5 = Array.from({ length: 5 }, () => { const o = outil(30); o.message.content[0].input.command = `ls "${ici}"`; return o; });
   ecrire(journal('ailleurs'), [moi('Vas-y', 60), ...geste5]); session('ailleurs', g, 'busy'); fs.mkdirSync(path.join(claude, 'projects', 'p', 'ailleurs', 'subagents'), { recursive: true }); ecrire(path.join(claude, 'projects', 'p', 'ailleurs', 'subagents', 'agent-aide.jsonl'), [moi('Mission', 50), outil(20)]);
@@ -79,6 +81,7 @@ test('le moteur distingue fin, interruption, erreur et arrêt brutal', { timeout
   assert.equal(r.agents.find(x => x.nom === 'cx-carte').etat, 'attend'); assert.equal(T('bientot'), undefined, "on laisse à l'app le temps de dessiner ses boutons"); boite('bientot', 'Je publie donc ?');
   assert.ok(await jusque(async () => (await tache('bientot'))?.texte === 'Je publie donc ?', 10), 'ses boutons arrivent');
   for (const n of ['sans-boutons', 'vieux-boutons', 'bilan-seul', 'bilan-archive', 'bilan-refuse']) await geste('claude:' + n, 'vu'); r = await releve(); // la zone AFK n'a que neuf places
+  assert.deepEqual(['pose', 'planifie', 'demande', 'refuse'].map(n => { const a = r.agents.find(x => x.nom === n); return [a.etat, a.demande, n === 'refuse' ? '' : a.action]; }), [['attend', 'question', 'Te pose une question'], ['attend', 'plan', 'Attend ta validation du plan'], ['attend', 'accord', 'Attend ton accord'], ['travail', undefined, '']]);
   assert.ok(codexVu, 'Codex lu'); assert.equal(T('cx-fini').type, 'fini'); assert.equal(T('cx-interrompu'), undefined); assert.equal(T('cx-coupe').coupe, true); assert.match(T('cx-muet').texte, /Aucun signe/);
   assert.ok(r.agents.every(x => !('journal' in x) && !('coupe' in x)), 'aucun chemin envoyé à la page');
   assert.ok(!JSON.stringify(r).includes('Projets'));
