@@ -13,7 +13,7 @@ function ligneFil(e) {
 function dessinerFil() {
   const f = filVu, q = lesTaches.find(q => q.id === filDe), a = derniers.find(a => a.id === filDe), bas = lectureCorps.scrollHeight - lectureCorps.scrollTop - lectureCorps.clientHeight < 60, actif = f.ici || a && a.etat !== 'pause';
   const dits = f.entrees.filter(e => e.k === 'moi').slice(-8).map(e => e.texte.trim()); filEchos = filEchos.filter(t => !dits.includes(t));
-  parId('i-info').replaceChildren(elt('span', 'proj', a?.projet || q?.projet || ''), ` · ${nomIA(filDe.split(':')[0])} · ${f.accord ? 'Attend ton accord' : actif ? a?.action || 'Démarre' : q ? `${q.panne ? panneDe(q) : q.type === 'question' ? 'Te demande' : 'Fini'} · ${passe(heure() - q.t)}` : 'En pause'}`);
+  parId('i-info').replaceChildren(elt('span', 'proj', a?.projet || q?.projet || ''), ` · ${nomIA(filDe.split(':')[0])} · ${f.accord ? 'Attend ton accord' : actif ? a?.action || 'Démarre' : q ? `${q.panne ? panneDe(q) : q.type === 'question' ? 'Te demande' : q.attente ? 'En attente' : 'Fini'} · ${passe(heure() - q.t)}` : 'En pause'}`);
   if (a?.nom || q?.nom) parId('i-titre').textContent = a?.nom || q.nom;
   filTete.hidden = !f.avant; filTete.textContent = 'Le début est dans son app.';
   const cles = f.entrees.map(e => JSON.stringify(e)); let n = 0; while (n < cles.length && cles[n] === filDessine[n]) n++;
