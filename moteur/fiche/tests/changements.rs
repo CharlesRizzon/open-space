@@ -111,7 +111,9 @@ fn antigravity_ses_retouches_passent_par_la_meme_porte() {
         json!({ "type": "GENERIC", "step_index": 2, "content": "Applied 1 edits" }),
     ];
     let s: String = l.into_iter().enumerate().map(|(i, e)| { let mut l = json!({ "created_at": format!("2026-12-27T10:00:0{i}Z") }); l.as_object_mut().unwrap().extend(e.as_object().unwrap().clone()); format!("{l}\n") }).collect();
-    let c = changements(&[lire_tour(&d.poser("g.jsonl", s), "antigravity", false, P).unwrap()], &[P.into()]);
+    let tour = lire_tour(&d.poser("g.jsonl", s), "antigravity", false, P).unwrap();
+    assert!(tour.fichiers.iter().all(|f| f.cwd == P)); // son journal ne dit pas le dossier
+    let c = changements(&[tour], &[P.into()]);
     assert_eq!(vu(&c["fichiers"][0]), json!([[[" a|0|0", "-b|0|0", "+c|0|0"]]]));
 }
 

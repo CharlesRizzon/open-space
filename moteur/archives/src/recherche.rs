@@ -14,7 +14,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Mutex, MutexGuard};
 use std::thread::JoinHandle;
 
-const VERSION: i64 = 1; // la même que dans recherche.mjs : les deux moteurs partagent l'index
+const VERSION: i64 = 1; // à augmenter quand la forme de l'index change : il est alors refait
 const BLOC: u64 = 4 * 1024 * 1024;
 const LIGNE_MAX: usize = 8 * 1024 * 1024;
 const MIN: i64 = 60_000;

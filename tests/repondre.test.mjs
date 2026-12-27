@@ -8,7 +8,6 @@ import { spawn } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as dormir } from 'node:timers/promises';
 import { MOTEUR } from './lancer.mjs';
-import { modeClaude, bacCodex, demandeClaude, demandeCodex } from '../repondre.mjs';
 
 const D = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'open-space-repondre-'))), claude = path.join(D, 'claude'), codex = path.join(D, 'codex'), donnees = path.join(D, 'donnees'), projet = path.join(D, 'Clients', 'Acme'), faux = path.join(D, 'faux.mjs'), procs = [];
 for (const d of [path.join(claude, 'sessions'), path.join(claude, 'projects', 'p'), codex, donnees, projet]) fs.mkdirSync(d, { recursive: true });
@@ -47,21 +46,6 @@ const lire = async u => (await fetch(`http://localhost:${port}/api/${u}`)).json(
 const jusque = async f => { let r; for (const fin = Date.now() + 30_000; Date.now() < fin; await dormir(300)) { r = f(await lire('agents')); if (r) return r; } assert.fail('rien après 30 s : ' + f); }, recus = () => { try { return fs.readFileSync(path.join(D, 'recu.jsonl'), 'utf8').trim().split('\n').map(x => JSON.parse(x)); } catch { return []; } };
 const tache = (r, id) => r.taches.find(t => t.id === id), agent = (r, id) => r.agents.find(a => a.id === id);
 test.after(async () => { for (const p of procs) p.kill(); await dormir(800); fs.rmSync(D, { recursive: true, force: true, maxRetries: 5 }); });
-
-test('jamais plus de droits que la conversation, ni sans limites', () => {
-  assert.deepEqual(['default', 'plan', 'auto', 'acceptEdits', 'bypassPermissions', 'nouveau', undefined].map(modeClaude), ['manual', 'plan', 'auto', 'acceptEdits', 'acceptEdits', 'manual', 'manual']);
-  assert.equal(bacCodex('{"type":"read-only"}'), 'read-only'); assert.equal(bacCodex('{"type":"managed","entries":[{"access":"read"}]}'), 'read-only'); assert.equal(bacCodex('{"entries":[{"access":"read"},{"access":"write"}]}'), 'workspace-write'); assert.equal(bacCodex('{"type":"danger-full-access"}'), 'workspace-write'); assert.equal(bacCodex(null), 'read-only');
-});
-
-test("une demande ne s'accepte sur la carte que si elle y est entière", () => {
-  assert.deepEqual([demandeClaude('Bash', { command: 'npm test' }).titre, demandeClaude('Bash', { command: 'npm test' }).entier], ['Ton accord pour lancer : npm test', true]);
-  for (const command of ['npm test\nrm -rf /', 'a'.repeat(200)]) { const d = demandeClaude('Bash', { command }); assert.equal(d.entier, false); assert.ok(d.detail.includes(command)); }
-  assert.equal(demandeClaude('Bash', { command: 'npm test', dangerouslyDisableSandbox: true }).entier, false);
-  const e = demandeClaude('Edit', { file_path: 'C:\\p\\a.js', old_string: 'x', new_string: 'y' }); assert.equal(e.titre, 'Ton accord pour modifier a.js'); assert.equal(e.entier, false); assert.match(e.detail, /- x\n\+ y/);
-  const c = demandeCodex('item/commandExecution/requestApproval', { command: '"C:\\W\\powershell.exe" -Command "npm test"', reason: 'Vérifier' }); assert.deepEqual([c.titre, c.entier], ['Ton accord pour lancer : npm test', true]); assert.match(c.detail, /powershell[\s\S]*Vérifier/);
-  assert.equal(demandeCodex('item/commandExecution/requestApproval', { command: 'npm test', additionalPermissions: { network: true } }).entier, false);
-  assert.equal(demandeCodex('item/fileChange/requestApproval', {}, { changes: [{ path: 'C:\\p\\a.js', diff: '+y' }] }).titre, 'Ton accord pour modifier a.js');
-});
 
 test('Claude fermé : la réponse part, puis un accord se donne ou se refuse', { timeout: 180_000 }, async () => {
   conversation('c1', 'Je garde la version A ?'); session('c1', occupe.pid); await demarrer();

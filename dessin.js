@@ -67,7 +67,7 @@ const horloge = (mur, e, heure, date) => image(`horloge|${OFFICE}|${mur}|${e}|${
 // Le jaune n'apparaît sur un écran que pour dire « je t'attends ».
 const COQUES = [['#f1eafc', '#a08cd0']]; // le robot de l'icône
 // Code couleur : chaque projet reçoit un rang dans cette palette. Le serveur le donne et s'en souvient ; en démo, premier arrivé, premier servi.
-// Le jaune (t'attend) et le gris (hors projet) sont réservés. Le nombre de couleurs doit suivre NUANCES dans serveur.mjs.
+// Le jaune (t'attend) et le gris (hors projet) sont réservés. Le nombre de couleurs doit suivre NUANCES dans moteur/src/suivi.rs.
 const PALETTE = ['#ff5aa5', '#35d6e8', '#ff8a4a', '#9b7cff', '#58e08a', '#2f7dff', '#ff4545', '#a8e02c', '#e08bff', '#1f9f94'], GRIS = '#a9a3d6', rangs = new Map();
 function teinte(p) {
   if (!p || p === 'Hors projet') return GRIS;

@@ -1,5 +1,5 @@
 'use strict';
-// « Répondre », sous le message entier de l'agent : écris ou dicte, et la réponse part dans sa conversation. Son moteur : repondre.mjs.
+// « Répondre », sous le message entier de l'agent : écris ou dicte, et la réponse part dans sa conversation. Son moteur : repondre.rs.
 // Quand l'app de Claude tient déjà la conversation, la réponse est copiée et la conversation s'ouvre : à toi de la coller.
 const zoneReponse = parId('i-reponse'), champReponse = parId('i-texte'), envoyerReponse = parId('i-envoyer'), erreurReponse = parId('i-erreur'), brouillons = new Map(); // brouillons : id -> { t, texte } pas encore parti, oublié quand l'agent a reparlé
 let reponseA = '', envoiReponse = false;
