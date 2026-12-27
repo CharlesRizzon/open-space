@@ -1,6 +1,6 @@
 'use strict';
 // Le chat de la zone AFK, dans le thème Geek : sept au choix, dans les réglages. Tous prennent les mêmes poses (`vieChat`, dans bureau.js), sauf le roux, qui dort toujours.
-// Chaque robe donne ses couleurs, [clair, ombre], et ce qui la distingue : `dos` se peint dans le corps, `face` dans la tête, `anneaux` sur la queue. Ajouter un chat : une entrée ici, et son nom dans CHATS de serveur.mjs et de moteur/src/suivi.rs.
+// Chaque robe donne ses couleurs, [clair, ombre], et ce qui la distingue : `dos` se peint dans le corps, `face` dans la tête, `anneaux` sur la queue. Ajouter un chat : une entrée ici, et son nom dans CHATS de moteur/src/suivi.rs.
 const CREME = '#fff3dc', MUSEAU = k => { plein(rond(0, 21, 16, 12), k); plein('M-4 12 L0 -14 L4 12Z', k); };
 const CHATS = {
   siamois: { nom: 'Siamois', corps: ['#f2dcb9', '#b98d7c'], tete: ['#ecd2ac', '#b08373'], cuisse: '#b98d7c', haut: ['#a87653', '#7a4c40'], bout: ['#5e3a30', '#33202c'], queue: ['#5e3a30', '#33202c'], oreilles: [['#5e3a30', '#2a1a24'], ['#5e3a30', '#2a1a24']], creux: '#8a5a5c', touffe: CREME, griffe: '#2a1a24', yeux: '#9ad4ff', paupiere: '#c99a86', nez: '#130d18', bouche: '#a8757a',

@@ -1,1 +1,1 @@
-{"version":"0.0.1","configurations":[{"name":"bureau","runtimeExecutable":"node","runtimeArgs":["serveur.mjs"],"port":4848}]}
+{"version":"0.0.1","configurations":[{"name":"bureau","runtimeExecutable":"moteur/target/release/moteur.exe","runtimeArgs":[],"port":4848}]}

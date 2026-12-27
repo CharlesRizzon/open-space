@@ -1,4 +1,4 @@
-// La mise en forme de la page (lire.js) reste essayée par ../../tests/lire.test.mjs : elle n'est pas portée.
+// La mise en forme de la page (lire.js) est essayée par ../../tests/page.test.mjs.
 mod commun;
 use commun::Dossier;
 use fiche::lire::derniere_reponse;

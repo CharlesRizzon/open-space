@@ -7,7 +7,6 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { setTimeout as dormir } from 'node:timers/promises';
 import { MOTEUR } from './lancer.mjs';
-import { reglages } from '../depart.mjs';
 
 const D = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'open-space-depart-'))), claude = path.join(D, 'claude'), codex = path.join(D, 'codex'), donnees = path.join(D, 'donnees'), projet = path.join(D, 'Clients', 'Acme'), faux = path.join(D, 'faux.mjs'), procs = [];
 for (const d of [path.join(claude, 'sessions'), path.join(claude, 'projects', 'p'), codex, donnees, projet]) fs.mkdirSync(d, { recursive: true });
@@ -32,12 +31,6 @@ const lire = async u => (await fetch(`http://localhost:${port}/api/${u}`)).json(
 const jusque = async f => { for (const fin = Date.now() + 20_000; Date.now() < fin; await dormir(300)) { const r = f(await lire('agents')); if (r) return r; } }, recus = () => fs.readFileSync(path.join(D, 'recu.jsonl'), 'utf8').trim().split('\n').map(x => JSON.parse(x));
 const agent = (r, nom) => r.agents.find(a => a.nom === nom), tache = (r, nom) => r.taches.find(t => t.nom === nom);
 test.after(async () => { fs.writeFileSync(path.join(D, 'fin'), ''); for (const p of procs) p.kill(); await dormir(800); fs.rmSync(D, { recursive: true, force: true, maxRetries: 5 }); });
-
-test('chaque agent est limité au dossier du projet', () => {
-  const c = reglages('claude', { id: 'x', nom: '--dangerously-skip-permissions' }); assert.equal(c[c.indexOf('--permission-mode') + 1], 'acceptEdits'); assert.equal(c[c.indexOf('--permission-prompts') + 1], 'none'); assert.ok(!c.includes('--dangerously-skip-permissions'), 'le nom ne peut pas devenir un réglage');
-  const x = reglages('codex', { config: '[mcp_servers.unreal]\ncommand = "x"\n[mcp_servers.unreal.env]\nA = "1"\n[mcp_servers."a b"]\n' }); assert.equal(x[x.indexOf('-s') + 1], 'workspace-write'); assert.equal(x.at(-1), '-');
-  for (const r of ['approval_policy="never"', 'sandbox_workspace_write.writable_roots=[]', 'sandbox_workspace_write.exclude_tmpdir_env_var=true', 'mcp_servers.unreal.enabled=false', 'mcp_servers."a b".enabled=false']) assert.equal(x.filter(y => y === r).length, 1, r);
-});
 
 test('il part, travaille, survit au moteur, finit et se reprend dans son app', { timeout: 120_000 }, async () => {
   await demarrer(); moteur.stdin.write(JSON.stringify({ geste: 'ajouterProjet', valeur: projet }) + '\n'); await dormir(300); assert.deepEqual((await lire('projets')).demarrables, ['claude', 'codex']);

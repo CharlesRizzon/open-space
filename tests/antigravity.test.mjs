@@ -1,4 +1,4 @@
-// Antigravity : son journal traduit, puis le vrai moteur devant de fausses conversations. Ne touche pas aux siennes.
+// Antigravity : le vrai moteur devant de fausses conversations. Ne touche pas aux siennes.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -11,7 +11,7 @@ import { setTimeout as dormir } from 'node:timers/promises';
 import { MOTEUR } from './lancer.mjs';
 
 const D = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'open-space-antigravity-'))), racine = path.join(D, 'gemini', 'antigravity'), donnees = path.join(D, 'donnees'), projet = path.join(D, 'Jeu'), procs = [];
-process.env.BUREAU_ANTIGRAVITY = racine; const A = await import('../antigravity.mjs'), { lienNeuf, propre } = await import('../travail.mjs'), { lireTour } = await import('../bilan.mjs');
+process.env.BUREAU_ANTIGRAVITY = racine; const journalDe = i => path.join(racine, 'brain', i, '.system_generated', 'logs', 'transcript_full.jsonl');
 for (const d of [path.join(racine, 'conversations'), path.join(racine, '..', 'config', 'projects'), donnees, projet]) fs.mkdirSync(d, { recursive: true });
 test.after(async () => { for (const p of procs) p.kill(); await dormir(500); fs.rmSync(D, { recursive: true, force: true, maxRetries: 5 }); });
 
@@ -21,22 +21,10 @@ const dit = (n, s, content, ...tool_calls) => ({ step_index: n, source: 'MODEL',
 const rend = (n, s, content = 'ok', x = {}) => ({ step_index: n, source: 'MODEL', type: 'GENERIC', status: 'DONE', created_at: h(s), content, ...x }), lance = (CommandLine, x = {}) => ({ name: 'run_command', args: { CommandLine, toolSummary: 'Compile le jeu', ...x } });
 const sommaire = new DatabaseSync(path.join(racine, 'conversation_summaries.db')); sommaire.exec('CREATE TABLE conversation_summaries (conversation_id TEXT, title TEXT, preview TEXT, workspace_uris TEXT, status TEXT, not_fully_idle INT, killed INT, parent_conversation_id TEXT, last_modified_time TEXT)');
 function conversation(nom, lignes, { etat = 'IDLE', fond = 0, chef = '', s = 5, pas = [] } = {}) {
-  const f = A.journalDe(id(nom)); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, lignes.map(x => JSON.stringify(x) + '\n').join(''));
+  const f = journalDe(id(nom)); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, lignes.map(x => JSON.stringify(x) + '\n').join(''));
   sommaire.prepare('INSERT INTO conversation_summaries VALUES (?,?,?,?,?,?,0,?,?)').run(id(nom), nom, '', JSON.stringify([pathToFileURL(projet).href]), 'CASCADE_RUN_STATUS_' + etat, fond, chef, new Date(Date.now() - s * 1000).toISOString().replace('T', ' ').replace('Z', '0000+00:00'));
   const b = new DatabaseSync(path.join(racine, 'conversations', id(nom) + '.db')); b.exec('CREATE TABLE steps (idx INT, step_type INT, status INT, step_payload BLOB)'); pas.forEach(([sorte, statut, texte], i) => b.prepare('INSERT INTO steps VALUES (?,?,?,?)').run(i, sorte, statut, texte ? Buffer.concat([Buffer.from([10, texte.length]), Buffer.from(texte)]) : null)); b.close();
 }
-
-test('son journal se lit comme celui de Claude', () => {
-  const [u] = A.traduire(moi(0, 9, 'Ajoute un menu')); assert.equal(u.message.content, 'Ajoute un menu', 'sans ce que l\'app ajoute');
-  const [a] = A.traduire(dit(1, 8, 'Je regarde.', { name: 'read_file', args: { Path: 'C:\\x\\a.js' } }, lance('npm test'))); assert.equal(a.message.stop_reason, 'tool_use');
-  assert.deepEqual(a.message.content.map(b => [b.type, b.name, b.id]), [['text', undefined, undefined], ['tool_use', 'Read', '2'], ['tool_use', 'PowerShell', '3']]);
-  const [r] = A.traduire(rend(3, 7, 'raté', { exit_code: 1 })); assert.deepEqual([r.message.content[0].tool_use_id, r.message.content[0].is_error], ['3', true]);
-  assert.equal(A.traduire(dit(4, 6, 'Fini.'))[0].message.stop_reason, 'end_turn'); assert.equal(A.traduire({ type: 'INCONNU', created_at: h(1) })[0].type, 'system');
-});
-test('les liens vers Antigravity et Gemini', () => {
-  assert.equal(lienNeuf({ equipe: 'antigravity' }), 'antigravity://open'); assert.equal(lienNeuf({ equipe: 'antigravity', texte: 'a & b', numero: 'n-1' }), 'antigravity://open?prompt=a%20%26%20b&project=n-1');
-  assert.equal(lienNeuf({ equipe: 'gemini', texte: 'secret' }), 'https://gemini.google.com/app', 'la demande ne part pas dans le lien'); assert.deepEqual(['antigravity', 'gemini', 'autre'].map(equipe => propre({ equipe, texte: 'x' }).equipe), ['antigravity', 'gemini', 'claude']);
-});
 
 test('le moteur suit ses conversations', { timeout: 60_000 }, async () => {
   const ecrit = [moi(0, 60, 'Ajoute un menu'), dit(1, 50, '', { name: 'write_file', args: { Path: 'C:\\Projets\\Demo\\menu.js' } }), rend(2, 49, 'Created file.')];
@@ -61,7 +49,7 @@ test('le moteur suit ses conversations', { timeout: 60_000 }, async () => {
   assert.deepEqual([V('fond').etat, V('fond').genre], ['travail', 'cafe']); assert.equal(T('fond'), undefined); assert.equal(T('serveur').type, 'fini', 'un serveur laissé allumé ne le retient pas');
   assert.equal(V('aide').chef, 'antigravity:' + id('travaille')); assert.equal(V('aide-finie'), undefined); assert.ok(!JSON.stringify(r).includes('transcript_full'), 'aucun chemin envoyé à la page');
   // la fiche, puis les liens : l'app pour une conversation existante, le numéro du projet pour une neuve
-  assert.deepEqual((await lire('bilan?id=antigravity:' + id('finie'))).fichiers.map(f => f.sorte), ['cree']); assert.equal([...lireTour(A.journalDe(id('finie')), 'antigravity', false, projet).fichiers.values()][0].cwd, projet);
+  assert.deepEqual((await lire('bilan?id=antigravity:' + id('finie'))).fichiers.map(f => f.sorte), ['cree']);
   await geste('antigravity:' + id('demande'), 'ouvrir'); assert.equal(liens.at(-1), 'antigravity://focus');
   moteur.stdin.write(JSON.stringify({ geste: 'ajouterProjet', valeur: projet }) + '\n'); await dormir(500);
   const p = await lire('projets'), jeu = p.projets.find(x => x.dossier === projet); assert.equal(p.ia.find(x => x.id === 'antigravity')?.active, true); assert.equal(jeu?.antigravity, true);

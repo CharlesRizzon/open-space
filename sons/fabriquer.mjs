@@ -1,4 +1,4 @@
-// Fabrique les sons modernes des notifications : node sons/fabriquer.mjs. Pour en ajouter un, l'écrire ici, puis le nommer dans SONS (bureau.js, serveur.mjs, moteur/src/suivi.rs).
+// Fabrique les sons modernes des notifications : node sons/fabriquer.mjs. Pour en ajouter un, l'écrire ici, puis le nommer dans SONS (bureau.js, moteur/src/suivi.rs).
 import fs from 'node:fs'; import path from 'node:path';
 const HZ = 44100, TAU = Math.PI * 2, NIVEAU = .055, PIC = .42; // même force perçue que les autres sons, sans jamais saturer
 
