@@ -53,7 +53,7 @@ impl<T: Journal> Cache<T> {
 
 // ---------- Claude ----------
 fn fichier_de(v: &Value) -> String { if v.vrai() { js::nom_de(&v.texte()).into() } else { String::new() } }
-fn action_claude(nom: &str, i: &Value) -> Action {
+pub fn action_claude(nom: &str, i: &Value) -> Action {
     let f = || fichier_de(if i["file_path"].vrai() { &i["file_path"] } else { &i["notebook_path"] });
     let court = |s: &str| court(s, 90);
     let ou = |s: String, defaut: &str| if s.is_empty() { defaut.to_string() } else { s };

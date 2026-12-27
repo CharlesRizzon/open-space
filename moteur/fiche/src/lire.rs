@@ -5,8 +5,8 @@ use socle::js::{self, Lire, net};
 use socle::{antigravity, cartes, journal, motif};
 use std::fs::File;
 
-fn en_texte(c: &Value) -> String { if let Some(s) = c.as_str() { s.into() } else { c.l().iter().filter_map(|b| b["text"].as_str()).collect::<Vec<_>>().join("\n") } }
-fn demande_de(s: &str) -> String { // « /revue » : la commande, sans ce qu'elle contient
+pub fn en_texte(c: &Value) -> String { if let Some(s) = c.as_str() { s.into() } else { c.l().iter().filter_map(|b| b["text"].as_str()).collect::<Vec<_>>().join("\n") } }
+pub fn demande_de(s: &str) -> String { // « /revue » : la commande, sans ce qu'elle contient
     match motif!(r"<command-name>([^<]+)<\/command-name>").trouve(s) {
         Some(c) => net(&format!("{} {}", c.t(1), motif!(r"<command-args>([^<]*)").trouve(s).map_or("", |a| a.t(1)))).into(),
         None => journal::sans_rappels(s),

@@ -108,11 +108,18 @@ impl Moteur {
         true
     }
     fn choisir(&mut self, n: &Note) { let s = self.s(); s.v["dernierProjet"] = n.projet.as_str().into(); s.table("choix").insert(n.projet.clone(), n.equipe.as_str().into()); }
+    /// Peut-il partir d'ici ? Il lui faut un projet, et son programme installé et connecté.
+    pub fn demarrable(&self, n: &Value) -> bool { n["projet"].vrai() && !depart::programmes(&CLAUDE, &CODEX).de(n["equipe"].s()).is_empty() }
     fn demarrer(&mut self, v: &Value) -> bool { // sans ouvrir d'app. Un projet est obligatoire : c'est le seul dossier que l'agent peut modifier
         let Some(n) = travail::propre(v, false).filter(|n| matches!(n.equipe.as_str(), "claude" | "codex")) else { return false };
         let Some(p) = self.projet_nomme(&n.projet) else { return false };
-        let Some(l) = depart::demarrer(&depart::Demarrage { equipe: &n.equipe, dossier: &p.dossier, texte: &n.texte, nom: &court(&n.texte, 60), projet: &p.nom }, &depart::Dossiers { claude: &CLAUDE, codex: &CODEX, donnees: &DONNEES }) else { return false };
+        if !Path::new(&p.dossier).exists() { return false; }
+        let (x, codex, id) = (depart::programmes(&CLAUDE, &CODEX), n.equipe == "codex", repondre::id_neuf(&n.equipe));
+        let config = if codex { std::fs::read_to_string(CODEX.join("config.toml")).unwrap_or_default() } else { String::new() };
+        let e = repondre::Envoi { neuf: true, id: &id, nom: &court(&n.texte, 60), projet: &p.nom, equipe: &n.equipe, dossier: &p.dossier, lien: "", texte: &n.texte, mode: if codex { "workspace-write" } else { "acceptEdits" }, config: &config };
+        let Some(l) = repondre::envoyer(&e, x.de(&n.equipe), &DONNEES) else { return false };
         self.choisir(&n);
+        self.a_suivre = id;
         self.s().departs.push(l);
         true
     }
@@ -139,6 +146,7 @@ impl Moteur {
     fn repondre(&mut self, id: &str, v: &Value) -> bool {
         let (q, texte) = (self.s().v["gardees"][id].clone(), v.texte());
         let texte = js::net(&texte);
+        if repondre::ecoute(id) { return !texte.is_empty() && js::longueur(texte) <= 13000 && repondre::ecrire(id, texte); } // il travaille ici : le message le rejoint
         if !q.vrai() || texte.is_empty() || js::longueur(texte) > 13000 || self.mode_reponse(&q, None) != Some("direct") { return false; }
         let (n, equipe) = (id.split_once(':').map_or("", |x| x.1), q["equipe"].s());
         let (dossier, mode, config) = if equipe == "claude" {
@@ -151,7 +159,7 @@ impl Moteur {
         };
         if dossier.is_empty() || !Path::new(&dossier).exists() { return false; }
         let p = depart::programmes(&CLAUDE, &CODEX);
-        let e = repondre::Envoi { id, nom: q["nom"].s(), projet: q["projet"].s(), equipe, dossier: &dossier, lien: q["lien"].s(), texte, mode, config: &config };
+        let e = repondre::Envoi { neuf: false, id, nom: q["nom"].s(), projet: q["projet"].s(), equipe, dossier: &dossier, lien: q["lien"].s(), texte, mode, config: &config };
         let Some(l) = repondre::envoyer(&e, if equipe == "claude" { &p.claude } else { &p.codex }, &DONNEES) else { return false };
         let s = self.s();
         s.departs.retain(|x| tenir(x).id != id);
@@ -171,7 +179,7 @@ impl Moteur {
                 if ok { let s = self.s(); s.v["dernierProjet"] = v["projet"].texte().into(); s.table("choix").insert(v["projet"].texte(), travail::equipe_de(v["equipe"].s()).into()); }
                 ok
             }
-            "lancerNote" => { let n = self.s().v["file"].l().iter().find(|n| n["id"] == id).cloned(); let ok = n.is_some_and(|n| self.lancer(&n)); if ok { travail::retirer(&mut self.s().v, id); } ok }
+            "lancerNote" => { let n = self.s().v["file"].l().iter().find(|n| n["id"] == id).cloned(); let ok = n.is_some_and(|n| if self.demarrable(&n) { self.demarrer(&n) } else { self.lancer(&n) }); if ok { travail::retirer(&mut self.s().v, id); } ok }
             "oublierNote" => travail::retirer(&mut self.s().v, id).is_some(),
             "arreter" => self.s().depart(id).cloned().is_some_and(|l| depart::arreter(&l)),
             "remettreNote" => travail::remettre(&mut self.s().v, id),

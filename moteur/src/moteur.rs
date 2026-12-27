@@ -103,6 +103,7 @@ pub struct Moteur {
     pub couleurs: Option<Vec<(String, i64, i64)>>, // projet, rang, dernier jour où on l'a vu
     pub disparus: HashMap<String, i64>, // id -> depuis quand
     pub connus: HashMap<String, Connu>,
+    pub a_suivre: String, // l'agent qui vient de partir : la page montre son fil
     pub a_ouvrir: String, // sans l'app, c'est la page qui ouvre le lien
     pub absent: bool,     // plus de clavier ni de souris depuis dix minutes
     pub annonceur: Annonceur,
@@ -111,7 +112,7 @@ pub struct Moteur {
 }
 static MOTEUR: LazyLock<Mutex<Moteur>> = LazyLock::new(|| Mutex::new(Moteur {
     processus: None, en_releve: 0, fermees: HashSet::new(), journaux: Journaux::default(), chemins: HashMap::new(), boites: Default::default(), finis: HashMap::new(), resumes: HashMap::new(), budget: 0, base: None, gardes: vec![], surveilles: HashMap::new(), imports: (0., HashSet::new()),
-    veille: (0, 0), enquete: detective(lieux::projet_cite), partis: HashMap::new(), lancees: HashMap::new(), suivi: None, couleurs: None, disparus: HashMap::new(), connus: HashMap::new(), a_ouvrir: String::new(), absent: false, annonceur: Annonceur::default(), dernier: Dernier::default(), trouves: HashMap::new(),
+    veille: (0, 0), enquete: detective(lieux::projet_cite), partis: HashMap::new(), lancees: HashMap::new(), suivi: None, couleurs: None, disparus: HashMap::new(), connus: HashMap::new(), a_suivre: String::new(), a_ouvrir: String::new(), absent: false, annonceur: Annonceur::default(), dernier: Dernier::default(), trouves: HashMap::new(),
 }));
 pub fn moteur() -> MutexGuard<'static, Moteur> { MOTEUR.lock().unwrap_or_else(|e| e.into_inner()) }
 

@@ -1,0 +1,159 @@
+//! « Suivre » : le fil d'une conversation, relu à la fin de son journal. Ce que tu as écrit, ce que l'agent répond, et chacun de ses gestes : commandes, fichiers, recherches. Lecture seule.
+use crate::journaux::action_claude;
+use fiche::lire::{demande_de, en_texte};
+use machine::repondre::demande_claude;
+use serde_json::{Value, json};
+use socle::annonces::court;
+use socle::js::{self, Lire, debut, net, nom_de};
+use socle::{antigravity, journal, motif};
+use std::fs::File;
+
+const PAS: [u64; 2] = [512 << 10, 8 << 20];
+const MAX: usize = 300;
+const DETAIL: usize = 4000;
+
+/// k : « moi », « dit » ou « fait ». etat d'un geste : « cours », « rate », ou rien quand il a réussi.
+#[derive(Default)]
+struct Fil { l: Vec<Value>, moi: bool }
+impl Fil {
+    fn moi(&mut self, s: &str, image: bool, t: i64) {
+        let d = demande_de(s);
+        let d = if d.is_empty() && image { "Une image".into() } else { d };
+        if !d.is_empty() { self.moi = true; self.l.push(json!({ "k": "moi", "t": t, "texte": d })); }
+    }
+    fn dit(&mut self, s: &str, panne: bool, t: i64) {
+        let s = journal::sans_collage(s);
+        if !net(&s).is_empty() { let mut e = json!({ "k": "dit", "t": t, "texte": net(&s) }); if panne { e["etat"] = "rate".into(); } self.l.push(e); }
+    }
+    fn fait(&mut self, genre: &str, texte: &str, detail: &str, etat: &str, t: i64) {
+        let detail = net(detail);
+        let coupe = if js::longueur(detail) > DETAIL { format!("{}\n[…]", debut(detail, DETAIL)) } else { detail.into() };
+        self.l.push(json!({ "k": "fait", "t": t, "genre": genre, "texte": court(texte, 120), "detail": coupe, "etat": etat }));
+    }
+    fn claude(&mut self, e: &Value) {
+        if e["isSidechain"].vrai() || journal::du_systeme(e) { return; }
+        let (t, c) = (journal::heure(e), &e["message"]["content"]);
+        let a = &e["attachment"];
+        if a["type"] == "queued_command" && a["commandMode"] == "prompt" { return self.moi(&en_texte(&a["prompt"]), false, t); } // écrit pendant qu'il travaillait
+        if e["type"] == "assistant" {
+            for b in c.l() {
+                match b["type"].s() {
+                    "text" => self.dit(b["text"].s(), e["isApiErrorMessage"].vrai(), t),
+                    "tool_use" if !b["name"].s().starts_with("mcp__ccd_turn__") => {
+                        let (nom, i) = (b["name"].s(), &b["input"]);
+                        let (genre, mut texte) = action_claude(nom, i);
+                        if matches!(nom, "Bash" | "PowerShell") && !i["description"].vrai() { texte = i["command"].texte(); }
+                        let detail = match nom { "Read" => i["file_path"].texte(), _ => demande_claude(nom, i).detail };
+                        self.fait(genre, &texte, &detail, "cours", t);
+                        if let Some(x) = self.l.last_mut() { x["id"] = b["id"].clone(); }
+                    }
+                    _ => {}
+                }
+            }
+        } else if e["type"] == "user" {
+            let mut rendus = c.l().iter().filter(|b| b["type"] == "tool_result").peekable();
+            if rendus.peek().is_some() {
+                for b in rendus { if let Some(x) = self.l.iter_mut().rfind(|x| x["id"].vrai() && x["id"] == b["tool_use_id"]) { x["etat"] = if b["is_error"].vrai() { "rate" } else { "" }.into(); } }
+                return;
+            }
+            let s = en_texte(c);
+            if s.starts_with("[Request interrupted") { self.fait("pause", "Arrêté", "", "", t); } else { self.moi(&s, c.l().iter().any(|b| b["type"].s().contains("image")), t); }
+        }
+    }
+    /// Codex écrit chaque message deux fois. `objets` : les siens, plus précis ; sinon ceux envoyés au modèle.
+    fn codex(&mut self, e: &Value, objets: bool) {
+        let (t, p) = (journal::heure(e), &e["payload"]);
+        if !objets {
+            let s = en_texte(&p["content"]);
+            match (p["type"].s(), p["role"].s()) {
+                ("message", "user") if !motif!(r"^\s*# AGENTS\.md").test(&s) => self.moi(&s, false, t),
+                ("message", "assistant") => self.dit(&s, false, t),
+                _ => {}
+            }
+        }
+        if p["type"] == "turn_aborted" { return self.fait("pause", "Arrêté", "", "", t); }
+        if p["type"] != "item_completed" { return; }
+        let i = &p["item"];
+        let rate = if matches!(i["status"].s(), "failed" | "declined") || i["exit_code"].n() != 0 { "rate" } else { "" };
+        match i["type"].s() {
+            "UserMessage" if objets => self.moi(&en_texte(&i["content"]), i["content"].l().iter().any(|b| b["type"].s().contains("image")), t),
+            "AgentMessage" if objets => self.dit(&en_texte(&i["content"]), false, t),
+            "CommandExecution" => {
+                let c = i["command"].l().last().map_or_else(|| i["command"].texte(), Lire::texte);
+                self.fait("terminal", &c, &c, rate, t);
+            }
+            "FileChange" => {
+                let vide = serde_json::Map::new();
+                let l = i["changes"].as_object().unwrap_or(&vide);
+                let noms = l.keys().map(|f| nom_de(f)).collect::<Vec<_>>().join(", ");
+                let detail = l.iter().map(|(f, c)| format!("{f}\n{}", if c["unified_diff"].vrai() { c["unified_diff"].s() } else { c["content"].s() })).collect::<Vec<_>>().join("\n\n");
+                self.fait("code", &if noms.is_empty() { "Modifie des fichiers".into() } else { format!("Écrit {noms}") }, &detail, rate, t);
+            }
+            "McpToolCall" => self.fait("outil", &format!("Utilise {}", i["tool"].texte().replace('_', " ")), &serde_json::to_string_pretty(&i["arguments"]).unwrap_or_default(), rate, t),
+            "WebSearch" => self.fait("web", "Cherche sur le web", &i["query"].texte(), rate, t),
+            "ImageView" => self.fait("lit", &format!("Regarde {}", nom_de(i["path"].s())), i["path"].s(), rate, t),
+            "SubAgentActivity" => self.fait("equipe", "Fait travailler un sous-agent", "", rate, t),
+            _ => {}
+        }
+    }
+}
+/// `{ entrees, avant }` ; avant : la conversation commence plus haut. Rien si le journal n'est pas lisible.
+pub fn lire(fichier: &str, equipe: &str) -> Option<Value> {
+    let f = File::open(fichier).ok()?;
+    let (taille, mut r, mut avant) = (f.metadata().ok()?.len(), Fil::default(), false);
+    for n in PAS {
+        let de = taille.saturating_sub(n);
+        let evts: Vec<Value> = journal::lignes(&journal::morceau(&f, de, (taille - de) as usize).ok()?, de > 0).filter_map(js::json).collect();
+        (r, avant) = (Fil::default(), de > 0);
+        match equipe {
+            "codex" => { let objets = evts.iter().any(|e| matches!(e["payload"]["item"]["type"].s(), "UserMessage" | "AgentMessage")); evts.iter().for_each(|e| r.codex(e, objets)); }
+            "antigravity" => evts.iter().flat_map(|e| antigravity::traduire(e, "")).for_each(|e| r.claude(&e)),
+            _ => evts.iter().for_each(|e| r.claude(e)),
+        }
+        if r.moi || de == 0 { break; }
+    }
+    if r.l.len() > MAX { r.l.drain(..r.l.len() - MAX); avant = true; }
+    for e in &mut r.l { if let Some(o) = e.as_object_mut() { o.remove("id"); } }
+    Some(json!({ "entrees": r.l, "avant": avant }))
+}
+
+#[cfg(test)]
+mod essais {
+    use super::*;
+    fn relire(nom: &str, equipe: &str, l: &[Value]) -> Vec<Value> {
+        let f = std::env::temp_dir().join(format!("open-space-fil-{nom}-{}.jsonl", std::process::id()));
+        std::fs::write(&f, l.iter().map(|e| format!("{e}\n")).collect::<String>()).unwrap();
+        let r = lire(f.to_str().unwrap(), equipe).unwrap();
+        std::fs::remove_file(f).unwrap();
+        assert_eq!(r["avant"], false);
+        r["entrees"].l().to_vec()
+    }
+    fn resume(l: &[Value]) -> Vec<(&str, &str, &str)> { l.iter().map(|e| (e["k"].s(), e["texte"].s(), e["etat"].s())).collect() }
+    #[test]
+    fn claude_ses_messages_ses_gestes_et_les_tiens() {
+        let l = relire("claude", "claude", &[
+            json!({ "type": "user", "message": { "content": "Corrige <system-reminder>x</system-reminder>" } }),
+            json!({ "type": "assistant", "message": { "content": [{ "type": "thinking", "thinking": "…" }, { "type": "text", "text": "Je regarde." }, { "type": "tool_use", "id": "a", "name": "Bash", "input": { "command": "npm test" } }] } }),
+            json!({ "type": "user", "message": { "content": [{ "type": "tool_result", "tool_use_id": "a", "is_error": true }] } }),
+            json!({ "type": "attachment", "attachment": { "type": "queued_command", "commandMode": "prompt", "prompt": "Et la doc" } }),
+            json!({ "type": "attachment", "attachment": { "type": "queued_command", "commandMode": "task-notification", "prompt": "non" } }),
+            json!({ "type": "assistant", "isSidechain": true, "message": { "content": [{ "type": "text", "text": "sous-agent" }] } }),
+            json!({ "type": "assistant", "message": { "content": [{ "type": "tool_use", "id": "b", "name": "Edit", "input": { "file_path": "C:\\p\\a.js", "old_string": "x", "new_string": "y" } }] } }),
+        ]);
+        assert_eq!(resume(&l), [("moi", "Corrige", ""), ("dit", "Je regarde.", ""), ("fait", "npm test", "rate"), ("moi", "Et la doc", ""), ("fait", "Écrit a.js", "cours")]);
+        assert!(l[4]["detail"].s().contains("- x\n+ y") && l[4].get("id").is_none());
+    }
+    #[test]
+    fn codex_chaque_message_une_seule_fois() {
+        let message = |r: &str, s: &str| json!({ "type": "response_item", "payload": { "type": "message", "role": r, "content": [{ "text": s }] } });
+        let objet = |i: Value| json!({ "type": "event_msg", "payload": { "type": "item_completed", "item": i } });
+        let vieux = [message("user", "# AGENTS.md instructions"), message("user", "Va"), message("assistant", "Fait.")];
+        assert_eq!(resume(&relire("vieux", "codex", &vieux)), [("moi", "Va", ""), ("dit", "Fait.", "")]);
+        let l = [message("user", "Va"), objet(json!({ "type": "UserMessage", "content": [{ "type": "text", "text": "Va" }] })), message("assistant", "Fait."), objet(json!({ "type": "AgentMessage", "content": [{ "text": "Fait." }] })),
+            objet(json!({ "type": "CommandExecution", "command": ["powershell.exe", "-Command", "npm test"], "exit_code": 1, "status": "failed" })),
+            objet(json!({ "type": "FileChange", "status": "completed", "changes": { "C:\\p\\a.js": { "type": "update", "unified_diff": "+y" } } }))];
+        let l = relire("neuf", "codex", &l);
+        assert_eq!(resume(&l), [("moi", "Va", ""), ("dit", "Fait.", ""), ("fait", "npm test", "rate"), ("fait", "Écrit a.js", "")]);
+        assert_eq!(l[3]["detail"], "C:\\p\\a.js\n+y");
+    }
+}
