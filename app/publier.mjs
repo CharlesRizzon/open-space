@@ -2,6 +2,7 @@
 // Part du dernier commit, dans un dossier à part : ce qui n'est pas commité n'est pas publié. Le numéro et les notes viennent de NOUVEAUTES.md.
 import { execFileSync, spawn } from 'node:child_process'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 import { lireNotes } from '../maj.mjs';
+process.env.PATH += ';' + path.join(process.env.CARGO_HOME || path.join(os.homedir(), '.cargo'), 'bin'); // Rust n'y est pas toujours
 const racine = path.join(import.meta.dirname, '..'), envoyer = process.argv.includes('--publier'), dire = t => console.log('\n' + t), arreter = t => { console.error('\nARRÊT : ' + t); process.exit(1); };
 const lire = (...a) => execFileSync(a[0], a.slice(1), { cwd: racine, encoding: 'utf8' }).trim(), faire = (cwd, ...a) => execFileSync(a[0], a.slice(1), { cwd, stdio: 'inherit' });
 
@@ -14,7 +15,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'publier-')), source = path.jo
 try {
   lire('git', 'worktree', 'add', '--detach', source, commit);
   const essayer = (...a) => faire(source, process.execPath, '--test', '--test-timeout=600000', ...a);
-  dire('Essais'); essayer('tests/'); faire(source, 'cmd.exe', '/d', '/c', 'set "PATH=%PATH%;%USERPROFILE%\\.cargo\\bin" && cargo test --locked --workspace --manifest-path moteur\\Cargo.toml');
+  dire('Essais'); essayer('tests/'); faire(source, 'cargo', 'test', '--locked', '--workspace', '--manifest-path', path.join('moteur', 'Cargo.toml'));
   dire(`Fabrication de la version ${note.version}`); faire(source, 'cmd.exe', '/d', '/c', path.join('app', 'construire.cmd')); const app = path.join(source, 'Open Space');
   const vraie = lire('powershell.exe', '-NoProfile', '-Command', `(Get-Item -LiteralPath '${path.join(app, 'Open Space.exe').replaceAll("'", "''")}').VersionInfo.FileVersion`); if (vraie !== note.version + '.0') throw new Error(`l'app porte la version ${vraie}`);
   for (const l of ['Open Space', 'Moteur - bibliotheques Rust', 'WebView2', 'WebView2 - composants', 'Microsoft.NETCore.App', 'Microsoft.NETCore.App - composants', 'Microsoft.WindowsDesktop.App']) if (!fs.existsSync(path.join(app, 'licences', l + '.txt'))) throw new Error(`la licence « ${l} » manque dans l'app`);
