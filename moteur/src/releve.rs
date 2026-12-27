@@ -1,0 +1,131 @@
+//! Le relevé que la page redemande chaque seconde, et les notifications.
+use crate::maj;
+use crate::moteur::*;
+use crate::reglages::*;
+use crate::suivi::*;
+use archives::git::etats_git;
+use machine::{conso, quota, repondre, travail};
+use serde_json::{Value, json};
+use socle::annonces::{self, court, extrait};
+use socle::js::{self, Lire};
+use std::collections::{HashMap, HashSet};
+use std::sync::Mutex;
+
+pub fn prevenir(son: &str, titre: &str, taches: Vec<Value>) { if *APP { dire(&format!("NOTIF {}", json!({ "son": son, "titre": titre, "taches": taches }))); } }
+/// Les gros logiciels ouverts, relus de temps en temps. Quand Unreal a fini, la machine est libre.
+pub fn surveiller_machine() {
+    static UN_SEUL: Mutex<()> = Mutex::new(());
+    let Ok(_un) = UN_SEUL.try_lock() else { return };
+    let now = js::maintenant();
+    let p = { let mut m = moteur(); m.en_releve = now; m.relever_programmes(); m.processus.clone() };
+    let Some(fini) = p.and_then(|p| travail::surveiller_machine(&p, now)) else { return };
+    let mut m = moteur();
+    if !m.s().v["notif"].vrai() { return; }
+    let agents = m.dernier.etats();
+    let suite = travail::lourde_prete(&m.s().v, &agents).map_or(String::new(), |n| format!("\nEnsuite : {}", court(n["texte"].s(), 80)));
+    let texte = format!("Unreal a fini : {}.{suite}", fini.iter().map(travail::titre_travail).collect::<Vec<_>>().join(", "));
+    prevenir(m.s().v["son"].s(), "", vec![json!({ "id": "", "titre": "Machine libre", "texte": texte })]);
+}
+impl Dernier { fn etats(&self) -> Vec<Value> { self.agents.iter().map(|a| json!({ "projet": a.projet, "etat": a.etat })).collect() } }
+
+impl Moteur {
+    pub fn relever(&mut self) -> String {
+        let now = js::maintenant();
+        if now - self.dernier.t < 1000 { return self.dernier.corps.clone(); }
+        let (mut agents, mut erreurs) = (vec![], vec![]);
+        self.gardes.clear();
+        self.budget = 48 << 20;
+        self.relever_programmes();
+        agents.extend(self.agents_claude(now));
+        match self.agents_codex(now) { Ok(l) => agents.extend(l), Err(e) => erreurs.push(format!("Codex : {e}")) }
+        match self.agents_antigravity(now) { Ok(l) => agents.extend(l), Err(e) => erreurs.push(format!("Antigravity : {e}")) }
+        self.suivre_departs(&mut agents, now);
+        self.rattacher(&mut agents, now);
+
+        let mut noms: HashMap<String, String> = self.suivi(now).table("gardees").iter().map(|(id, q)| (id.clone(), q["nom"].texte())).collect();
+        noms.extend(agents.iter().filter(|a| !a.sous_agent()).map(|a| (a.id.clone(), a.nom.clone())));
+        for a in agents.iter_mut().filter(|a| !a.sous_agent()) {
+            a.parent = self.tete(&a.id, |x| noms.contains_key(x));
+            a.parent_nom = a.parent.as_ref().map(|p| noms[p].clone());
+        }
+        self.connus = agents.iter().filter(|a| !a.sous_agent()).map(|a| {
+            let arrete = a.etat == "pause" && !a.coupe.as_ref().is_some_and(|c| c.muet) && !agents.iter().any(|b| b.etat != "pause" && (b.chef.as_ref() == Some(&a.id) || b.parent.as_ref() == Some(&a.id)));
+            (a.id.clone(), Connu { equipe: a.equipe.clone(), lien: a.lien.clone(), dossier: a.dossier.clone(), arrete })
+        }).collect();
+        self.lire_resumes(&agents);
+        let mut finis: HashMap<String, i64> = HashMap::new(); // id -> fin : arrêté, sous-agents compris, sans rien demander. Même une vieille conversation rouverte, absente de la liste.
+        for a in agents.iter_mut() {
+            let Some(d) = a.dit.as_ref().filter(|d| self.connus.get(&a.id).is_some_and(|c| c.arrete) && a.coupe.is_none() && !extrait(&d.texte, d.panne).question) else { continue };
+            finis.insert(a.id.clone(), d.t);
+            if !self.s().v["relais"][&a.id].vrai() { a.contexte = Some(Value::Null); } // il a fini : rien à renouveler, sauf relais déjà commencé
+        }
+        let mut a_faire = self.taches(&agents, now);
+        for a in agents.iter_mut() { a.relais = self.etape_relais(&a.id, a.contexte.as_ref()); }
+        for q in a_faire.iter_mut() {
+            let id = q["id"].texte();
+            let a = agents.iter().find(|a| a.id == id);
+            if let Some(c) = a.and_then(|a| a.contexte.clone()) { q["contexte"] = c; }
+            if let Some(r) = self.etape_relais(&id, a.and_then(|a| a.contexte.as_ref())) { q["relais"] = r.into(); }
+            if let Some(p) = self.tete(&id, |x| noms.contains_key(x)) { q["parentNom"] = noms[&p].as_str().into(); q["parent"] = p.into(); }
+            if let Some(d) = repondre::accord_de(&id, false) { q["accord"] = d; } else if let Some(m) = self.mode_reponse(q, Some(&agents)) { q["repondre"] = m.into(); }
+            if let Some(t) = self.s().departs.iter().filter_map(|l| { let l = tenir(l); (l.id == id && l.etat == "fini").then(|| l.texte.clone()) }).next().flatten() { q["brouillon"] = t.into(); }
+            q["enCours"] = agents.iter().any(|a| a.etat != "pause" && a.parent.as_ref() == Some(&id)).into(); // ses sous-conversations travaillent encore
+        }
+        // Fini, et tu ne t'en es pas encore occupé : il t'attend en zone AFK, même si sa conversation est fermée. Une sous-conversation n'est pas annoncée : elle n'attend rien.
+        let mut l: Vec<(i64, String)> = a_faire.iter().filter(|q| q["type"] == "fini" && !q["geste"].vrai() && !q["parent"].vrai() && !q["enCours"].vrai()).map(|q| (-q["t"].n(), q["id"].texte())).collect();
+        l.sort_by_key(|x| x.0);
+        let salon: HashSet<String> = l.into_iter().take(SALON).map(|x| x.1).collect();
+        for q in a_faire.iter_mut() { if salon.contains(q["id"].s()) { q["salon"] = true.into(); } }
+
+        // après les départs : un programme laissé par un agent parti compte à part
+        let vue = conso::conso(&agents.iter().map(|a| (a.id.clone(), a.pid.unwrap_or(0))).collect::<Vec<_>>(), &travail::logiciels());
+        if let Some(v) = &vue { for a in agents.iter_mut() { a.conso = v.agents.get(&a.id).cloned(); a.logiciels = v.logiciels.get(&a.id).cloned(); } }
+        if now - self.en_releve > 5000 && conso::releve().is_some_and(|r| travail::nouveau(&r.p)) { self.en_releve = now; std::thread::spawn(surveiller_machine); } // un gros logiciel vient de s'ouvrir : on lit tout de suite ce qu'il fait
+
+        let chefs: HashSet<&str> = agents.iter().filter_map(|a| a.chef.as_deref().or(a.parent.as_deref().filter(|_| a.etat != "pause"))).collect(); // un chef dont l'équipe travaille encore reste là
+        let s = self.suivi(now);
+        let reste: Vec<Agent> = agents.iter().filter(|a| { // traité : il part tout de suite ; fini : il attend ton geste au salon, sinon le délai compte depuis sa fin, que rouvrir la conversation ne change pas
+            a.etat != "pause" || chefs.contains(a.id.as_str()) || salon.contains(&a.id) || !s.traite(&a.id) && !finis.get(&a.id).map_or(now - a.depuis > DEPART, |t| now - t > DEPART_FINI)
+        }).cloned().collect();
+        let absence = travail::absence(&mut s.v, &a_faire, now);
+        self.dernier.agents = agents;
+        let etats = self.dernier.etats();
+        let file = travail::file(&self.s().v, &etats, None);
+        let projets: Vec<String> = reste.iter().map(|a| a.projet.clone()).chain(a_faire.iter().chain(&file).map(|q| q["projet"].texte())).collect();
+        let couleurs = self.colorer(projets.iter().map(|p| p.as_str()), now);
+        let (accueil, etat_maj, vigile) = (self.accueil(), self.etat_maj(), self.vigile(&reste));
+        let v = &self.s().v;
+        let mut corps = json!({ "heure": now, "agents": reste.iter().map(Agent::json).collect::<Vec<_>>(), "erreurs": erreurs, "git": etats_git(), "file": file, "absence": absence, "machine": travail::machine(vue.as_ref().map(|v| &v.seuls)) });
+        if let Some(c) = &vue { corps["pc"] = c.pc.clone(); }
+        let corps = avec(corps, json!({ "quotas": quota::quotas(&v["quotaClaude"], &v["quota"], now), "vigile": vigile, "taches": a_faire, "notif": v["notif"], "panneau": v["panneau"], "theme": v["theme"], "son": v["son"], "nomSon": v["nomSon"], "accueil": accueil, "maj": etat_maj, "couleurs": couleurs }));
+        (self.dernier.t, self.dernier.taches, self.dernier.corps) = (now, a_faire, corps.to_string());
+        self.dernier.corps.clone()
+    }
+    fn etat_maj(&mut self) -> Value { // depuis : l'app vient d'être mise à jour, et tu n'as pas encore vu ce qui change
+        let (version, vue) = (maj().version().to_string(), self.s().v["versionVue"].texte());
+        avec(maj().etat(), json!({ "depuis": if !vue.is_empty() && !version.is_empty() && reseau::maj::comparer(&version, &vue).is_gt() { vue } else { String::new() } }))
+    }
+
+    // ---------- Notifications ----------
+    fn conseil(&mut self, q: &Value) -> String {
+        if q["type"] == "fini" { // la suite s'ouvre dans une conversation neuve : le conseil d'en changer est déjà suivi
+            let etats = self.dernier.etats();
+            if let Some(n) = travail::suivante(&self.s().v, q["projet"].s(), &etats) { return format!("\nEnsuite : {}", court(n["texte"].s(), 80)); }
+        }
+        if q["relais"] != "relais" { "" } else if q["contexte"]["niveau"] == 2 { "\nChange de conversation pour la suite." } else { "\nÇa commence à faire beaucoup : pense à une conversation neuve." }.into()
+    }
+    pub fn annoncer(&mut self, now: i64) {
+        let occupe = self.dernier.agents.iter().any(|a| a.etat == "travail");
+        let Some(m) = self.annonceur.annoncer(&self.dernier.taches, now, occupe, self.absent) else { return };
+        for q in m.taches.iter().filter(|q| q["revenu"].vrai()) { self.s().retirer("gestes", q["id"].s()); } // de retour dans « À traiter », et déjà rappelée
+        self.s().ecrire();
+        if !self.s().v["notif"].vrai() { return; }
+        let l: Vec<Value> = m.taches.iter().map(|q| {
+            let pret = q["relais"] == "pret";
+            let conseil = if pret || q["coupe"].vrai() { String::new() } else { self.conseil(q) };
+            json!({ "id": if pret { "" } else { q["id"].s() }, "titre": format!("{} · {}", q["projet"].s(), q["nom"].s()), "texte": annonces::phrase(q, m.sorte, now) + &conseil })
+        }).collect();
+        let son = if m.son { self.s().v["son"].texte() } else { "aucun".into() };
+        prevenir(&son, &annonces::titre(m.sorte, l.len()), l);
+    }
+}

@@ -7,6 +7,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as dormir } from 'node:timers/promises';
+import { MOTEUR } from './lancer.mjs';
 import { modeClaude, bacCodex, demandeClaude, demandeCodex } from '../repondre.mjs';
 
 const D = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'open-space-repondre-'))), claude = path.join(D, 'claude'), codex = path.join(D, 'codex'), donnees = path.join(D, 'donnees'), projet = path.join(D, 'Clients', 'Acme'), faux = path.join(D, 'faux.mjs'), procs = [];
@@ -39,7 +40,7 @@ const dit = text => ({ type: 'message', role: 'assistant', content: [{ type: 'ou
 let moteur, port; const occupe = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1e6)'], { stdio: 'ignore' }), codexVu = path.join(D, 'codex.exe'); procs.push(occupe);
 fs.copyFileSync(process.execPath, codexVu); procs.push(spawn(codexVu, ['-e', 'setInterval(() => {}, 1e6)'], { stdio: 'ignore' })); // pour que Codex soit vu ouvert
 async function demarrer() {
-  port = 0; moteur = spawn(process.execPath, ['serveur.mjs'], { cwd: path.join(import.meta.dirname, '..'), env: { ...process.env, BUREAU_APP: '1', BUREAU_FAUX_AGENT: faux, BUREAU_DONNEES: donnees, CLAUDE_CONFIG_DIR: claude, CODEX_HOME: codex, BUREAU_ANTIGRAVITY: path.join(D, 'gemini') }, stdio: ['pipe', 'pipe', 'inherit'] }); procs.push(moteur);
+  port = 0; moteur = spawn(...MOTEUR, { cwd: path.join(import.meta.dirname, '..'), env: { ...process.env, BUREAU_NODE: process.execPath, BUREAU_APP: '1', BUREAU_FAUX_AGENT: faux, BUREAU_DONNEES: donnees, CLAUDE_CONFIG_DIR: claude, CODEX_HOME: codex, BUREAU_ANTIGRAVITY: path.join(D, 'gemini') }, stdio: ['pipe', 'pipe', 'inherit'] }); procs.push(moteur);
   let r = ''; moteur.stdout.setEncoding('utf8').on('data', d => { r += d; const l = r.split('\n'); r = l.pop(); for (const x of l) if (x.startsWith('PORT ')) port = +x.slice(5); }); while (!port) await dormir(50);
 }
 const lire = async u => (await fetch(`http://localhost:${port}/api/${u}`)).json(), geste = async (id, geste, valeur) => (await fetch(`http://localhost:${port}/api/tache`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: `http://localhost:${port}` }, body: JSON.stringify({ id, geste, valeur }) })).status;

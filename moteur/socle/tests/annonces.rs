@@ -1,0 +1,85 @@
+//! Les phrases imitent de vrais messages, sans en recopier.
+use serde_json::{Value, json};
+use socle::annonces::*;
+
+const T: i64 = 1_800_000_000_000;
+fn q(id: &str, sorte: &str) -> Value { json!({ "id": id, "t": T, "type": sorte, "texte": id, "geste": "" }) }
+fn question(id: &str) -> Value { q(id, "question") }
+fn fini(id: &str) -> Value { q(id, "fini") }
+fn avec(mut v: Value, c: &str, x: impl Into<Value>) -> Value { v[c] = x.into(); v }
+fn lance() -> Annonceur { let mut a = Annonceur::default(); a.annoncer(&[], T - 1000, false, false); a } // l'app est déjà ouverte
+trait Court { fn a(&mut self, l: &[Value], dt: i64) -> Option<Annonce>; fn occupe(&mut self, l: &[Value], dt: i64) -> Option<Annonce>; }
+impl Court for Annonceur {
+    fn a(&mut self, l: &[Value], dt: i64) -> Option<Annonce> { self.annoncer(l, T + dt, false, false) }
+    fn occupe(&mut self, l: &[Value], dt: i64) -> Option<Annonce> { self.annoncer(l, T + dt, true, false) }
+}
+fn ids(m: Option<Annonce>) -> Vec<String> { m.map_or(vec![], |m| m.taches.iter().map(|x| x["id"].as_str().unwrap().into()).collect()) }
+
+#[test]
+fn reconnait_une_question_une_fin_et_une_panne() {
+    for x in ["Les tests passent.\n\nJe publie la version ?", "C'est installé.\n\nDis-moi si la vitesse te convient.", "Le plan est prêt.\n\nJ’attends ton accord avant de supprimer.", "Reste une étape.\n\nIl reste ton essai en jeu.", "La PR est verte.\n\nJe ne fusionne pas sans ton feu vert.", "Tout est prêt.\n\nSans ton accord ce soir, la mise en ligne attendra lundi."] { assert!(extrait(x, false).question, "{x}"); }
+    for x in ["Les tests passent. Deux fichiers modifiés.", "C'est corrigé.\n\nSi ça ne te plaît pas, dis-moi.", "Le menu demande « Continuer ? » avant de quitter.", "C'est transmis.\n\nJe lui ai rappelé de ne rien installer ni publier sans ton accord.", "C'est corrigé.\n\nAucun commit sans ton accord.", "C'est corrigé.\n\nJe n'ai rien téléchargé sans ton accord."] { assert!(!extrait(x, false).question, "{x}"); }
+    assert!(extrait("API Error: 500", false).panne);
+    let e = "Failed to authenticate: OAuth session expired."; // signalée par Claude, quelle que soit la phrase
+    assert_eq!(extrait(e, true), Extrait { question: true, panne: true, texte: e.into() });
+}
+#[test]
+fn une_question_part_apres_le_delai_de_calme_avec_le_son_une_seule_fois() {
+    let (mut a, l) = (lance(), [question("a")]);
+    assert_eq!((a.a(&l, 0), a.a(&l, CALME - 1)), (None, None));
+    let m = a.a(&l, CALME).unwrap();
+    assert_eq!((m.sorte, m.son, ids(Some(m.clone()))), (Sorte::Urgent, true, vec!["a".into()]));
+    assert_eq!(a.a(&l, CALME + 60_000), None);
+}
+#[test]
+fn un_agent_reparti_aussitot_n_est_pas_annonce() { let mut a = lance(); a.a(&[question("a")], 0); a.a(&[], 3000); assert_eq!(a.a(&[], CALME), None); }
+#[test]
+fn les_fins_se_groupent_et_se_taisent_quand_des_agents_travaillent() {
+    let (mut a, mut l) = (lance(), vec![fini("a")]);
+    a.occupe(&l, 0); assert_eq!(a.occupe(&l, CALME), None);
+    l.push(fini("b")); a.occupe(&l, 60_000); assert_eq!(a.occupe(&l, 70_000), None);
+    let m = a.occupe(&l, CALME + GROUPE).unwrap();
+    assert_eq!((m.sorte, m.son, ids(Some(m.clone()))), (Sorte::Fini, false, vec!["a".into(), "b".into()]));
+    assert_eq!(a.occupe(&l, 10 * 60_000), None);
+}
+#[test]
+fn la_fin_du_dernier_agent_part_tout_de_suite_avec_le_son() { let (mut a, l) = (lance(), [fini("a")]); a.a(&l, 0); let m = a.a(&l, CALME).unwrap(); assert_eq!((m.sorte, m.son), (Sorte::Fini, true)); }
+#[test]
+fn une_question_n_attend_pas_les_fins_qui_suivent_sans_la_recouvrir() {
+    let (mut a, l) = (lance(), [fini("a"), question("b")]);
+    a.a(&l, 0); assert_eq!(ids(a.a(&l, CALME)), ["b"]); assert_eq!(a.a(&l, CALME + 5000), None); assert_eq!(ids(a.a(&l, CALME + ECART)), ["a"]);
+}
+#[test]
+fn une_fin_rangee_ou_reprise_entre_temps_est_oubliee() {
+    let (mut a, l) = (lance(), [fini("a"), fini("b")]);
+    a.occupe(&l, 0); a.occupe(&l, CALME); assert_eq!(a.occupe(&[avec(l[0].clone(), "geste", "vu")], CALME + GROUPE), None);
+}
+#[test]
+fn un_seul_rappel_au_bout_de_30_minutes() {
+    let (mut a, l) = (lance(), [question("a")]);
+    a.a(&l, 0); a.a(&l, CALME); assert_eq!(a.a(&l, RAPPEL), None);
+    let m = a.a(&l, CALME + RAPPEL).unwrap();
+    assert_eq!(m.sorte, Sorte::Rappel); assert_eq!(phrase(&m.taches[0], Sorte::Rappel, T + RAPPEL), "T'attend depuis 30 min : a"); assert_eq!(a.a(&l, 3 * RAPPEL), None);
+}
+#[test]
+fn pas_de_rappel_pendant_l_absence_il_part_au_retour_groupe() {
+    let (mut a, l) = (lance(), [question("a"), question("b")]);
+    a.a(&l, 0); a.a(&l, CALME); assert_eq!(a.annoncer(&l, T + 5 * RAPPEL, false, true), None); assert_eq!(ids(a.a(&l, 5 * RAPPEL + 5000)), ["a", "b"]);
+}
+#[test]
+fn ni_rappel_pour_une_fin_ni_pour_ce_qui_est_mis_de_cote() {
+    let (mut a, l) = (lance(), [fini("a"), question("b")]);
+    a.a(&l, 0); a.a(&l, CALME); a.a(&l, CALME + ECART); assert_eq!(a.a(&[l[0].clone(), avec(l[1].clone(), "geste", "tard")], 3 * RAPPEL), None);
+}
+#[test]
+fn plus_tard_revient_a_son_heure_une_fois() {
+    let (mut a, l) = (lance(), [question("a")]);
+    a.a(&l, 0); a.a(&l, CALME); a.a(&[avec(l[0].clone(), "geste", "tard")], 60_000);
+    let m = a.a(&[avec(l[0].clone(), "revenu", true)], 3_600_000).unwrap();
+    assert_eq!(m.sorte, Sorte::Rappel); assert!(phrase(&m.taches[0], m.sorte, T).contains("mis de côté")); assert_eq!(a.a(&l, 9_000_000), None);
+}
+#[test]
+fn au_lancement_rien_n_est_annonce_sauf_une_question_mise_de_cote_dont_l_heure_est_passee() {
+    let (mut a, l) = (Annonceur::default(), [question("a"), fini("b"), avec(question("c"), "revenu", true)]);
+    assert_eq!(ids(a.a(&l, 5 * RAPPEL)), ["c"]); assert_eq!(a.a(&[l[0].clone(), l[1].clone(), question("c")], 6 * RAPPEL), None);
+}

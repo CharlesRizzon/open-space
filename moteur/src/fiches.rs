@@ -1,0 +1,98 @@
+//! Ce que la page demande à propos d'une conversation : sa fiche, ses changements, sa réponse, ses images. Les journaux sont relus sans retenir le moteur.
+use crate::lieux::{net, racine};
+use crate::moteur::*;
+use crate::reglages::*;
+use fiche::bilan::{self, Essai, Tour};
+use fiche::medias::{self, Source};
+use fiche::{lire, relance};
+use machine::repondre;
+use serde_json::{Value, json};
+
+use socle::{antigravity, motif};
+use std::collections::HashMap;
+use std::os::windows::process::CommandExt;
+use std::path::Path;
+use std::sync::Mutex;
+
+/// Les journaux d'une conversation et de ses sous-agents, même finis : ce qu'ils ont fabriqué compte pour elle.
+struct Sources { journaux: Vec<Source>, dossiers: Vec<String>, equipe: String, n: String, cwd: String }
+impl Sources { fn moi(&self) -> Option<&Source> { self.journaux.iter().find(|j| j.fichier.contains(&self.n)).or(self.journaux.first()) } }
+impl Moteur {
+    fn sources(&mut self, id: &str) -> Option<Sources> {
+        let m = motif!(r"^(claude|codex|antigravity):([\w-]+)$").trouve(id)?;
+        let (equipe, n) = (m.t(1), m.t(2));
+        let (mut journaux, mut dossiers, mut cwd) = (vec![], vec![], String::new());
+        match equipe {
+            "antigravity" => {
+                let c = antigravity::conversations().ok()?.into_iter().find(|c| c.id == n)?;
+                journaux.push(Source { fichier: c.journal, agy: true, cwd: c.cwd.clone(), ..Default::default() });
+                (dossiers, cwd) = (vec![chaine(&antigravity::fabriques(n))], c.cwd);
+            }
+            "claude" => {
+                let f = match self.journal_claude(n) { Some(f) => f, None => { let chef = self.dernier.agents.iter().find(|a| a.id == id)?.chef.clone()?; self.journal_claude(chef.strip_prefix("claude:")?)? } }; // un sous-agent montre ce qu'a fait son équipe
+                let sous = fichiers_sous(&Path::new(&f[..f.len() - 6]).join("subagents"));
+                journaux.extend([f].into_iter().chain(sous.iter().map(|p| chaine(p)).filter(|p| motif!(r"agent-\w+\.jsonl$").test(p))).map(|fichier| Source { fichier, ..Default::default() }));
+            }
+            _ => {
+                let b = self.base.as_ref()?;
+                let mut q = b.prepare_cached("SELECT id, rollout_path FROM threads WHERE id = ? OR source LIKE '%subagent%' AND instr(source, ?) > 0").ok()?;
+                let l: Vec<(String, String)> = q.query_map([n, &format!("\"parent_thread_id\":\"{n}\"")], |l| Ok((l.get(0)?, l.get(1)?))).ok()?.flatten().collect();
+                for (i, j) in l { journaux.push(Source { fichier: j, codex: true, ..Default::default() }); dossiers.push(chaine(&CODEX.join("generated_images").join(i))); }
+                drop(q);
+                if let Some([c]) = self.fil_codex(n, ["cwd"]) { cwd = c; }
+            }
+        }
+        Some(Sources { journaux, dossiers, equipe: equipe.into(), n: n.into(), cwd })
+    }
+    pub fn relancer_essai(&mut self, id: &str, cle: &str) -> bool {
+        let Some((tours, _)) = self.sources(id).and_then(|s| tours_de(id, &s)) else { return false };
+        relance::relancer(id, cle, bilan::essais_du_groupe(&tours, cle))
+    }
+}
+fn sources(id: &str) -> Option<Sources> { moteur().sources(id) }
+
+/// Son dernier tour et celui de ses sous-agents, relus dans leurs journaux ; les essais relancés d'ici comptent avec.
+fn tours_de(id: &str, s: &Sources) -> Option<(Vec<Tour>, Vec<String>)> {
+    let moi = s.moi()?;
+    let mut r = bilan::lire_tour(&moi.fichier, &s.equipe, false, &moi.cwd)?;
+    let autres = match s.equipe.as_str() {
+        "antigravity" => vec![],
+        "claude" => bilan::equipe_claude(&moi.fichier, r.debut),
+        _ => s.journaux.iter().filter(|j| *j != moi).take(40).filter_map(|j| bilan::lire_tour(&j.fichier, "codex", false, "")).filter(|x| x.t >= r.debut).map(|x| bilan::depuis(x, r.debut)).collect(),
+    };
+    let mut dossiers: Vec<String> = vec![]; // le chemin s'affiche à partir du projet
+    for d in std::iter::once(net(&s.cwd)).chain(r.fichiers.iter().map(|f| f.cwd.clone())) { if !d.is_empty() && !dossiers.contains(&d) { dossiers.push(d); } }
+    r.essais.extend(relance::relances(id).into_iter().filter(|e: &Essai| e.t >= r.debut));
+    let racines = dossiers.into_iter().flat_map(|d| { let r = racine(&d); [Some(d), r] }).flatten().collect();
+    Some((std::iter::once(r).chain(autres).collect(), racines))
+}
+static BILANS: Mutex<Option<HashMap<String, (String, Value)>>> = Mutex::new(None); // relu seulement quand un journal a grandi
+pub fn bilan_de(id: &str) -> Value {
+    let Some(s) = sources(id).filter(|s| !s.journaux.is_empty()) else { return Value::Null };
+    let relances = relance::relances(id);
+    let taille = format!("{:?} {} {:?}", s.journaux.iter().map(|j| std::fs::metadata(&j.fichier).map_or(0, |m| m.len())).collect::<Vec<_>>(), relances.len(), relances.last().map(|e| e.t));
+    let connu = crate::suivi::tenir(&BILANS).as_ref().and_then(|m| m.get(id)).filter(|v| v.0 == taille).map(|v| v.1.clone());
+    let mut b = connu.unwrap_or_else(|| {
+        let b = tours_de(id, &s).map_or(Value::Null, |(tours, racines)| bilan::composer(&tours, &racines, relance::relancable));
+        let mut g = crate::suivi::tenir(&BILANS);
+        let m = g.get_or_insert_default();
+        if m.len() > 100 { m.clear(); }
+        m.insert(id.into(), (taille, b.clone()));
+        b
+    });
+    if b.is_object() { b["relance"] = relance::en_cours().map_or(Value::Null, |e| if e.id == id { e.cle } else { "ailleurs".into() }.into()); } // l'essai qui tourne en ce moment
+    b
+}
+pub fn changements_de(id: &str) -> Value { sources(id).and_then(|s| tours_de(id, &s)).map_or(Value::Null, |(tours, racines)| bilan::changements(&tours, &racines)) }
+/// Le journal de la conversation elle-même, pas ceux de ses sous-agents.
+pub fn lire_de(id: &str) -> Value {
+    let r = sources(id).and_then(|s| lire::derniere_reponse(&s.moi()?.fichier, &s.equipe));
+    let Some(accord) = repondre::accord_de(id, true) else { return r.unwrap_or_default() };
+    crate::suivi::avec(json!({ "demande": "", "texte": "" }), crate::suivi::avec(r.unwrap_or(json!({})), json!({ "accord": accord })))
+}
+pub fn medias_de(id: &str) -> Value { sources(id).map_or_else(|| json!({ "medias": [], "total": 0 }), |s| medias::medias(&s.journaux, &s.dossiers)) }
+/// L'Explorateur s'ouvre sur le fichier, sans le lancer.
+pub fn montrer_media(cle: &str) -> bool {
+    let f = medias::chemin_de(cle);
+    !f.is_empty() && !f.contains('"') && Path::new(&f).exists() && std::process::Command::new("explorer.exe").raw_arg(format!("/select,\"{f}\"")).spawn().is_ok()
+}

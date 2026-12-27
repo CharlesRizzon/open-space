@@ -1,0 +1,179 @@
+//! La page et ses demandes. Seule cette machine peut les lire, y compris face à un site qui se ferait passer pour localhost.
+use crate::gestes::numero_antigravity;
+use crate::lieux::{HORS, projet, racine};
+use crate::moteur::*;
+use crate::reglages::*;
+use crate::suivi::{NUANCES, THEMES, avec, habit};
+use crate::{chercheur, fiches, maj, voix};
+use archives::{git, memoire, semaine};
+use machine::{conso, depart, quota};
+use serde_json::{Value, json};
+use socle::js::{self, Lire};
+use socle::{antigravity, motif};
+use std::io::Read;
+use tiny_http::{Header, Method, Request, Response, StatusCode};
+
+const JSON: &str = "application/json; charset=utf-8";
+fn entete(nom: &str, valeur: &str) -> Header { Header::from_bytes(nom, valeur).unwrap_or_else(|_| Header::from_bytes("X-Content-Type-Options", "nosniff").unwrap()) }
+fn entetes() -> Vec<Header> { vec![entete("Cache-Control", "no-store"), entete("X-Content-Type-Options", "nosniff"), entete("X-Frame-Options", "SAMEORIGIN")] }
+fn lire_entete(q: &Request, nom: &'static str) -> String { q.headers().iter().find(|h| h.field.equiv(nom)).map_or(String::new(), |h| h.value.as_str().into()) }
+fn rendre(q: Request, statut: u16, sorte: &str, corps: impl Into<Vec<u8>>) {
+    let corps = corps.into();
+    let mut h = entetes();
+    if !sorte.is_empty() { h.push(entete("Content-Type", sorte)); }
+    let n = corps.len();
+    let _ = q.respond(Response::new(StatusCode(statut), h, std::io::Cursor::new(corps), Some(n), None).with_chunked_threshold(usize::MAX)); // la page a pu se fermer entre-temps
+}
+fn rendre_json(q: Request, v: &Value) { rendre(q, 200, JSON, v.to_string()) }
+/// Rien à montrer : 404, avec `null`.
+fn rendre_ou_rien(q: Request, v: &Value) { rendre(q, if v.is_null() { 404 } else { 200 }, JSON, v.to_string()) }
+/// Un réglage de l'adresse : `?id=…`
+fn parametre(url: &str, nom: &str) -> Option<String> {
+    let brut = url.split_once('?')?.1.split('&').map(|p| p.split_once('=').unwrap_or((p, ""))).find(|p| p.0 == nom)?.1.replace('+', " ");
+    js::decoder_uri(&brut).or(Some(brut))
+}
+fn corps(q: &mut Request, max: usize) -> Option<Vec<u8>> {
+    let mut b = vec![];
+    q.as_reader().take(max as u64 + 1).read_to_end(&mut b).ok()?;
+    (b.len() <= max).then_some(b)
+}
+
+pub fn repondre(mut q: Request) {
+    let hote = lire_entete(&q, "Host");
+    if !motif!(r"^(localhost|127\.0\.0\.1)(:\d+)?$").test(&hote) { return rendre(q, 403, "", ""); }
+    let entier = q.url().to_string();
+    let url = entier.split('?').next().unwrap_or("").to_string();
+    let (id, post) = (parametre(&entier, "id").unwrap_or_default(), *q.method() == Method::Post);
+    let chez_nous = lire_entete(&q, "Origin") == format!("http://{hote}"); // agir : seulement depuis notre page
+    match url.as_str() {
+        "/api/agents" => {
+            if !entier.contains("?cache") { mesurer(); }
+            let r = moteur().relever();
+            rendre(q, 200, JSON, r)
+        }
+        "/api/projets" => { let r = moteur().projets_json(); rendre_json(q, &r) }
+        "/api/recherche" => { let r = chercher(&parametre(&entier, "q").unwrap_or_default()); rendre_json(q, &r) }
+        "/api/memoires" => {
+            let (claude, codex) = (chaine(&CLAUDE), chaine(&CODEX));
+            moteur().s(); // les projets ajoutés à la main sont lus avec les réglages
+            let r = memoire::memoires(&memoire::Sources { claude: &claude, codex: &codex, projet: &projet, racine: &racine, colorer: &|l| moteur().colorer(l.iter().map(|p| p.as_str()), js::maintenant()) });
+            rendre_ou_rien(q, &r)
+        }
+        "/api/memoire" => rendre_ou_rien(q, &memoire::fiche(&id).unwrap_or_default()),
+        "/api/medias" => rendre_json(q, &fiches::medias_de(&id)),
+        "/api/media" => {
+            let plage = lire_entete(&q, "Range");
+            let e = fiche::medias::servir(&parametre(&entier, "cle").unwrap_or_default(), Some(plage.as_str()).filter(|p| !p.is_empty()));
+            let mut h: Vec<Header> = entetes().into_iter().filter(|h| !e.entetes.iter().any(|x| h.field.as_str().as_str().eq_ignore_ascii_case(x.0))).collect();
+            h.extend(e.entetes.iter().map(|(n, v)| entete(n, v)));
+            let f: Box<dyn Read + Send> = match e.fichier { Some(f) => Box::new(f.take(e.longueur)), None => Box::new(std::io::empty()) };
+            let _ = q.respond(Response::new(StatusCode(e.statut), h, f, Some(e.longueur as usize), None).with_chunked_threshold(usize::MAX));
+        }
+        "/api/bilan" => rendre_json(q, &fiches::bilan_de(&id)),
+        "/api/changements" => rendre_json(q, &fiches::changements_de(&id)),
+        "/api/semaine" => {
+            let d = parametre(&entier, "decalage").and_then(|d| js::net(&d).parse::<f64>().ok()).filter(|d| d.is_finite()).unwrap_or(0.) as i64;
+            match semaine_de(d.clamp(-520, 0)) { Ok(r) => rendre_json(q, &r), Err(e) => { eprintln!("{url} {e}"); rendre(q, 500, "", "") } }
+        }
+        "/api/lire" => rendre_ou_rien(q, &fiches::lire_de(&id)),
+        "/api/nouveautes" => rendre_json(q, &maj().notes()),
+        "/api/dictee" | "/api/dictee/voix" if post || url == "/api/dictee" => {
+            if post && !chez_nous { return rendre(q, 403, "", ""); }
+            let b = if post { corps(&mut q, 25_000_000) } else { Some(vec![]) }; // dix minutes de voix : 19 Mo
+            let Some(b) = b else { return rendre(q, 413, "", "") };
+            match dictee(&url, post, &b) { Ok(r) => rendre_json(q, &r), Err(e) => { eprintln!("dictée {e}"); rendre(q, 500, JSON, json!({ "erreur": e }).to_string()) } }
+        }
+        "/api/tache" if post => {
+            if !chez_nous || !lire_entete(&q, "Content-Type").starts_with("application/json") { return rendre(q, 403, "", ""); }
+            let Some(b) = corps(&mut q, 100_000) else { return rendre(q, 413, "", "") };
+            let (ok, r) = {
+                let mut m = moteur();
+                let ok = serde_json::from_slice(&b).is_ok_and(|d: Value| m.traiter(&d, js::maintenant(), false));
+                let (r, lien) = (m.relever(), std::mem::take(&mut m.a_ouvrir));
+                (ok, if lien.is_empty() { r } else { avec(js::json(r.as_bytes()).unwrap_or_default(), json!({ "ouvrir": lien })).to_string() })
+            };
+            rendre(q, if ok { 200 } else { 400 }, JSON, r)
+        }
+        _ => {
+            let Some((f, sorte)) = fichier(&url) else { return rendre(q, 404, "", "") };
+            let Ok(d) = std::fs::read(ICI.join(f)) else { return rendre(q, 500, "", "") };
+            // le thème est dans la page dès l'ouverture, sans éclair sombre
+            let d = if url == "/" { String::from_utf8_lossy(&d).replacen("<html ", &format!("<html {} ", habit(moteur().s().v["theme"].s())), 1).into_bytes() } else { d };
+            rendre(q, 200, &format!("{sorte}; charset=utf-8"), d)
+        }
+    }
+}
+/// Les seuls fichiers que la page peut demander.
+fn fichier(url: &str) -> Option<(String, &'static str)> {
+    let nom = url.strip_prefix('/')?;
+    if nom.is_empty() { return Some(("index.html".into(), "text/html")); }
+    if let Some(t) = nom.strip_prefix("apercus/").and_then(|n| n.strip_suffix(".png")) { return THEMES.contains(&t).then(|| (nom.into(), "image/png")); }
+    let scripts = ["bureau", "dessin", "office", "actions", "memoire", "lanceur", "accueil", "dictee", "repondre", "recherche", "medias", "bilan", "changements", "lire", "veille", "maj", "semaine", "onglets", "serieux", "reglages"];
+    if nom.strip_suffix(".js").is_some_and(|n| scripts.contains(&n)) { return Some((nom.into(), "text/javascript")); }
+    matches!(nom, "maj.css" | "serieux.css" | "reglages.css").then(|| (nom.into(), "text/css"))
+}
+/// La page est affichée : c'est le moment de mesurer, sans la faire attendre.
+fn mesurer() {
+    conso::regarder();
+    quota::relever_claude(&CLAUDE, |q| moteur().s().v["quotaClaude"] = q);
+    let l: Vec<git::Projet> = moteur().liste_projets().iter().map(|p| git::Projet { nom: p.nom.clone(), dossier: p.dossier.clone() }).collect();
+    std::thread::spawn(move || git::relever_git(&l, js::maintenant()));
+}
+/// Les projets à l'écran d'abord : ils gardent leur couleur.
+fn a_colorer(vus: impl Iterator<Item = String>, suite: impl Iterator<Item = String>) -> Vec<String> {
+    let mut l: Vec<String> = vec![];
+    for p in vus.chain(suite) { if !p.is_empty() && p != HORS && !l.contains(&p) { l.push(p); } }
+    l.truncate(NUANCES);
+    l
+}
+impl Moteur {
+    fn a_l_ecran(&self) -> Vec<String> { self.dernier.agents.iter().map(|a| a.projet.clone()).chain(self.dernier.taches.iter().map(|q| q["projet"].texte())).collect() }
+    fn projets_json(&mut self) -> Value {
+        let (l, vus) = (self.liste_projets(), self.a_l_ecran());
+        let notes: Vec<String> = self.s().v["file"].l().iter().map(|n| n["projet"].texte()).collect();
+        let couleurs = a_colorer(vus.into_iter().chain(notes), l.iter().map(|p| p.nom.clone()));
+        let couleurs = self.colorer(couleurs.iter().map(|p| p.as_str()), js::maintenant());
+        let ia: Vec<Value> = self.les_ia().into_iter().map(|(id, la, active)| json!({ "id": id, "la": la, "active": active })).collect();
+        let p = depart::programmes(&CLAUDE, &CODEX);
+        let demarrables: Vec<&str> = [("claude", &p.claude), ("codex", &p.codex)].into_iter().filter(|x| !x.1.is_empty()).map(|x| x.0).collect();
+        let (agy, ajouts, v) = (antigravity::projets(), crate::lieux::ajouts(), &self.s().v);
+        let projets: Vec<Value> = l.iter().map(|p| json!({ "nom": p.nom, "dossier": p.dossier, "equipe": v["choix"][&p.nom].s(), "antigravity": numero_antigravity(p, &agy).is_some(), "ajoute": ajouts.iter().any(|a| a.nom == p.nom) })).collect();
+        json!({ "dernier": v["dernierProjet"], "couleurs": couleurs, "ia": ia, "demarrables": demarrables, "projets": projets })
+    }
+    fn retenir<'a>(&mut self, l: impl Iterator<Item = (&'a String, &'a String)>) { // la page ne pourra ouvrir que ce qu'on lui a montré
+        if self.trouves.len() > 2000 { self.trouves.clear(); }
+        for (id, lien) in l { if !lien.is_empty() { self.trouves.insert(id.clone(), lien.clone()); } }
+    }
+}
+fn chercher(q: &str) -> Value {
+    let r = chercheur().chercher(js::debut(q, 300));
+    moteur().retenir(r.resultats.iter().map(|x| (&x.id, &x.lien)));
+    r.json(&projet)
+}
+fn semaine_de(decalage: i64) -> Result<Value, String> {
+    let b = semaine::bornes(decalage, js::maintenant());
+    let mut r = chercheur().semaine(b.de, b.a)?;
+    let ici = { let mut m = moteur(); m.retenir(r.conversations.iter().map(|c| (&c.id, &c.lien))); m.liste_projets() };
+    for c in &mut r.conversations { c.projet = projet(&c.cwd); }
+    let mut l = semaine::par_projet(r.conversations);
+    std::thread::scope(|s| for p in &mut l { if let Some(d) = ici.iter().find(|x| x.nom == p.nom).map(|x| x.dossier.clone()) { s.spawn(move || p.commits = git::commits_de(&d, b.de, b.a)); } });
+    let mut m = moteur();
+    let noms = a_colorer(m.a_l_ecran().into_iter(), l.iter().map(|p| p.nom.clone()));
+    let couleurs = m.colorer(noms.iter().map(|p| p.as_str()), js::maintenant());
+    Ok(json!({ "de": b.de, "a": b.a, "etat": r.etat.json(), "projets": l.iter().map(|p| p.json()).collect::<Vec<_>>(), "couleurs": couleurs }))
+}
+fn dictee(url: &str, post: bool, corps: &[u8]) -> Result<Value, String> {
+    if url == "/api/dictee/voix" {
+        let mut mots: Vec<String> = ["Claude", "Codex", "Unreal", "GitHub", "pull request", "commit"].map(String::from).to_vec(); // Whisper écrit bien les noms qu'on lui donne
+        for p in moteur().liste_projets().iter().take(30) { if !mots.contains(&p.nom) { mots.push(p.nom.clone()); } }
+        return voix().transcrire(corps, &mots).map(|t| json!({ "texte": t }));
+    }
+    if post {
+        match js::json(corps).ok_or("demande illisible")?["geste"].s() {
+            "installer" => { let fini = voix().installer(); std::thread::spawn(move || { fini.attendre(); if let e @ [_, ..] = voix().etat()["erreur"].s().as_bytes() { eprintln!("dictée {}", String::from_utf8_lossy(e)); } }); }
+            "preparer" => { std::thread::spawn(|| voix().preparer()); }
+            _ => {}
+        }
+    }
+    Ok(voix().etat())
+}

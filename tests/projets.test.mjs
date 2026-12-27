@@ -7,13 +7,14 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as dormir } from 'node:timers/promises';
+import { MOTEUR } from './lancer.mjs';
 
 const D = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'open-space-projets-'))), claude = path.join(D, 'claude'), codex = path.join(D, 'codex'), donnees = path.join(D, 'donnees'), procs = [];
 const dossier = (...l) => { const d = path.join(D, ...l); fs.mkdirSync(d, { recursive: true }); return d; };
 const acme = dossier('Clients', 'Acme'), site = dossier('Clients', 'Acme', 'site'), api = dossier('Clients', 'Acme', 'api'), autre = dossier('Clients', 'Autre', 'Acme');
 let moteur, port, reponses = [], choisir = 0;
 async function demarrer() {
-  port = 0; moteur = spawn(process.execPath, ['serveur.mjs'], { cwd: path.join(import.meta.dirname, '..'), env: { ...process.env, BUREAU_APP: '1', BUREAU_DONNEES: donnees, CLAUDE_CONFIG_DIR: claude, CODEX_HOME: codex, BUREAU_ANTIGRAVITY: path.join(D, 'gemini', 'antigravity') }, stdio: ['pipe', 'pipe', 'inherit'] }); procs.push(moteur);
+  port = 0; moteur = spawn(...MOTEUR, { cwd: path.join(import.meta.dirname, '..'), env: { ...process.env, BUREAU_NODE: process.execPath, BUREAU_APP: '1', BUREAU_DONNEES: donnees, CLAUDE_CONFIG_DIR: claude, CODEX_HOME: codex, BUREAU_ANTIGRAVITY: path.join(D, 'gemini', 'antigravity') }, stdio: ['pipe', 'pipe', 'inherit'] }); procs.push(moteur);
   let r = ''; moteur.stdout.setEncoding('utf8').on('data', d => { r += d; const l = r.split('\n'); r = l.pop(); for (const x of l) if (x.startsWith('PORT ')) port = +x.slice(5); else if (x.startsWith('PROJET ')) reponses.push(JSON.parse(x.slice(7))); else if (x === 'CHOISIRPROJET') choisir++; });
   while (!port) await dormir(50);
 }

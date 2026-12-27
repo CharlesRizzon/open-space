@@ -1,0 +1,54 @@
+[workspace]
+members = ["socle", "fiche", "archives", "machine", "reseau"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+socle = { path = "socle" }
+fiche = { path = "fiche" }
+archives = { path = "archives" }
+machine = { path = "machine" }
+reseau = { path = "reseau" }
+serde_json = { version = "1", features = ["preserve_order"] }
+regress = "0.12"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
+tiny_http = "0.12"
+ureq = { version = "3", default-features = false, features = ["native-tls"] }
+sha1 = "0.11"
+sha2 = "0.11"
+uuid = { version = "1", features = ["v4"] }
+
+[workspace.dependencies.windows-sys]
+version = "0.61"
+features = ["Win32_Foundation", "Win32_System_Threading", "Win32_System_Performance", "Win32_System_Diagnostics_Debug", "Win32_System_RemoteDesktop", "Win32_Storage_FileSystem", "Win32_Security"]
+
+[package]
+name = "moteur"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+socle.workspace = true
+fiche.workspace = true
+archives.workspace = true
+machine.workspace = true
+reseau.workspace = true
+serde_json.workspace = true
+rusqlite.workspace = true
+tiny_http.workspace = true
+chrono.workspace = true
+uuid.workspace = true
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true
+panic = "unwind"

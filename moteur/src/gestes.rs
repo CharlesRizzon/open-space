@@ -1,0 +1,278 @@
+//! Ce que l'utilisateur demande, depuis la page ou depuis l'app.
+use crate::lieux::{self, Ajout, HORS, net, projet, racine};
+use crate::moteur::*;
+use crate::reglages::*;
+use crate::suivi::*;
+use crate::{fiches, maj};
+use archives::memoire::travail_de;
+use machine::travail::{self, Lieu, Neuf, Note, Projet};
+use machine::{depart, repondre};
+use serde_json::{Value, json};
+use socle::annonces::court;
+use socle::js::{self, Lire};
+use socle::{antigravity, motif};
+use std::path::Path;
+use std::sync::Arc;
+
+impl Moteur {
+    // ---------- Projets ----------
+    // Lancer une tâche : la conversation s'ouvre avec le message déjà écrit, l'utilisateur n'a plus qu'à l'envoyer.
+    pub fn liste_projets(&mut self) -> Arc<Vec<Projet>> {
+        self.s(); // les projets ajoutés à la main sont lus avec les réglages
+        travail::projets(|| {
+            let (mut l, dir) = (vec![], CLAUDE.join("projects"));
+            let mut mettre = |cwd: &str, t: f64, ajoute| l.push(Lieu { cwd: net(cwd), t, ajoute });
+            for d in noms(&dir).into_iter().map(|n| dir.join(n)) { if let (Some(cwd), Ok(m)) = (travail_de(&chaine(&d)).filter(|c| !c.is_empty()), std::fs::metadata(&d)) { mettre(&cwd, js::modifie(&m), false); } }
+            if let Ok(Some(b)) = self.ouvrir_codex() && let Ok(mut q) = b.prepare_cached("SELECT cwd, MAX(updated_at) AS t FROM threads GROUP BY cwd") && let Ok(r) = q.query_map([], |l| Ok((l.get::<_, Option<String>>(0)?.unwrap_or_default(), l.get::<_, Option<i64>>(1)?.unwrap_or(0)))) { for (cwd, t) in r.flatten() { mettre(&cwd, t as f64 * 1000., false); } }
+            for p in antigravity::projets() { mettre(&p.dossier, 0., false); }
+            for c in antigravity::conversations().unwrap_or_default().iter().filter(|c| !c.cwd.is_empty()) { mettre(&c.cwd, c.maj as f64, false); }
+            for a in lieux::ajouts() { mettre(&a.dossier, a.t as f64, true); }
+            l
+        }, projet, racine)
+    }
+    fn projet_nomme(&mut self, nom: &str) -> Option<Projet> { self.liste_projets().iter().find(|p| p.nom == nom).cloned() }
+    // Projets ajoutés à la main : le chemin vient du sélecteur de dossier de Windows, ouvert par l'app, jamais de la page.
+    fn changer_ajouts(&mut self, f: impl FnOnce(&mut Vec<Ajout>)) { // un dossier peut changer de projet : les tâches gardées le suivent, et ce qu'on avait déduit des chemins est oublié
+        let avant = self.liste_projets();
+        lieux::changer_ajouts(f);
+        self.partis.clear();
+        self.enquete.oublier();
+        travail::oublier_projets();
+        let suivre = |nom: &str| avant.iter().find(|p| p.nom == nom).map(|p| projet(&p.dossier)).filter(|n| n != HORS).unwrap_or_else(|| nom.to_string());
+        let s = self.s();
+        for n in s.v["file"].as_array_mut().into_iter().flatten() { n["projet"] = suivre(n["projet"].s()).into(); }
+        s.v["dernierProjet"] = suivre(s.v["dernierProjet"].s()).into();
+    }
+    fn ajouter_projet(&mut self, chemin: &str) -> Result<String, String> {
+        let d = net(&std::path::absolute(chemin).map_or(chemin.into(), |p| chaine(&p)));
+        let (k, base) = (d.to_lowercase(), js::nom_de(&d).to_string());
+        if !Path::new(&format!("{d}\\")).is_dir() { return Err("Ce dossier est introuvable.".into()); }
+        let liste = self.liste_projets();
+        if let Some(p) = liste.iter().find(|p| p.dossier.to_lowercase() == k) { self.s().v["dernierProjet"] = p.nom.as_str().into(); return Ok(p.nom.clone()); }
+        if motif!(r"^[a-z]:$", "i").test(&d) || format!("{}\\", js::chez_moi().to_lowercase()).starts_with(&format!("{k}\\")) || motif!(r"^[a-z]:\\windows(\\|$)", "i").test(&d) || lieux::de_rangement(&base) && racine(&d).is_none() {
+            return Err(format!("« {} » contient plusieurs projets. Choisis le dossier d'un seul projet.", if base.is_empty() { &d } else { &base }));
+        }
+        let pris: Vec<String> = liste.iter().map(|p| p.nom.to_lowercase()).chain(lieux::ajouts().iter().map(|a| a.nom.to_lowercase())).chain(["hors projet".into()]).collect();
+        let libre = |n: &str| !pris.contains(&n.to_lowercase());
+        let mut nom = base.clone(); // deux dossiers du même nom restent deux projets
+        if !libre(&nom) { let p = js::nom_de(js::parent(&d)); nom = format!("{base} ({})", if p.is_empty() { js::debut(&d, 2) } else { p }); }
+        if !libre(&nom) { nom = (2..).map(|i| format!("{nom} {i}")).find(|n| libre(n)).unwrap_or(nom); }
+        self.changer_ajouts(|l| l.push(Ajout { nom: nom.clone(), dossier: d, t: js::maintenant() }));
+        self.s().v["dernierProjet"] = nom.as_str().into();
+        Ok(nom)
+    }
+    fn retirer_projet(&mut self, nom: &str) -> bool { // de la liste seulement : le dossier n'est pas touché
+        self.s();
+        if !lieux::ajouts().iter().any(|a| a.nom == nom) { return false; }
+        self.changer_ajouts(|l| l.retain(|a| a.nom != nom));
+        true
+    }
+
+    // ---------- Les IA ----------
+    fn ia_trouvees(&mut self) -> [(&'static str, bool); 3] {
+        let codex = self.ouvrir_codex().map_or(true, |b| b.is_some()); // illisible pour l'instant, mais là
+        [("claude", CLAUDE.join("projects").exists()), ("codex", codex), ("antigravity", antigravity::present())]
+    }
+    /// Au premier lancement, jusqu'à ce qu'on ferme la fenêtre d'accueil, ou quand on la redemande dans les réglages.
+    pub fn accueil(&mut self) -> Value {
+        if self.s().v["accueilVu"].vrai() { return Value::Null; }
+        let [a, b, c] = self.ia_trouvees();
+        json!({ a.0: a.1, b.0: b.1, c.0: c.1, "projets": self.liste_projets().len() })
+    }
+    /// Les IA que « Nouvelle tâche » propose : celles trouvées sur ce PC, sauf choix contraire à l'accueil ou dans les réglages. Antigravity et Gemini ne sont au choix que si l'app est là.
+    pub fn les_ia(&mut self) -> Vec<(&'static str, bool, bool)> { // id, là, active
+        let vues = self.ia_trouvees();
+        let ia = &self.s().v["ia"];
+        let mut l: Vec<_> = vues.into_iter().chain([("gemini", travail::gemini_la())]).filter(|(id, la)| *la || matches!(*id, "claude" | "codex")).map(|(id, la)| (id, la, ia[id].as_bool().unwrap_or(la))).collect();
+        if !l.iter().any(|x| x.2) { l[0].2 = true; l[1].2 = true; } // rien de trouvé, ou la seule choisie n'est plus là
+        l
+    }
+    fn choisir_ia(&mut self, id: &Value, active: &Value) -> bool { // il en reste toujours une
+        let mut l = self.les_ia();
+        let (Some(i), Some(active)) = (l.iter().position(|x| id == x.0), active.as_bool()) else { return false };
+        l[i].2 = active;
+        if !l.iter().any(|x| x.2) { return false; }
+        let ia = self.s().table("ia");
+        for (k, x) in l.iter().enumerate() { if x.2 || k == i { ia.insert(x.0.into(), x.2.into()); } }
+        true
+    }
+
+    // ---------- Lancer ----------
+    fn lancer(&mut self, v: &Value) -> bool {
+        let Some(n) = travail::propre(v, !v["id"].vrai()) else { return false };
+        let p = self.projet_nomme(&n.projet);
+        if !n.projet.is_empty() && p.is_none() { return false; } // projet disparu : on ne lance pas ailleurs sans le dire
+        self.choisir(&n);
+        let numero = p.as_ref().filter(|_| n.equipe == "antigravity").and_then(|p| numero_antigravity(p, &antigravity::projets())).unwrap_or_default();
+        self.ouvrir_lien(&travail::lien_neuf(Neuf { equipe: &n.equipe, dossier: p.as_ref().map_or("", |p| &p.dossier), texte: &n.texte, numero: &numero }));
+        true
+    }
+    fn choisir(&mut self, n: &Note) { let s = self.s(); s.v["dernierProjet"] = n.projet.as_str().into(); s.table("choix").insert(n.projet.clone(), n.equipe.as_str().into()); }
+    fn demarrer(&mut self, v: &Value) -> bool { // sans ouvrir d'app. Un projet est obligatoire : c'est le seul dossier que l'agent peut modifier
+        let Some(n) = travail::propre(v, false).filter(|n| matches!(n.equipe.as_str(), "claude" | "codex")) else { return false };
+        let Some(p) = self.projet_nomme(&n.projet) else { return false };
+        let Some(l) = depart::demarrer(&depart::Demarrage { equipe: &n.equipe, dossier: &p.dossier, texte: &n.texte, nom: &court(&n.texte, 60), projet: &p.nom }, &depart::Dossiers { claude: &CLAUDE, codex: &CODEX, donnees: &DONNEES }) else { return false };
+        self.choisir(&n);
+        self.s().departs.push(l);
+        true
+    }
+
+    // ---------- Répondre ----------
+    /// « direct » : la réponse part seule. « copie » : la page la copie et ouvre l'app, quand Claude y tient déjà la conversation, ou pour Antigravity.
+    pub fn mode_reponse(&mut self, q: &Value, agents: Option<&[Agent]>) -> Option<&'static str> { // sans agents, juste avant l'envoi : on relit le disque
+        let (id, equipe) = (q["id"].s(), q["equipe"].s());
+        if self.s().depart(id).is_some_and(|l| matches!(tenir(l).etat.as_str(), "cours" | "file")) { return None; }
+        let n = id.split_once(':').map_or(id, |x| x.1);
+        let p = depart::programmes(&CLAUDE, &CODEX);
+        let direct = match equipe {
+            "codex" => !p.codex.is_empty(),
+            "claude" => !p.claude.is_empty() && self.journal_claude(n).is_some() && !agents.map_or_else(|| self.claude_ouvert(n), |l| l.iter().any(|a| a.id == id)),
+            _ => false,
+        };
+        if direct { Some("direct") } else if q["lien"].vrai() { Some("copie") } else { None }
+    }
+    fn claude_ouvert(&mut self, n: &str) -> bool { // relu sur le disque : deux programmes dans la même conversation la couperaient en deux
+        self.relever_programmes();
+        let dir = CLAUDE.join("sessions");
+        noms(&dir).iter().filter(|f| f.ends_with(".json")).filter_map(|f| lire_json(&dir.join(f))).any(|s| s["sessionId"] == n && self.pid_vivant(&s))
+    }
+    fn repondre(&mut self, id: &str, v: &Value) -> bool {
+        let (q, texte) = (self.s().v["gardees"][id].clone(), v.texte());
+        let texte = js::net(&texte);
+        if !q.vrai() || texte.is_empty() || js::longueur(texte) > 13000 || self.mode_reponse(&q, None) != Some("direct") { return false; }
+        let (n, equipe) = (id.split_once(':').map_or("", |x| x.1), q["equipe"].s());
+        let (dossier, mode, config) = if equipe == "claude" {
+            let e = repondre::en_tete_claude(&self.journal_claude(n).unwrap_or_default());
+            (e.cwd, e.mode, String::new())
+        } else {
+            let _ = self.ouvrir_codex();
+            let Some([cwd, bac]) = self.fil_codex(n, ["cwd", "sandbox_policy"]) else { return false };
+            (net(&cwd), repondre::bac_codex(&bac), std::fs::read_to_string(CODEX.join("config.toml")).unwrap_or_default())
+        };
+        if dossier.is_empty() || !Path::new(&dossier).exists() { return false; }
+        let p = depart::programmes(&CLAUDE, &CODEX);
+        let e = repondre::Envoi { id, nom: q["nom"].s(), projet: q["projet"].s(), equipe, dossier: &dossier, lien: q["lien"].s(), texte, mode, config: &config };
+        let Some(l) = repondre::envoyer(&e, if equipe == "claude" { &p.claude } else { &p.codex }, &DONNEES) else { return false };
+        let s = self.s();
+        s.departs.retain(|x| tenir(x).id != id);
+        s.departs.push(l);
+        s.retirer("gardees", id);
+        s.retirer("gestes", id);
+        s.ecrire();
+        true
+    }
+
+    // ---------- Organiser ----------
+    fn organiser(&mut self, id: &str, geste: &str, v: &Value, now: i64) -> bool {
+        let ok = match geste {
+            "lancer" | "demarrer" => { let ok = if geste == "lancer" { self.lancer(v) } else { self.demarrer(v) }; if ok && v["id"].vrai() { travail::retirer(&mut self.s().v, &v["id"].texte()); } ok }
+            "noter" => {
+                let ok = travail::noter(&mut self.s().v, v, now);
+                if ok { let s = self.s(); s.v["dernierProjet"] = v["projet"].texte().into(); s.table("choix").insert(v["projet"].texte(), travail::equipe_de(v["equipe"].s()).into()); }
+                ok
+            }
+            "lancerNote" => { let n = self.s().v["file"].l().iter().find(|n| n["id"] == id).cloned(); let ok = n.is_some_and(|n| self.lancer(&n)); if ok { travail::retirer(&mut self.s().v, id); } ok }
+            "oublierNote" => travail::retirer(&mut self.s().v, id).is_some(),
+            "arreter" => self.s().depart(id).cloned().is_some_and(|l| depart::arreter(&l)),
+            "remettreNote" => travail::remettre(&mut self.s().v, id),
+            "retour" => travail::retour(&mut self.s().v, v, now),
+            "absenceVue" => { self.s().v["absence"] = Value::Null; true }
+            "ouvrirTrouve" => match self.trouves.get(id).cloned() { Some(l) => { self.ouvrir_lien(&l); true } None => false },
+            _ => false,
+        };
+        if ok { self.s().ecrire(); }
+        ok
+    }
+    /// geste : ceux d'organiser ; ouvrir, vu, tard (valeur : l'heure du rappel, ou rien), annuler ; absent, envoyé par l'app ; fraiche, relais, neuve, sansRelais ; ou notif et panneau, pour couper ou remettre les notifications et la barre de droite.
+    /// app : le geste vient de l'app, pas de la page.
+    pub fn traiter(&mut self, demande: &Value, now: i64, app: bool) -> bool {
+        let (cle, geste, valeur) = (&demande["id"], demande["geste"].s(), &demande["valeur"]);
+        let id = &cle.texte();
+        self.suivi(now);
+        self.dernier.t = 0;
+        let garder = |m: &mut Moteur, ok: bool| { if ok { m.s().ecrire(); } ok };
+        match geste {
+            "notif" | "panneau" => { let v = !self.s().v[geste].vrai(); self.s().v[geste] = v.into(); garder(self, true) }
+            "absent" => { self.absent = true; true }
+            "theme" | "mode" => {
+                let t = if geste == "mode" { if matches!(valeur.s(), "fun" | "serieux") { self.s().v["themes"][valeur.s()].texte() } else { return false } } else { valeur.s().to_string() };
+                if !THEMES.contains(&t.as_str()) { return false; }
+                let s = self.s();
+                (s.v["theme"], s.v["themes"][mode_de(&t)]) = (t.as_str().into(), t.as_str().into());
+                if *APP { dire(&format!("THEME {t}")); } // l'app accorde sa barre de titre
+                garder(self, true)
+            }
+            "son" => {
+                let v = valeur.s();
+                if !SONS.contains(&v) || v == "perso" && !self.s().v["nomSon"].vrai() { return false; }
+                self.s().v["son"] = v.into();
+                if *APP { dire(&format!("SON {v}")); } // l'app le fait écouter
+                garder(self, true)
+            }
+            "choisirSon" => { if *APP { dire("CHOISIRSON"); } true }
+            "choisirProjet" => { if *APP { dire("CHOISIRPROJET"); } *APP }
+            "ajouterProjet" => {
+                if !app { return false; }
+                let r = self.ajouter_projet(&valeur.texte());
+                self.s().ecrire();
+                dire(&format!("PROJET {}", match &r { Ok(nom) => json!({ "nom": nom }), Err(e) => json!({ "erreur": e }) }));
+                r.is_ok()
+            }
+            "retirerProjet" => { let ok = self.retirer_projet(id); garder(self, ok) }
+            "ia" => { let ok = self.choisir_ia(cle, valeur); garder(self, ok) }
+            "accueilVu" | "revoirAccueil" => { self.s().v["accueilVu"] = (geste == "accueilVu").into(); garder(self, true) }
+            "majVerifier" | "majInstaller" | "majPage" | "nouveautesVues" => self.geste_maj(geste),
+            "fichierSon" => { let s = self.s(); (s.v["nomSon"], s.v["son"]) = (court(&valeur.texte(), 80).into(), "perso".into()); garder(self, true) }
+            "lancer" | "demarrer" | "arreter" | "noter" | "lancerNote" | "oublierNote" | "remettreNote" | "retour" | "absenceVue" | "ouvrirTrouve" => {
+                if geste == "retour" { self.absent = false; } // les rappels attendent le retour
+                self.organiser(id, geste, valeur, now)
+            }
+            "montrerMedia" => fiches::montrer_media(id),
+            "repondre" => !app && self.repondre(id, valeur),
+            "accepter" | "refuser" => !app && repondre::trancher(id, valeur, geste == "accepter"),
+            "relancerEssai" => !app && self.relancer_essai(id, &valeur.texte()),
+            "fraiche" | "relais" | "neuve" | "sansRelais" => self.relayer(id, geste, now),
+            "ouvrir" | "vu" | "tard" | "annuler" => self.ranger(id, geste, valeur, now),
+            _ => false,
+        }
+    }
+    fn ranger(&mut self, id: &str, geste: &str, valeur: &Value, now: i64) -> bool {
+        let q = self.s().v["gardees"][id].clone();
+        if !q.vrai() { // en cours ou en pause : on l'ouvre, sans rien ranger
+            let Some(l) = self.connus.get(id).filter(|_| geste == "ouvrir").map(|c| c.lien.clone()).filter(|l| !l.is_empty()) else { return false };
+            self.ouvrir_lien(&l);
+            return true;
+        }
+        let a = valeur.as_f64().or_else(|| valeur.s().parse().ok()).map(|a| a as i64).filter(|a| geste == "tard" && *a > now && a - now < OUBLI);
+        if geste == "ouvrir" {
+            if !q["lien"].vrai() { return false; }
+            self.ouvrir_lien(q["lien"].s());
+            // une question reste là tant que tu n'as pas répondu, et une conversation tant que les siennes travaillent
+            if q["type"] == "fini" && !self.dernier.taches.iter().any(|x| x["id"] == id && x["enCours"].vrai()) { self.s().geste(id, now, "vu", None); }
+        } else {
+            // Ranger une conversation range aussi ce que ses sous-conversations avaient dit avant elle : elle en a déjà rendu compte.
+            let gardees = self.s().table("gardees").clone();
+            let siennes: Vec<&String> = gardees.iter().filter(|(i, s)| *i != id && s["t"].n() <= q["t"].n() && self.tete(i, |x| gardees.contains_key(x)).as_deref() == Some(id)).map(|x| x.0).collect();
+            for i in siennes.into_iter().map(|i| i.as_str()).chain([id]) { if geste == "annuler" { self.s().retirer("gestes", i); } else { self.s().geste(i, now, geste, a); } }
+        }
+        self.s().ecrire();
+        true
+    }
+
+    // ---------- Mise à jour ----------
+    fn geste_maj(&mut self, geste: &str) -> bool {
+        if geste == "nouveautesVues" { self.s().v["versionVue"] = maj().version().into(); self.s().ecrire(); return true; }
+        if !*APP { return false; }
+        match geste {
+            "majPage" => self.ouvrir_lien(reseau::maj::PAGE),
+            "majInstaller" => { if maj().prete().is_empty() { return false; } dire("REDEMARRER"); } // l'app se ferme, pose la version prête et se rouvre
+            _ => { maj().verifier(true); }
+        }
+        true
+    }
+}
+/// Antigravity ouvre une conversation dans un de ses projets, désigné par son numéro. Celui qu'il ne connaît pas encore se choisit chez lui.
+pub fn numero_antigravity(p: &Projet, l: &[antigravity::Projet]) -> Option<String> {
+    let d = p.dossier.to_lowercase();
+    l.iter().find(|x| net(&x.dossier).to_lowercase() == d).or_else(|| l.iter().find(|x| projet(&x.dossier) == p.nom)).map(|x| x.id.clone())
+}

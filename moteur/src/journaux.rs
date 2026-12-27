@@ -1,0 +1,263 @@
+//! Ce que disent les journaux de Claude, de Codex et d'Antigravity, lus par la fin, et seulement ce qui a été ajouté depuis le dernier relevé.
+//! Windows met la date de modification à jour avec retard sur un fichier ouvert : on se fie donc à la taille et aux horodatages contenus dans le journal.
+use machine::quota::quota_codex;
+use serde_json::{Value, json};
+use socle::annonces::court;
+use socle::attente::{Fond, patiente};
+use socle::js::{self, Lire};
+use socle::{antigravity, journal, motif};
+use std::collections::{HashMap, HashSet};
+use std::fs::File;
+use std::sync::Arc;
+
+pub type Action = (&'static str, String);
+#[derive(Clone, Debug, PartialEq)]
+pub struct Dit { pub t: i64, pub texte: String, pub panne: bool }
+
+// ---------- Lecture de fin de fichier ----------
+pub trait Journal: Sized + Clone {
+    /// `complet` : lu depuis le début du fichier. `prec` : ce qu'on savait, si seule la suite est lue.
+    fn analyser(evts: &[Value], complet: bool, prec: Option<&Self>) -> Option<Self>;
+    /// Sans mesure de contexte ou sans début de liste d'étapes, on remonte plus loin.
+    fn suffit(&self) -> bool;
+}
+struct Vu<T> { taille: u64, lu: u64, res: Option<Arc<T>> }
+pub struct Cache<T>(HashMap<String, Vu<T>>);
+impl<T> Default for Cache<T> { fn default() -> Self { Cache(HashMap::new()) } }
+impl<T: Journal> Cache<T> {
+    pub fn lire_fin(&mut self, fichier: &str) -> Option<Arc<T>> { self.essayer(fichier).ok().flatten() }
+    fn essayer(&mut self, fichier: &str) -> std::io::Result<Option<Arc<T>>> {
+        let f = File::open(fichier)?;
+        let taille = f.metadata()?.len();
+        let vu = self.0.get(fichier);
+        if let Some(v) = vu && v.taille == taille { return Ok(v.res.clone()); }
+        let lire = |debut: u64, prec: Option<&T>| -> std::io::Result<Vu<T>> { // la dernière ligne, si elle est incomplète, attendra
+            let b = journal::morceau(&f, debut, (taille - debut) as usize)?;
+            let evts: Vec<Value> = journal::lignes(&b, debut > 0 && prec.is_none()).filter_map(js::json).collect();
+            Ok(Vu { taille, lu: debut + journal::fin_des_lignes(&b) as u64, res: T::analyser(&evts, debut == 0, prec).map(Arc::new) })
+        };
+        let r = match vu {
+            Some(v) if v.res.is_some() && taille > v.taille && taille - v.lu < 4 << 20 => lire(v.lu, v.res.as_deref())?,
+            _ => {
+                let r = lire(taille.saturating_sub(128 << 10), None)?;
+                if r.res.as_ref().is_some_and(|x| x.suffit()) || taille <= 128 << 10 { r } else { lire(taille.saturating_sub(4 << 20), None)? }
+            }
+        };
+        if self.0.len() > 500 { self.0.clear(); }
+        let res = r.res.clone();
+        self.0.insert(fichier.into(), r);
+        Ok(res)
+    }
+}
+
+// ---------- Claude ----------
+fn fichier_de(v: &Value) -> String { if v.vrai() { js::nom_de(&v.texte()).into() } else { String::new() } }
+fn action_claude(nom: &str, i: &Value) -> Action {
+    let f = || fichier_de(if i["file_path"].vrai() { &i["file_path"] } else { &i["notebook_path"] });
+    let court = |s: &str| court(s, 90);
+    let ou = |s: String, defaut: &str| if s.is_empty() { defaut.to_string() } else { s };
+    let quoi = i["description"].texte();
+    match nom {
+        "Edit" | "Write" | "NotebookEdit" => ("code", format!("Écrit {}", f())),
+        "Read" => ("lit", format!("Lit {}", f())),
+        "Grep" | "Glob" | "ToolSearch" => ("lit", "Fouille dans les fichiers".into()),
+        "Bash" | "PowerShell" if !i["run_in_background"].vrai() && patiente(i["command"].s(), &quoi) => ("cafe", ou(court(&quoi), "Attend la fin d'un travail")),
+        "Bash" | "PowerShell" => ("terminal", ou(court(&quoi), "Lance une commande")),
+        "TaskOutput" => ("cafe", "Attend la fin d'un travail".into()),
+        "WebSearch" | "WebFetch" => ("web", "Cherche sur le web".into()),
+        "Agent" | "Task" | "Workflow" => ("equipe", court(&format!("Délègue : {}", ou(quoi, "une tâche")))),
+        "AskUserQuestion" => ("attend", "Te pose une question".into()),
+        "ExitPlanMode" => ("attend", "Attend ta validation du plan".into()),
+        n if motif!("browser|chrome", "i").test(n) => ("web", "Pilote le navigateur".into()),
+        n if motif!("computer-use", "i").test(n) => ("terminal", "Pilote l'ordinateur".into()),
+        n if n.starts_with("mcp__") => ("outil", format!("Utilise {}", n.rsplit("__").next().unwrap_or("").replace('_', " "))),
+        n => ("outil", format!("Utilise {n}")),
+    }
+}
+/// L'app Claude fait tenir à l'agent une liste d'étapes. Un nouveau message de l'utilisateur la périme jusqu'à ce que l'agent y retouche.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Plan { Inconnu, Aucun, Liste { etapes: Vec<String>, vieux: bool } } // Inconnu : le début de la liste est peut-être plus haut dans le journal
+fn suivre_plan(plan: Plan, i: &Value) -> Plan {
+    if let Some(l) = i["items"].as_array() { return Plan::Liste { etapes: l.iter().map(|x| if x["status"].vrai() { x["status"].texte() } else { "pending".into() }).collect(), vieux: false }; }
+    let Plan::Liste { etapes: mut e, .. } = plan else { return plan };
+    let ou = |e: &[String], s: &str| e.iter().position(|x| x == s);
+    let lancer = |e: &mut Vec<String>, n: Option<usize>| if let Some(n) = n.filter(|n| *n < e.len()) { if let Some(c) = ou(e, "in_progress") { e[c] = "pending".into(); } e[n] = "in_progress".into(); };
+    if i["advance"].vrai() { if let Some(c) = ou(&e, "in_progress") { e[c] = "completed".into(); } let n = ou(&e, "pending"); lancer(&mut e, n); }
+    for n in i["done"].l() { if let Some(x) = usize::try_from(n.n() - 1).ok().and_then(|n| e.get_mut(n)) { *x = "completed".into(); } }
+    if i["start"].vrai() { lancer(&mut e, usize::try_from(i["start"].n() - 1).ok()); }
+    Plan::Liste { etapes: e, vieux: false }
+}
+impl Plan {
+    pub fn avancement(&self) -> Value {
+        let Plan::Liste { etapes, vieux: false } = self else { return Value::Null };
+        if etapes.is_empty() { return Value::Null; }
+        let (total, fait) = (etapes.len(), etapes.iter().filter(|x| *x == "completed").count());
+        json!({ "fait": fait, "total": total, "pct": arrondi(fait as f64 / total as f64 * 100.) })
+    }
+}
+/// `Math.round`
+pub fn arrondi(x: f64) -> i64 { (x + 0.5).floor() as i64 }
+/// Le texte d'un message, ou son premier bloc de texte.
+fn premier_texte(c: &Value) -> &str { c.as_str().unwrap_or_else(|| c.l().iter().find(|b| b["type"] == "text").map_or("", |b| b["text"].s())) }
+/// Le mode auto de Claude, ou sa sécurité intégrée, a refusé une action. Seuls les refus laissent une trace : un contrôle réussi ne se voit pas.
+fn refuse(b: &Value) -> bool { b["is_error"].vrai() && motif!("^(Error: )?Permission for this (action|command) was denied by (the Claude Code auto mode classifier|a built-in Claude Code safety check)").test(premier_texte(&b["content"])) }
+
+#[derive(Clone, Debug)]
+pub struct FinClaude {
+    pub ts: i64,
+    pub action: Action,
+    pub modele: String,
+    en_cours: HashSet<String>,
+    pub dit: Option<Dit>,
+    pub demande: i64,
+    pub ctx: i64,
+    pub plan: Plan,
+    pub tour: i64,   // heure du dernier pas d'une réponse pas encore finie
+    pub muette: i64, // heure d'un message resté sans réponse
+    pub refus: i64,  // heure de la dernière action refusée
+    pub fond: Fond,  // ce qu'il a laissé tourner en arrière-plan
+}
+impl Journal for FinClaude {
+    fn suffit(&self) -> bool { self.ctx != 0 && self.plan != Plan::Inconnu }
+    fn analyser(evts: &[Value], complet: bool, prec: Option<&Self>) -> Option<Self> {
+        let mut f = prec.cloned().unwrap_or_else(|| FinClaude { ts: 0, action: ("", String::new()), modele: String::new(), en_cours: HashSet::new(), dit: None, demande: 0, ctx: 0, plan: if complet { Plan::Aucun } else { Plan::Inconnu }, tour: 0, muette: 0, refus: 0, fond: Fond::default() });
+        for e in evts {
+            let t = journal::heure(e);
+            if t != 0 { f.ts = f.ts.max(t); }
+            let t = if t != 0 { t } else { f.ts };
+            f.fond.suivre(e, t);
+            let (m, sorte) = (&e["message"], e["type"].s());
+            let c = &m["content"];
+            if sorte == "assistant" {
+                let s = m["stop_reason"].s();
+                f.tour = if matches!(s, "" | "tool_use" | "pause_turn") { t } else { 0 };
+                f.muette = 0;
+                let modele = m["model"].s();
+                if !modele.is_empty() && !modele.starts_with('<') {
+                    f.modele = modele.into();
+                    let u = &m["usage"];
+                    let n: i64 = ["input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "output_tokens"].iter().map(|k| u[k].n()).sum();
+                    if n != 0 { f.ctx = n; }
+                }
+                for b in c.l() {
+                    match b["type"].s() {
+                        "tool_use" => {
+                            f.action = action_claude(b["name"].s(), &b["input"]);
+                            f.en_cours.insert(b["id"].texte());
+                            if b["name"] == "mcp__ccd_turn__update_plan" { f.plan = suivre_plan(f.plan, &b["input"]); }
+                        }
+                        "text" => {
+                            f.action = ("parle", "Rédige sa réponse".into());
+                            if !js::net(b["text"].s()).is_empty() { f.dit = Some(Dit { t, texte: b["text"].s().into(), panne: e["isApiErrorMessage"].vrai() }); }
+                        }
+                        "thinking" => f.action = ("pense", "Réfléchit".into()),
+                        _ => {}
+                    }
+                }
+            } else if e["subtype"] == "compact_boundary" {
+                let n = e["compactMetadata"]["postTokens"].n();
+                if n != 0 { f.ctx = n; }
+            } else if sorte == "user" {
+                let mut resultat = false;
+                for b in c.l().iter().filter(|b| b["type"] == "tool_result") {
+                    f.en_cours.remove(&b["tool_use_id"].texte());
+                    resultat = true;
+                    if refuse(b) { f.refus = t; }
+                }
+                if !resultat && !journal::du_systeme(e) { f.plan = if let Plan::Liste { etapes, .. } = f.plan { Plan::Liste { etapes, vieux: true } } else { Plan::Aucun }; }
+                if !resultat && !e["isMeta"].vrai() {
+                    f.action = ("pense", "Lit ton message".into());
+                    (f.demande, f.muette) = (t, t);
+                    if premier_texte(c).starts_with("[Request interrupted") { (f.tour, f.muette) = (0, 0); } // arrêté par l'utilisateur : rien à lui apprendre
+                } else if f.action.0 == "attend" && f.en_cours.is_empty() { f.action = ("pense", "Réfléchit".into()); }
+            }
+        }
+        (!f.action.0.is_empty()).then_some(f)
+    }
+}
+/// Le journal d'Antigravity se lit comme celui de Claude, une fois traduit.
+#[derive(Clone, Debug)]
+pub struct FinAntigravity(pub FinClaude);
+impl Journal for FinAntigravity {
+    fn suffit(&self) -> bool { self.0.suffit() }
+    fn analyser(evts: &[Value], complet: bool, prec: Option<&Self>) -> Option<Self> {
+        let evts: Vec<Value> = evts.iter().flat_map(|e| antigravity::traduire(e, "")).collect();
+        FinClaude::analyser(&evts, complet, prec.map(|p| &p.0)).map(FinAntigravity)
+    }
+}
+
+// ---------- Codex ----------
+#[derive(Clone, Debug)]
+pub struct FinCodex {
+    pub ts: i64,
+    action_vue: Option<Action>,
+    pub action: Action,
+    pub debut: i64,
+    pub fin: i64,
+    appel: Option<Value>, // la question posée, pas encore rendue
+    pub dit: Option<Dit>,
+    pub ctx: i64,
+    pub limite: i64,
+    pub quota: Option<Value>,
+    pub arret: i64,
+    complet: bool,
+    pub en_tour: bool,
+}
+impl FinCodex { pub fn question(&self) -> bool { self.appel.as_ref().is_some_and(|a| a.vrai()) } }
+impl Journal for FinCodex {
+    fn suffit(&self) -> bool { self.ctx != 0 }
+    fn analyser(evts: &[Value], complet: bool, prec: Option<&Self>) -> Option<Self> {
+        let mut f = prec.cloned().unwrap_or_else(|| FinCodex { ts: 0, action_vue: None, action: ("", String::new()), debut: 0, fin: 0, appel: None, dit: None, ctx: 0, limite: 0, quota: None, arret: 0, complet, en_tour: false });
+        let pose = |f: &mut FinCodex, genre, s: &str| f.action_vue = Some((genre, s.to_string()));
+        for e in evts {
+            let t = journal::heure(e);
+            let t = if t != 0 { t } else { f.ts };
+            f.ts = f.ts.max(t);
+            let (p, sorte) = (&e["payload"], e["payload"]["type"].s());
+            let it = &p["item"];
+            match sorte {
+                "token_count" => {
+                    if let Some(q) = quota_codex(&p["rate_limits"], t) { f.quota = Some(q); }
+                    let i = &p["info"];
+                    if i["model_context_window"].vrai() && i["last_token_usage"]["total_tokens"].vrai() { (f.ctx, f.limite) = (i["last_token_usage"]["total_tokens"].n(), i["model_context_window"].n()); }
+                }
+                "task_started" => { (f.debut, f.fin, f.appel, f.dit, f.arret) = (t, 0, None, None, 0); pose(&mut f, "pense", "Lit ton message"); }
+                "task_complete" | "turn_aborted" | "turn_complete" => {
+                    (f.fin, f.appel) = (t, None);
+                    if sorte == "turn_aborted" { if p["reason"] == "interrupted" { f.dit = None } else { f.arret = t } } // « interrupted » : arrêté par l'utilisateur, rien à lui apprendre
+                }
+                "message" if p["role"] == "assistant" => {
+                    let texte = p["content"].l().iter().map(|c| c["text"].s()).collect::<Vec<_>>().join("\n");
+                    if !js::net(&texte).is_empty() { f.dit = Some(Dit { t, texte, panne: false }); }
+                }
+                "function_call" | "custom_tool_call" => match p["name"].s() {
+                    n if n.contains("request_user_input") => f.appel = Some(p["call_id"].clone()),
+                    n if n.contains("spawn_agent") => pose(&mut f, "equipe", "Lance un sous-agent"),
+                    n if n.contains("send_message") || n.contains("followup") => pose(&mut f, "equipe", "Parle à son équipe"),
+                    "wait" | "sleep" => pose(&mut f, "cafe", "Attend la fin d'une commande"),
+                    n if n.starts_with("wait") => pose(&mut f, "equipe", "Attend son équipe"),
+                    _ => pose(&mut f, "terminal", "Lance des commandes"),
+                },
+                s if s.ends_with("_call_output") => if f.appel.as_ref() == Some(&p["call_id"]) { f.appel = None },
+                s => match it["type"].s() {
+                    _ if s == "reasoning" => pose(&mut f, "pense", "Réfléchit"),
+                    "Reasoning" => pose(&mut f, "pense", "Réfléchit"),
+                    "AgentMessage" => pose(&mut f, "parle", "Donne des nouvelles"),
+                    "FileChange" => {
+                        let c = &it["changes"];
+                        let n = match c { Value::Array(l) => l.first().map_or(String::new(), |x| fichier_de(&x["path"])), Value::Object(o) => o.keys().next().map_or(String::new(), |k| js::nom_de(k).into()), _ => String::new() };
+                        pose(&mut f, "code", &if n.is_empty() { "Modifie des fichiers".into() } else { format!("Écrit {n}") });
+                    }
+                    "WebSearch" => pose(&mut f, "web", "Cherche sur le web"),
+                    "McpToolCall" => { let o = if it["tool"].vrai() { it["tool"].texte() } else { "un outil".into() }; pose(&mut f, "outil", &court(&format!("Utilise {}", o.replace('_', " ")), 90)); }
+                    _ => {}
+                },
+            }
+        }
+        if f.action_vue.is_none() && f.fin == 0 && !f.complet { return None; }
+        f.en_tour = f.fin == 0 && (f.debut > 0 || !f.complet);
+        f.action = f.action_vue.clone().unwrap_or(("pense", "Réfléchit".into()));
+        f.action_vue = Some(f.action.clone());
+        Some(f)
+    }
+}

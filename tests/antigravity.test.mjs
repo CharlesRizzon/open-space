@@ -8,6 +8,7 @@ import { spawn } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as dormir } from 'node:timers/promises';
+import { MOTEUR } from './lancer.mjs';
 
 const D = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'open-space-antigravity-'))), racine = path.join(D, 'gemini', 'antigravity'), donnees = path.join(D, 'donnees'), projet = path.join(D, 'Jeu'), procs = [];
 process.env.BUREAU_ANTIGRAVITY = racine; const A = await import('../antigravity.mjs'), { lienNeuf, propre } = await import('../travail.mjs'), { lireTour } = await import('../bilan.mjs');
@@ -50,7 +51,7 @@ test('le moteur suit ses conversations', { timeout: 60_000 }, async () => {
   conversation('aide', [moi(0, 60), dit(1, 5, '', lance('npm test'))], { etat: 'RUNNING', chef: id('travaille') }); conversation('aide-finie', [moi(0, 60), dit(1, 5, 'Fait.')], { chef: id('travaille') });
   sommaire.close(); fs.writeFileSync(path.join(racine, '..', 'config', 'projects', 'p.json'), JSON.stringify({ id: id('projet'), projectResources: { resources: [{ gitFolder: { folderUri: pathToFileURL(projet).href } }] } }));
 
-  let port = 0, liens = []; const moteur = spawn(process.execPath, ['serveur.mjs'], { cwd: path.join(import.meta.dirname, '..'), env: { ...process.env, BUREAU_APP: '1', BUREAU_DONNEES: donnees, CLAUDE_CONFIG_DIR: path.join(D, 'claude'), CODEX_HOME: path.join(D, 'codex') }, stdio: ['pipe', 'pipe', 'inherit'] }); procs.push(moteur);
+  let port = 0, liens = []; const moteur = spawn(...MOTEUR, { cwd: path.join(import.meta.dirname, '..'), env: { ...process.env, BUREAU_NODE: process.execPath, BUREAU_APP: '1', BUREAU_DONNEES: donnees, CLAUDE_CONFIG_DIR: path.join(D, 'claude'), CODEX_HOME: path.join(D, 'codex') }, stdio: ['pipe', 'pipe', 'inherit'] }); procs.push(moteur);
   fs.writeFileSync(path.join(donnees, 'taches.json'), JSON.stringify({ debut: Date.now() - 3600_000 })); let reste = '';
   moteur.stdout.setEncoding('utf8').on('data', d => { reste += d; const l = reste.split('\n'); reste = l.pop(); for (const x of l) if (x.startsWith('PORT ')) port = +x.slice(5); else if (x.startsWith('OUVRIR ')) liens.push(x.slice(7)); }); while (!port) await dormir(50);
   const lire = async u => (await fetch(`http://localhost:${port}/api/${u}`)).json(), geste = (i, g, valeur) => fetch(`http://localhost:${port}/api/tache`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: `http://localhost:${port}` }, body: JSON.stringify({ id: i, geste: g, valeur }) });
