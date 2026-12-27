@@ -81,7 +81,7 @@ const decor = () => piece({ socle: ['#e3c88c', '#b8945a', '#9c7a47'], sol: '#f3d
 });
 HABITS.ile = { page: 'claire', claire: true, ombre: ['#5a4422', .5], nuit: ['#14205a', .36], jour: ['#ffffff', 0], ciel: [['#1f4a78', '#e2b4a0', '#7fdad8'], ['#0f2450', '#9a7a9c', '#2fa9bd']], fumee: '#8a8a80', vapeur: 'rgba(110,120,110,.5)', absent: 'À la plage', coiffes: ['paille', 'fleur', 'lunettes', 'palmier', 'casquette', 'paille', 'lunettes'],
   verre: { fond: 'rgba(255,253,246,.97)', ombre: 'rgba(20,60,66,.34)', texte: '#173236', doux: '#4a6669', puce: '#4a6669', rail: 'rgba(20,60,66,.15)', fini: '#187449', lien: '#2a5a60' },
-  horloge: { z: 3.08, pieds: TECK[1], cadre: TECK.slice(0, 2), ecran: '#fff6e2', chiffre: '#12707c', eteint: '#ecdfc0', date: '#7a4a2c' },
+  horloge: { z: 3.08, genre: 'peint', r: 14, boitier: [TECK[0], '#dba873', TECK[2]], ecran: '#fff6e2', chiffre: '#17808c', creux: '#f0dcb4', points: CORAIL[0], date: '#7a4a2c' },
   tenue: (k, n) => ({ jean: ['#ecd6a4', '#b99b66'], collier: n(3, 7001) === 0 }), costume: chemise, dos: chemiseDos, tasse: coco,
   loisir(dort) { if (dort) { forme('M-44 76 Q0 58 44 76 L52 118 Q0 134 -52 118Z', '#fffaf0', '#dccfb4', -6, -5); for (const y of [84, 100, 116]) ligne(`M-46 ${y} Q0 ${y - 14} 46 ${y}`, 6, '#ff7f66'); } else { coco(0, 98); } },
   autour(w, h) { for (let i = 0; i < w * h / 9000; i++) { const x = au('mx', i) * w, y = au('my', i) * h, l = 14 + au('ml', i) * 22; g.globalAlpha = .16 + au('ma', i) * .3; ligne(`M${x} ${y} q${l / 2} ${-l * .28} ${l} 0 t${l} 0`, 2.2, '#ffffff'); } g.globalAlpha = 1; },

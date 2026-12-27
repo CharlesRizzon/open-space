@@ -75,7 +75,8 @@ const decor = () => piece({ socle: ['#5c6266', '#33383b', '#282c2f'], sol: '#7d8
 });
 HABITS.usine = { ombre: ['#0c0d0e', 1], nuit: ['#141a2c', .2], jour: ['#ffe8cc', .06], ciel: [['#23282c', '#5a4238', '#86908f'], ['#0c0e10', '#241b18', '#3c4547']], fumee: '#8a8f92', vapeur: 'rgba(235,240,240,.6)', absent: 'En pause', coiffes: ['chantier', 'soudeur', 'beret', 'lunettesCuivre', 'chantier', 'casque', 'antenne'],
   verre: { fond: 'rgba(33,37,40,.95)', ombre: 'rgba(5,6,7,.7)', texte: '#f5f1ea', doux: '#bfc4c4', puce: '#d8dad8', rail: 'rgba(255,245,230,.17)', fini: '#8fdc9a', lien: '#e8c4a4' },
-  horloge: { z: 3.06, pieds: FONTE[1], cadre: FONTE.slice(0, 2), ecran: '#15181a', chiffre: '#ff7a45', eteint: '#33261f', neon: true, date: '#e6d9c8' },
+  horloge: { z: 3.06, genre: 'tubes', r: 5, boitier: [FONTE[0], '#737d84', FONTE[2]], verre: '#1c1512', culot: LAITON[1], chiffre: '#ff8a45', date: '#e6d9c8',
+    detail() { for (const x of [8, 187]) for (const y of [8, 84]) plein(rond(x, y, 3), LAITON[0]); } },
   tenue: () => ({ jean: ['#47617a', '#2b3d50'] }), costume: salopette, dos: bretelles, tasse: quart,
   loisir(dort) { if (dort) { forme('M-46 72 Q0 54 46 72 L54 120 Q0 134 -54 120Z', '#7a8388', '#535b60', -6, -5); ligne('M-50 104 Q0 88 50 104', 7, ALERTE); } else { roue(-8, 98, 25, 10, .2, LAITON); cle(18, 108, -.7, .9); } },
   siege, table, moniteur, pouf, meubles: MEUBLES_U, borne, lit, ecranDuel, cafetiere, decor };

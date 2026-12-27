@@ -197,8 +197,8 @@ function feuDe(p, t) { // les crans à dessiner, avec leur opacité
 // Une horloge par pièce. Chambre : sur le mur du fond, la guirlande prend l'autre. Petit bureau : au-dessus de la porte.
 // Grande salle : plus grande et debout sur le mur, sinon les bulles la cachent.
 function placeHorloge() {
-  if (forme_.type === 'chambre') return { mur: 'X', e: .68, x: 1.4, y: 0, z: 2.95 };
-  if (forme_.type === 'petit') return { mur: 'YR', e: 1, x: 0, y: COULOIR + .28, z: HABIT.horloge.z };
+  if (forme_.type === 'chambre') return { mur: 'X', e: .64, x: 1.43, y: 0, z: 2.95 };
+  if (forme_.type === 'petit') return { mur: 'YR', e: .85, x: 0, y: COULOIR + .16, z: HABIT.horloge.z };
   const e = Math.max(1.7, Math.min(2.8, (NX + NY) * .08)); return { mur: 'YR', e, x: 0, y: Math.max(COULOIR + .44 + .8 * e, 3.4 * e - .5), z: HM + .9 * e }; // assez loin de l'angle pour ne pas sortir de l'image
 }
 function poserHorloge() {
@@ -816,11 +816,14 @@ function recevoir(d) {
   suivreMaj(d.maj); muet.hidden = d.notif; for (const b of document.querySelectorAll('.interrupteur:not([data-ia])')) b.setAttribute('aria-checked', d.notif); document.getElementById('g-sons').hidden = !d.notif; montrerSons(d.son, d.nomSon); montrerChats(d.chat);
   info.hidden = !d.erreurs.length; info.textContent = d.erreurs.length ? `Lecture impossible. ${d.erreurs.join(' ; ')}` : '';
 }
+let prochain = 0;
 async function relever() {
+  clearTimeout(prochain);
   try {
     recevoir(DEMO ? demo() : await (await fetch('/api/agents' + (document.hidden ? '?cache' : ''), { signal: AbortSignal.timeout(8000) })).json());
   } catch { info.hidden = false; info.textContent = 'Connexion au bureau perdue. Relance Open Space.'; }
-  setTimeout(relever, document.hidden ? 10000 : 3000);
+  clearTimeout(prochain); prochain = setTimeout(relever, document.hidden ? 10000 : 3000);
 }
+document.addEventListener('visibilitychange', () => { if (!document.hidden) relever(); }); // de retour : à jour tout de suite
 suivreSoleil(); setInterval(suivreSoleil, 30000); new ResizeObserver(dimensionner).observe(scene); addEventListener('resize', dimensionner);
 relever(); requestAnimationFrame(boucle);

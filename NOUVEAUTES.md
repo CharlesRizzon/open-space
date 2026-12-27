@@ -4,13 +4,20 @@ La version la plus récente en haut. Son numéro est celui de l'app.
 
 ## 1.2.0 · 27 décembre 2026
 
-Tes agents se lancent et se suivent ici, sans ouvrir leur app.
+Tes agents se lancent et se suivent ici, sans ouvrir leur app, et la pièce prend vie.
 
 - **Démarrer.** Dans « Nouvelle tâche », Entrée fait partir Claude ou Codex tout de suite, dans le projet choisi. « Ouvrir dans… » reste à côté.
 - **Suivre en direct.** Un clic sur un agent montre sa conversation : ce qu'il écrit, ses commandes, ses fichiers.
 - **Lui écrire pendant qu'il travaille.** Un agent lancé d'ici lit ton message sans s'arrêter.
 - **Tes accords.** S'il veut sortir du dossier du projet, il te le demande. Codex te le demande aussi quand tu lui réponds d'ici : avant, son relecteur automatique pouvait accepter à ta place.
 - **À la fermeture.** Fermer Open Space arrête ces agents : l'app te prévient avant.
+- **Cinq nouveaux thèmes.** Taverne, Station, Jardin japonais, Île et Usine, dans Réglages, « Apparence ».
+- **On voit ce qui bloque.** Main levée pour une question, feuille à cocher pour un accord, plan déroulé, ou agent affalé en rouge pour une panne. S'il attend trop longtemps, il s'impatiente, puis s'endort.
+- **La pièce vit.** Il y fait jour ou nuit selon l'heure, un poste prend feu quand son agent charge le PC, et l'horloge change avec le thème. Sept chats et six nouveaux sons au choix.
+- **Mode Sérieux refait.** Ce qui t'attend est en cartes, en haut. Le reste tient sur une ligne par agent.
+- **« À traiter » plus juste.** Une question n'y vient que si l'app de l'agent te montre des boutons. Sinon, la tâche va dans « Terminé ».
+- **Commits à envoyer.** Le nombre se met à jour en quelques secondes.
+- **Sécurité.** Un autre programme du PC ne peut plus lire tes conversations dans Open Space, ni donner un accord à ta place. Les demandes d'accord montrent aussi les caractères cachés.
 
 ## 1.1.0 · 27 décembre 2026
 
