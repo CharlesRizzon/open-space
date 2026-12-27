@@ -17,7 +17,7 @@
 
 :root[data-theme=serieux] #listes .neuf{background:var(--tonal);color:var(--tonal-texte)}
 :root[data-theme=serieux] #g-menu button[aria-selected=true],:root[data-theme=serieux] .m-projet[aria-current=true]{background:var(--tonal);color:var(--tonal-texte);box-shadow:none}:root[data-theme=serieux] .m-projet[aria-current=true] .m-info{color:inherit}
-:root[data-theme=serieux] body:not([data-onglet=semaine],[data-onglet=memoire]){--page:var(--menu)}:root[data-theme=serieux] #barre #onglets button{border-radius:10px 10px 0 0;font-weight:500;transition:none}:root[data-theme=serieux]{--bord:color-mix(in srgb,var(--rail) 60%,var(--trait))}:root[data-theme=serieux] #barre{border-color:var(--bord)}:root[data-theme=serieux] #barre #onglets [aria-selected=true]{border-color:var(--bord);color:var(--lien)}
+:root[data-theme=serieux]{--bord:color-mix(in srgb,var(--rail) 60%,var(--trait))}:root[data-theme=serieux] #barre{border-color:var(--bord)}:root[data-theme=serieux] #onglets{--bloc-actif:var(--tonal);--bloc-texte:var(--tonal-texte)}:root[data-theme=serieux] #barre #onglets button{font-weight:500}
 
 /* Le menu de gauche : créer, les listes, les outils, puis les ressources du PC et des IA */
 :root[data-theme=serieux] :is(#jeu,#deplier,#replier,#camera hr,#camera #plus,#camera #moins,#camera #recentrer){display:none}

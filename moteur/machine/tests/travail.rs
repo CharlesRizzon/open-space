@@ -66,3 +66,11 @@ fn l_absence_se_resume_les_pannes_d_abord() {
     assert_eq!(r["lignes"].as_array().unwrap().iter().map(|n| n["id"].as_str().unwrap()).collect::<String>(), "pqf");
     assert!(absence(&mut s, &[], 100).is_null() && !s["absence"].is_null() && absence(&mut s, &[], 86_400_000).is_null() && s["absence"].is_null());
 }
+#[test]
+fn les_liens_vers_antigravity_et_gemini() {
+    let lien = |equipe, texte, numero| lien_neuf(Neuf { equipe, texte, numero, ..Default::default() });
+    assert_eq!(lien("antigravity", "", ""), "antigravity://open");
+    assert_eq!(lien("antigravity", "a & b", "n-1"), "antigravity://open?prompt=a%20%26%20b&project=n-1");
+    assert_eq!(lien("gemini", "secret", ""), "https://gemini.google.com/app"); // la demande ne part pas dans le lien
+    assert_eq!(["antigravity", "gemini", "autre"].map(|e| propre(&json!({ "equipe": e, "texte": "x" }), false).unwrap().equipe), ["antigravity", "gemini", "claude"]);
+}

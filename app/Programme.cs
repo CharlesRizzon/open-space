@@ -437,10 +437,10 @@ sealed class Fenetre : Form
     }
 }
 
-// Le moteur télécharge et vérifie la nouvelle version (maj.mjs). Elle se pose elle-même : lancée depuis les réglages, elle attend que l'ancienne se ferme, prend sa place, puis la rouvre.
+// Le moteur télécharge et vérifie la nouvelle version (moteur/reseau/src/maj.rs). Elle se pose elle-même : lancée depuis les réglages, elle attend que l'ancienne se ferme, prend sa place, puis la rouvre.
 static class MiseAJour
 {
-    internal const string Page = "https://github.com/CharlesRizzon/open-space/releases/latest"; // la même adresse que dans maj.mjs
+    internal const string Page = "https://github.com/CharlesRizzon/open-space/releases/latest"; // la même adresse que dans maj.rs
     const string Exe = "Open Space.exe";
     static readonly string Dossier = Path.Combine(Fenetre.Donnees, "maj"), FichierPrete = Path.Combine(Dossier, "prete.txt");
     static string Ici => Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);

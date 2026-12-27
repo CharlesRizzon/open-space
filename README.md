@@ -9,7 +9,7 @@ Pour la fabriquer, il faut Windows, le SDK .NET 9, Rust (avec les outils C++ de 
 1. `app\construire.cmd` fabrique l'app dans `Open Space\`.
 2. `powershell -ExecutionPolicy Bypass -File app\installer.ps1` l'installe dans `%LOCALAPPDATA%\Programs\Open Space` et pose un raccourci sur le Bureau. Il télécharge ensuite Whisper, pour la dictée, s'il n'y est pas déjà ; `Ctrl + C` le remet à plus tard.
 
-`Ouvrir Open Space.cmd` lance la même page dans le navigateur, sans l'app, avec l'ancien moteur en JavaScript.
+`Ouvrir Open Space.cmd` lance la même page dans le navigateur, sans l'app. La première fois, il fabrique le moteur.
 
 ## Sur un autre PC
 
@@ -17,7 +17,7 @@ Télécharger `Open-Space.zip` sur la [page des versions](https://github.com/Cha
 
 ## Mises à jour
 
-L'app regarde la dernière version publiée sur GitHub 30 secondes après son ouverture, puis toutes les quatre heures. Une nouvelle version est téléchargée en silence et vérifiée avec l'empreinte donnée par GitHub (`maj.mjs`). « Mettre à jour » apparaît alors dans la barre du haut : il montre les nouveautés et redémarre l'app. Sinon, la version se pose à la prochaine ouverture. Ensuite, une fenêtre dit ce qui a changé. Tout se retrouve dans Réglages, « Aide ».
+L'app regarde la dernière version publiée sur GitHub 30 secondes après son ouverture, puis toutes les quatre heures. Une nouvelle version est téléchargée en silence et vérifiée avec l'empreinte donnée par GitHub (`moteur/reseau/src/maj.rs`). « Mettre à jour » apparaît alors dans la barre du haut : il montre les nouveautés et redémarre l'app. Sinon, la version se pose à la prochaine ouverture. Ensuite, une fenêtre dit ce qui a changé. Tout se retrouve dans Réglages, « Aide ».
 
 - La nouvelle version se pose elle-même (`MiseAJour`, dans `app/Programme.cs`). Si un fichier refuse, l'ancienne revient entière et l'app ne réessaie que sur un clic.
 - Les réglages et les autres fichiers du dossier ne sont pas touchés. Un nouveau dessin d'icône n'arrive sur le raccourci du Bureau qu'avec `installer.ps1`.
@@ -35,17 +35,17 @@ Le dépôt doit être public : sinon GitHub répond qu'il n'y a rien, et personn
 
 ## À traiter ou terminé
 
-« À traiter », la pastille et « Rien ne t'attend » ne comptent que les agents qui attendent quelque chose : une question, un accord, un essai, ou une panne. `extrait` (dans `annonces.mjs`) le lit dans la fin de leur dernier message. Les autres vont dans « Terminé » et disparaissent au bout d'un jour.
+« À traiter », la pastille et « Rien ne t'attend » ne comptent que les agents qui attendent quelque chose : une question, un accord, un essai, ou une panne. `extrait` (dans `moteur/socle/src/annonces.rs`) le lit dans la fin de leur dernier message. Les autres vont dans « Terminé » et disparaissent au bout d'un jour.
 
 Un agent traité (« Fait », « Retirer », ou « Ouvrir » s'il a terminé) quitte le bureau tout de suite, sauf si ses sous-conversations travaillent encore ou si un relais est commencé. « Annuler » le fait revenir.
 
-La zone AFK est pour ceux qui ont fini. Un agent y attend ton geste, sur le canapé, un pouf ou un jeu, même si sa conversation est fermée, un jour au plus comme dans « Terminé ». Neuf au plus attendent ainsi, les derniers à avoir fini (`SALON`, dans `serveur.mjs`) : quand tu en traites un, un plus ancien prend sa place. Une sous-conversation, ou une tâche finie mise dans « Plus tard », part 5 minutes après sa fin.
+La zone AFK est pour ceux qui ont fini. Un agent y attend ton geste, sur le canapé, un pouf ou un jeu, même si sa conversation est fermée, un jour au plus comme dans « Terminé ». Neuf au plus attendent ainsi, les derniers à avoir fini (`SALON`, dans `moteur/src/reglages.rs`) : quand tu en traites un, un plus ancien prend sa place. Une sous-conversation, ou une tâche finie mise dans « Plus tard », part 5 minutes après sa fin.
 
 Un agent arrêté qui attend quelque chose reste à son poste, en jaune, même si sa conversation est fermée, jusqu'à ta réponse ou ton geste (`aLeurPoste`, dans `bureau.js`). « Plus tard » l'envoie en pause, et il part 15 minutes après son arrêt. Un agent dont l'équipe travaille encore reste aussi à son poste, et boit un café en l'attendant.
 
 « Plus tard » demande quand la remettre dans « À traiter » : dans 1 h, ce soir (18 h), demain (9 h), ou sans rappel.
 
-Un agent qui attend la fin d'un travail n'a pas terminé : il reste à son bureau avec un café, compté « En cours », sans notification, et reprend tout seul à la fin (`attente.mjs`). Cela vaut pour une commande laissée en arrière-plan, une surveillance ou un réveil programmé par Claude, et pour une attente au premier plan, chez Claude comme chez Codex.
+Un agent qui attend la fin d'un travail n'a pas terminé : il reste à son bureau avec un café, compté « En cours », sans notification, et reprend tout seul à la fin (`moteur/socle/src/attente.rs`). Cela vaut pour une commande laissée en arrière-plan, une surveillance ou un réveil programmé par Claude, et pour une attente au premier plan, chez Claude comme chez Codex.
 
 - S'il te pose une question en attendant, la question passe avant.
 - Un serveur laissé allumé (`npm run dev`, une API sur un port) ne compte pas : il ne finit jamais. S'il est lancé par un script au nom neutre, l'agent paraît attendre, six heures au plus.
@@ -57,7 +57,7 @@ Sous une carte « À traiter », ou une tâche terminée que tu ouvres d'un clic
 - « Réussi » demande une preuve dans le journal : le bilan écrit par l'outil de test, ou un code de sortie que rien ne masque. Sinon, « résultat inconnu ». Un essai plus vieux que le dernier changement le dit.
 - « Fais le commit » ou « Réinstalle » ne change rien : la fiche montre alors le dernier message qui a changé des fichiers, et les essais faits depuis.
 - Une commande peut changer un fichier sans que le journal le dise : la liste le signale.
-- Un nouvel outil de test s'ajoute dans `OUTILS` et `SIGNES`, dans `bilan.mjs`.
+- Un nouvel outil de test s'ajoute dans `OUTILS`, dans `moteur/fiche/src/bilan.rs`.
 
 ### Voir les changements
 
@@ -66,7 +66,7 @@ Une fenêtre montre les lignes ajoutées et retirées, fichier par fichier. Les 
 - Tout vient du journal de l'agent et de ses sous-agents, pas de Git : on ne voit que ses changements à lui, même si un autre travaille dans le même dossier.
 - Un fichier retouché plusieurs fois ne montre que le résultat, comparé au début du dernier message qui a changé des fichiers.
 - Le journal ne dit pas tout. Une commande peut changer un fichier sans laisser le détail : la fenêtre le dit, avec le nombre de lignes s'il est connu. Les retouches d'Antigravity et des sous-agents de Claude n'ont pas toujours de numéro de ligne.
-- 1500 lignes par fichier et 100 fichiers au plus (`changements.mjs`, `bilan.mjs`).
+- 1500 lignes par fichier et 100 fichiers au plus (`moteur/fiche/src/changements.rs`, `moteur/fiche/src/bilan.rs`).
 
 Un clic sur une ligne y écrit une remarque : Entrée la garde, Maj + Entrée va à la ligne, Échap abandonne. « Copier et ouvrir » réunit les remarques en un message et ouvre la conversation, où le coller et l'envoyer. Elles restent si tu fermes la fenêtre, jusqu'à la fermeture de l'app ou un nouveau message à l'agent.
 
@@ -79,7 +79,7 @@ Un clic sur une ligne y écrit une remarque : Entrée la garde, Maj + Entrée va
 - Un script `npm run test` ou `lint` fait ce que le projet y a mis : il peut écrire des fichiers.
 - Un seul essai à la fois, dix minutes au plus, avec `CI=1`. Fermer l'app l'arrête. Les résultats ne survivent pas à la fermeture.
 
-Les règles sont en haut de `relance.mjs`.
+Les règles sont en haut de `moteur/fiche/src/relance.rs`.
 
 ## Lire sans ouvrir
 
@@ -87,7 +87,7 @@ Les règles sont en haut de `relance.mjs`.
 
 - Une question posée avec des choix, ou un plan à valider, s'affiche à la suite du message.
 - L'adresse d'un lien se lit au survol.
-- Le message est lu dans le journal au moment du clic (`lire.mjs`), et mis en forme par la page (`lire.js`).
+- Le message est lu dans le journal au moment du clic (`moteur/fiche/src/lire.rs`), et mis en forme par la page (`lire.js`).
 
 ## Suivre en direct
 
@@ -100,7 +100,7 @@ Un clic sur un personnage, ou « Suivre » sur une ligne « En cours », montre 
 
 ## Répondre sans ouvrir
 
-« Répondre », sur une carte « À traiter », ouvre la même fenêtre que « Lire », avec un champ dessous. Une tâche terminée l'a aussi. Écris ou dicte, puis Entrée : la réponse part dans la conversation, sans ouvrir son app (`repondre.mjs`, `repondre.js`).
+« Répondre », sur une carte « À traiter », ouvre la même fenêtre que « Lire », avec un champ dessous. Une tâche terminée l'a aussi. Écris ou dicte, puis Entrée : la réponse part dans la conversation, sans ouvrir son app (`moteur/machine/src/repondre.rs`, `repondre.js`).
 
 - **Codex** : si la conversation est ouverte dans son app, la réponse passe par sa file et part en dix secondes environ. Au bout d'une minute et demie sans départ, la carte revient et le dit.
 - **Claude** : si la conversation est ouverte ailleurs, le bouton devient « Copier et ouvrir », à coller avec `Ctrl + V`. Deux programmes dans la même conversation la couperaient en deux. L'app Claude garde ses conversations ouvertes longtemps après leur fin : ce cas est fréquent.
@@ -113,7 +113,7 @@ Un clic sur un personnage, ou « Suivre » sur une ligne « En cours », montre 
 
 En haut à gauche : seulement les projets qui ont des commits à envoyer vers leur dépôt distant (GitHub ou autre), et leur nombre. Rien à envoyer nulle part : le bloc disparaît. Au survol, la branche. Les dépôts rangés côte à côte dans un projet sont additionnés, les copies de travail n'y sont pas. Seule la branche ouverte compte, même jamais envoyée.
 
-Relu chaque minute au plus, fenêtre affichée. Lecture seule, sans bloquer Git pour les agents (`git.mjs`).
+Relu chaque minute au plus, fenêtre affichée. Lecture seule, sans bloquer Git pour les agents (`moteur/archives/src/git.rs`).
 
 ## Journal de la semaine
 
@@ -135,14 +135,13 @@ Un clic ouvre la conversation si la notification est la seule, ou vient de s'aff
 
 Le nom et le robot en tête de chaque notification viennent d'une fiche que l'app écrit dans Windows à chaque démarrage (`Identite`, dans `app/Programme.cs`).
 
-Les délais sont en haut de la partie « Annonces » d'`annonces.mjs`.
+Les délais sont en haut de la partie « Annonces » d'`moteur/socle/src/annonces.rs`.
 
 ## Essais
 
-`node --test tests/` : les règles de notification, de rattachement à un projet et d'attribution du CPU et du GPU, puis le vrai moteur sur de faux journaux, premier lancement et projets ajoutés compris, dans un dossier jetable. Compter deux minutes. Ces essais portent sur l'ancien moteur ; avec le chemin d'un `moteur.exe` dans `BUREAU_MOTEUR`, ceux du vrai moteur portent sur lui.
+Les règles : `cargo test --workspace`, dans `moteur/`.
 
-`cargo test --workspace`, dans `moteur/` : les mêmes règles, dans le moteur en Rust.
-
+Le vrai moteur et la page : `cargo build --release` dans `moteur/`, puis `node --test tests/` à la racine. Le moteur tourne sur de faux journaux, dans un dossier jetable, premier lancement et projets ajoutés compris. Compter deux minutes.
 ## Ouvrir une conversation
 
 Dans la pièce, un double-clic sur un personnage ouvre sa conversation. Un clic montre sa conversation en direct, le met en haut de la liste, avec ses boutons, et ouvre la barre si elle est cachée (`actions.js`). Un clic à côté le remet à sa place. Un sous-agent mène à la conversation de son chef.
@@ -157,13 +156,14 @@ La barre verte au-dessus d'un agent donne la part des étapes finies dans sa lis
 
 Au-dessus de la bulle de l'agent : la part du processeur (bleu) et de la carte graphique (vert) que prennent les programmes qu'il a lancés. Rien ne s'affiche sous 2 %. Une flamme marque le plus gourmand des agents, à partir de 10 %. Clique sur l'agent pour voir quel programme pèse le plus. En haut à gauche : le PC entier ; au survol, qui le charge le plus, agent ou autre programme.
 
+- **Le feu.** Un agent qui prend beaucoup de CPU ou de GPU met le feu à son poste : des flammèches sortent de son PC à 25 %, le PC brûle à 50 %, tout le bureau à 80 %. Il gagne ou perd un cran à la fois, et s'éteint quand la charge retombe. Les seuils sont dans `FEUX` (`bureau.js`), les flammes dans `feu` (`dessin.js`). Pour voir les trois : `?demo=feu`.
 - 100 % de CPU veut dire tous les cœurs : un seul cœur à fond, sur 32, fait 3 %. Le GPU compte comme le Gestionnaire des tâches.
-- Un programme revient à la conversation qui l'a lancé, même s'il lui survit : un éditeur Unreal ouvert par un agent compte pour lui. Claude, Codex et Antigravity notent leur numéro de conversation dans l'environnement de leurs commandes ; `mesure.ps1` ne lit que ce numéro.
+- Un programme revient à la conversation qui l'a lancé, même s'il lui survit : un éditeur Unreal ouvert par un agent compte pour lui. Claude, Codex et Antigravity notent leur numéro de conversation dans l'environnement de leurs commandes ; `mesure.rs` ne lit que ce numéro.
 - Les sous-agents de Claude comptent avec leur chef : ils partagent le même programme.
 - Une fois l'agent parti du bureau, ses programmes comptent à part, sous leur propre nom.
 - Un relevé toutes les trois secondes, lissé. La mesure s'arrête quand la fenêtre est cachée.
 
-Les seuils sont en haut de `conso.mjs`.
+Les seuils sont en haut de `moteur/machine/src/conso.rs`.
 
 ## Sous-conversations
 
@@ -173,7 +173,7 @@ Une conversation lancée par une autre est rangée sous elle : une seule carte, 
 
 Ouverte sans choisir de dossier, une conversation démarre « Hors projet ». Elle rejoint un projet quand ses commandes et ses fichiers en citent les chemins : au moins cinq gestes, deux tiers de ceux qui citent un projet, et un dixième de tous. Sinon elle prend le projet de la conversation qui l'a lancée. Une question générale, ou qui touche à plusieurs projets, reste « Hors projet ». Un sous-agent suit toujours son chef.
 
-« Chercher » garde le dossier de départ, et « Conversation neuve » s'ouvre toujours dans ce dossier. Les seuils sont en haut de `lieu.mjs`.
+« Chercher » garde le dossier de départ, et « Conversation neuve » s'ouvre toujours dans ce dossier. Les seuils sont en haut de `moteur/fiche/src/lieu.rs`.
 
 ## Changer de conversation
 
@@ -182,7 +182,7 @@ L'app pousse à repartir d'une conversation neuve, sans afficher de chiffre. Rie
 - orange, « Ça commence à faire beaucoup » : à la moitié de la limite, ou après un résumé automatique ;
 - rouge, « Change de conversation » : à 70 % de la limite, ou après deux résumés.
 
-La limite est celle du résumé automatique : 367 000 tokens pour Claude, celle que Codex annonce pour Codex. Antigravity n'en donne pas : ses conversations n'ont pas de conseil. Les seuils sont dans `contexte` (`serveur.mjs`), et recopiés dans `demo` (`bureau.js`).
+La limite est celle du résumé automatique : 367 000 tokens pour Claude, celle que Codex annonce pour Codex. Antigravity n'en donne pas : ses conversations n'ont pas de conseil. Les seuils sont dans `contexte` (`moteur/src/agents.rs`), et recopiés dans `demo` (`bureau.js`).
 
 Une tâche finie n'affiche rien de tout cela : il n'y a rien à renouveler. Si tu relances la conversation, le conseil revient.
 
@@ -195,7 +195,7 @@ Quand l'agent s'arrête en attendant quelque chose de toi, sous-agents compris, 
 1. « Passer le relais » copie une demande de résumé et ouvre l'ancienne conversation, où la coller et l'envoyer.
 2. Open Space lit le résumé dans la réponse et prévient. « Continuer dans une neuve » ouvre une conversation dans le même dossier, déjà remplie avec lui. L'app Claude demande de confirmer le dossier.
 
-Le résumé est reconnu à sa première phrase, « Relais d'une conversation précédente » (`resumeDe`, dans `travail.mjs`). La demande est dans `DEMANDE` (`bureau.js`) : les deux vont ensemble.
+Le résumé est reconnu à sa première phrase, « Relais d'une conversation précédente » (`resume_de`, dans `moteur/machine/src/travail.rs`). La demande est dans `DEMANDE` (`bureau.js`) : les deux vont ensemble.
 
 Ces liens n'envoient rien : seul « Démarrer » lance l'agent. Liens utilisés : `claude://code/new?q=…&folder=…`, `codex://threads/new?prompt=…&path=…` et `antigravity://open?prompt=…&project=…`.
 
@@ -217,14 +217,14 @@ Avec un projet et Claude ou Codex, l'agent part sans ouvrir son app, et sa conve
 
 « Dicter », ici et dans « Répondre », ouvre le micro, « Terminer » ou Entrée le ferme, et le texte s'écrit là où est le curseur. Dix minutes au plus. C'est Whisper qui transcrit, sur ce PC : la voix n'en sort pas et n'est pas écrite sur le disque.
 
-- **Installation** : Whisper se télécharge avec l'app, par `app\installer.ps1` ou pendant l'accueil du premier lancement. S'il manque encore, « Dicter » le propose. Il vient de deux sites (whisper.cpp sur GitHub, modèle `large-v3-turbo` sur Hugging Face) et pèse 2,4 Go avec une carte NVIDIA de 4 Go ou plus, 0,6 Go sinon, avec un modèle allégé qui tourne sur le processeur, plus lentement. Chaque fichier est vérifié avec son empreinte (`VERSIONS`, dans `dictee.mjs`). Un téléchargement coupé reprend où il en était.
+- **Installation** : Whisper se télécharge avec l'app, par `app\installer.ps1` ou pendant l'accueil du premier lancement. S'il manque encore, « Dicter » le propose. Il vient de deux sites (whisper.cpp sur GitHub, modèle `large-v3-turbo` sur Hugging Face) et pèse 2,4 Go avec une carte NVIDIA de 4 Go ou plus, 0,6 Go sinon, avec un modèle allégé qui tourne sur le processeur, plus lentement. Chaque fichier est vérifié avec son empreinte (`VERSIONS`, dans `moteur/reseau/src/dictee.rs`). Un téléchargement coupé reprend où il en était.
 - **Mémoire** : Whisper prend environ 2 Go sur la carte graphique pendant la dictée, et les rend après une minute sans dicter. Il se recharge en une seconde environ, pendant que tu parles.
 - **Noms propres** : Whisper reçoit les noms de tes projets. Pour en ajouter, écris-en un par ligne dans `%LOCALAPPDATA%\LeBureau\mots.txt`.
 - **L'enlever** : supprimer le dossier `%LOCALAPPDATA%\LeBureau\dictee`, app fermée.
 
 Les projets s'affichent en pastilles, à leur couleur, du plus récent au plus ancien. Au-delà de huit, un bouton montre les autres. Ils viennent des traces de Claude, de Codex et d'Antigravity : un projet apparaît après sa première conversation. Les copies de travail de Git n'y sont pas.
 
-« + Ajouter un projet » ouvre le sélecteur de dossier de Windows, dans l'app seulement. Tout ce que contient le dossier choisi est alors à ce projet, même hors des dossiers de rangement connus (`RANGEMENT`, dans `serveur.mjs`). `Documents`, un disque entier ou le dossier de l'utilisateur sont refusés. La croix retire un projet ajouté, sans toucher au dossier. Ils sont gardés dans `taches.json` (`ajoutes`).
+« + Ajouter un projet » ouvre le sélecteur de dossier de Windows, dans l'app seulement. Tout ce que contient le dossier choisi est alors à ce projet, même hors des dossiers de rangement connus (`de_rangement`, dans `moteur/src/lieux.rs`). `Documents`, un disque entier ou le dossier de l'utilisateur sont refusés. La croix retire un projet ajouté, sans toucher au dossier. Ils sont gardés dans `taches.json` (`ajoutes`).
 
 « Tâche lourde » est pour Unreal : gardée pour plus tard, elle attend aussi qu'Unreal ait fini, éditeur compris, quel que soit le projet. Elle passe alors à « PC libre », et la notification « Machine libre » la rappelle. Une seule est proposée à la fois. Les tâches légères du même projet passent devant en attendant.
 
@@ -261,17 +261,19 @@ Un seul gardien passe dans la pièce, pour deux raisons :
 - Codex contrôle une action risquée : il ouvre pour cela une session à part, que l'app reconnaît.
 - Claude vient de se voir refuser une action, par le mode auto ou par sa sécurité intégrée. Le gardien va droit à son bureau, avec « Action refusée ». Les contrôles réussis de Claude ne laissent pas de trace : on ne voit que les refus.
 
-Il repart 3 minutes après le dernier contrôle ou refus (`RONDE`, dans `serveur.mjs`). Si Claude change le texte de ses refus, c'est `REFUS` qu'il faut corriger.
+Il repart 3 minutes après le dernier contrôle ou refus (`RONDE`, dans `moteur/src/agents.rs`). Si Claude change le texte de ses refus, c'est `refuse`, dans `moteur/src/journaux.rs`, qu'il faut corriger.
 
 ## Horloge
 
 Chaque pièce a une horloge numérique au mur, avec l'heure et la date du PC. Dans la grande salle, elle est posée sur le mur et grandit avec la pièce, pour que les bulles ne la cachent pas. Sa place est dans `placeHorloge` (`bureau.js`), son dessin dans `horloge` (`dessin.js`), pour les deux thèmes.
 
+Dans Geek, la pièce vit un peu : les néons ont de brefs faux contacts, la guirlande de la chambre alterne, des fenêtres de la ville s'allument et s'éteignent, les serveurs clignotent, et le chat regarde autour de lui, remue la queue, s'endort et bâille (`decorVivant` et `vieChat`, dans `bureau.js`). Rien de tout cela ne bouge, feu compris, si Windows demande de réduire les animations.
+
 ## Gros logiciels
 
 Au-dessus du CPU et du GPU, la bulle nomme les gros logiciels que l'agent fait tourner, et ce qu'ils font : « Unreal : build », « Blender : rendu ». Deux au plus, le dernier lancé d'abord, puis « +1 ». Un logiciel ouvert reste affiché même s'il ne consomme rien.
 
-- La liste est dans `logiciels.mjs` : Unreal, Blender, Unity, Godot, Houdini, Maya, Substance, Photoshop, etc. Une ligne suffit pour en ajouter un.
+- La liste est dans `moteur/machine/src/logiciels.rs` : Unreal, Blender, Unity, Godot, Houdini, Maya, Substance, Photoshop, etc. Une ligne suffit pour en ajouter un.
 - Sans logiciel de cette liste, le programme de l'agent qui pèse le plus s'affiche sous son propre nom, à partir de 10 % de CPU ou de GPU.
 - L'activité vient de la ligne de commande, lue sur le PC à l'ouverture du logiciel.
 - Un Unreal qu'aucun agent présent n'a lancé reste signalé en haut à gauche, en orange.
@@ -288,7 +290,7 @@ Les photos et vidéos qu'un agent a créées, modifiées ou regardées apparaiss
 - PSD, TIFF, HEIC, TGA, EXR et AVI n'ont pas d'aperçu : seulement leur nom et leur dossier.
 - Le journal n'est lu que quand les vignettes sont affichées. La page ne peut demander que les fichiers qu'on lui a montrés.
 
-Les formats et les limites sont en haut de `medias.mjs`.
+Les formats et les limites sont en haut de `moteur/fiche/src/medias.rs`.
 
 ## Quotas
 
@@ -298,11 +300,11 @@ En haut à gauche, sous la charge du PC. Une ligne par quota : la barre donne ce
 - Codex note son quota à chaque réponse. Il n'est relu que là.
 - Claude n'en garde pas de relevé à jour sur le disque. Toutes les dix minutes, fenêtre affichée, Open Space lance le programme `claude` et lui demande `get_usage`, ce que montre `/usage`. Aucun message n'est envoyé : cela ne consomme rien et ne crée pas de conversation. Il faut Claude Code installé et connecté ; sinon ses lignes n'apparaissent pas. Un relevé de plus d'une heure est grisé.
 
-Les seuils sont en haut de `quota.mjs`.
+Les seuils sont en haut de `moteur/machine/src/quota.rs`.
 
 ## Barre du haut
 
-La barre de titre de Windows est remplacée par celle de l'app : le nom, trois onglets (« Bureau », « Semaine », « Mémoire »), puis « Chercher » et « Réglages ». On la saisit pour déplacer la fenêtre, un double clic l'agrandit. Les onglets sont les mêmes dans tous les modes. Au clavier : les flèches passent de l'un à l'autre, Échap ramène au bureau, comme un clic sur le nom. Un nouvel onglet s'ajoute dans `#onglets` et déclare dans `VUES_ONGLETS` ce qu'il fait à l'arrivée et au départ (`onglets.js`). En mode Sérieux, sur le bureau, « Chercher » est un grand champ au-dessus du tableau. Elle est dessinée par la page (`#barre` dans `index.html`) ; `Programme.cs` retire le cadre du haut, garde une bande de 4 px pour redimensionner et dessine les trois boutons. Un nouveau thème doit donner à `--barre` la couleur de fond de `Habiller`, et `--haut` (36 px dans l'app) va avec `Page`.
+La barre de titre de Windows est remplacée par celle de l'app : trois blocs (« Open Space », l'app elle-même, puis « Semaine » et « Mémoire »), puis « Chercher » et « Réglages ». On la saisit pour déplacer la fenêtre, un double clic l'agrandit. Les blocs sont les mêmes dans tous les modes, le bloc ouvert est teinté. Au clavier : les flèches passent de l'un à l'autre, Échap ramène à « Open Space ». Un nouveau bloc s'ajoute dans `#onglets` et déclare dans `VUES_ONGLETS` ce qu'il fait à l'arrivée et au départ (`onglets.js`). En mode Sérieux, sur le bureau, « Chercher » est un grand champ au-dessus du tableau. Elle est dessinée par la page (`#barre` dans `index.html`) ; `Programme.cs` retire le cadre du haut, garde une bande de 4 px pour redimensionner et dessine les trois boutons. Un nouveau thème doit donner à `--barre` la couleur de fond de `Habiller`, et `--haut` (36 px dans l'app) va avec `Page`.
 
 ## Chercher
 
@@ -310,7 +312,7 @@ La barre de titre de Windows est remplacée par celle de l'app : le nom, trois o
 
 ## Réglages
 
-« Réglages », en haut à droite de la fenêtre, ou `Ctrl + ,`. Quatre rubriques : « Apparence » (mode et thème), « Notifications » (et leur son), « Projets » (leur dossier, en ajouter, retirer ceux ajoutés à la main) et « Aide » (l'accueil et les raccourcis clavier). Chaque choix s'applique et s'enregistre tout de suite. Un nouveau raccourci s'ajoute aussi dans `#g-touches`, dans `index.html`.
+« Réglages », en haut à droite de la fenêtre, ou `Ctrl + ,`. Quatre rubriques : « Apparence » (mode, thème et, dans Geek, le chat), « Notifications » (et leur son), « Projets » (leur dossier, en ajouter, retirer ceux ajoutés à la main) et « Aide » (l'accueil et les raccourcis clavier). Chaque choix s'applique et s'enregistre tout de suite. Un nouveau raccourci s'ajoute aussi dans `#g-touches`, dans `index.html`.
 
 ## Thèmes
 
@@ -318,43 +320,45 @@ Il y a deux modes, et deux thèmes dans chacun. Mode « Fun » : « Geek » et �
 
 ## Où est quoi
 
-L'app se sert du moteur en Rust, dans `moteur/`. Celui en JavaScript (`*.mjs`) reste comme référence : un fichier cité ici, comme `conso.mjs`, a son équivalent du même nom, `conso.rs`, et celui de `serveur.mjs` est partagé entre les fichiers de `moteur/src/`. Un réglage changé seulement dans le `.mjs` ne change rien dans l'app.
+Les fichiers en `.rs` sont ceux du moteur, dans `moteur/`. Les autres sont ceux de la page.
 
-- `serveur.mjs` : lit les sessions de Claude, de Codex et d'Antigravity, et mesure leur contexte.
-- `antigravity.mjs` : lit les conversations d'Antigravity et les traduit dans la forme de celles de Claude.
-- `travail.mjs`, `lanceur.js` : nouvelle tâche, file d'attente, absence, suivi d'Unreal.
-- `depart.mjs` : démarrer un agent en arrière-plan, ses limites et son arrêt. Dans le moteur en Rust, tout passe par `repondre.rs`.
-- `fil.js`, `fil.css` : la conversation d'un agent en direct. Le moteur en JavaScript ne la fournit pas : la page montre alors le dernier message.
-- `repondre.mjs`, `repondre.js` : répondre à un agent sans ouvrir son app, et ses demandes d'accord.
+- `moteur/src/` : lit les sessions de Claude, de Codex et d'Antigravity, mesure leur contexte, garde les réglages et sert la page.
+- `moteur/socle/src/` : `js.rs` et `journal.rs`, les outils communs.
+- `moteur/socle/src/antigravity.rs` : lit les conversations d'Antigravity et les traduit dans la forme de celles de Claude.
+- `moteur/machine/src/travail.rs`, `lanceur.js` : nouvelle tâche, file d'attente, absence, suivi d'Unreal.
+- `moteur/machine/src/depart.rs` : les programmes de Claude et de Codex, les agents lancés d'ici et leur arrêt.
+- `moteur/machine/src/repondre.rs`, `repondre.js` : démarrer un agent, lui répondre sans ouvrir son app, et ses demandes d'accord.
+- `moteur/src/fil.rs`, `fil.js`, `fil.css` : la conversation d'un agent en direct.
 - `accueil.js`, `apercus/` : l'accueil du premier lancement, et les images des thèmes.
-- `quota.mjs` : les quotas de Claude et de Codex.
-- `logiciels.mjs` : les gros logiciels reconnus, et leur activité.
-- `medias.mjs`, `medias.js` : les photos et vidéos des agents.
-- `bilan.mjs`, `bilan.js` : la fiche de fin de tâche.
-- `changements.mjs`, `changements.js` : les changements ligne à ligne, et les remarques.
-- `relance.mjs` : relancer un essai.
-- `dictee.mjs`, `dictee.js` : la dictée avec Whisper.
-- `lire.mjs`, `lire.js` : le dernier message entier d'un agent.
-- `git.mjs`, `veille.js` : les commits à envoyer.
-- `onglets.js` : les onglets du haut.
-- `semaine.mjs`, `semaine.js` : le journal de la semaine.
-- `lieu.mjs` : le projet d'une conversation ouverte sans dossier.
-- `conso.mjs`, `mesure.ps1` : la part de CPU et de GPU de chaque agent.
-- `attente.mjs` : le travail qu'un agent attend après avoir rendu la main.
-- `annonces.mjs` : ce que dit un message, et quand le notifier.
-- `recherche.mjs`, `recherche.js` : l'index des conversations et la recherche.
-- `memoire.mjs`, `memoire.js` : la vue mémoire, par projet. Lecture seule.
+- `moteur/machine/src/quota.rs` : les quotas de Claude et de Codex.
+- `moteur/machine/src/logiciels.rs` : les gros logiciels reconnus, et leur activité.
+- `moteur/fiche/src/medias.rs`, `medias.js` : les photos et vidéos des agents.
+- `moteur/fiche/src/bilan.rs`, `bilan.js` : la fiche de fin de tâche.
+- `moteur/fiche/src/changements.rs`, `changements.js` : les changements ligne à ligne, et les remarques.
+- `moteur/fiche/src/relance.rs` : relancer un essai.
+- `moteur/reseau/src/dictee.rs`, `dictee.js` : la dictée avec Whisper.
+- `moteur/fiche/src/lire.rs`, `lire.js` : le dernier message entier d'un agent.
+- `moteur/archives/src/git.rs`, `veille.js` : les commits à envoyer.
+- `onglets.js` : les blocs du haut.
+- `moteur/archives/src/semaine.rs`, `semaine.js` : le journal de la semaine.
+- `moteur/fiche/src/lieu.rs` : le projet d'une conversation ouverte sans dossier.
+- `moteur/machine/src/conso.rs`, `mesure.rs` : la part de CPU et de GPU de chaque agent.
+- `moteur/socle/src/attente.rs` : le travail qu'un agent attend après avoir rendu la main.
+- `moteur/socle/src/annonces.rs` : ce que dit un message, et quand le notifier.
+- `moteur/archives/src/recherche.rs`, `recherche.js` : l'index des conversations et la recherche.
+- `moteur/archives/src/memoire.rs`, `memoire.js` : la vue mémoire, par projet. Lecture seule.
 - `index.html`, `bureau.js`, `dessin.js` : la page et ses dessins.
+- `chats.js` : les chats de Geek, au choix dans les réglages. Le roux dort toujours ; les autres prennent les poses de `vieChat`. En ajouter un : une robe dans `CHATS`, et son nom dans `CHATS` de `moteur/src/suivi.rs`.
 - `office.js` : les dessins du thème Office.
 - `actions.js` : le clic et le double-clic sur un agent de la pièce.
 - `reglages.js`, `reglages.css` : la fenêtre des réglages.
 - `serieux.js`, `serieux.css` : le mode Sérieux, et les couleurs de Light et de Dark.
-- `maj.mjs`, `maj.js`, `maj.css` : la mise à jour et la fenêtre « Nouveautés ».
+- `moteur/reseau/src/maj.rs`, `maj.js`, `maj.css` : la mise à jour et la fenêtre « Nouveautés ».
 - `NOUVEAUTES.md` : le numéro de version et les notes.
-- `moteur/` : le moteur en Rust. Ses règles d'écriture sont dans `moteur/CONVENTIONS.md`.
+- `moteur/CONVENTIONS.md` : comment écrire, compiler et essayer le moteur.
 - `app/moteur.mjs` : fabrique le moteur pour l'app, et rassemble ses licences.
 - `app/publier.mjs` : fabrique et publie une version.
-- `sons/` : les sons de notification, fabriqués par calcul pour l'app.
+- `sons/` : les sons de notification, fabriqués par calcul pour l'app. `sons/fabriquer.mjs` refait les six modernes : Bulle, Verre, Pulse, Néon, Orbite, Déclic.
 - `tests/` : les essais.
 - `app/Programme.cs` : la fenêtre Windows et les notifications.
 - `app/icone.html`, `app/icone.mjs` : le dessin de l'icône. `node app/icone.mjs` refait `icone.ico`.

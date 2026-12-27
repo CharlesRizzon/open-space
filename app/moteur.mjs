@@ -10,7 +10,7 @@ execFileSync('cargo', ['build', '--release', '--locked', '-p', 'moteur', '--targ
 const programme = fs.readFileSync(path.join(cible, 'release', 'moteur.exe')), texte = programme.toString('latin1').toLowerCase();
 for (const [mot, quoi] of [[os.homedir(), 'le dossier de ton compte'], [os.homedir().replaceAll('\\', '/'), 'le dossier de ton compte'], ['vcruntime140', 'une bibliothèque absente de certains PC']]) if (texte.includes(Buffer.from(mot.toLowerCase()).toString('latin1'))) throw new Error(`moteur.exe contient ${quoi} : ${mot}`);
 fs.rmSync(sortie, { recursive: true, force: true }); ecrire(path.join(sortie, 'moteur', 'moteur.exe'), programme);
-// La 1.0.0 refuse une mise à jour sans ces deux fichiers (maj.mjs). Vides, ils prennent aussi la place des anciens, devenus inutiles.
+// La 1.0.0 refuse une mise à jour sans ces deux fichiers. Vides, ils prennent aussi la place des anciens, devenus inutiles.
 ecrire(path.join(sortie, 'moteur', 'node.exe'), ''); ecrire(path.join(sortie, 'moteur', 'serveur.mjs'), "// Le moteur est maintenant moteur.exe. Ce fichier reste pour la mise à jour depuis la 1.0.0.\n");
 
 // Les bibliothèques prises dans le programme, sans celles des essais ni de la fabrication

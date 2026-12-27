@@ -70,7 +70,7 @@ function amenager(f) {
   salon(3.75, .3, 2, 2.35);
   if (f.grand) { a('canape', 5.6, 2.75, 0, 3.12, -.1, .3); a('accoudoir', 8.9, 3.25, -.16, .17, -.5, .68); for (const i of [0, 1, 2]) coin(6.3 + i * .95, 3.37, { assis: true, canape: true }, [6.3 + i * .95, 4]); a('tableBasse', 7.3, 4.95, -.62, .62, -.38, .38); }
   const xs = f.grand ? [.9, 2.75, 4.6, 6.45, 8.2] : [.9, 2.75, 4.6];
-  a('chat', 2.6, 4.35, -.5, .5, -.3, .3); xs.forEach((x, i) => pouf(x, f.grand ? 6.55 : 6, i, f.grand ? 1.05 : .85)); if (f.grand) xs.forEach((x, i) => pouf(x, 8.9, i + 3));
+  a('chat', 2.6, f.grand ? 4.35 : 3.95, -.5, .5, -.3, .3); xs.forEach((x, i) => pouf(x, f.grand ? 6.55 : 6, i, f.grand ? 1.05 : .85)); if (f.grand) xs.forEach((x, i) => pouf(x, 8.9, i + 3));
   for (let r = 0; r < f.poufs; r++) xs.forEach((x, i) => pouf(x, (f.grand ? 11.3 : 8.1) + r * 2.45, i + r + 1));
   if (NX - X - f.LX > 1.6) { m('plante', NX - .5, Y + 2.9, -.3, .3, -.3, .3); for (let y = 5.3; y < NY - Y - 1.2; y += 2.6) m('plante', NX - .5, Y + y, -.3, .3, -.3, .3); }
   // cuisine et plantes
@@ -81,20 +81,21 @@ function amenager(f) {
 
 // ---------- Décor fixe ----------
 function neonTexte(txt, x, y, t, k) {
+  if (ETEINT) k = melange(k, '#17123f', .74);
   const z = Math.hypot(g.getTransform().a, g.getTransform().b); g.save(); g.font = `600 ${t}px "Cascadia Mono","Cascadia Code",Consolas,monospace`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.strokeStyle = g.shadowColor = k;
-  for (const [b, w] of [[60, 8], [22, 7]]) { g.shadowBlur = b * z; g.lineWidth = w; g.strokeText(txt, x, y); } g.shadowBlur = 0; g.lineWidth = 6; g.strokeText(txt, x, y); g.fillStyle = '#fff4ee'; g.fillText(txt, x, y); g.restore();
+  if (!ETEINT) for (const [b, w] of [[60, 8], [22, 7]]) { g.shadowBlur = b * z; g.lineWidth = w; g.strokeText(txt, x, y); } g.shadowBlur = 0; g.lineWidth = 6; g.strokeText(txt, x, y); g.fillStyle = ETEINT ? melange(k, '#8f86c4', .35) : '#fff4ee'; g.fillText(txt, x, y); g.restore();
 }
-function fenetre(type, x, y, z, w, h, graine) {
-  plan(type, x, y, z, () => {
+function fenetre(type, x, y, z, w, h, graine) { // dans la ville, des lumières s'éteignent et d'autres s'allument
+  clignotant('ville|' + graine, 4, cadreDe(type, x, y, z, 0, 0, w, h), () => plan(type, x, y, z, () => {
     let n = 0; const al = () => hash(graine + '/' + n++) % 1000 / 1000;
     forme(rr(-9, -9, w + 18, h + 18, 8), '#4b3a86', '#352a68', -4, -4); const v = rr(0, 0, w, h, 4); g.save(); g.clip(v);
     ['#11123c', '#1f1852', '#3a1f68', '#5f2878', '#96398a'].forEach((k, i) => { g.fillStyle = k; g.beginPath(); g.moveTo(0, i * h / 5 - 4); for (let a = 0; a <= w; a += 30) g.quadraticCurveTo(a + 15, i * h / 5 + (i ? -10 + (a / 30 % 2) * 12 : 0), a + 30, i * h / 5 - 4); g.lineTo(w, h); g.lineTo(0, h); g.fill(); });
     if (graine.includes('lune')) { plein(rond(w * .76, 46, 24), '#ffeccb'); plein(rond(w * .76 - 11, 40, 21), '#1f1852'); }
     for (let i = 0; i < 16; i++) plein(rond(al() * w, al() * h * .45, 1 + al() * 1.2), '#ffeccb');
-    for (let a = -6; a < w;) { const l = 26 + al() * 24, b = h * (.2 + al() * .4); g.fillStyle = al() > .5 ? '#0f0c30' : '#17113f'; g.fillRect(a, h - b, l, b); if (al() > .6) g.fillRect(a + l / 2, h - b - 14, 2, 14); for (let j = 8; j < b - 6; j += 13) for (let i = 6; i < l - 6; i += 10) if (al() > .52) { g.fillStyle = [JAUNE, CYAN, ROSE, AMBRE][al() * 4 | 0]; g.fillRect(a + i, h - b + j, 4.5, 6); } a += l + 2; }
+    for (let a = -6; a < w;) { const l = 26 + al() * 24, b = h * (.2 + al() * .4); g.fillStyle = al() > .5 ? '#0f0c30' : '#17113f'; g.fillRect(a, h - b, l, b); if (al() > .6) g.fillRect(a + l / 2, h - b - 14, 2, 14); for (let j = 8; j < b - 6; j += 13) for (let i = 6; i < l - 6; i += 10) if (al() > .52) { g.fillStyle = [JAUNE, CYAN, ROSE, AMBRE][al() * 4 | 0]; if (hash([graine, a | 0, i, j].join()) % 7 !== +ETEINT) g.fillRect(a + i, h - b + j, 4.5, 6); } a += l + 2; }
     g.restore(); for (let a = 1; a < w / 150; a++) forme(rr(a * w / Math.round(w / 140 + .3) - 5, 0, 10, h, 2), '#4b3a86', '#352a68', -3, 0);
     forme(rr(-18, h + 6, w + 36, 15, 5), '#5a479c', '#3b2f74', 0, -5);
-  });
+  }));
 }
 function etagere(mur, a, z, graine) { // livres et bricoles, sur l'un ou l'autre mur
   const B = (u0, u1, p0, p1, z0, z1, ...k) => mur === 'X' ? boite(u0, u1, p0, p1, z0, z1, ...k) : boite(p0, p1, u0, u1, z0, z1, ...k), L = 1.9;
@@ -121,7 +122,7 @@ function decor() {
   else if (!PT) plan('SOL', AFK.x + 3.5, AFK.y + 2.1, 0, () => { g.scale(.95, .95); plein(rond(0, 0, 250), '#54297c'); ligne(rond(0, 0, 230), 6, melange(ROSE, '#54297c', .2)); ligne(rond(0, 0, 208), 2.5, '#8a4aa8'); });
   if (CH) { flaque('SOL', 4.7, 3.2, 0, 330, '#c9743a', .5, sol); flaque('SOL', 1, 3.4, 0, 300, tout, .25, sol); }
   else flaque('SOL', AFK.x + .5, AFK.y + 3.4, 0, 380, '#c9743a', .42, sol); flaque('SOL', AFK.x + 1.4, AFK.y + .9, 0, 300, '#b0358f', .4, sol); flaque('SOL', .6, COULOIR, 0, 260, '#2f9a6a', .45, sol); flaque('SOL', 1, 2, 0, 300, '#3d6fd0', .4, sol);
-  if (!CH) { g.save(); g.globalAlpha = .8; plan('SOL', PT ? (NX - 1.1) / 2 : (AFK.x + NX) / 2, NY - (PT ? .4 : .5), 0, () => neonTexte('ZONE AFK', 0, 0, PT ? 56 : 74, ROSE)); g.restore(); }
+  if (!CH) { const q = ['SOL', PT ? (NX - 1.1) / 2 : (AFK.x + NX) / 2, NY - (PT ? .4 : .5), 0], t = PT ? 56 : 74; g.save(); g.globalAlpha = .8; clignotant('afk', LUEUR, cadreDe(...q, -t * 2.4, -t * .6, t * 2.4, t * .6), () => plan(...q, () => neonTexte('ZONE AFK', 0, 0, t, ROSE))); g.restore(); }
   // murs
   const mg = face([[0, 0, 0], [0, NY, 0], [0, NY, HM], [0, 0, HM]], '#20225c'), md = face([[0, 0, 0], [NX, 0, 0], [NX, 0, HM], [0, 0, HM]], '#271f60');
   face([[0, -.14, HM], [NX, -.14, HM], [NX, 0, HM], [0, 0, HM]], '#3a2f7c'); face([[-.14, -.14, HM], [0, -.14, HM], [0, NY, HM], [-.14, NY, HM]], '#34377f'); face([[0, NY, 0], [-.14, NY, 0], [-.14, NY, HM], [0, NY, HM]], '#171642'); face([[NX, 0, 0], [NX, -.14, 0], [NX, -.14, HM], [NX, 0, HM]], '#1b1546');
@@ -129,25 +130,62 @@ function decor() {
   for (const [i, mi] of ilots) mi ? flaque('Y', 0, (i.a + i.b) / 2, 2.5, 400, teinte(i.nom), .3, mg) : flaque('X', (i.a + i.b) / 2, 0, 2.5, 400, teinte(i.nom), .3, md); flaque('Y', 0, 2, 1.8, 330, '#2b4bb8', .5, mg);
   face([[0, 0, 0], [0, NY, 0], [0, NY, .2], [0, 0, .2]], '#141338'); face([[0, 0, 0], [NX, 0, 0], [NX, 0, .2], [0, 0, .2]], '#19123c');
   neon(trace([[0, NY - .15, .24], [0, COULOIR + .75, .24]]), VIOLET, 5, .8); neon(trace([[0, COULOIR - .75, .24], [0, 0, .24], [NX - .15, 0, .24]]), VIOLET, 5, .8);
-  neon(trace([[0, CH || PT ? NY - .25 : COULOIR - .2, HM - .2], [0, .1, HM - .2]]), tout, 7); neon(trace([[.1, 0, HM - .2], [1.7, 0, HM - .2]]), VIOLET, 7);
+  neon(trace([[0, CH || PT ? NY - .25 : COULOIR - .2, HM - .2], [0, .1, HM - .2]]), tout, 7); clignotant('tube', LUEUR, [P(.1, 0, HM - .2), P(1.7, 0, HM - .2)], () => neon(trace([[.1, 0, HM - .2], [1.7, 0, HM - .2]]), VIOLET, 7));
   for (const [i, mi] of ilots) { const a = i.a - 1.05, b = i.b + 1.1, z = HM - .2; neon(trace(mi ? [[0, a, z], [0, b, z]] : [[a, 0, z], [b, 0, z]]), teinte(i.nom), 7); }
   // porte
   plan('YR', 0, COULOIR + .62, 2.05, () => { const w = 1.24 * U, h = 2.05 * U; plein(rr(-10, -10, w + 20, h + 10, 6), '#4b3a86'); plein(rr(0, 0, w, h, 2), '#0a0a20'); const d = g.createLinearGradient(0, 0, 0, h); d.addColorStop(0, '#123a3a'); d.addColorStop(1, '#2f8a6a'); g.globalAlpha = .55; g.fillStyle = d; g.fillRect(0, 0, w, h); g.globalAlpha = 1; neon(`M0 ${h} V0 H${w} V${h}`, VERT, 5, .8); });
   // enseignes, fenêtres, étagères, affiches
-  for (const [i, mi] of ilots) { const m = (i.a + i.b) / 2, nom = i.nom.toUpperCase(), t = Math.min(76, (i.cols * PAS * U - 34) / nom.length / .586), c = teinte(i.nom); mi ? plan('YR', 0, m, 2.68, () => neonTexte(nom, 0, 0, t, c)) : plan('X', m, 0, 2.68, () => neonTexte(nom, 0, 0, t, c)); }
+  for (const [i, mi] of ilots) { const m = (i.a + i.b) / 2, nom = i.nom.toUpperCase(), t = Math.min(76, (i.cols * PAS * U - 34) / nom.length / .586), c = teinte(i.nom), q = mi ? ['YR', 0, m, 2.68] : ['X', m, 0, 2.68], l = nom.length * t * .3; clignotant('nom|' + mi + '|' + i.nom, LUEUR, cadreDe(...q, -l, -t * .6, l, t * .6), () => plan(...q, () => neonTexte(nom, 0, 0, t, c))); }
   if (CH) { // la chambre : grande fenêtre au-dessus du lit, étagère, affiche et guirlande
     fenetre('YR', 0, 2.95, 2.45, 230, 150, 'lune-chambre'); etagere('X', 3, 1.62, 'a'); affiche('X', .55, 0, 2.55, CYAN, () => { neon('M22 74 a14 14 0 0 1 14 -22 h20 a14 14 0 0 1 14 22 q-8 6 -14 -6 h-20 q-6 12 -14 6 M32 60 h10 M37 55 v10', CYAN, 4, .5); plein(rond(62, 58, 3), ROSE); });
-    const n = 15, q = i => [0, .3 + i * (NY - .6) / n, HM - .42 - Math.sin(i / n * Math.PI * 3) ** 2 * .2]; ligne(trace(Array.from({ length: n + 1 }, (_, i) => q(i))), 2.5, '#15123c'); for (let i = 0; i <= n; i++) { const [x, y] = P(...q(i)), k = [AMBRE, ROSE, CYAN, VERT][i % 4]; neon(rond(x, y + 6, 4), k, 4, .7); }
+    const n = 15, q = i => [0, .3 + i * (NY - .6) / n, HM - .42 - Math.sin(i / n * Math.PI * 3) ** 2 * .2]; ligne(trace(Array.from({ length: n + 1 }, (_, i) => q(i))), 2.5, '#15123c'); for (let i = 0; i <= n; i++) { const [x, y] = P(...q(i)), k = [AMBRE, ROSE, CYAN, VERT][i % 4]; clignotant('guirlande' + i % 2, 70, [[x, y + 6]], () => neon(rond(x, y + 6, 4), k, 4, .7)); }
     return;
   }
   if (PT) { const w = (forme_.droit.rangs > 1 ? 2 : NY - .45 - COULOIR - .85) * U; fenetre('YR', 0, forme_.droit.rangs > 1 ? 5.2 : NY - .45, 2.3, Math.min(250, w), 150, 'ouest'); } else fenetre('YR', 0, NY - .7, 2.3, 250, 150, 'ouest');
   fenetre('X', NX - 3, 0, 2.3, 280, 150, 'lune');
-  if (PT) { plan('YR', 0, COULOIR > 5 ? 2.25 : 1.75, 2.4, () => { g.scale(.72, .72); neon('M44 0 L10 30 L44 60', ROSE, 7); neon('M86 -8 L62 68', CYAN, 7); neon('M104 0 L138 30 L104 60', ROSE, 7); }); return; }
+  const code = (y, z, e) => { for (const [cle, d, k] of [['code', 'M44 0 L10 30 L44 60 M104 0 L138 30 L104 60', ROSE], ['code/', 'M86 -8 L62 68', CYAN]]) clignotant(cle, LUEUR, cadreDe('YR', 0, y, z, 0, -8 * e, 140 * e, 68 * e), () => plan('YR', 0, y, z, () => { g.scale(e, e); neon(d, k, 7); })); };
+  if (PT) { code(COULOIR > 5 ? 2.25 : 1.75, 2.4, .72); return; }
  
   if (lg) etagere('Y', COULOIR + 1.1, 1.55, 'a'); if (NY - COULOIR > 17) fenetre('YR', 0, mc - 2, 2.3, 230, 150, 'sud');
   if (ld) etagere('X', 2.6, 1.6, 'c'); if (NX > 17) fenetre('X', mx + 2, 0, 2.3, 230, 150, 'nord');
   affiche('X', 1.1, 0, 2.3, ROSE, () => { ['0100010', '0111110', '1101011', '1111111', '0111110', '1000001'].forEach((l, j) => [...l].forEach((v, i) => { if (v === '1') plein(rr(12 + i * 10, 32 + j * 10, 9.4, 9.4, 1.5), ROSE); })); });
-  plan('YR', 0, COULOIR > 5 ? 4.25 : 2.25, COULOIR > 5 ? 2.3 : 2.4, () => { if (COULOIR < 5) g.scale(.72, .72); neon('M44 0 L10 30 L44 60', ROSE, 7); neon('M86 -8 L62 68', CYAN, 7); neon('M104 0 L138 30 L104 60', ROSE, 7); });
+  COULOIR > 5 ? code(4.25, 2.3, 1) : code(2.25, 2.4, .72);
+}
+
+// ---------- Ce qui vit dans la pièce ----------
+// Les néons ont de brefs faux contacts, chacun à son heure : trois coupures par seconde au plus, pour ne gêner personne. Une image du coin éteint est faite la première fois, puis reposée.
+const LUEUR = 95, COUPURES = [[[0, 100], [300, 700]], [[0, 200], [500, 600], [1000, 1100]], [[0, 600], [900, 1000]]], pannes = new Map(); let remue = false;
+function allumee(cle, t) {
+  if (cle.startsWith('ville')) return Math.floor(t / (3500 + hash(cle) % 2500)) % 2 < 1; if (cle.startsWith('guirlande')) return Math.floor(t / 1400) % 2 === +cle.at(-1);
+  const T = cle === 'code/' ? 7000 : 14000 + hash(cle) % 17000, a = t + hash(cle) % T, u = a % T; if (u < 1200) remue = true; return !COUPURES[hash(cle + Math.floor(a / T)) % 3].some(([d, f]) => u >= d && u < f);
+}
+function decorVivant(t) {
+  remue = false; if (CALME || tr) return;
+  const prises = [], ville = e => e.cle.startsWith('ville'); // deux coins éteints qui se touchent rallumeraient chacun l'autre : le premier l'emporte, les néons avant la ville
+  for (const e of [...enseignes.values()].sort((a, b) => ville(a) - ville(b))) {
+    if (allumee(e.cle, t)) continue; let s = pannes.get(e.cle);
+    if (s === undefined) {
+      if (decale(vue)) continue; const z = K * DPR, bord = (v, c, max) => Math.max(0, Math.min(max, Math.round((v + c) * z))), X = bord(e.x0 - e.marge, CX, cv.width), Y = bord(e.y0 - e.marge, CY, cv.height), w = bord(e.x1 + e.marge, CX, cv.width) - X, h = bord(e.y1 + e.marge, CY, cv.height) - Y; s = null;
+      if (w > 0 && h > 0) { eteinte = e.cle; s = { c: peindreDecor(w, h, z, CX - X / z, CY - Y / z), X, Y, w, h }; eteinte = ''; } pannes.set(e.cle, s);
+    }
+    if (!s || prises.some(o => s.X < o.X + o.w && s.X + s.w > o.X && s.Y < o.Y + o.h && s.Y + s.h > o.Y)) continue; prises.push(s);
+    ajouter('panne|' + e.cle, s.X, s.Y, s.w, s.h, () => { ctx.fillStyle = ciel; ctx.fillRect(s.X, s.Y, s.w, s.h); ctx.drawImage(s.c, s.X, s.Y); });
+  }
+}
+// Le chat regarde autour de lui, cligne des yeux, remue la queue, puis s'endort, bâille et recommence, toutes les 36 secondes.
+function vieChat(t) {
+  if (CALME) return chat(0, 0, 0, 1, 0); const u = t % 36000, de = (a, b) => u >= a && u < b, r = [0, 1, 2, 1][Math.floor(t / 600) % 4];
+  if (u >= 20000 && u < 33500) { if (de(26900, 27800)) remue = true; return chat(r, 0, +(de(27000, 27200) || de(27500, 27700)), 0, -1); } // il dort
+  remue = true; const clin = [2500, 6200, 9900, 13100, 13400, 18600].some(d => de(d, d + 200)) || u >= 19400 && u < 20000, bat = de(3000, 6000) || de(11000, 15000), regard = de(4500, 8000) ? 2 : de(8000, 11500) ? 3 : 1;
+  return chat(r, bat ? [0, 1, 2, 1, 0, -1][Math.floor(u / 200) % 6] : 0, +(de(7000, 7200) || de(16000, 16200)), de(33500, 35000) ? 4 : clin ? 0 : regard, regard - 1);
+}
+// Le feu suit la plus forte des deux parts, CPU ou GPU, que prend l'agent. Il gagne ou perd un cran à la fois, et ne redescend qu'un peu sous le seuil : il ne clignote pas.
+const FEUX = [25, 50, 80], RETRAIT = 7, CRAN = 1500, feux = new Map();
+function feuDe(p, t) { // les crans à dessiner, avec leur opacité
+  const c = p.d.conso, part = c ? Math.max(c.cpu || 0, c.gpu || 0) : 0; let s = feux.get(p.id); if (!s) { if (part < FEUX[0]) return []; feux.set(p.id, s = { n: 0, avant: 0, t: -1e9 }); }
+  const n = FEUX.filter((m, i) => part >= m - (s.n > i ? RETRAIT : 0)).length; if (CALME) return n ? [[s.n = n, 1]] : (feux.delete(p.id), []);
+  if (n !== s.n && t - s.t >= CRAN) { s.avant = s.n; s.n += Math.sign(n - s.n); s.t = t; } const a = Math.min(1, (t - s.t) / 600); if (!s.n && a === 1) feux.delete(p.id);
+  return (a === 1 ? [[s.n, 1]] : s.n > s.avant ? [[s.avant, 1], [s.n, a]] : [[s.n, 1], [s.avant, 1 - a]]).filter(q => q[0]);
 }
 
 // Une horloge par pièce. Chambre : sur le mur du fond, la guirlande prend l'autre. Petit bureau : au-dessus de la porte.
@@ -229,7 +267,7 @@ function placer(agents) {
   if (manque || voulu.cle === forme_.cle && aire(voulu) >= aire(forme_) - .1) calme = Date.now(); const connus = new Set(); let vieux = null;
   if (tr) encore ||= manque; // une transition se termine avant la suivante
   else if (manque || Date.now() - calme > 20000) { for (const id of persos.keys()) connus.add(id); vieux = { bureaux, meubles, persos: new Map(persos), horloge: forme_ && placeHorloge() }; amenager(voulu); persos.clear(); calme = Date.now(); }
-  const ids = new Set(agents.map(a => a.id));
+  const ids = new Set(agents.map(a => a.id)); for (const id of feux.keys()) if (!ids.has(id)) feux.delete(id);
   for (const [id, p] of persos) if (!ids.has(id) && !p.part) { p.part = true; for (const b of [...bureaux, ...coins]) if (b.qui === id) b.qui = null; aller(p, { type: 'sortie', t: ENTREE }); }
   const rang = { attend: 0, travail: 1, pause: 2 }, now = heure(), ordre = [...agents].sort((a, b) => rang[a.etat] - rang[b.etat] || (b.depuis || 0) - (a.depuis || 0));
   for (const a of agents) { const p = persos.get(a.id); if (p && !p.part) p.d = a; } // tous les états d'abord : un bureau quitté à l'instant est déjà libre
@@ -336,8 +374,8 @@ function camera(dt) { // rend vrai tant que la caméra n'est pas arrivée
   return cam.m !== m || cam.z !== cible.z || cible.x !== null;
 }
 const decale = v => Math.abs(v.K - K) > 1e-6 || Math.abs(v.CX - CX) > .01 || Math.abs(v.CY - CY) > .01;
-function peindreDecor(w, h, z, x, y) { const c = document.createElement('canvas'); c.width = w; c.height = h; g = c.getContext('2d'); g.setTransform(z, 0, 0, z, x * z, y * z); OX = OY = 0; decor(); g = null; return c; }
-function recadrer() { const v = cadre(); if (v.K !== K) images.clear(); ({ K, CX, CY } = v); fond = peindreDecor(cv.width, cv.height, K * DPR, CX, CY); ancien = null; }
+function peindreDecor(w, h, z, x, y) { const c = document.createElement('canvas'); c.width = w; c.height = h; g = c.getContext('2d'); g.setTransform(z, 0, 0, z, x * z, y * z); OX = OY = 0; if (!eteinte) enseignes = new Map(); decor(); g = null; return c; }
+function recadrer() { const v = cadre(); if (v.K !== K) images.clear(); ({ K, CX, CY } = v); fond = peindreDecor(cv.width, cv.height, K * DPR, CX, CY); ancien = null; pannes.clear(); }
 function dimensionner(anime) {
   if (!NX || SERIEUX) return; const w = scene.clientWidth, h = scene.clientHeight; if (!w || !h) return; const avant = fond && { fond, K, CX, CY, DPR, vue: vue || { K, CX, CY } }; DPR = devicePixelRatio || 1;
   const cw = Math.round(w * DPR), ch = Math.round(h * DPR); if (cv.width !== cw) cv.width = cw; if (cv.height !== ch) cv.height = ch; cv.style.width = w + 'px'; cv.style.height = h + 'px';
@@ -359,15 +397,16 @@ function objets(t) {
   const o = [], tic = (ms, n) => CALME ? 0 : Math.floor(t / ms) % n;
   const auLit = occupant(c => c.lit), dormeur = auLit && look(auLit.d), partie = occupant(c => c.duo === 0) && occupant(c => c.duo === 1);
   const sous_ = (a, f) => { const v = voile; voile = v * a; f(); voile = v; };
-  for (const m of tr ? [...meubles, ...tr.partis.meubles] : meubles) o.push({ b: m.b, f() { const s = m.lit ? lit(teinte(forme_.droit.ilots[0].nom), m.parti ? null : dormeur) : m.n === 'pouf' ? pouf(m.i) : m.n === 'console' ? ecranDuel(partie ? tic(300, 12) + 1 : 0) : m.n === 'cafe' ? cafetiere(occupant(c => c.cafe) ? tic(400, 3) + 1 : 0) : m.n === 'borne' ? borne(m.i, occupant(c => c.borne === m.i) ? tic(300, 6) : 0) : meuble(m.n); sous_(m.voile ?? 1, () => pose(s, ...pos(m.x, m.y))); } });
+  for (const m of tr ? [...meubles, ...tr.partis.meubles] : meubles) o.push({ b: m.b, f() { const s = m.lit ? lit(teinte(forme_.droit.ilots[0].nom), m.parti ? null : dormeur) : m.n === 'pouf' ? pouf(m.i) : m.n === 'console' ? ecranDuel(partie ? tic(300, 12) + 1 : 0) : m.n === 'cafe' ? cafetiere(occupant(c => c.cafe) ? tic(400, 3) + 1 : 0) : m.n === 'borne' ? borne(m.i, occupant(c => c.borne === m.i) ? tic(300, 6) : 0) : m.n === 'chat' && !OFFICE ? vieChat(t) : meuble(m.n, m.n === 'serveurs' && !OFFICE ? tic(700, 6) : 0); sous_(m.voile ?? 1, () => pose(s, ...pos(m.x, m.y))); } });
   for (const b of tr ? [...bureaux, ...tr.partis.bureaux] : bureaux) {
     const mi = !!b.mi, e = (x0, x1, y0, y1) => mi ? [b.x + y0, b.x + y1, b.y + x0, b.y + x1] : [b.x + x0, b.x + x1, b.y + y0, b.y + y1], q = pos(b.x, b.y), p = b.qui && persos.get(b.qui), ici = p?.auBureau ? p : null, k = teinte(b.equipe);
     const etat = ici ? ici.d.etat : 'vide', l = ici && look(ici.d), dec = ici ? hash(ici.id) % 900 : 0, lent = ici && /pense|lit|equipe/.test(ici.d.genre), v = CALME ? 0 : Math.floor(t / (lent ? 900 : 200) + hash(b.qui || '') % 2) % 2, souffle = CALME || !ici ? 0 : Math.sin((t + dec) / 700) * 1.5, cafe = ici?.d.genre === 'cafe' ? pauseCafe(t + dec * 7) : null;
+    const flammes = ici ? feuDe(ici, t) : [], brule = devant => { for (const [n, a] of flammes) if (devant || n > 2) sous_(a * presence(ici), () => pose(feu(n, devant, (tic(100, 8) + b.n * 3) % 8), ...q, mi)); };
     o.push({ b: e(-.4, .4, -.45, .45), f() { sous_(b.voile ?? 1, () => pose(siege(k), ...q, mi)); const parti = spectres.find(q => q.auBureau && q.but === b); if (parti) sous_(1 - parti.t / FONDU, () => pose(auBureau(look(parti.d), 'travail'), ...q, mi)); if (ici) sous_(presence(ici), () => { const tangue = etat === 'attend' && !CALME ? Math.sin(t / 180) * 3 : 0; pose(auBureau(l, cafe?.boit ? 'content' : etat === 'attend' ? 'attend' : !CALME && Math.floor(t / 200 + dec) % 23 === 0 ? 'clin' : 'travail'), q[0] + tangue, q[1], mi, souffle); }); } });
     o.push({ b: e(-1, 1.18, .62, 1.42), f() {
-      sous_(b.voile ?? 1, () => pose(table(b.n, etat, k), ...q, mi));
+      sous_(b.voile ?? 1, () => pose(table(b.n, etat, k), ...q, mi)); brule(false);
       if (ici) sous_(presence(ici), () => pose(cafe ? brasCafe(l, cafe.geste, cafe.vapeur) : brasClavier(l, etat === 'attend' ? 0 : v, etat === 'attend'), ...q, mi));
-      sous_(b.voile ?? 1, () => pose(moniteur(ici && etat !== 'pause' ? ici.d.genre : 'eteint', mi, ici && lisere(teinte(ici.d.projet))), ...q, mi));
+      sous_(b.voile ?? 1, () => pose(moniteur(ici && etat !== 'pause' ? ici.d.genre : 'eteint', mi, ici && lisere(teinte(ici.d.projet))), ...q, mi)); brule(true);
     } });
   }
   for (const p of vigile ? [...persos.values(), vigile] : persos.values()) if (!p.auBureau && p !== auLit) o.push({ b: [p.x - .24, p.x + .24, p.y - .24, p.y + .24], devant: 1, f: () => sous_(presence(p), () => dessinerPerso(p, t)) });
@@ -535,7 +574,7 @@ function zones(avant, apres) { // rectangles à repeindre, sans chevauchement
   for (const e of z) { let q = [Math.max(0, e.x), Math.max(0, e.y), Math.min(cv.width, e.X), Math.min(cv.height, e.Y)]; if (q[0] >= q[2] || q[1] >= q[3]) continue; for (let i = 0; i < r.length; i++) { const o = r[i]; if (q[0] < o[2] && q[2] > o[0] && q[1] < o[3] && q[3] > o[1]) { q = [Math.min(q[0], o[0]), Math.min(q[1], o[1]), Math.max(q[2], o[2]), Math.max(q[3], o[3])]; r.splice(i, 1); i = -1; } } r.push(q); }
   return r;
 }
-const pas = () => { const l = [...persos.values()]; if (vigile) l.push(vigile); return tr || spectres.length || !vue || decale(vue) || cam.z !== cible.z || cam.m !== marge() || cible.x !== null || l.some(p => p.route.length || p.pose < FONDU) ? 0 : !l.length ? 500 : 100; };
+const pas = () => { const l = [...persos.values()]; if (vigile) l.push(vigile); return tr || spectres.length || !vue || decale(vue) || cam.z !== cible.z || cam.m !== marge() || cible.x !== null || l.some(p => p.route.length || p.pose < FONDU) ? 0 : !l.length && !remue ? 500 : 100; };
 let sieste = 0; const reveiller = () => { if (sieste) { clearTimeout(sieste); sieste = 0; requestAnimationFrame(boucle); } }; // un geste de la souris n'attend pas la prochaine image
 const CADENCE = 12, geste_ = () => performance.now() - touche < 400; // en ms. En mouvement, on dort un peu puis on prend la prochaine image : 60 par seconde environ. Un écran à 240 Hz ferait tout repeindre quatre fois trop
 function boucle(t) { if (SERIEUX) { sieste = -1; return; } image_(t); const n = pas() || (geste_() ? 0 : CADENCE); if (n) sieste = setTimeout(reveiller, n); else requestAnimationFrame(boucle); } // la molette et le glisser suivent l'écran ; au repos : dix images par seconde
@@ -553,8 +592,8 @@ function filer(v) { // la caméra bouge : l'aperçu dessous, l'image nette dessu
 }
 function image_(t) {
   if (!fond) return; const dt = Math.min(tr ? 50 : 250, Math.max(0, t - av)); av = vrai = t; const file = camera(dt); avancer(dt); vue = cadre(); if (!file && !tr && decale(vue) && performance.now() - touche > 140) recadrer(); t = Math.floor(t / 100) * 100; // les gestes changent tous ensemble, dix fois par seconde au plus
-  liste_ = []; poserHorloge();
-  for (const b of bureaux) { const p = b.qui && persos.get(b.qui); if (p?.auBureau && p.d.etat !== 'pause') { voile = presence(p); const v = b.mi ? [b.x + 1.1, b.y] : [b.x, b.y + 1.1]; if (!OFFICE) pose(halo(p.d.etat === 'attend' ? '#a8741c' : melange(teinte(b.equipe), '#241c4c', .5)), ...pos(...v), false, 0, 1, true); voile = 1; } }
+  liste_ = []; decorVivant(t); poserHorloge();
+  for (const b of bureaux) { const p = b.qui && persos.get(b.qui); if (p?.auBureau && p.d.etat !== 'pause') { voile = presence(p); const v = b.mi ? [b.x + 1.1, b.y] : [b.x, b.y + 1.1]; if (!OFFICE) pose(halo(p.d.etat === 'attend' ? '#a8741c' : melange(teinte(b.equipe), '#241c4c', .5)), ...pos(...v), false, 0, 1, true); const n = feux.get(p.id)?.n || 0; if (!OFFICE && n > 1) pose(halo('#c8501c'), ...pos(...v), false, 0, (n - 1) / 2 * (CALME ? .8 : [.65, .85, .75, .95][Math.floor(t / 200) % 4]), true); voile = 1; } }
   for (const o of objets(t)) o.f(); textes(t);
   if (tr?.couche) { fondre(tr.couche, tr.e, vue); ancien = null; return; } tampon = null; if (decale(vue)) { filer(vue); ancien = null; return; }
   const r = ancien ? zones(ancien, liste_) : [[0, 0, cv.width, cv.height]]; ancien = liste_; ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -674,17 +713,17 @@ function panneau(agents, taches) {
 }
 // Un geste part au serveur, qui renvoie la liste à jour. « Fait », « Ouvrir » et « Conversation neuve » peuvent être annulés quelques secondes.
 let minuteur = 0; const defaire = document.getElementById('defaire');
-let sonDemo = 'windows', themeDemo = new URLSearchParams(location.search).get('theme') || 'geek', themesDemo = { fun: 'geek', serieux: 'dark' };
+let sonDemo = 'windows', chatDemo = new URLSearchParams(location.search).get('chat') || 'siamois', themeDemo = new URLSearchParams(location.search).get('theme') || 'geek', themesDemo = { fun: 'geek', serieux: 'dark' };
 async function geste(id, g, valeur) {
   const q = lesTaches.find(q => q.id === id);
   if (g === 'relais') try { await navigator.clipboard.writeText(DEMANDE); } catch { info.hidden = false; info.textContent = "La demande n'a pas pu être copiée. Réessaie."; return; }
-  if (DEMO) { if (g === 'theme') themeDemo = themesDemo[modeDe(valeur)] = valeur; else if (g === 'mode') themeDemo = themesDemo[valeur]; else if (g === 'notif') notifs = !notifs; else if (g === 'son') sonDemo = valeur; else if (/^(fraiche|relais|neuve|sansRelais)$/.test(g)) { g === 'relais' ? relaisDemo.add(id) : relaisDemo.delete(id); if (/^(fraiche|neuve)$/.test(g) && q?.type === 'fini') gestesDemo.set(id, 'vu'); } else if (q || g === 'annuler') g === 'tard' && rappelsDemo.set(id, valeur), gestesDemo.set(id, g === 'annuler' ? '' : g === 'ouvrir' ? (q.type === 'fini' ? 'vu' : '') : g); recevoir(demo()); }
+  if (DEMO) { if (g === 'theme') themeDemo = themesDemo[modeDe(valeur)] = valeur; else if (g === 'mode') themeDemo = themesDemo[valeur]; else if (g === 'notif') notifs = !notifs; else if (g === 'son') sonDemo = valeur; else if (g === 'chat') chatDemo = valeur; else if (/^(fraiche|relais|neuve|sansRelais)$/.test(g)) { g === 'relais' ? relaisDemo.add(id) : relaisDemo.delete(id); if (/^(fraiche|neuve)$/.test(g) && q?.type === 'fini') gestesDemo.set(id, 'vu'); } else if (q || g === 'annuler') g === 'tard' && rappelsDemo.set(id, valeur), gestesDemo.set(id, g === 'annuler' ? '' : g === 'ouvrir' ? (q.type === 'fini' ? 'vu' : '') : g); recevoir(demo()); }
   else try { const rep = await fetch('/api/tache', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, geste: g, valeur }), signal: AbortSignal.timeout(8000) }); recevoir(await rep.json()); } catch { info.hidden = false; info.textContent = "Ça n'a pas été enregistré. Réessaie."; return; }
   if (g === 'vu' || (g === 'ouvrir' && !q?.enCours || g === 'neuve' || g === 'fraiche') && q?.type === 'fini') { defaire.hidden = false; defaire.dataset.id = id; delete defaire.dataset.note; defaire.querySelector('span').textContent = `Traité : ${q?.nom || ''}`; clearTimeout(minuteur); minuteur = setTimeout(() => { defaire.hidden = true; }, 8000); } else if (g === 'annuler') defaire.hidden = true;
 }
 defaire.querySelector('button').addEventListener('click', () => { if (defaire.dataset.note) { envoyer('remettreNote', defaire.dataset.id); defaire.hidden = true; } else geste(defaire.dataset.id, 'annuler'); });
 // Thème, notifications et son, dans les réglages (reglages.js) et à l'accueil ; un clic sur un son le fait écouter et le choisit.
-const SONS = [['windows', 'Windows'], ['marimba', 'Marimba'], ['bol', 'Bol'], ['nuage', 'Nuage'], ['vague', 'Vague'], ['goutte', 'Goutte'], ['carillon', 'Carillon'], ['piano', 'Piano'], ['harpe', 'Harpe'], ['flute', 'Flûte'], ['hibou', 'Hibou'], ['aucun', 'Aucun']], regler = document.getElementById('regler'), muet = document.getElementById('muet'), reglages = document.getElementById('reglages'); let sonVu = '';
+const SONS = [['windows', 'Windows'], ['bulle', 'Bulle'], ['verre', 'Verre'], ['pulse', 'Pulse'], ['neon', 'Néon'], ['orbite', 'Orbite'], ['declic', 'Déclic'], ['marimba', 'Marimba'], ['bol', 'Bol'], ['nuage', 'Nuage'], ['vague', 'Vague'], ['goutte', 'Goutte'], ['carillon', 'Carillon'], ['piano', 'Piano'], ['harpe', 'Harpe'], ['flute', 'Flûte'], ['hibou', 'Hibou'], ['aucun', 'Aucun']], regler = document.getElementById('regler'), muet = document.getElementById('muet'), reglages = document.getElementById('reglages'); let sonVu = '';
 muet.addEventListener('click', () => { regler.focus(); geste('', 'notif'); }); for (const b of document.querySelectorAll('.interrupteur:not([data-ia])')) b.addEventListener('click', () => geste('', 'notif')); // dans les réglages et à l'accueil
 for (const z of document.querySelectorAll('.sons')) z.addEventListener('click', e => { const s = e.target.closest('button')?.dataset.son; if (s) s === 'choisir' ? geste('', 'choisirSon') : geste('', 'son', s); });
 function montrerSons(son = 'windows', nom = '') {
@@ -747,23 +786,23 @@ addEventListener('keydown', e => { if (e.key !== 'F11') return; e.preventDefault
 
 // ---------- Données ----------
 function demo() {
-  const S = { neufs: { 'Projet A': 'cx', 'Projet B': 'cc', 'Projet C': 'x', 'Projet D': 'cx', 'Projet E': 'c', 'Projet F': 'x', 'Projet G': 'c', 'Projet H': 'x', 'Projet I': 'c', 'Projet J': 'x', _: ['Projet A', 'Projet B'] }, calme: { 'Projet A': 'xxc', 'Projet B': 'cc', 'Projet E': 'x', 'Projet C': 'C', _: ['Projet A', 'Projet B', 'Projet C'] }, charge: { 'Projet A': 'xxxcxc', 'Projet C': 'ccCcx', 'Projet B': 'cca', 'Projet E': 'cx', 'Projet D': 'xx', 'Projet F': 'x', 'Hors projet': 'c', _: ['Projet A', 'Projet B', 'Projet C', 'Projet D', 'Projet E', 'Projet A'] }, seul: { 'Projet A': 'xxc', _: ['Projet A', 'Projet A'] }, un: { 'Projet A': 'c', _: [] }, dodo: { _: ['Projet B'] }, reel: { 'Projet B': 'c', 'Hors projet': 'c', _: ['Projet B', 'Projet B', 'Projet A'] }, trois: { 'Projet B': 'c', 'Hors projet': 'c', _: ['Projet B'] }, deux: { 'Projet A': 'x', _: ['Projet A'] }, quatre: { 'Projet A': 'xc', _: ['Projet A', 'Projet B', 'Projet B'] }, cinq: { 'Projet A': 'xc', 'Projet B': 'cc', _: ['Projet C'] }, zero: { _: [] }, cafe: { 'Projet B': 'cc', _: ['Projet B'] }, groupe: { 'Projet A': 'xc', 'Projet B': 'ccC', _: ['Projet B', 'Projet B', 'Projet C', 'Projet C'] } }[new URLSearchParams(location.search).get('demo') || 'charge'];
+  const S = { neufs: { 'Projet A': 'cx', 'Projet B': 'cc', 'Projet C': 'x', 'Projet D': 'cx', 'Projet E': 'c', 'Projet F': 'x', 'Projet G': 'c', 'Projet H': 'x', 'Projet I': 'c', 'Projet J': 'x', _: ['Projet A', 'Projet B'] }, calme: { 'Projet A': 'xxc', 'Projet B': 'cc', 'Projet E': 'x', 'Projet C': 'C', _: ['Projet A', 'Projet B', 'Projet C'] }, charge: { 'Projet A': 'xxxcxc', 'Projet C': 'ccCcx', 'Projet B': 'cca', 'Projet E': 'cx', 'Projet D': 'xx', 'Projet F': 'x', 'Hors projet': 'c', _: ['Projet A', 'Projet B', 'Projet C', 'Projet D', 'Projet E', 'Projet A'] }, seul: { 'Projet A': 'xxc', _: ['Projet A', 'Projet A'] }, un: { 'Projet A': 'c', _: [] }, dodo: { _: ['Projet B'] }, reel: { 'Projet B': 'c', 'Hors projet': 'c', _: ['Projet B', 'Projet B', 'Projet A'] }, trois: { 'Projet B': 'c', 'Hors projet': 'c', _: ['Projet B'] }, deux: { 'Projet A': 'x', _: ['Projet A'] }, quatre: { 'Projet A': 'xc', _: ['Projet A', 'Projet B', 'Projet B'] }, cinq: { 'Projet A': 'xc', 'Projet B': 'cc', _: ['Projet C'] }, zero: { _: [] }, cafe: { 'Projet B': 'cc', _: ['Projet B'] }, feu: { 'Projet A': 'cxc', _: ['Projet B'] }, groupe: { 'Projet A': 'xc', 'Projet B': 'ccC', _: ['Projet B', 'Projet B', 'Projet C', 'Projet C'] } }[new URLSearchParams(location.search).get('demo') || 'charge'];
   const T = [['code', 'Écrit personnage.cpp'], ['terminal', 'Lance les tests'], ['lit', 'Lit la documentation'], ['web', 'Cherche sur le web'], ['pense', 'Réfléchit'], ['equipe', 'Attend son équipe']], N = ['Animations', 'Combat', 'Relecture', 'Interface', 'Niveau 2', 'Corrections', 'Sons', 'Optimisation', 'Menu', 'Sauvegarde'], now = Date.now(), r = []; let i = 0;
   for (const p in S) if (p !== '_') for (const c of S[p]) { const w = c === 'C', t = T[i % 6]; r.push({ id: 'demo' + i, equipe: { c: 'claude', a: 'antigravity' }[c.toLowerCase()] || 'codex', nom: N[i % 10], etat: w ? 'attend' : 'travail', genre: w ? 'attend' : t[0], action: w ? 'Te pose une question' : t[1], projet: p, origine: 'Session', modele: '', depuis: now, ouvrable: true }); i++; }
   for (const p of S._) { r.push({ id: 'demo' + i, equipe: i % 2 ? 'claude' : 'codex', nom: N[i % 10], etat: 'pause', genre: 'pause', action: '', projet: p, origine: 'Session', modele: '', depuis: now - (new URLSearchParams(location.search).get('demo') === 'cafe' ? .5 : i * 7 % 13 + (S._.length === 1 ? 9 : 1)) * 60000 }); i++; }
   r.forEach((a, i) => { if (a.equipe === 'antigravity') return; const pct = [22, 48, 71, 91, 35, 12, 64][i % 7], n = [0, 0, 1, 4, 0, 0, 0][i % 7]; a.contexte = { tokens: pct * 3670, limite: 367000, pct, resumes: n, niveau: pct >= 70 || n > 1 ? 2 : pct >= 50 || n ? 1 : 0 }; a.relais = relaisDemo.has(a.id) ? 'neuve' : !a.contexte.niveau ? undefined : a.etat === 'pause' ? 'relais' : a.contexte.niveau === 2 ? 'attendre' : undefined; });
   r.forEach((a, i) => { const total = 3 + i % 4, fait = i * 2 % total; if (a.equipe === 'claude' && a.etat !== 'pause') a.avancement = { fait, total, pct: Math.round(fait / total * 100) }; }); // Codex ne note pas ses étapes
-  r.forEach((a, i) => { const c = [{ cpu: 34, quoi: 'cl' }, , { cpu: 3, quoi: 'node' }, { cpu: 12, gpu: 71, quoi: 'UnrealEditor' }, , { gpu: 8, quoi: 'python' }][i]; if (c && a.etat !== 'pause') a.conso = { ...c, premier: i === (r.length > 3 ? 3 : 0) || undefined }; const o = [[['Unreal', 'Build']], , , [['Unreal', 'Tests'], ['Blender', 'Rendu']], [['Blender', '']], [['python', '']]][i]; if (o && a.etat !== 'pause') a.logiciels = o.map(([nom, quoi]) => ({ nom, quoi })); });
+  const enFeu = new URLSearchParams(location.search).get('demo') === 'feu'; r.forEach((a, i) => { const c = (enFeu ? [{ cpu: 31, quoi: 'cl' }, { cpu: 9, gpu: 58, quoi: 'blender' }, { cpu: 52, gpu: 94, quoi: 'UnrealEditor' }] : [{ cpu: 34, quoi: 'cl' }, , { cpu: 3, quoi: 'node' }, { cpu: 12, gpu: 71, quoi: 'UnrealEditor' }, , { gpu: 8, quoi: 'python' }])[i]; if (c && a.etat !== 'pause') a.conso = { ...c, premier: i === (enFeu ? 2 : r.length > 3 ? 3 : 0) || undefined }; const o = [[['Unreal', 'Build']], , , [['Unreal', 'Tests'], ['Blender', 'Rendu']], [['Blender', '']], [['python', '']]][i]; if (o && a.etat !== 'pause') a.logiciels = o.map(([nom, quoi]) => ({ nom, quoi })); });
   if (new URLSearchParams(location.search).get('demo') === 'groupe') for (const a of r) { const c = r.find(b => b.projet === a.projet); if (c !== a) { a.parent = c.id; a.parentNom = c.nom; } }
   const T2 = ['Le menu est terminé et installé. Tu peux le tester depuis le lanceur.', 'Je garde la version A, ou tu préfères la B ?', 'Tous les tests passent. Deux fichiers modifiés.'], q = r.filter(a => a.etat !== 'travail').map((a, i) => ({ id: a.id, nom: a.nom, projet: a.projet, equipe: a.equipe, parent: a.parent, parentNom: a.parentNom, contexte: a.contexte, relais: a.relais, lien: 'demo', repondre: i % 2 ? 'direct' : 'copie', type: a.etat === 'attend' || i % 3 === 1 ? 'question' : 'fini', t: a.etat === 'attend' ? now - 120000 : a.depuis, texte: a.etat === 'attend' ? 'Te pose une question' : T2[i % 3], geste: gestesDemo.get(a.id) ?? (i === 3 ? 'tard' : ''), rappel: rappelsDemo.get(a.id), ...(i === 1 && a.etat !== 'attend' ? { panne: true, texte: "You've hit your limit" } : {}) })).filter(q => q.geste !== 'vu');
   for (const x of q) if (x.type === 'fini' && !relaisDemo.has(x.id) && !r.some(b => b.parent === x.id && b.etat !== 'pause')) { const a = r.find(a => a.id === x.id); x.contexte = a.contexte = null; x.relais = a.relais = undefined; } // fini : rien à renouveler
   const cx = r.filter(a => a.equipe === 'codex' && a.etat === 'travail'), tour = Math.floor(now / 14000), cc = r.find(a => a.equipe === 'claude' && a.etat === 'travail'), garde = cx.length || cc ? { surveille: [...cx.slice(0, 2).map((a, i) => ({ id: a.id, verifie: tour % 4 === i })), ...(cc ? [{ id: cc.id, verifie: tour % 4 === 2, refus: true }] : [])] } : null; // en démo, il contrôle deux agents de Codex, va voir un refus chez Claude, puis fait sa ronde
-  return { heure: now, erreurs: [], pc: { cpu: 57, gpu: 82, gpuVu: true, autres: [{ nom: 'chrome', cpu: 4, gpu: 6 }] }, ...travailDemo(r, q), ...veilleDemo(r), ...majDemo(), agents: r.filter(a => a.etat !== 'pause' || gestesDemo.get(a.id) !== 'vu' || relaisDemo.has(a.id) || r.some(b => b.parent === a.id && b.etat !== 'pause')), taches: q, notif: notifs, theme: themeDemo, son: sonDemo, vigile: garde, panneau: !new URLSearchParams(location.search).has('replie'), accueil: (envoyer.accueil ?? new URLSearchParams(location.search).has('accueil')) ? { claude: true, codex: true, antigravity: true, projets: 1 } : null };
+  return { heure: now, erreurs: [], pc: { ...(enFeu ? { cpu: 96, gpu: 97 } : { cpu: 57, gpu: 82 }), gpuVu: true, autres: [{ nom: 'chrome', cpu: 4, gpu: 6 }] }, ...travailDemo(r, q), ...veilleDemo(r), ...majDemo(), agents: r.filter(a => a.etat !== 'pause' || gestesDemo.get(a.id) !== 'vu' || relaisDemo.has(a.id) || r.some(b => b.parent === a.id && b.etat !== 'pause')), taches: q, notif: notifs, theme: themeDemo, son: sonDemo, chat: chatDemo, vigile: garde, panneau: !new URLSearchParams(location.search).has('replie'), accueil: (envoyer.accueil ?? new URLSearchParams(location.search).has('accueil')) ? { claude: true, codex: true, antigravity: true, projets: 1 } : null };
 }
 const info = document.getElementById('info');
 function recevoir(d) {
   decalage = d.heure - Date.now(); derniers = d.agents; lesTaches = d.taches; notifs = d.notif; for (const [p, r] of d.couleurs || []) rangs.set(p, r); habiller(d.theme); suivreTravail(d); veiller(d); if (d.ouvrir) d.ouvrir.startsWith('https:') ? window.open(d.ouvrir, '_blank', 'noopener') : location.href = d.ouvrir; if (d.suivre) suiteFil = d.suivre; if (premier && d.panneau === false) plier(true); if (!SERIEUX) { placer(aLeurPoste(d.agents, d.taches)); surveiller(d.vigile); } veilleVue = d.vigile?.surveille || []; panneau(d.agents, d.taches); if (SERIEUX) { mesurer(d.agents); dessinerVues(); } suivreReponse();
-  suivreMaj(d.maj); muet.hidden = d.notif; for (const b of document.querySelectorAll('.interrupteur:not([data-ia])')) b.setAttribute('aria-checked', d.notif); document.getElementById('g-sons').hidden = !d.notif; montrerSons(d.son, d.nomSon);
+  suivreMaj(d.maj); muet.hidden = d.notif; for (const b of document.querySelectorAll('.interrupteur:not([data-ia])')) b.setAttribute('aria-checked', d.notif); document.getElementById('g-sons').hidden = !d.notif; montrerSons(d.son, d.nomSon); montrerChats(d.chat);
   info.hidden = !d.erreurs.length; info.textContent = d.erreurs.length ? `Lecture impossible. ${d.erreurs.join(' ; ')}` : '';
 }
 async function relever() {

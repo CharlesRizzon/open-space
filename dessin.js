@@ -34,9 +34,17 @@ function boite(x0, x1, y0, y1, z0, z1, h, ga, dr, r) {
 const PLANS = { X: [KX, KY, 0, 1], Y: [-KX, KY, 0, 1], YR: [KX, -KY, 0, 1], SOL: [KX, KY, -KX, KY] };
 function plan(type, x, y, z, f) { const [ox, oy] = P(x, y, z); g.save(); g.transform(...PLANS[type], ox, oy); f(); g.restore(); }
 function neon(d, k, w = 7, force = 1) {
+  if (ETEINT) { ligne(d, w, melange(k, '#17123f', .74)); ligne(d, w * .42, melange(k, '#17123f', .5)); return; }
   const p = chem(d), e = g.getTransform(), z = Math.hypot(e.a, e.b); g.save(); g.lineCap = g.lineJoin = 'round'; g.globalCompositeOperation = 'lighter'; g.strokeStyle = g.shadowColor = k;
   for (const [b, a, q] of [[60, .5, 1.2], [26, .7, 1]]) { g.shadowBlur = b * force * z; g.globalAlpha = a; g.lineWidth = w * q; g.stroke(p); } g.restore(); ligne(p, w, k); ligne(p, w * .42, '#fff4fb');
 }
+// Ce qui vit dans le décor de Geek : enseignes, guirlande, fenêtres de la ville. Chacune donne son cadre, et le décor sait se peindre avec une seule d'entre elles éteinte (`decorVivant`, dans bureau.js).
+let ETEINT = false, eteinte = '', enseignes = new Map();
+function clignotant(cle, marge, pts, f) { // marge : la place de sa lueur autour du cadre
+  if (!eteinte) { const e = enseignes.get(cle) || { cle, marge, x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9 }; for (const [x, y] of pts) { e.x0 = Math.min(e.x0, x); e.y0 = Math.min(e.y0, y); e.x1 = Math.max(e.x1, x); e.y1 = Math.max(e.y1, y); } enseignes.set(cle, e); }
+  ETEINT = eteinte === cle; f(); ETEINT = false;
+}
+const cadreDe = (type, x, y, z, u0, v0, u1, v1) => { const [a, b, c, d] = PLANS[type], [ox, oy] = P(x, y, z); return [[u0, v0], [u1, v0], [u1, v1], [u0, v1]].map(([u, v]) => [ox + a * u + c * v, oy + b * u + d * v]); };
 const trace = pts => { const p = new Path2D(); pts.forEach((q, i) => i ? p.lineTo(...P(...q)) : p.moveTo(...P(...q))); return p; };
 function flaque(type, x, y, z, r, k, a, clip) { g.save(); if (clip) g.clip(clip); g.globalCompositeOperation = 'screen'; plan(type, x, y, z, () => { const d = g.createRadialGradient(0, 0, 0, 0, 0, r); d.addColorStop(0, k); d.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = d; g.globalAlpha = a; g.fill(rond(0, 0, r)); }); g.restore(); }
 const ombre = (x, y, a, b, al = .42) => plein(rond(x, y, a, b), OFFICE ? '#26323f' : '#0a0720', OFFICE ? al * .45 : al);
@@ -67,7 +75,7 @@ const horloge = (mur, e, heure, date) => image(`horloge|${OFFICE}|${mur}|${e}|${
 // Le jaune n'apparaît sur un écran que pour dire « je t'attends ».
 const COQUES = [['#f1eafc', '#a08cd0']]; // le robot de l'icône
 // Code couleur : chaque projet reçoit un rang dans cette palette. Le serveur le donne et s'en souvient ; en démo, premier arrivé, premier servi.
-// Le jaune (t'attend) et le gris (hors projet) sont réservés. Le nombre de couleurs doit suivre NUANCES dans serveur.mjs.
+// Le jaune (t'attend) et le gris (hors projet) sont réservés. Le nombre de couleurs doit suivre NUANCES dans moteur/src/suivi.rs.
 const PALETTE = ['#ff5aa5', '#35d6e8', '#ff8a4a', '#9b7cff', '#58e08a', '#2f7dff', '#ff4545', '#a8e02c', '#e08bff', '#1f9f94'], GRIS = '#a9a3d6', rangs = new Map();
 function teinte(p) {
   if (!p || p === 'Hors projet') return GRIS;
@@ -241,7 +249,6 @@ const MEUBLES = {
   lampadaire: [300, 440, 150, 390, () => { ombre(6, 4, 40, 16); forme(rond(0, 0, 30, 13), '#5c3a72', '#3b2558', -4, -4); ligne('M0 -4 L0 -190', 6, '#8a5b8c'); g.save(); g.globalCompositeOperation = 'screen'; const d = g.createRadialGradient(0, -230, 20, 0, -230, 145); d.addColorStop(0, AMBRE); d.addColorStop(1, 'rgba(0,0,0,0)'); g.globalAlpha = .45; g.fillStyle = d; g.fill(rond(0, -230, 145)); g.restore(); forme(rond(0, -230, 45), '#fff1cf', '#ffc67a', -7, -7); }],
   plante: [250, 330, 125, 290, () => { ombre(6, 4, 56, 22); [[-92, -118], [84, -124], [-58, -182], [54, -192], [-4, -214], [-98, -62], [94, -66]].forEach(([a, b], i) => { forme(`M-6 -48 C${a * .35 - 22} ${b * .7 - 20} ${a * .7 - 14} ${b * .95} ${a} ${b} C${a * .95 + 10} ${b * .72} ${a * .5 + 22} ${b * .4 - 14} 8 -48Z`, i % 2 ? '#2f9a80' : '#257a72', i % 2 ? '#1b5a62' : '#184b58', -5, -6); ligne(`M0 -54 Q${a * .42} ${b * .66} ${a * .9} ${b * .93}`, 2, '#4fc4a0'); }); forme('M-42 -62 L-31 4 Q0 20 31 4 L42 -62 Q0 -46 -42 -62Z', '#d8c8f2', '#8b76bd', -14, 0); forme('M-46 -70 Q0 -50 46 -70 L44 -56 Q0 -38 -44 -56Z', '#efe4ff', '#a08cd0', -10, 0); ligne('M-34 -30 Q0 -15 34 -30', 5, ROSE); }],
   mange: [180, 280, 90, 215, () => { ombre(4, 4, 46, 18); forme(rond(0, 0, 30, 13), '#3b3275', '#231c50', -4, -4); ligne('M0 -4 L0 -108', 9, '#3b3275'); forme(rond(0, -108, 56, 25), '#6e3f5a'); forme(rond(0, -114, 56, 25), '#a86a5c', '#8a5058', -4, -4); mug(-16, -132); forme(rr(12, -148, 17, 32, 5), '#ff6fa8', '#a83c8c', -6, 0); }],
-  chat: [230, 150, 110, 95, () => { ombre(4, 8, 84, 26); forme('M-52 2 C-56 -44 -12 -62 28 -50 C66 -38 78 -6 60 8 C36 18 -34 18 -52 2Z', '#ee9a4c', '#93485a', -9, -8); for (const d of ['M18 -50 C14 -40 14 -34 18 -28', 'M36 -46 C32 -36 32 -30 36 -23', 'M53 -34 C48 -27 48 -21 51 -15']) ligne(d, 5, '#b8603f'); forme('M62 -2 C74 16 40 26 4 24 C-16 23 -26 14 -14 8 C2 6 34 12 50 2Z', '#ee9a4c', '#93485a', -4, -5); plein('M-24 11 C-30 14 -28 24 -12 23 L-6 10Z', '#fff0dc'); forme('M-78 -34 L-76 -60 L-58 -47 C-50 -50 -40 -49 -34 -46 L-20 -58 L-19 -30 C-12 -8 -28 6 -48 6 C-70 6 -84 -10 -78 -34Z', '#f7a857', '#a8535a', -6, -5); plein('M-60 -8 C-58 -18 -38 -18 -36 -8 C-36 2 -60 2 -60 -8Z', '#fff0dc'); for (const q of [-64, -34]) ligne(`M${q - 6} -19 q6 6 12 0`, 2.8, NUIT); ligne('M-50 -13 l2.5 3 l2.5 -3 M-47.5 -10 v3', 2.4, '#8c3a4c'); ligne('M-70 -8 l-16 -2 M-70 -3 l-15 3 M-26 -8 l14 -3', 1.6, '#ffe3c4'); }],
   cuisine: [560, 560, 480, 290, () => { // contre le mur gauche : x 0..0.8, y 0..3.6
     boite(0, .85, 0, 1, 0, 1.95, '#4a7f9c', '#2c5a7c', '#26496c', 8); plan('Y', .85, .06, 1.88, () => { g.translate(-0, 0); plein(rr(6, 8, 88, 208, 8), '#0f2f4c'); for (let j = 0; j < 4; j++) { ligne(`M10 ${56 + j * 50} h80`, 3, '#4a9cc0'); for (let i = 0; i < 5; i++) plein(rr(13 + i * 16, 24 + j * 50, 11, 30, 3), [VERT, ROSE, JAUNE, CYAN, ORANGE][(i + j * 2) % 5], .9); } }); neon(trace([[.85, .08, 1.9], [.85, .94, 1.9]]), CYAN, 5, .8);
     boite(0, .8, 1.05, 3.7, 0, .92, '#3b2f7c', '#2a2160', '#30266c', 5); for (let i = 0; i < 3; i++) plan('Y', .8, 1.12 + i * .87, .82, () => { plein(rr(3, 4, 94, 88, 5), '#3d3280'); ligne('M40 16 h18', 4, '#8d7fd0'); }); boite(-.02, .86, 1.03, 3.74, .92, 1, '#d9c7ee', '#9a86c4', '#8573b4', 5); neon(trace([[.87, 1.08, .9], [.87, 3.7, .9]]), ROSE, 4, .8);
@@ -252,7 +259,7 @@ const MEUBLES = {
     boite(0, .85, 0, 1, 0, 1.95, '#4a7f9c', '#2c5a7c', '#26496c', 8); plan('Y', .85, .06, 1.88, () => { plein(rr(6, 8, 88, 208, 8), '#0f2f4c'); for (let j = 0; j < 4; j++) { ligne(`M10 ${56 + j * 50} h80`, 3, '#4a9cc0'); for (let i = 0; i < 5; i++) plein(rr(13 + i * 16, 24 + j * 50, 11, 30, 3), [VERT, ROSE, JAUNE, CYAN, ORANGE][(i + j * 2) % 5], .9); } }); neon(trace([[.85, .08, 1.9], [.85, .94, 1.9]]), CYAN, 5, .8);
     boite(0, .8, 1.05, 2.36, 0, .92, '#3b2f7c', '#2a2160', '#30266c', 5); for (const y of [1.1, 1.73]) plan('Y', .8, y, .82, () => { plein(rr(3, 4, 68, 88, 5), '#3d3280'); ligne('M28 16 h18', 4, '#8d7fd0'); }); boite(-.02, .86, 1.03, 2.4, .92, 1, '#d9c7ee', '#9a86c4', '#8573b4', 5); neon(trace([[.87, 1.08, .9], [.87, 2.36, .9]]), ROSE, 4, .8);
     boite(.12, .6, 1.2, 1.75, 1, 1.62, '#5a4a9c', '#2f2666', '#3a3078', 6); plan('Y', .6, 1.24, 1.56, () => { plein(rr(6, 5, 46, 14, 4), ROSE); plein(rr(11, 26, 36, 38, 4), '#151035'); plein(rr(22, 46, 15, 16, 3), '#f1eafc'); }); for (const y of [1.93, 2.15]) { const [a, b] = P(.42, y, 1); g.save(); g.translate(a, b); g.scale(.85, .85); mug(0, -10); g.restore(); } }],
-  serveurs: [260, 420, 120, 330, () => { ombre(0, 20, 100, 40); for (const y of [0]) { boite(-.5, .5, -.35, .35, 0, 2.1, '#3b3275', '#1a1540', '#231c50', 6); plan('X', -.46, .35, 2.04, () => { plein(rr(4, 4, 104, 236, 5), '#0d0a26'); for (let j = 0; j < 9; j++) { plein(rr(10, 12 + j * 25, 92, 18, 3), '#1c1748'); for (let i = 0; i < 6; i++) if (hash('r' + i + j) % 4) plein(rond(20 + i * 11, 21 + j * 25, 2.8), [VERT, CYAN, ROSE][hash('k' + i + j) % 3]); ligne(`M82 ${21 + j * 25} h14`, 3, '#3b3275'); } }); neon(trace([[-.5, .35, 2.1], [.5, .35, 2.1]]), CYAN, 4, .8); } }],
+  serveurs: [260, 420, 120, 330, f => { ombre(0, 20, 100, 40); for (const y of [0]) { boite(-.5, .5, -.35, .35, 0, 2.1, '#3b3275', '#1a1540', '#231c50', 6); plan('X', -.46, .35, 2.04, () => { plein(rr(4, 4, 104, 236, 5), '#0d0a26'); for (let j = 0; j < 9; j++) { plein(rr(10, 12 + j * 25, 92, 18, 3), '#1c1748'); for (let i = 0; i < 6; i++) if (hash('r' + i + j) % 4 && (!f || hash('v' + i + j + f) % 4)) plein(rond(20 + i * 11, 21 + j * 25, 2.8), [VERT, CYAN, ROSE][hash('k' + i + j) % 3]); ligne(`M82 ${21 + j * 25} h14`, 3, '#3b3275'); } }); neon(trace([[-.5, .35, 2.1], [.5, .35, 2.1]]), CYAN, 4, .8); } }],
 };
 const borne = (i, f) => OFFICE ? bornePro(i, f) : image(`borne${i}|${f}`, 220, 400, 105, 300, () => { // dos au mur droit, face à nous
   const k = i ? VIOLET : ROSE; ombre(0, 16, 80, 34); boite(-.42, .42, -.35, .35, 0, 1.95, melange(k, NUIT, .45), melange(k, NUIT, .55), melange(k, NUIT, .68), 6); boite(-.42, .42, .3, .62, .78, .9, melange(k, NUIT, .3), melange(k, NUIT, .5), melange(k, NUIT, .65), 5);
@@ -289,4 +296,25 @@ const cafetiere = f => OFFICE ? cafetierePro(f) : image('cafe' + f, 230, 420, 11
   if (f) for (const q of [-5, 5]) ligne(`M${x + q} ${y - 26 - f * 5} q-5 -7 0 -12 q5 -6 0 -11`, 2.6, 'rgba(255,255,255,.4)');
   for (const [a, b] of [[.2, -.2], [.05, -.22]]) { const [u, v] = P(a, b, N + .86); g.save(); g.translate(u, v); g.scale(.75, .75); mug(0, -11); g.restore(); }
 });
-const meuble = n => { const [w, h, ox, oy, f] = (OFFICE ? MEUBLES_PRO : MEUBLES)[n]; return image('m' + n, w, h, ox, oy, f); };
+const meuble = (n, i = 0) => { const [w, h, ox, oy, f] = (OFFICE ? MEUBLES_PRO : MEUBLES)[n]; return image('m' + n + (i || ''), w, h, ox, oy, () => f(i)); }; // i : l'image, pour ceux qui bougent
+
+// ---------- Feu ----------
+// Un agent qui fait chauffer le PC met le feu à son poste. n : 1 des flammèches sortent de l'unité centrale, 2 elle brûle, 3 tout le bureau brûle.
+// devant : devant l'écran, ou derrière lui. f : 0 à 7, une boucle sans raccord. Même origine que le bureau.
+function flamme(x, y, w, h, f, n) {
+  const a = (f + n * 3) / 8 * Math.PI * 2, H = h * (.88 + .1 * Math.sin(a) + .06 * Math.sin(a * 2 + n)), d = w * .3 * Math.sin(a + 1.3 + n);
+  for (const [k, q] of [['#f0431c', 1], ['#ff8a2a', .7], ['#ffe08a', .4]]) { const W = w * q, T = H * q; plein(`M${x - W / 2} ${y - T * .2} C${x - W * .64} ${y - T * .52} ${x - W * .1 + d * q * .3} ${y - T * .6} ${x + d * q} ${y - T} C${x + W * .16 + d * q * .4} ${y - T * .64} ${x + W * .66} ${y - T * .5} ${x + W / 2} ${y - T * .2} C${x + W * .42} ${y + T * .05} ${x - W * .42} ${y + T * .05} ${x - W / 2} ${y - T * .2}Z`, k, .94); }
+}
+const feu = (n, devant, f) => image(`feu|${OFFICE}|${n}|${devant}|${f}`, ...(n < 2 ? [180, 270, 160, 150] : [470, 570, 310, 350]), () => {
+  const F = l => l.forEach(([x, y, z, w, h], i) => flamme(...P(x, y, z), w, h, f, i));
+  const lueur = (x, y, z, r) => { const [a, b] = P(x, y, z), d = g.createRadialGradient(a, b, 0, a, b, r); d.addColorStop(0, 'rgba(255,120,40,1)'); d.addColorStop(1, 'rgba(255,90,20,0)'); g.save(); g.globalAlpha = (OFFICE ? .3 : .42) + .06 * Math.sin(f / 4 * Math.PI); g.fillStyle = d; g.fill(rond(a, b, r)); g.restore(); };
+  const fumee = (x, y, z, h, r) => { const [a, b] = P(x, y, z); for (const j of [2, 1, 0]) { const e = (f / 8 + j) / 3; plein(rond(a - e * 60 + Math.sin(e * 7) * 9, b - e * h, r * (.5 + e)), OFFICE ? '#5b6774' : '#8d84bd', .34 * Math.sin(Math.PI * e)); } };
+  const etincelles = (x, y, z, l, h, m) => { const [a, b] = P(x, y, z); for (let j = 0; j < m; j++) { const e = (f / 8 + j * .37) % 1; plein(rond(a + Math.sin(j * 2.4) * l + Math.sin(e * 6 + j) * 6, b - e * h, 3.4 * (1 - e) + .8), j % 2 ? '#ff9d3a' : '#ffd98a', 1 - e * .6); } };
+  if (!devant) { lueur(0, 1, ZB, 200); fumee(-.75, .95, 1.75, 120, 30); F([[1.1, .68, ZB, 34, 78], [.86, .67, ZB, 28, 58], [-.2, .67, ZB, 28, 50], [-.45, .67, ZB, 32, 70], [-.7, .68, ZB, 38, 104], [-.94, .72, ZB, 44, 132], [-.97, .98, ZB, 38, 104], [-.97, 1.2, ZB, 34, 86]]); return; }
+  if (n === 1) { lueur(.7, 1.36, .55, 72); F([[.83, 1.36, .5, 20, 40], [.62, 1.36, .46, 27, 62]]); etincelles(.7, 1.36, .7, 18, 90, 3); return; }
+  const k = n > 2 ? 1.15 : 1; lueur(.72, 1.36, .5, 118 * k); if (n < 3) fumee(.7, 1.36, 1.45, 110, 24);
+  if (n > 2) F([[1.2, .72, 1.02, 30, 58], [1.2, .94, 1.02, 34, 78], [1.2, 1.18, 1.02, 34, 72]]);
+  F([[1.02, 1.12, .3, 30, 70], [.95, 1.36, .28, 36, 98], [.5, 1.36, .28, 36, 92], [.72, 1.37, .2, 48, 140]].map(([x, y, z, w, h]) => [x, y, z, w * k, h * k]));
+  if (n > 2) F([[-.95, 1.42, 1.02, 38, 84], [-.74, 1.42, 1.02, 32, 60], [-.52, 1.43, 1.02, 28, 40], [-.3, 1.42, 1.02, 24, 30], [-.08, 1.43, 1.02, 26, 35], [.14, 1.42, 1.02, 26, 34], [.36, 1.43, 1.02, 32, 54], [.62, 1.43, 1.02, 36, 74], [.9, 1.43, 1.02, 36, 66], [1.12, 1.43, 1.02, 32, 56]]);
+  etincelles(.7, 1.36, .9, 40, 150, 5); if (n > 2) etincelles(-.6, 1.2, 1.3, 60, 170, 6);
+});

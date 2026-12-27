@@ -12,16 +12,14 @@
 html{height:100%;overflow:hidden}
 /* La barre du haut remplace celle de Windows. La page commence dessous. Dans l'app, la fenêtre garde 4 px au-dessus pour se redimensionner, et pose ses trois boutons à droite (Programme.cs). */
 .app{--haut:36px}:root:fullscreen{--haut:0px}:root:fullscreen #barre{display:none}
-#barre{position:fixed;inset:0 0 auto;z-index:6;display:flex;align-items:center;gap:2px;height:var(--haut);padding:0 8px 0 14px;background:var(--barre);border-bottom:1px solid var(--trait);user-select:none;app-region:drag}
-.app #barre{padding:0 146px 4px 14px}
+#barre{position:fixed;inset:0 0 auto;z-index:6;display:flex;align-items:center;gap:2px;height:var(--haut);padding:0 8px;background:var(--barre);border-bottom:1px solid var(--trait);user-select:none;app-region:drag}
+.app #barre{padding:0 146px 4px 8px}
 #barre button{app-region:no-drag;height:30px;border-radius:9px;font-size:13px}#barre .rond{width:34px}#barre .rond svg{width:18px;height:18px}
-#marque{display:flex;align-items:center;gap:9px;margin:0 4px 0 -8px;padding:0 8px;font-weight:600;white-space:nowrap}#marque:enabled:hover{background:var(--survol)}#barre #marque:disabled{app-region:drag;cursor:default}#marque svg{width:20px;height:20px;color:#f1eafc}:root:is([data-theme=office],[data-ton=light]) #marque svg{color:#7f9ab6}
 #barre #ouvrir-recherche{display:flex;align-items:center;gap:7px;width:auto;padding:0 11px 0 8px;font-weight:600}
-/* Les onglets : celui qu'on regarde est ouvert sur la page, sans trait dessous, et prend sa couleur */
-body{--page:var(--fond)}body:is([data-onglet=semaine],[data-onglet=memoire]){--page:var(--fond-memoire)}
-#onglets{display:flex;align-self:flex-end;gap:3px;margin:0 auto -1px 6px}.app #onglets{margin-bottom:-5px}
-#barre #onglets button{display:flex;align-items:center;gap:7px;height:calc(var(--haut) - 5px);padding:0 15px 0 11px;border:1px solid transparent;border-bottom:0;border-radius:10px 10px 0 0;font-weight:600;color:var(--doux)}#barre #onglets button:hover{background:var(--survol);color:var(--texte)}#barre #onglets [aria-selected=true]{background:var(--page);border-color:var(--trait);color:var(--texte)}#onglets button:focus-visible{outline-offset:-3px}
-#onglets svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+/* Les vues : des blocs posés dans la barre, le premier porte le nom de l'app. Celui qu'on regarde est teinté */
+#onglets{--bloc:color-mix(in srgb,var(--texte) 7%,var(--barre));--bloc-survol:color-mix(in srgb,var(--texte) 13%,var(--barre));--bloc-actif:color-mix(in srgb,var(--inter-on) 34%,var(--barre));--bloc-texte:var(--texte);display:flex;gap:4px;margin-right:auto}
+#barre #onglets button{display:flex;align-items:center;gap:7px;height:28px;padding:0 12px 0 9px;border-radius:8px;background:var(--bloc);color:var(--texte2);font-weight:600;white-space:nowrap}#barre #onglets button:hover{background:var(--bloc-survol);color:var(--texte)}#barre #onglets [aria-selected=true]{background:var(--bloc-actif);color:var(--bloc-texte)}
+#onglets b{font-weight:inherit}#onglets svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}#onglets .logo{width:20px;height:20px;stroke:none;color:#f1eafc}:root:is([data-theme=office],[data-ton=light]) #onglets .logo{color:#7f9ab6}
 body:is([data-onglet=semaine],[data-onglet=memoire])>:is(#scene,#camera,#tableau,#panneau,#deplier,#nouvelle,#x-chercher){visibility:hidden!important;transition:none!important}
 body{position:absolute;inset:var(--haut) 0 0;margin:0;overflow:hidden;background:var(--fond);color:var(--texte);font:14px/1.45 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
 #scene{position:absolute;inset:0;overflow:hidden}
@@ -184,9 +182,8 @@ dialog{top:var(--haut);width:min(560px,calc(100vw - 32px));max-height:calc(100vh
 </head>
 <body>
 <script>if (window.chrome?.webview) document.documentElement.classList.add('app')</script>
-<div id="barre"><button id="marque" type="button" title="Retour au bureau (Échap)" disabled><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="4" width="28" height="25" rx="10" fill="currentColor"/><rect x="5" y="9" width="22" height="15" rx="7" fill="#0d0a2a"/><path d="M11 14v4M21 14v4" stroke="#3fdcff" stroke-width="3" stroke-linecap="round"/></svg>Open Space</button>
-<div id="onglets" role="tablist" aria-label="Vues">
-<button id="ouvrir-bureau" type="button" role="tab" data-onglet="bureau" title="Bureau (Échap)" aria-selected="true" aria-controls="scene"><svg viewBox="0 0 24 24"><path d="M3.500 8h17M5.500 8v11M18.500 8v11M12 8v6h6.500M14.500 11h1.500"/></svg><span>Bureau</span></button>
+<div id="barre"><div id="onglets" role="tablist" aria-label="Vues">
+<button id="ouvrir-bureau" type="button" role="tab" data-onglet="bureau" title="Tes agents (Échap)" aria-selected="true" aria-controls="scene"><svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="4" width="28" height="25" rx="10" fill="currentColor"/><rect x="5" y="9" width="22" height="15" rx="7" fill="#0d0a2a"/><path d="M11 14v4M21 14v4" stroke="#3fdcff" stroke-width="3" stroke-linecap="round"/></svg><b>Open Space</b></button>
 <button id="ouvrir-semaine" type="button" role="tab" data-onglet="semaine" title="Le journal de la semaine" aria-selected="false" aria-controls="semaine" tabindex="-1"><svg viewBox="0 0 24 24"><rect x="4" y="5.500" width="16" height="14" rx="2.500"/><path d="M4 10h16M8.500 3.500v4M15.500 3.500v4"/></svg><span>Semaine</span></button>
 <button id="ouvrir-memoire" type="button" role="tab" data-onglet="memoire" title="La mémoire de chaque projet" aria-selected="false" aria-controls="memoire" tabindex="-1"><svg viewBox="0 0 24 24"><path d="M4 12h5M9 12V6.5A1.5 1.5 0 0 1 10.500 5H14M9 12v5.500A1.500 1.500 0 0 0 10.500 19H14M9 12h5"/><circle cx="17" cy="5" r="2"/><circle cx="17" cy="12" r="2"/><circle cx="17" cy="19" r="2"/></svg><span>Mémoire</span></button>
 </div>
@@ -259,7 +256,8 @@ dialog{top:var(--haut);width:min(560px,calc(100vw - 32px));max-height:calc(100vh
 <div id="g-corps">
 <section id="g-apparence" role="tabpanel" aria-labelledby="g-o-apparence"><h3>Apparence</h3><p class="g-intro">Chaque mode a ses deux thèmes, et se souvient du dernier choisi.</p>
 <h4 id="g-mode-nom">Mode</h4><div class="g-modes" role="group" aria-labelledby="g-mode-nom"><button type="button" data-mode-choix="fun"><b>Fun</b><span>Un bureau dessiné, avec un personnage par agent</span></button><button type="button" data-mode-choix="serieux"><b>Sérieux</b><span>Un tableau de travail, sans décor ni personnages</span></button></div>
-<h4 id="g-theme-nom">Thème</h4><div class="g-themes" role="group" aria-labelledby="g-theme-nom"><button type="button" class="fun-seul" data-theme-choix="geek"><img src="/apercus/geek.png" alt="" width="640" height="400"><b>Geek</b><span>De nuit, façon salle d'arcade</span></button><button type="button" class="fun-seul" data-theme-choix="office"><img src="/apercus/office.png" alt="" width="640" height="400"><b>Office</b><span>De jour, clair et calme</span></button><button type="button" class="x-seul" data-theme-choix="light"><img src="/apercus/light.png" alt="" width="640" height="400"><b>Light</b><span>Fond clair</span></button><button type="button" class="x-seul" data-theme-choix="dark"><img src="/apercus/dark.png" alt="" width="640" height="400"><b>Dark</b><span>Fond sombre</span></button></div></section>
+<h4 id="g-theme-nom">Thème</h4><div class="g-themes" role="group" aria-labelledby="g-theme-nom"><button type="button" class="fun-seul" data-theme-choix="geek"><img src="/apercus/geek.png" alt="" width="640" height="400"><b>Geek</b><span>De nuit, façon salle d'arcade</span></button><button type="button" class="fun-seul" data-theme-choix="office"><img src="/apercus/office.png" alt="" width="640" height="400"><b>Office</b><span>De jour, clair et calme</span></button><button type="button" class="x-seul" data-theme-choix="light"><img src="/apercus/light.png" alt="" width="640" height="400"><b>Light</b><span>Fond clair</span></button><button type="button" class="x-seul" data-theme-choix="dark"><img src="/apercus/dark.png" alt="" width="640" height="400"><b>Dark</b><span>Fond sombre</span></button></div>
+<div id="g-chat"><h4 id="g-chat-nom">Chat</h4><p class="g-intro">Il vit dans la zone AFK.</p><div id="g-chats" role="group" aria-labelledby="g-chat-nom"></div></div></section>
 <section id="g-notifs" role="tabpanel" aria-labelledby="g-o-notifs" hidden><h3>Notifications</h3><p class="g-intro">Open Space te prévient même quand sa fenêtre est cachée.</p>
 <button class="interrupteur g-rang" type="button" role="switch" aria-checked="true"><span><b>Me prévenir</b><small>Quand un agent pose une question, tombe en panne ou a fini.</small></span><i></i></button>
 <div id="g-sons"><h4>Son</h4><p class="g-intro">Clique sur un son pour l'écouter et le choisir.</p><div class="sons" role="group" aria-label="Son des notifications"></div></div></section>
@@ -301,6 +299,7 @@ dialog{top:var(--haut);width:min(560px,calc(100vw - 32px));max-height:calc(100vh
 <dialog id="recherche" aria-label="Chercher dans les conversations"><form id="r-form" class="d-tete"><input id="r-saisie" type="search" placeholder="Chercher dans toutes les conversations" aria-label="Chercher dans toutes les conversations" autocomplete="off"><button class="rond" id="r-fermer" type="button" title="Fermer (Échap)" aria-label="Fermer"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button></form>
 <p id="r-note" class="d-aide" role="status"></p><ul id="r-liste"></ul></dialog>
 <script src="/dessin.js"></script>
+<script src="/chats.js"></script>
 <script src="/office.js"></script>
 <script src="/lanceur.js"></script>
 <script src="/accueil.js"></script>

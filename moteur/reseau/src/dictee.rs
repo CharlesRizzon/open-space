@@ -312,7 +312,7 @@ impl Interieur {
 }
 
 // ---------- Pendant l'installation d'Open Space ----------
-/// Ce que faisait « node dictee.mjs installer » : installe la dictée en le disant sur la sortie, et rend le code de fin du programme.
+/// « moteur.exe installer-dictee » : installe la dictée en le disant sur la sortie, et rend le code de fin du programme.
 pub fn installer(donnees: &str) -> i32 { installer_avec(dictee(donnees)) }
 #[doc(hidden)] // séparé pour les essais
 pub fn installer_avec(d: Dictee) -> i32 {

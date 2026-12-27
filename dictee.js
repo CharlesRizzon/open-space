@@ -1,5 +1,5 @@
 'use strict';
-// Dicter, dans « Nouvelle tâche » et dans « Répondre » : un clic pour parler, un autre pour finir. Whisper transcrit sur ce PC (dictee.mjs).
+// Dicter, dans « Nouvelle tâche » et dans « Répondre » : un clic pour parler, un autre pour finir. Whisper transcrit sur ce PC (dictee.rs).
 const DUREE_MAX = 10 * 60; // en secondes
 const zoneTache = { fenetre: lanceur, champ, dicter: parId('l-dicter'), dit: parId('l-voix'), saisie: parId('l-saisie'), boutons: ['l-lancer', 'l-garder', 'l-demarrer'] };
 let zoneVoix = zoneTache; // là où l'on dicte : une seule à la fois

@@ -1,5 +1,4 @@
-// Lancer un agent d'ici, le suivre, lui écrire et lui donner ses accords, avec le moteur en Rust et de faux agents, dans un dossier jetable. Ni Claude ni Codex ne sont lancés.
-// Le moteur en JavaScript ne le fait pas : ces essais ne tournent qu'avec BUREAU_MOTEUR.
+// Lancer un agent d'ici, le suivre, lui écrire et lui donner ses accords, avec le vrai moteur et de faux agents, dans un dossier jetable. Ni Claude ni Codex ne sont lancés.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -9,7 +8,7 @@ import { spawn } from 'node:child_process';
 import { setTimeout as dormir } from 'node:timers/promises';
 import { MOTEUR } from './lancer.mjs';
 
-const skip = !process.env.BUREAU_MOTEUR && 'moteur en Rust seulement', D = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'open-space-direct-'))), claude = path.join(D, 'claude'), codex = path.join(D, 'codex'), donnees = path.join(D, 'donnees'), projet = path.join(D, 'Clients', 'Acme'), faux = path.join(D, 'faux.mjs'), procs = [];
+const D = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'open-space-direct-'))), claude = path.join(D, 'claude'), codex = path.join(D, 'codex'), donnees = path.join(D, 'donnees'), projet = path.join(D, 'Clients', 'Acme'), faux = path.join(D, 'faux.mjs'), procs = [];
 for (const d of [path.join(claude, 'sessions'), path.join(claude, 'projects', 'p'), codex, donnees, projet]) fs.mkdirSync(d, { recursive: true });
 // Il parle et tient son journal comme claude -p : il lance une commande, attend le message suivant, puis finit. « accord » en demande un, « panne » se ferme sans lire. Codex ne fait que tomber en panne.
 fs.writeFileSync(faux, `import fs from 'node:fs'; import path from 'node:path'; import readline from 'node:readline';
@@ -39,7 +38,7 @@ const jusque = async (u, f) => { for (const fin = Date.now() + 20_000; Date.now(
 const partir = async v => { const r = await envoyer('', 'demarrer', { projet: 'Acme', equipe: 'claude', ...v }); assert.equal(r.status, 200); return (await r.json()).suivre; }, tache = id => r => r.taches.find(t => t.id === id), forme = f => f.entrees.map(e => [e.k, e.texte, e.etat || '']);
 test.after(async () => { for (const p of procs) p.kill(); await dormir(800); fs.rmSync(D, { recursive: true, force: true, maxRetries: 5 }); });
 
-test('il part, se suit en direct, reçoit un message, finit et se reprend dans son app', { skip, timeout: 90_000 }, async () => {
+test('il part, se suit en direct, reçoit un message, finit et se reprend dans son app', { timeout: 90_000 }, async () => {
   await demarrer(); moteur.stdin.write(JSON.stringify({ geste: 'ajouterProjet', valeur: projet }) + '\n'); await dormir(300); assert.deepEqual((await lire('projets')).demarrables, ['claude', 'codex']);
   for (const v of [{ texte: '', projet: 'Acme' }, { texte: 'x', projet: '' }, { texte: 'x', projet: 'Absent' }, { texte: 'x', projet: 'Acme', equipe: 'gemini' }]) assert.equal(await geste('', 'demarrer', v), 400, JSON.stringify(v));
   await geste('', 'noter', { texte: 'Range "les sons"\n& tout', projet: 'Acme', equipe: 'claude' }); await geste('', 'noter', { texte: 'Sans projet', projet: '', equipe: 'claude' }); const { file } = await lire('agents'); assert.deepEqual(file.map(n => n.direct), [true, undefined]);
@@ -52,19 +51,19 @@ test('il part, se suit en direct, reçoit un message, finit et se reprend dans s
   assert.equal(await geste(id, 'ouvrir'), 200); assert.deepEqual(liens, ['claude://resume?session=' + id.slice(7)]); assert.equal(await geste('', 'lancerNote'), 400); assert.equal(await geste(file[1].id, 'lancerNote'), 200); assert.match(liens[1], /^claude:\/\/code\/new\?/, "sans projet, elle s'ouvre dans l'app");
 });
 
-test('ses accords se donnent depuis son fil', { skip, timeout: 60_000 }, async () => {
+test('ses accords se donnent depuis son fil', { timeout: 60_000 }, async () => {
   for (const [g, fin] of [['accepter', 'Lancé.'], ['refuser', 'Pas lancé.']]) {
     const id = await partir({ texte: 'accord' }), f = await jusque('fil?id=' + id, f => f?.accord && f); assert.deepEqual([f.accord.titre, f.accord.detail, f.ecoute], ['Ton accord pour lancer : npm test', 'npm test', false]);
     assert.equal(await geste(id, g, f.accord.cle), 200); assert.equal((await jusque('fil?id=' + id, f => !f.ici && f)).entrees.at(-1).texte, fin);
   }
 });
 
-test('arrêté, il ne dit rien ; en panne, il dit pourquoi et rend le texte', { skip, timeout: 60_000 }, async () => {
+test('arrêté, il ne dit rien ; en panne, il dit pourquoi et rend le texte', { timeout: 60_000 }, async () => {
   const id = await partir({ texte: 'Longue' }); await jusque('fil?id=' + id, f => f?.vif); assert.equal(await geste('claude:inconnu', 'arreter'), 400); assert.equal(await geste(id, 'arreter'), 200); await jusque('fil?id=' + id, f => !f.ici); await dormir(1500); assert.equal(tache(id)(await lire('agents')), undefined);
   for (const equipe of ['claude', 'codex']) { const id = await partir({ texte: 'panne', equipe }), q = await jusque('agents', tache(id)); assert.equal(q.panne, true, equipe); assert.equal(q.texte, "L'agent n'a pas démarré : Error: quota épuisé"); }
 });
 
-test("fermer Open Space arrête l'agent, et sa carte le dit au retour", { skip, timeout: 60_000 }, async () => {
+test("fermer Open Space arrête l'agent, et sa carte le dit au retour", { timeout: 60_000 }, async () => {
   const id = await partir({ texte: 'Encore' }); await jusque('fil?id=' + id, f => f?.ecoute); moteur.stdin.end(); await new Promise(r => moteur.on('exit', r)); await demarrer();
   const q = await jusque('agents', tache(id)); assert.equal(q.texte, "S'est arrêté avant d'avoir fini."); assert.equal((await lire('fil?id=' + id)).entrees[0].texte, 'Encore');
 });

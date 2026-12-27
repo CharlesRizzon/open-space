@@ -1,11 +1,14 @@
 // Publie une version : « node app/publier.mjs » fabrique et vérifie tout sans rien envoyer, « node app/publier.mjs --publier » l'envoie ensuite sur GitHub.
 // Part du dernier commit, dans un dossier à part : ce qui n'est pas commité n'est pas publié. Le numéro et les notes viennent de NOUVEAUTES.md.
 import { execFileSync, spawn } from 'node:child_process'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
-import { lireNotes } from '../maj.mjs';
 process.env.PATH += ';' + path.join(process.env.CARGO_HOME || path.join(os.homedir(), '.cargo'), 'bin'); // Rust n'y est pas toujours
 const racine = path.join(import.meta.dirname, '..'), envoyer = process.argv.includes('--publier'), dire = t => console.log('\n' + t), arreter = t => { console.error('\nARRÊT : ' + t); process.exit(1); };
 const lire = (...a) => execFileSync(a[0], a.slice(1), { cwd: racine, encoding: 'utf8' }).trim(), faire = (cwd, ...a) => execFileSync(a[0], a.slice(1), { cwd, stdio: 'inherit' });
 
+// « ## 1.2.0 · 27 décembre 2026 », puis le texte : la plus récente en haut. Le moteur les lit pareil (moteur/reseau/src/maj.rs).
+function lireNotes(texte) {
+  return String(texte).replace(/\r/g, '').split(/^(?=## \d+\.\d+\.\d+)/m).map(b => b.match(/^## (\d+\.\d+\.\d+)(?: · (.+))?\n([\s\S]*)$/)).filter(Boolean).map(([, version, date = '', t]) => ({ version, date, texte: t.trim() }));
+}
 const commit = lire('git', 'rev-parse', 'HEAD'), [note] = lireNotes(lire('git', 'show', 'HEAD:NOUVEAUTES.md')); if (!note?.texte) arreter('NOUVEAUTES.md, dans le dernier commit, ne commence pas par une version et ses notes.');
 const etiquette = 'v' + note.version; if (lire('git', 'ls-remote', '--tags', 'origin', 'refs/tags/' + etiquette)) arreter(`la version ${note.version} est déjà publiée. Ajoute la suivante en haut de NOUVEAUTES.md.`);
 if (envoyer && lire('git', 'ls-remote', 'origin', 'refs/heads/main').split(/\s/)[0] !== commit) arreter("le dernier commit d'ici n'est pas celui de main sur GitHub. Envoie-le d'abord.");
@@ -14,13 +17,12 @@ if (lire('git', 'status', '--porcelain')) dire('Attention : des changements ne s
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'publier-')), source = path.join(tmp, 'source'), zip = path.join(racine, 'app', 'bin', 'Open-Space.zip'); let moteur;
 try {
   lire('git', 'worktree', 'add', '--detach', source, commit);
-  const essayer = (...a) => faire(source, process.execPath, '--test', '--test-timeout=600000', ...a);
-  dire('Essais'); essayer('tests/'); faire(source, 'cargo', 'test', '--locked', '--workspace', '--manifest-path', path.join('moteur', 'Cargo.toml'));
+  dire('Essais des règles'); faire(source, 'cargo', 'test', '--locked', '--workspace', '--manifest-path', path.join('moteur', 'Cargo.toml'));
   dire(`Fabrication de la version ${note.version}`); faire(source, 'cmd.exe', '/d', '/c', path.join('app', 'construire.cmd')); const app = path.join(source, 'Open Space');
   const vraie = lire('powershell.exe', '-NoProfile', '-Command', `(Get-Item -LiteralPath '${path.join(app, 'Open Space.exe').replaceAll("'", "''")}').VersionInfo.FileVersion`); if (vraie !== note.version + '.0') throw new Error(`l'app porte la version ${vraie}`);
   for (const l of ['Open Space', 'Moteur - bibliotheques Rust', 'WebView2', 'WebView2 - composants', 'Microsoft.NETCore.App', 'Microsoft.NETCore.App - composants', 'Microsoft.WindowsDesktop.App']) if (!fs.existsSync(path.join(app, 'licences', l + '.txt'))) throw new Error(`la licence « ${l} » manque dans l'app`);
   for (const f of ['moteur.exe', 'node.exe', 'serveur.mjs']) if (!fs.existsSync(path.join(app, 'moteur', f))) throw new Error(`« moteur/${f} » manque : sans lui, une app installée refuserait la mise à jour`);
-  dire('Essais du moteur fabriqué'); process.env.BUREAU_MOTEUR = path.join(app, 'moteur', 'moteur.exe'); essayer(...['moteur', 'projets', 'antigravity', 'direct', 'repondre'].map(n => `tests/${n}.test.mjs`));
+  dire('Essais du moteur fabriqué, et de la page'); process.env.BUREAU_MOTEUR = path.join(app, 'moteur', 'moteur.exe'); faire(source, process.execPath, '--test', '--test-timeout=600000', 'tests/');
   // Le moteur fabriqué démarre et sert toute la page : un fichier oublié dans OpenSpace.csproj se voit ici.
   const env = { ...process.env, BUREAU_APP: '1', BUREAU_DONNEES: path.join(tmp, 'donnees'), CLAUDE_CONFIG_DIR: path.join(tmp, 'claude'), CODEX_HOME: path.join(tmp, 'codex') };
   moteur = spawn(path.join(app, 'moteur', 'moteur.exe'), [], { cwd: path.join(app, 'moteur'), env, stdio: ['pipe', 'pipe', 'inherit'] });
