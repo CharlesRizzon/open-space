@@ -99,7 +99,8 @@ const decor = () => piece({ socle: ['#5a4334', '#33241b', '#281b14'], sol: '#7a5
 });
 HABITS.taverne = { ombre: ['#120906', 1], nuit: ['#1a1030', .16], jour: ['#ffe6bd', .1], ciel: [['#2a1b1c', '#6b4034', '#8a9a86'], ['#0f0909', '#2c1814', '#3d4c42']], fumee: '#8b7a6c', vapeur: 'rgba(255,240,220,.6)', absent: 'Au repos', coiffes: ['mage', 'viking', 'nain', 'chevalier', 'capuche', 'lapin'],
   verre: { fond: 'rgba(43,28,19,.95)', ombre: 'rgba(12,6,3,.7)', texte: '#fff4e2', doux: '#d8bf9f', puce: '#ead6b8', rail: 'rgba(255,240,215,.18)', fini: '#a5dc88', lien: '#f0d9b5' },
-  horloge: { z: 3.06, pieds: SOMBRE[1], cadre: ['#8a5733', '#4a2d1b'], ecran: '#1c100a', chiffre: '#ffb45e', eteint: '#3a2417', neon: true, date: '#f0d9b5' },
+  horloge: { z: 3.06, genre: 'peint', r: 5, boitier: ['#7d4e2e', CHENE_[0], SOMBRE[2]], chiffre: '#f3c678', creux: '#3a2315', date: '#f0d9b5',
+    detail() { for (const y of [31, 62]) ligne(`M3 ${y} H192`, 2.2, '#5a361f'); for (const x of [0, 183]) { plein(rr(x, 0, 12, 92, 4), FER); for (const y of [11, 46, 81]) plein(rond(x + 6, y, 2.6), '#77707a'); } } },
   tenue: k => ({ jean: ['#6b4a34', '#3f2a1e'] }), costume: cape, dos: capeDos, tasse: chope,
   loisir(dort) { if (dort) forme('M-46 70 C-20 58 28 58 46 70 C58 92 54 116 42 126 C28 118 20 130 4 124 C-10 132 -24 120 -38 126 C-54 112 -56 90 -46 70Z', FOURRURE[0], FOURRURE[1], -7, -6); else { forme('M-32 82 L0 90 L32 82 V112 L0 121 L-32 112Z', '#6b2f26', '#43201a', -3, -3); plein('M-28 79 Q-12 78 0 87 Q12 78 28 79 V106 Q12 106 0 114 Q-12 106 -28 106Z', '#f4e4c2'); ligne('M0 88 V113 M-22 87 l14 3 M-22 95 l14 3 M9 90 l13 -3 M9 98 l13 -3', 2, '#a58c66'); } },
   siege, table, moniteur, pouf, meubles: MEUBLES_T, borne, lit, ecranDuel, cafetiere, decor };

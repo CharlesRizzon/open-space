@@ -145,7 +145,7 @@ function decorPro() {
   const y = COULOIR > 5 ? 4.75 : PT ? 1.7 : 2.5; tableau('YR', 0, y, 2.95, 104, 84, 1); if (COULOIR > 5) tableau('YR', 0, y - 1.05, 2.95, 84, 84, 0);
 }
 HABITS.office = { page: 'claire', claire: true, sobre: true, ombre: ['#26323f', .45], nuit: ['#141c42', .36], jour: ['#141c42', 0], ciel: [['#3a4766', '#e6d5ce', '#e6ebf0'], ['#1a2236', '#b3a1ad', '#c2ccd6']], fumee: '#5b6774', vapeur: 'rgba(96,112,130,.6)', absent: 'En pause', coiffes: ['antenne', 'antennes', 'casque', 'lisse'],
-  horloge: { z: 3.12, pieds: '#7c8794', cadre: ['#5b6774', '#3c4753'], ecran: '#e3ebe6', chiffre: '#1d2a36', eteint: '#d3ddd7', date: '#33475c' },
+  horloge: { z: 3.18, genre: 'volets', r: 10, boitier: ['#44586d', '#71869b', '#2b3a49'], volet: ['#fbfcfd', '#b9c4ce'], chiffre: '#26323f', points: '#fbfcfd', date: '#e4ebf1' },
   tenue: k => ({ pull: [melange(k, '#222d3a', .66), melange(k, '#141c26', .82), melange(k, '#33404f', .6)], jean: ['#3a4552', '#222b35'], cravate: melange(k, '#1a2430', .12) }), costume, // veste sombre, cravate du projet
   dos(l) { forme('M-34 -113 C-28 -100 32 -100 38 -113 C26 -122 -22 -122 -34 -113Z', '#ffffff', '#cfd6de', -3, -3); ligne('M2 -62 V-34', 2.4, l.pull[1]); },
   loisir(dort) { if (dort) return; forme(rr(-27, 78, 54, 38, 5), '#46515d', '#2b3540', -3, -3); plein(rr(-22, 83, 44, 28, 2), '#dfe9f2'); ligne('M-15 91 h22 M-15 98 h30 M-15 105 h16', 2.4, '#7c93a8'); }, // tablette

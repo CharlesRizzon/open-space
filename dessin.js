@@ -8,7 +8,7 @@ const ROSE = '#ff3f9f', CYAN = '#3fdcff', AMBRE = '#ffb45e', VIOLET = '#8d6bff',
 // Chaque pièce du mode Fun a son habit : ses réglages, et ses dessins quand ils remplacent ceux de Geek, qui sont ici. Les autres habits sont dans office.js, taverne.js, station.js, jardin.js, ile.js et usine.js.
 // page : 'claire' ou rien. claire : la pièce est claire, sans halo au sol. sobre : ni « Zzz » ni gestes de joueur. nuit, jour : la teinte que prend la pièce à cette heure, et sa force. ciel : le fond autour, au milieu puis au bord, voir `selon`.
 const HABITS = { geek: { ombre: ['#0a0720', 1], nuit: ['#cfdcff', 0], jour: ['#cfdcff', .1], ciel: [['#17123a', '#54305e', '#3f5296'], ['#06050f', '#1f1030', '#1b2452']], fumee: '#8d84bd', vapeur: 'rgba(255,255,255,.62)', absent: 'AFK', coiffes: ['antenne', 'chat', 'lapin', 'antennes', 'ours', 'casquette', 'bonnet', 'casque', 'crete'],
-  horloge: { z: 3.03, pieds: '#352a68', cadre: ['#4b3a86', '#352a68'], ecran: '#0a0a20', chiffre: '#3fdcff', eteint: '#15203f', neon: true, date: '#ffd0e6' } } };
+  horloge: { z: 3.03, genre: 'neon', r: 12, boitier: ['#5a469c', '#8d75d8', '#2c2258'], ecran: '#0c0a24', chiffre: '#3fdcff', date: '#ff9fd0' } } };
 let HABIT = HABITS.geek, CLAIR = false; // CLAIR : la page est claire
 const hash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); h ^= h >>> 15; h = Math.imul(h, 2246822519); return (h ^ h >>> 13) >>> 0; };
 const rvb = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
@@ -83,16 +83,29 @@ function image(cle, w, h, ox, oy, f) {
 }
 
 // ---------- Horloge murale ----------
-// L'heure en gros, à sept segments, et la date dessous. mur : X ou YR (voir PLANS) ; e : sa taille ; au-delà de 1, elle a des pieds. Une image par minute.
-const SEGMENTS = { 0: 'abcdef', 1: 'bc', 2: 'abged', 3: 'abgcd', 4: 'fgbc', 5: 'afgcd', 6: 'afgedc', 7: 'abc', 8: 'abcdefg', 9: 'abcdfg' }, TRAITS = { a: 'M4 0 H18', b: 'M22 4 V17', c: 'M22 25 V38', d: 'M4 42 H18', e: 'M0 25 V38', f: 'M0 4 V17', g: 'M4 21 H18' };
-const horloge = (mur, e, heure, date) => image(`horloge|${mur}|${e}|${heure}|${date}`, 170 * e + 60, 185 * e + 60, 30, mur === 'X' ? 30 : 98 * e + 30, () => plan(mur, 0, 0, 0, () => {
-  const H = HABIT.horloge; g.scale(e, e); if (e > 1) for (const x of [38, 157]) ligne(`M${x} 70 V109`, 9, H.pieds);
-  if (HABIT.claire) plein(rr(4, 5, 195, 78, 7), HABIT.ombre[0], .18); forme(rr(0, 0, 195, 76, 9), ...H.cadre, -4, -4); plein(rr(6, 6, 183, 64, 5), H.ecran);
-  const k = H.chiffre, allume = d => H.neon ? neon(d, k, 4.5, .35) : ligne(d, 5.5, k), [h, m] = heure.split(':');
-  [...h + m].forEach((c, i) => { g.save(); g.translate(35 + i * 31 + (i > 1 ? 16 : 0), 12); g.scale(.72, .72); for (const s in TRAITS) if (!SEGMENTS[c].includes(s)) ligne(TRAITS[s], 5, H.eteint); for (const s of SEGMENTS[c]) allume(TRAITS[s]); g.restore(); });
-  for (const y of [21, 34]) plein(rond(97, y, 3), k);
-  g.font = '600 25px Bahnschrift,"Segoe UI",system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = H.date; g.fillText(date, 97.5, 58, 174);
-}));
+// L'heure en gros et la date dessous, sur un boîtier épais. mur : X ou YR (voir PLANS) ; e : sa taille ; au-delà de 1, elle est debout sur le mur. Une image par minute.
+// Dans l'habit : boitier [face, dessus, côté], ecran, chiffre, date, et genre, la façon d'écrire l'heure (voir CADRANS). r : l'arrondi. detail : ce qui s'ajoute sur la face.
+const CHIFFRES = ['M2 12 A10 10 0 0 1 22 12 V32 A10 10 0 0 1 2 32Z', 'M5 10 L14 2 V42', 'M2 12 A10 10 0 0 1 22 12 C22 23 2 30 2 42 H22', 'M3 8 A10 10 0 1 1 12 21 A10.5 10.5 0 1 1 2 35', 'M17 42 V2 L2 30 H23', 'M21 2 H5 L3 20 C8 15 22 15 22 29 A10 10 0 0 1 2 34', 'M18 2 C8 10 2 20 2 31 A10 10 0 1 0 22 31 A10 10 0 0 0 2 31', 'M2 2 H22 L9 42', 'M2.5 11.5 a9.5 9.5 0 1 0 19 0 a9.5 9.5 0 1 0 -19 0 M1.5 31.5 a10.5 10.5 0 1 0 21 0 a10.5 10.5 0 1 0 -21 0', 'M6 42 C16 34 22 24 22 13 A10 10 0 1 0 2 13 A10 10 0 0 0 22 13'];
+const CADRANS = { // un chiffre dans sa case de 24 sur 44
+  neon: (d, H) => neon(d, H.chiffre, 4.6, .4),
+  peint: (d, H) => { g.save(); g.translate(1.2, 1.6); ligne(d, 6.4, H.creux); g.restore(); ligne(d, 6.4, H.chiffre); },
+  volets: (d, H) => { forme(rr(-3, -4, 30, 52, 5), H.volet[0], H.volet[1], -1, -2); ligne(d, 5.6, H.chiffre); ligne('M-2 22 H26', 1.8, H.volet[1]); },
+  tubes: (d, H) => { const v = rr(-3, -5, 30, 54, 13); plein(v, H.verre); plein(rond(12, 24, 13, 23), H.chiffre, .16); neon(d, H.chiffre, 3.8, .5); plein(rr(1, 2, 3.4, 34, 2), '#ffffff', .3); plein(rr(-3, 44, 30, 8, 2), H.culot); },
+};
+const horloge = (mur, e, heure, date) => image(`horloge|${mur}|${e}|${heure}|${date}`, 190 * e + 60, 218 * e + 60, 30, mur === 'X' ? 30 : 98 * e + 30, () => {
+  const H = HABIT.horloge, [devant, dessus, cote] = H.boitier, debout = e > 1, ep = .14 * e, dos = debout ? -ep * .7 : 0, boite = rr(0, 0, 195, 92, H.r ?? 9);
+  const a = (p, f) => plan(mur, mur === 'X' ? 0 : p, mur === 'X' ? p : 0, 0, () => { g.scale(e, e); f(); }), epais = (p0, p1, f) => { for (let p = p0; p < p1; p += .008) a(p, f); };
+  if (debout) for (const x of [30, 141]) { epais(dos + ep * .2, dos + ep * .75, () => plein(rr(x, 84, 24, 26, 2), cote)); a(dos + ep * .75, () => plein(rr(x, 84, 24, 26, 2), melange(devant, cote, .5))); }
+  else a(0, () => plein(rr(mur === 'X' ? -9 : 5, 9, 199, 92, 10), HABIT.ombre[0], HABIT.claire ? .16 : .4));
+  const tranche = g.createLinearGradient(0, 0, 0, 92); tranche.addColorStop(.06, dessus); tranche.addColorStop(.1, cote); epais(dos, dos + ep, () => plein(boite, tranche));
+  a(dos + ep, () => {
+    plein(boite, devant); if (H.ecran) plein(rr(6, 6, 183, 80, Math.max(2, (H.r ?? 9) - 4)), H.ecran); H.detail?.();
+    [...heure.replace(':', '')].forEach((c, i) => { g.save(); g.translate([22, 57, 113, 148][i], 11); g.scale(1.04, 1.04); CADRANS[H.genre](CHIFFRES[c], H); g.restore(); });
+    for (const y of [25, 42]) plein(rond(97.5, y, 3.6), H.points || H.chiffre);
+    g.font = '600 19px Bahnschrift,"Segoe UI",system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = H.date; g.fillText(date, 97.5, 77, 170);
+    if (H.genre === 'neon') { g.save(); g.clip(rr(6, 6, 183, 80, 5)); plein('M120 0 H165 L105 92 H60Z', '#ffffff', .05); g.restore(); }
+  });
+});
 
 // ---------- Personnages : des robots geeks, leur visage est un écran ----------
 // Le jaune n'apparaît sur un écran que pour dire « je t'attends ».
