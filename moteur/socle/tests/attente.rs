@@ -1,6 +1,5 @@
 //! Ce qu'un agent attend après avoir rendu la main.
 use serde_json::{Value, json};
-use socle::annonces::demande_en_attendant;
 use socle::attente::*;
 
 fn lance(nom: &str, input: Value) -> Value { json!({ "type": "assistant", "message": { "content": [{ "type": "tool_use", "id": "a", "name": nom, "input": input }] } }) }
@@ -41,9 +40,4 @@ fn un_serveur_laisse_allume_n_est_pas_attendu() {
 fn attendre_au_premier_plan() {
     assert!(patiente("sleep 300; tail x.log", "")); assert!(patiente("Start-Sleep -Seconds 90", "")); assert!(patiente("until grep ok x; do sleep 5; done", "Wait for the build"));
     assert!(!patiente("node x.js & sleep 5; curl localhost", "Check the page")); assert!(!patiente("npm test", "Run the tests"));
-}
-#[test]
-fn attendre_un_travail_n_est_pas_une_question() {
-    let d = |s| demande_en_attendant(s, false);
-    assert!(!d("Tout est poussé.\n\nJ'attends la fin de la CI.")); assert!(d("La CI tourne.\n\nJ'attends ton accord pour publier.")); assert!(d("La CI tourne.\n\nJe publie ensuite ?"));
 }

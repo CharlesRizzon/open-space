@@ -29,6 +29,7 @@ pub struct Agent {
     pub lance: i64,
     pub debut: i64,
     pub dit: Option<Dit>,
+    pub carte: Option<String>, // la question de la carte à boutons que son app te montre
     pub coupe: Option<Coupe>,
     pub journal: Option<String>,
     pub lien: String,
@@ -86,6 +87,7 @@ pub struct Moteur {
     fermees: HashSet<String>,
     pub journaux: Journaux,
     chemins: HashMap<String, String>,
+    pub boites: crate::boites::Boites,
     pub finis: HashMap<PathBuf, i64>, // journal de sous-agent terminé ou muet -> moment où le revérifier
     pub resumes: HashMap<String, (u64, i64)>, // journal -> lu, résumés comptés ; un gros journal est compté en plusieurs relevés
     pub budget: u64,
@@ -109,7 +111,7 @@ pub struct Moteur {
     pub trouves: HashMap<String, String>, // conversations déjà montrées par la recherche -> lien, les seules que la page peut ouvrir
 }
 static MOTEUR: LazyLock<Mutex<Moteur>> = LazyLock::new(|| Mutex::new(Moteur {
-    processus: None, en_releve: 0, fermees: HashSet::new(), journaux: Journaux::default(), chemins: HashMap::new(), finis: HashMap::new(), resumes: HashMap::new(), budget: 0, base: None, gardes: vec![], surveilles: HashMap::new(), imports: (0., HashSet::new()),
+    processus: None, en_releve: 0, fermees: HashSet::new(), journaux: Journaux::default(), chemins: HashMap::new(), boites: Default::default(), finis: HashMap::new(), resumes: HashMap::new(), budget: 0, base: None, gardes: vec![], surveilles: HashMap::new(), imports: (0., HashSet::new()),
     veille: (0, 0), enquete: detective(lieux::projet_cite), partis: HashMap::new(), lancees: HashMap::new(), suivi: None, couleurs: None, disparus: HashMap::new(), connus: HashMap::new(), a_suivre: String::new(), a_ouvrir: String::new(), absent: false, annonceur: Annonceur::default(), dernier: Dernier::default(), trouves: HashMap::new(),
 }));
 pub fn moteur() -> MutexGuard<'static, Moteur> { MOTEUR.lock().unwrap_or_else(|e| e.into_inner()) }
@@ -193,13 +195,13 @@ impl Moteur {
 impl Journaux {
     /// Où en est une conversation, d'après son journal : ce que les trois équipes ont en commun.
     pub fn fin(&mut self, equipe: &str, journal: &str) -> Option<Fin> {
-        let de = |f: &FinClaude| Fin { ts: f.ts, arretee: if f.tour != 0 { f.tour } else { f.muette }, demande: f.demande, fin: 0, dit: f.dit.clone(), fond: Some(f.fond.clone()) };
+        let de = |f: &FinClaude| Fin { ts: f.ts, arretee: if f.tour != 0 { f.tour } else { f.muette }, demande: f.demande, fin: 0, dit: f.dit.clone(), carte: f.carte(), fond: Some(f.fond.clone()) };
         match equipe {
-            "codex" => self.codex.lire_fin(journal).map(|f| Fin { ts: f.ts, arretee: if f.en_tour { f.ts } else { 0 }, demande: f.debut, fin: f.fin, dit: f.dit.clone(), fond: None }),
+            "codex" => self.codex.lire_fin(journal).map(|f| Fin { ts: f.ts, arretee: if f.en_tour { f.ts } else { 0 }, demande: f.debut, fin: f.fin, dit: f.dit.clone(), carte: f.carte().map(|c| c.texte.clone()), fond: None }),
             "antigravity" => self.antigravity.lire_fin(journal).map(|f| de(&f.0)),
             _ => self.claude.lire_fin(journal).map(|f| de(&f)),
         }
     }
 }
 /// `arretee` : l'heure du dernier signe d'un tour pas fini, ou 0. `demande` : celle du dernier message reçu, ou du début du tour chez Codex.
-pub struct Fin { pub ts: i64, pub arretee: i64, pub demande: i64, pub fin: i64, pub dit: Option<Dit>, pub fond: Option<socle::attente::Fond> }
+pub struct Fin { pub ts: i64, pub arretee: i64, pub demande: i64, pub fin: i64, pub dit: Option<Dit>, pub carte: Option<String>, pub fond: Option<socle::attente::Fond> }

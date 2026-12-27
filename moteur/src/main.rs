@@ -1,6 +1,7 @@
 //! Le moteur d'Open Space : un petit serveur local, en lecture seule sur tes traces.
 //! Il lit ce que Claude, Codex et Antigravity laissent sur le disque et l'expose à la page.
 mod agents;
+mod boites;
 mod fiches;
 mod fil;
 mod gestes;

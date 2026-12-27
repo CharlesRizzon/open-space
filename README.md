@@ -35,7 +35,12 @@ Le dépôt doit être public : sinon GitHub répond qu'il n'y a rien, et personn
 
 ## À traiter ou terminé
 
-« À traiter », la pastille et « Rien ne t'attend » ne comptent que les agents qui attendent quelque chose : une question, un accord, un essai, ou une panne. `extrait` (dans `moteur/socle/src/annonces.rs`) le lit dans la fin de leur dernier message. Les autres vont dans « Terminé » et disparaissent au bout d'un jour.
+« À traiter », la pastille et « Rien ne t'attend » ne comptent que les agents qui attendent quelque chose : une carte à boutons, un accord, ou une panne. Les autres vont dans « Terminé » et disparaissent au bout d'un jour, même si leur message finit par une question : sans boutons, la tâche est faite.
+
+Les cartes reconnues (`moteur/socle/src/cartes.rs`) :
+
+- **Claude** : les questions à choix, un plan à valider, et la boîte à boutons sous une réponse. L'app dessine cette boîte trois à quatre secondes après la réponse et la garde dans son fichier de session (`answerBox`, lu par `moteur/src/boites.rs`) : après une réponse qui finit par une question, Open Space l'attend donc 12 secondes avant de dire « Terminé ». Une boîte qui propose seulement d'archiver ne compte pas.
+- **Codex** : ses questions à choix, même quand il continue à travailler en attendant ta réponse.
 
 Un agent traité (« Fait », « Retirer », ou « Ouvrir » s'il a terminé) quitte le bureau tout de suite, sauf si ses sous-conversations travaillent encore ou si un relais est commencé. « Annuler » le fait revenir.
 
@@ -47,7 +52,7 @@ Un agent arrêté qui attend quelque chose reste à son poste, en jaune, même s
 
 Un agent qui attend la fin d'un travail n'a pas terminé : il reste à son bureau avec un café, compté « En cours », sans notification, et reprend tout seul à la fin (`moteur/socle/src/attente.rs`). Cela vaut pour une commande laissée en arrière-plan, une surveillance ou un réveil programmé par Claude, et pour une attente au premier plan, chez Claude comme chez Codex.
 
-- S'il te pose une question en attendant, la question passe avant.
+- S'il te montre une carte en attendant, la carte passe avant.
 - Un serveur laissé allumé (`npm run dev`, une API sur un port) ne compte pas : il ne finit jamais. S'il est lancé par un script au nom neutre, l'agent paraît attendre, six heures au plus.
 
 ## Bilan de fin de tâche
@@ -347,6 +352,7 @@ Les fichiers en `.rs` sont ceux du moteur, dans `moteur/`. Les autres sont ceux 
 - `moteur/machine/src/conso.rs`, `mesure.rs` : la part de CPU et de GPU de chaque agent.
 - `moteur/socle/src/attente.rs` : le travail qu'un agent attend après avoir rendu la main.
 - `moteur/socle/src/annonces.rs` : ce que dit un message, et quand le notifier.
+- `moteur/socle/src/cartes.rs`, `moteur/src/boites.rs` : les cartes à boutons de Claude et de Codex.
 - `moteur/archives/src/recherche.rs`, `recherche.js` : l'index des conversations et la recherche.
 - `moteur/archives/src/memoire.rs`, `memoire.js` : la vue mémoire, par projet. Lecture seule.
 - `index.html`, `bureau.js`, `dessin.js` : la page et ses dessins.

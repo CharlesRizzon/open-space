@@ -136,10 +136,10 @@ impl Moteur {
             let s = self.suivi(now);
             let frais = |t: i64| t > s.debut() && now - t < OUBLI;
             let base = || json!({ "id": a.id, "nom": a.nom, "projet": a.projet, "equipe": a.equipe, "lien": a.lien });
-            let q = if a.etat == "attend" { Some(avec(base(), json!({ "type": "question", "t": if a.depuis != 0 { a.depuis } else { now }, "texte": a.action }))) }
+            let q = if a.etat == "attend" { Some(avec(base(), json!({ "type": "question", "t": if a.depuis != 0 { a.depuis } else { now }, "texte": a.carte.as_ref().map_or(a.action.clone(), |c| court(c, 220)) }))) }
                 else if a.etat != "pause" || chefs.contains(a.id.as_str()) { None }
                 else if let Some(c) = &a.coupe { frais(c.t).then(|| avec(base(), json!({ "type": "question", "panne": true, "coupe": true, "t": c.t, "texte": c.texte }))) }
-                else { a.dit.as_ref().filter(|d| frais(d.t)).map(|d| { let e = extrait(&d.texte, d.panne); avec(base(), dite(&e, d.t)) }) };
+                else { a.dit.as_ref().filter(|d| frais(d.t)).map(|d| { let e = extrait(&d.texte, d.panne, a.carte.as_deref()); avec(base(), dite(&e, d.t)) }) };
             match a.journal.as_ref().filter(|_| a.etat == "travail") {
                 Some(j) => { let x = json!({ "nom": a.nom, "projet": a.projet, "equipe": a.equipe, "lien": a.lien, "journal": j, "lance": a.lance }); s.table("actifs").insert(a.id.clone(), x); }
                 None => { s.retirer("actifs", &a.id); }
@@ -179,7 +179,7 @@ impl Moteur {
             if l.reponse && i.is_some_and(|i| agents[i].debut > l.t) { l.texte = None; } // Codex l'a lue
             if (l.reponse || l.direct) && l.etat != "fini" && let Some(a) = i.map(|i| &mut agents[i]).filter(|a| a.etat == "pause" && a.dit.as_ref().map(|d| d.t).or(a.coupe.as_ref().map(|c| c.t)).filter(|t| *t != 0).unwrap_or(a.depuis) <= l.t) { // son journal ne montre pas encore la réponse
                 if l.etat == "file" && now - l.t > FILE_MAX { l.etat = "fini".into(); l.echec = Some("Ta réponse attend dans la file de Codex. Ouvre la conversation pour la faire partir.".into()); }
-                else { a.mettre("travail", "pense", if l.etat == "file" { "Dans la file de Codex" } else if l.reponse { "Lit ta réponse" } else { "Démarre" }); (a.depuis, a.dit, a.coupe) = (l.t, None, None); }
+                else { a.mettre("travail", "pense", if l.etat == "file" { "Dans la file de Codex" } else if l.reponse { "Lit ta réponse" } else { "Démarre" }); (a.depuis, a.dit, a.carte, a.coupe) = (l.t, None, None, None); }
             }
             if l.etat == "file" { if i.map_or(now - l.t > FILE_MAX, |i| agents[i].debut > l.t) { l.etat = "recue".into(); } continue; } // l'app de Codex s'en occupe
             if l.etat == "recue" { continue; }
@@ -217,7 +217,7 @@ impl Moteur {
             if fin.as_ref().is_some_and(|f| f.demande > l.t - 2000) { l.texte = None; } else { l.echec = Some(format!("{} : Open Space s'est fermé trop tôt.", if l.reponse { "Ta réponse n'est pas partie" } else { "L'agent n'a pas démarré" })); }
         }
         let coupe = fin.as_ref().is_some_and(|f| f.arretee != 0);
-        let dit = fin.as_ref().filter(|_| !coupe).and_then(|f| f.dit.as_ref().filter(|d| !claude || d.t >= f.demande).map(|d| (if f.fin != 0 { f.fin } else { d.t }, extrait(&d.texte, d.panne))));
+        let dit = fin.as_ref().filter(|_| !coupe).and_then(|f| f.dit.as_ref().filter(|d| !claude || d.t >= f.demande).map(|d| (if f.fin != 0 { f.fin } else { d.t }, extrait(&d.texte, d.panne, f.carte.as_deref()))));
         let rate = |texte: String| json!({ "type": "question", "panne": true, "coupe": true, "t": now, "texte": texte });
         let suite = match (&l.echec, dit) {
             (Some(e), _) => rate(e.clone()),

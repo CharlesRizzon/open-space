@@ -2,7 +2,7 @@
 use crate::bilan::PAS;
 use serde_json::{Value, json};
 use socle::js::{self, Lire, net};
-use socle::{antigravity, journal, motif};
+use socle::{antigravity, cartes, journal, motif};
 use std::fs::File;
 
 pub fn en_texte(c: &Value) -> String { if let Some(s) = c.as_str() { s.into() } else { c.l().iter().filter_map(|b| b["text"].as_str()).collect::<Vec<_>>().join("\n") } }
@@ -16,9 +16,9 @@ pub fn demande_de(s: &str) -> String { // « /revue » : la commande, sans ce qu
 fn question_de(i: &Value) -> String {
     if let Some(s) = i.as_str() { return js::json(s.as_bytes()).filter(|v| !v.is_string()).map_or(String::new(), |v| question_de(&v)); }
     if let Some(p) = i["plan"].as_str() { return p.into(); }
-    i["questions"].l().iter().map(|q| {
-        let mut l = vec![format!("**{}**", net(&q["question"].texte()))];
-        l.extend(q["options"].l().iter().map(|o| format!("- {}{}", o["label"].texte(), if o["description"].vrai() { format!(" : {}", o["description"].texte()) } else { String::new() })));
+    cartes::questions(i).iter().map(|(q, choix)| {
+        let mut l = vec![format!("**{q}**")];
+        l.extend(choix.iter().map(|o| format!("- {}{}", if o.is_string() { o.texte() } else { o["label"].texte() }, if o["description"].vrai() { format!(" : {}", o["description"].texte()) } else { String::new() })));
         l.join("\n")
     }).collect::<Vec<_>>().join("\n\n")
 }
@@ -41,12 +41,13 @@ impl Lecture {
             let (p, sorte) = (&e["payload"], e["payload"]["type"].s());
             if sorte == "message" && p["role"] == "user" {
                 let s = en_texte(&p["content"]);
+                if cartes::est_reponse(&s) && self.question.as_ref().is_some_and(|q| s.contains(&q.0)) { self.question = None; }
                 if !motif!(r"^\s*# AGENTS\.md").test(&s) && !journal::sans_rappels(&s).is_empty() { self.neuve(&s, &Value::Null, t); }
             } else if sorte == "message" && p["role"] == "assistant" {
                 let s = en_texte(&p["content"]);
                 if !net(&s).is_empty() { (self.texte, self.t) = (s, t); }
             } else if sorte == "function_call" && pose(&p["name"]) { self.question = Some((p["call_id"].s().into(), question_de(&p["arguments"]))); }
-            else if sorte.ends_with("_call_output") { self.repondu(&p["call_id"]); }
+            else if sorte.ends_with("_call_output") && !cartes::acceptee(p) { self.repondu(&p["call_id"]); }
             return;
         }
         let c = &e["message"]["content"];
@@ -56,6 +57,9 @@ impl Lecture {
                 if b["type"] == "tool_use" {
                     self.suite = false;
                     if pose(&b["name"]) { self.question = Some((b["id"].s().into(), question_de(&b["input"]))); }
+                    if cartes::est_boite(b["name"].s()) { // l'app pose la question à sa place : son message n'en dit rien
+                        self.question = cartes::boite(&b["input"]).map(|q| (String::new(), [format!("**{q}**")].into_iter().chain(b["input"]["actions"].l().iter().filter(|a| a["label"].vrai()).map(|a| format!("- {}", a["label"].texte()))).collect::<Vec<_>>().join("\n")));
+                    }
                 } else if b["type"] == "text" && !net(b["text"].s()).is_empty() { // coupée en deux sans outil entre les deux : c'est la même réponse
                     if self.suite { self.texte += "\n\n"; } else { self.texte.clear(); }
                     self.texte += b["text"].s();

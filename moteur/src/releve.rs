@@ -55,7 +55,7 @@ impl Moteur {
         self.lire_resumes(&agents);
         let mut finis: HashMap<String, i64> = HashMap::new(); // id -> fin : arrêté, sous-agents compris, sans rien demander. Même une vieille conversation rouverte, absente de la liste.
         for a in agents.iter_mut() {
-            let Some(d) = a.dit.as_ref().filter(|d| self.connus.get(&a.id).is_some_and(|c| c.arrete) && a.coupe.is_none() && !extrait(&d.texte, d.panne).question) else { continue };
+            let Some(d) = a.dit.as_ref().filter(|d| self.connus.get(&a.id).is_some_and(|c| c.arrete) && a.coupe.is_none() && !extrait(&d.texte, d.panne, a.carte.as_deref()).question) else { continue };
             finis.insert(a.id.clone(), d.t);
             if !self.s().v["relais"][&a.id].vrai() { a.contexte = Some(Value::Null); } // il a fini : rien à renouveler, sauf relais déjà commencé
         }

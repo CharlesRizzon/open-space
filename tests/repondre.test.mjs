@@ -49,7 +49,7 @@ test.after(async () => { for (const p of procs) p.kill(); await dormir(800); fs.
 
 test('Claude fermé : la réponse part, puis un accord se donne ou se refuse', { timeout: 180_000 }, async () => {
   conversation('c1', 'Je garde la version A ?'); session('c1', occupe.pid); await demarrer();
-  let q = await jusque(r => tache(r, 'claude:c1')); assert.equal(q.type, 'question'); assert.equal(q.repondre, undefined, 'ouverte ailleurs, et sans lien : rien à proposer'); assert.equal(await geste('claude:c1', 'repondre', 'oui'), 400); assert.equal(recus().length, 0);
+  let q = await jusque(r => tache(r, 'claude:c1')); assert.equal(q.type, 'fini', 'une question dans le texte, sans carte'); assert.equal(q.repondre, undefined, 'ouverte ailleurs, et sans lien : rien à proposer'); assert.equal(await geste('claude:c1', 'repondre', 'oui'), 400); assert.equal(recus().length, 0);
   fs.rmSync(path.join(claude, 'sessions', 'c1.json')); await jusque(r => tache(r, 'claude:c1')?.repondre === 'direct');
   for (const v of ['', '   ', 'x'.repeat(13001), undefined]) assert.equal(await geste('claude:c1', 'repondre', v), 400); assert.equal(await geste('claude:absent', 'repondre', 'oui'), 400);
   assert.equal(await geste('claude:c1', 'repondre', 'La A'), 200); q = await jusque(r => tache(r, 'claude:c1')?.texte === 'Reçu : La A.' && tache(r, 'claude:c1')); assert.equal(q.type, 'fini');
