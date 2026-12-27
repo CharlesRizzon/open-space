@@ -1,6 +1,7 @@
 //! L'état du moteur, tenu par un seul verrou : un relevé ou un geste à la fois, comme dans le moteur d'origine.
 use crate::journaux::{Cache, Dit, FinAntigravity, FinClaude, FinCodex};
 use crate::lieux;
+use crate::paroles::Mot;
 use crate::reglages::*;
 use fiche::lieu::{Detective, detective};
 use machine::mesure::{self, Programme};
@@ -44,6 +45,8 @@ pub struct Agent {
     pub arretable: bool,
     pub conso: Option<Value>,
     pub logiciels: Option<Value>,
+    pub adresses: Vec<String>, // les noms sous lesquels ses collègues lui écrivent
+    pub mots: Vec<Mot>,        // les derniers messages qu'il leur a envoyés
 }
 /// Il s'est arrêté avant d'avoir fini. `muet` : on ne sait pas, il ne donne plus signe de vie.
 #[derive(Clone, Debug)]

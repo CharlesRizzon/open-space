@@ -270,6 +270,15 @@ Un seul gardien passe dans la pièce, pour deux raisons :
 
 Il repart 3 minutes après le dernier contrôle ou refus (`RONDE`, dans `moteur/src/agents.rs`). Si Claude change le texte de ses refus, c'est `refuse`, dans `moteur/src/journaux.rs`, qu'il faut corriger.
 
+## Boules de papier
+
+Quand un agent parle à un collègue, il lui lance une boule de papier : il la froisse, vise, et elle rebondit sur la tête de l'autre avant de rouler par terre. Pour voir : `?demo=papier`.
+
+- Une boule part pour chaque message entre deux conversations ou dans une équipe, lu dans les journaux de Claude et de Codex (`moteur/src/paroles.rs`), et quand un sous-agent arrive prendre sa mission. Le contenu du message n'est jamais envoyé à la page.
+- Les deux doivent être dans la pièce et arrêtés de marcher. Après 30 secondes, le message est trop vieux : rien ne part.
+- Antigravity ne lance que les missions : ses autres messages ne se voient pas.
+- Rien si Windows demande moins d'animations, ni en mode Sérieux.
+
 ## Horloge
 
 Chaque pièce a une horloge au mur, avec l'heure et la date du PC. Son style suit le thème : néon pour Geek et Station, volets pour Bureau, tubes pour Usine, chiffres peints pour les autres. Dans la grande salle, elle est posée sur le mur et grandit avec la pièce, pour que les bulles ne la cachent pas. Sa place est dans `placeHorloge` (`bureau.js`), son dessin dans `horloge` et `CADRANS` (`dessin.js`), avec les réglages `horloge` de chaque thème.
@@ -361,6 +370,7 @@ Les fichiers en `.rs` sont ceux du moteur, dans `moteur/`. Les autres sont ceux 
 - `moteur/archives/src/memoire.rs`, `memoire.js` : la vue mémoire, par projet. Lecture seule.
 - `index.html`, `bureau.js`, `dessin.js` : la page et ses dessins.
 - `chats.js` : les chats de Geek, Station et Usine, au choix dans les réglages. Le roux dort toujours ; les autres prennent les poses de `vieChat`. En ajouter un : une robe dans `CHATS`, et son nom dans `CHATS` de `moteur/src/suivi.rs`.
+- `papier.js`, `moteur/src/paroles.rs` : les boules de papier, et qui parle à qui.
 - `office.js` : les dessins du thème Office.
 - `habits.js`, `habits.css` : la charpente commune des cinq thèmes suivants, et leurs couleurs de page.
 - `taverne.js`, `station.js`, `jardin.js`, `ile.js`, `usine.js` : les dessins de chacun.
