@@ -73,8 +73,12 @@ fn moteur_lance() {
     jusque("il écrit", || (repondre::flux(id).as_deref() == Some("Je com")).then_some(()));
     let vu = l.lock().unwrap().clone();
     assert_eq!((repondre::vrai_id(&provisoire).as_str(), vu.id.as_str(), depart::lien_de(&vu).as_str()), (id, id, "codex://threads/01234567-89ab-cdef-0123-456789abcdef"));
+    let g = repondre::gestes(id);
+    assert!(g.len() == 1 && g[0]["command"] == "npm test" && g[0]["t"].as_i64() > Some(0), "sa commande se voit dès son départ, pas celle d'un sous-agent : {g:?}");
     jusque("il écoute", || repondre::ecoute(id).then_some(()));
     assert!(repondre::ecrire(id, "et ça"));
+    jusque("commande finie", || (repondre::flux(id).is_some() && repondre::gestes(id).is_empty()).then_some(()));
+    std::fs::write(d.join("vu"), "").unwrap();
     let v = fini(&l);
     assert_eq!((v["etat"].as_str(), v.get("echec")), (Some("fini"), None));
     let l = recus(&d);
