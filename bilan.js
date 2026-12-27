@@ -30,7 +30,7 @@ async function chargerFiche(id, d) {
 }
 async function relancerFiche(id, d, cle) {
   d.sortie = ''; if (DEMO) { d.bilan = { ...d.bilan, relance: cle }; dessinerFiche(d); setTimeout(() => { d.bilan = { ...d.bilan, relance: null, essais: d.bilan.essais.map(e => e.cle === cle ? { ...e, etat: 'reussi', avant: undefined, relancable: undefined, relance: Date.now(), sortie: 'ℹ pass 12\nℹ fail 0' } : e) }; dessinerFiche(d); }, 1500); return; }
-  if (!await envoyer('relancerEssai', id, cle)) { info.hidden = false; info.textContent = "L'essai n'a pas pu être relancé. Un autre tourne peut-être déjà."; } d.t = 0; chargerFiche(id, d);
+  if (!await envoyer('relancerEssai', id, cle)) { signaler("L'essai n'a pas pu être relancé. Un autre tourne peut-être déjà."); } d.t = 0; chargerFiche(id, d);
 }
 function poserBilans(zone) {
   for (const li of zone.querySelectorAll('li.tache')) {

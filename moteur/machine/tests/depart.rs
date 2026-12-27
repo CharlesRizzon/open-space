@@ -1,5 +1,6 @@
-use machine::depart::Depart;
+use machine::depart::{Depart, Lien, arreter};
 use machine::repondre::{Envoi, arguments};
+use socle::js::maintenant;
 use serde_json::json;
 
 #[test]
@@ -26,4 +27,14 @@ fn un_depart_relu_se_reecrit_a_l_identique() {
         json!({ "id": "codex:a", "t": 5, "pid": 0, "nom": "n", "projet": "p", "equipe": "codex", "dossier": "d", "lien": "", "sortie": "s", "etat": "fini", "connu": true, "reponse": true, "texte": "t", "echec": "e", "fin": 9, "mot": "m" }),
     ] { assert_eq!(Depart::lire(&v).unwrap().json().to_string(), v.to_string()); }
     assert_eq!(Depart::lire(&json!({ "id": "x" })), None);
+}
+#[test]
+fn arreter_epargne_un_programme_qui_a_repris_le_numero_de_l_agent() {
+    let mut p = std::process::Command::new("ping").args(["-n", "60", "127.0.0.1"]).stdout(std::process::Stdio::null()).spawn().unwrap();
+    let lien = |t| -> Lien { Lien::new(Depart { id: "claude:x".into(), t, pid: p.id(), etat: "cours".into(), ..Depart::default() }.into()) };
+    let (vieux, lui) = (lien(maintenant() - 3_600_000), lien(maintenant()));
+    assert!(!arreter(&vieux));
+    assert!(p.try_wait().unwrap().is_none(), "il tourne toujours");
+    assert!(arreter(&lui));
+    assert!(p.wait().is_ok());
 }

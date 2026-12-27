@@ -144,9 +144,9 @@ function dessinerNotes() {
 zoneNotes.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return; e.stopPropagation(); const { note: id, fait } = b.dataset, n = travailVu.file.find(n => n.id === id);
   if (fait === 'plus') { notesToutes = !notesToutes; dessinerNotes(); zoneNotes.querySelector('.plus')?.focus({ preventScroll: true }); } else if (fait === 'voir') { noteVue = noteVue === id ? null : id; dessinerNotes(); zoneNotes.querySelector(`[data-note="${id}"][data-fait=voir]`)?.focus({ preventScroll: true }); } else if (fait === 'modifier') ouvrirLanceur(n);
-  else if (n && fait === 'lancerNote' && n.equipe === 'gemini' && !await copierPourGemini(n.texte)) { info.hidden = false; info.textContent = "Le texte n'a pas pu être copié. Réessaie."; }
+  else if (n && fait === 'lancerNote' && n.equipe === 'gemini' && !await copierPourGemini(n.texte)) { signaler("Le texte n'a pas pu être copié. Réessaie."); }
   else if (n && await envoyer(fait, id)) { if (suivreDepart()) return; defaire.hidden = false; defaire.dataset.id = id; defaire.dataset.note = '1'; defaire.querySelector('span').textContent = `${fait !== 'lancerNote' ? 'Retirée' : n.equipe === 'gemini' ? 'Copiée, à coller dans Gemini' : 'Ouverte'} : ${n.texte}`; clearTimeout(minuteur); minuteur = setTimeout(() => { defaire.hidden = true; }, 8000); }
-  else if (n) { info.hidden = false; info.textContent = fait === 'lancerNote' ? `${n.direct ? `${nomIA(n.equipe)} n'a pas pu démarrer` : "La conversation n'a pas pu s'ouvrir"}. Vérifie que le dossier de ${n.projet} existe encore.` : "Ça n'a pas été enregistré. Réessaie."; }
+  else if (n) { signaler(fait === 'lancerNote' ? `${n.direct ? `${nomIA(n.equipe)} n'a pas pu démarrer` : "La conversation n'a pas pu s'ouvrir"}. Vérifie que le dossier de ${n.projet} existe encore.` : "Ça n'a pas été enregistré. Réessaie."); }
 });
 function poserNotes(zone) { const u = zone.querySelector(':scope > .cours') || zone.querySelector(':scope > .urgent') || zone.querySelector(':scope > .en-tete'); u ? u.after(zoneNotes) : zone.prepend(zoneNotes); } // juste après ce qui est en cours
 

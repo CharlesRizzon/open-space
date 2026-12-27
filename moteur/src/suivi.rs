@@ -3,7 +3,7 @@ use crate::agents::COUPE;
 use crate::lieux::{self, HORS};
 use crate::moteur::*;
 use crate::reglages::*;
-use machine::{depart, repondre, travail};
+use machine::{depart, mesure, repondre, travail};
 use serde_json::{Map, Value, json};
 use socle::annonces::{Extrait, court, extrait};
 use socle::js::{self, Lire};
@@ -173,7 +173,8 @@ impl Moteur {
         let s = self.suivi(now);
         s.departs.retain(|l| now - tenir(l).t < OUBLI);
         for lien in s.departs.clone() {
-            if tenir(&lien).etat == "cours" && !repondre::en_vie(&lien) { depart::suivre(&lien, &|pid| self.tourne(pid)); }
+            let parti = tenir(&lien).t;
+            if tenir(&lien).etat == "cours" && !repondre::en_vie(&lien) { depart::suivre(&lien, &|pid| self.tourne(pid, parti)); }
             let mut l = tenir(&lien);
             let mut i = agents.iter().position(|a| a.id == l.id);
             if l.reponse && i.is_some_and(|i| agents[i].debut > l.t) { l.texte = None; } // Codex l'a lue
@@ -196,6 +197,10 @@ impl Moteur {
                 continue;
             }
             if l.fin == 0 {
+                if i.is_some_and(|i| agents[i].pid.is_some_and(|p| !mesure::en_vie(p))) { // il s'est fermé pendant ce relevé, juste après avoir été vu au travail
+                    agents.retain(|a| a.id != l.id && a.chef.as_ref() != Some(&l.id));
+                    i = None;
+                }
                 l.fin = now;
                 l.mot = Some(l.echec.clone().unwrap_or_else(|| if l.reponse || l.direct { COUPE.into() } else { depart::panne(&l) }));
                 self.suivi(now).retirer("actifs", &l.id);
@@ -275,3 +280,34 @@ impl Moteur {
 }
 pub const NUANCES: usize = 10; // nombre de couleurs de PALETTE, dans dessin.js
 pub fn avec(mut a: Value, b: Value) -> Value { if let (Value::Object(a), Value::Object(b)) = (&mut a, b) { a.extend(b); } a }
+
+#[cfg(test)]
+mod essais {
+    use super::*;
+    use machine::mesure::{EPOQUE, Programme};
+    #[test]
+    fn un_agent_qui_se_ferme_pendant_un_releve_laisse_sa_tache() {
+        let mut p = std::process::Command::new("cmd").args(["/c", "exit"]).spawn().unwrap();
+        p.wait().unwrap(); // gardé jusqu'au bout : son numéro ne passe à personne
+        let (id, now) = ("claude:essai-ferme-pendant-un-releve", js::maintenant());
+        let l: depart::Lien = depart::Lien::new(depart::Depart { id: id.into(), t: now - 5000, pid: p.id(), nom: "Essai".into(), equipe: "claude".into(), etat: "fini".into(), connu: true, direct: true, ..Default::default() }.into());
+        let mut m = moteur();
+        let avant = m.suivi.replace(Suivi { v: json!({ "gardees": {}, "actifs": {}, "gestes": {} }), departs: vec![l], ecrit: String::new() });
+        let mut agents = vec![Agent { id: id.into(), pid: Some(p.id()), equipe: "claude".into(), etat: "travail", ..Default::default() }, Agent { id: "aide".into(), chef: Some(id.into()), ..Default::default() }];
+        m.suivre_departs(&mut agents, now);
+        let garde = m.suivi.as_ref().unwrap().v["gardees"][id].clone();
+        m.suivi = avant;
+        assert!(agents.is_empty());
+        assert_eq!((garde["id"].s(), garde["type"].s()), (id, "question"));
+        drop(p);
+    }
+    #[test]
+    fn un_numero_repris_par_un_autre_node_n_est_pas_l_agent() {
+        let (moi, now) = (std::process::id(), js::maintenant());
+        let mut m = moteur();
+        let avant = m.processus.replace([(moi, Programme { pid: moi, pere: 0, depart: now + EPOQUE, nom: "node.exe".into() })].into());
+        let r = (m.tourne(moi, now), m.tourne(moi, now - 3_600_000));
+        m.processus = avant;
+        assert_eq!(r, (true, false));
+    }
+}

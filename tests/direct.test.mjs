@@ -27,10 +27,10 @@ lignes.on('line', l => { const m = JSON.parse(l);
   assistant('tool_use', { type: 'tool_use', id: 't', name: 'Bash', input: { command: 'npm run essai' } }); dire({ type: 'stream_event', parent_tool_use_id: null, event: { type: 'content_block_start' } }); dire({ type: 'stream_event', parent_tool_use_id: null, event: { type: 'content_block_delta', delta: { type: 'text_delta', text: 'Je com' } } });
 });
 `);
-let moteur, port, liens = [], vivants = [];
+let moteur, port, liens = [], vivants = [], notifs = [];
 async function demarrer() {
   port = 0; moteur = spawn(...MOTEUR, { cwd: path.join(import.meta.dirname, '..'), env: { ...process.env, BUREAU_NODE: process.execPath, CLAUDECODE: '1', BUREAU_APP: '1', BUREAU_FAUX_AGENT: faux, BUREAU_DONNEES: donnees, CLAUDE_CONFIG_DIR: claude, CODEX_HOME: codex, BUREAU_ANTIGRAVITY: path.join(D, 'gemini') }, stdio: ['pipe', 'pipe', 'inherit'] }); procs.push(moteur);
-  let r = ''; moteur.stdout.setEncoding('utf8').on('data', d => { r += d; const l = r.split('\n'); r = l.pop(); for (const x of l) if (x.startsWith('PORT ')) port = +x.slice(5); else if (x.startsWith('OUVRIR ')) liens.push(x.slice(7)); else if (x.startsWith('VIVANTS ')) vivants.push(+x.slice(8)); });
+  let r = ''; moteur.stdout.setEncoding('utf8').on('data', d => { r += d; const l = r.split('\n'); r = l.pop(); for (const x of l) if (x.startsWith('PORT ')) port = +x.slice(5); else if (x.startsWith('OUVRIR ')) liens.push(x.slice(7)); else if (x.startsWith('VIVANTS ')) vivants.push(+x.slice(8)); else if (x.startsWith('NOTIF ')) notifs.push(...JSON.parse(x.slice(6)).taches); });
   while (!port) await dormir(50);
 }
 const lire = async u => (await fetch(`http://localhost:${port}/api/${u}`)).json(), envoyer = (id, geste, valeur) => fetch(`http://localhost:${port}/api/tache`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: `http://localhost:${port}` }, body: JSON.stringify({ id, geste, valeur }) }), geste = async (...a) => (await envoyer(...a)).status;
@@ -55,6 +55,7 @@ test('il part, se suit en direct, reçoit un message, finit et se reprend dans s
 test('ses accords se donnent depuis son fil', { timeout: 60_000 }, async () => {
   for (const [g, fin] of [['accepter', 'Lancé.'], ['refuser', 'Pas lancé.']]) {
     const id = await partir({ texte: 'accord' }), f = await jusque('fil?id=' + id, f => f?.accord && f); assert.deepEqual([f.accord.titre, f.accord.detail, f.ecoute], ['Ton accord pour lancer : npm test', 'npm test', false]);
+    for (let i = 0; !notifs.some(n => n.texte.includes('Ton accord')) && i < 200; i++) await dormir(100); assert.equal(notifs.find(n => n.texte.includes('Ton accord'))?.id, '', "sans lien, le clic sur la notification montre Open Space");
     assert.equal(await geste(id, g, f.accord.cle), 200); assert.equal((await jusque('fil?id=' + id, f => !f.ici && f)).entrees.at(-1).texte, fin);
   }
 });
