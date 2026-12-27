@@ -49,7 +49,7 @@ function dessinerGestes() { // les boutons de la carte, sans « Lire »
 }
 async function lireReponse(id) {
   const q = lesTaches.find(q => q.id === id), n = ++lectureN; if (!q) return; quitterFil(); lue = id; lectureTard = false; lecture.style.setProperty('--projet', nuance(teinte(q.projet)));
-  parId('i-titre').textContent = q.nom; parId('i-info').replaceChildren(elt('span', 'proj', q.projet), ` · ${nomIA(q.equipe)} · ${q.panne ? panneDe(q) : q.type === 'question' ? 'Te demande' : 'Fini'} · ${passe(heure() - q.t)}`);
+  parId('i-titre').textContent = q.nom; parId('i-info').replaceChildren(elt('span', 'proj', q.projet), ` · ${nomIA(q.equipe)} · ${q.verification ? 'Vérification bloquée' : q.panne ? panneDe(q) : q.type === 'question' ? 'Te demande' : 'Fini'} · ${passe(heure() - q.t)}`);
   parId('i-demande').hidden = true; lectureCorps.replaceChildren(elt('p', 'i-note', 'Lecture…')); dessinerGestes(); if (!lecture.open) lecture.showModal(); poserReponse(id);
   let r; try { const x = DEMO ? null : await fetch('/api/lire?id=' + encodeURIComponent(id), { signal: AbortSignal.timeout(15000) }); r = DEMO ? lectureDemo(q) : x.ok ? await x.json() : null; } catch { r = null; } if (n !== lectureN || !lecture.open) return;
   const d = parId('i-demande'); d.hidden = !r?.demande; d.open = false; d.querySelector('summary span').textContent = (r?.demande || '').replace(/\s+/g, ' '); d.querySelector('p').textContent = r?.demande || '';

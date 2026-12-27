@@ -21,6 +21,7 @@ const DETAIL: usize = 60_000;
 
 struct Accord { cle: i64, t: i64, demande: Demande, rendre: Box<dyn FnOnce(bool) -> Value + Send>, reference: Value }
 struct Conversation {
+    mode: String,
     l: Lien,
     accords: Mutex<Vec<Accord>>,
     vers: Mutex<Option<Sender<Value>>>, // ce qu'on lui dit ; vide quand son entrée est fermée
@@ -41,6 +42,8 @@ pub fn combien() -> usize { verrou(&EN_COURS).len() }
 pub fn vrai_id(id: &str) -> String { verrou(&RENOMMES).get(id).cloned().unwrap_or_else(|| id.into()) }
 /// Ce qu'il est en train d'écrire, peut-être rien ; `None` s'il ne travaille pas ici.
 pub fn flux(id: &str) -> Option<String> { let c = verrou(&EN_COURS).get(id).cloned()?; let s = verrou(&c.flux).clone(); Some(s) }
+/// Mode transmis au processus, y compris lors de la reprise d'un fil plus restrictif.
+pub fn mode(id: &str) -> Option<String> { verrou(&EN_COURS).get(id).map(|c| c.mode.clone()) }
 /// Les gestes que Codex n'a pas finis, comme il les annonce, avec leur heure `t`.
 pub fn gestes(id: &str) -> Vec<Value> { let c = verrou(&EN_COURS).get(id).cloned(); c.map_or_else(Vec::new, |c| verrou(&c.gestes).clone()) }
 /// À la fermeture d'Open Space : arrête les agents, et tout ce qu'ils ont lancé. Sans cet appel, Windows n'arrête que les agents.
@@ -257,7 +260,7 @@ pub fn envoyer(e: &Envoi, exe: &str, donnees: &Path) -> Option<Lien> {
     let sortie = ici.join(format!("{}.log", uuid::Uuid::new_v4())).to_string_lossy().into();
     let l: Lien = Arc::new(Mutex::new(Depart { id: e.id.into(), t: maintenant(), pid: 0, nom: e.nom.into(), projet: e.projet.into(), equipe: e.equipe.into(), dossier: e.dossier.into(), lien: e.lien.into(), sortie, etat: "cours".into(), connu: !e.neuf || e.equipe == "claude", reponse: !e.neuf, direct: e.neuf, texte: Some(e.texte.into()), ..Depart::default() }));
     let (vers, a_dire) = channel::<Value>();
-    let c = Arc::new(Conversation { l: l.clone(), accords: Mutex::default(), vers: Mutex::new(Some(vers)), enfant: Mutex::default(), flux: Mutex::default(), gestes: Mutex::default(), codex: OnceLock::new(), ajoute: AtomicBool::new(false), pas: AtomicU32::new(0) });
+    let c = Arc::new(Conversation { mode: e.mode.into(), l: l.clone(), accords: Mutex::default(), vers: Mutex::new(Some(vers)), enfant: Mutex::default(), flux: Mutex::default(), gestes: Mutex::default(), codex: OnceLock::new(), ajoute: AtomicBool::new(false), pas: AtomicU32::new(0) });
     { let mut m = verrou(&EN_COURS); if m.contains_key(e.id) { return None; } m.insert(e.id.into(), c.clone()); }
     let n = e.id.split_once(':').map_or("", |x| x.1).to_string();
     let args = arguments(e, &n);

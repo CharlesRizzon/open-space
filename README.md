@@ -35,7 +35,13 @@ Le dépôt doit être public : sinon GitHub répond qu'il n'y a rien, et personn
 
 ## À traiter ou terminé
 
-« À traiter », la pastille et « Rien ne t'attend » ne comptent que les agents qui attendent quelque chose : une carte à boutons, un accord, ou une panne. Les autres vont dans « Terminé » et disparaissent au bout d'un jour, même si leur message finit par une question : sans boutons, la tâche est faite.
+Quand Open Space détecte une vérification bloquée chez Claude ou Codex, la tâche rejoint **À traiter**. Le bilan explique le blocage et garde l’historique des refus. Un autre essai avec un résultat sur la même cible peut lever le blocage. Cette détection dépend du journal disponible et des formulations reconnues dans la réponse finale.
+
+Dans **Nouvelle tâche**, déplie les droits pour voir les limites de chaque agent. Le fil montre le mode transmis au lancement et signale les refus reconnus. Une conversation suivie depuis une autre application reste en lecture seule pendant son exécution.
+
+Pour les nouveaux départs de Claude et Codex, le moteur compare le dépôt du projet à la branche principale connue localement, sans contacter Git. S’il manque des commits, choisis explicitement le dossier de départ. Le menu propose la copie courante et les copies Git imbriquées à la révision principale. Leurs éventuelles modifications locales sont conservées. Pour une copie externe, ajoute son dossier comme projet. Une réponse dans un fil existant reste dans son dossier d’origine.
+
+« À traiter », la pastille et « Rien ne t'attend » tiennent compte des cartes à boutons, des accords, des pannes et des vérifications bloquées. Les autres tâches vont dans « Terminé » et disparaissent au bout d’un jour. Un simple point d’interrogation en fin de message ne suffit pas à déclencher une alerte.
 
 Les cartes reconnues (`moteur/socle/src/cartes.rs`) :
 

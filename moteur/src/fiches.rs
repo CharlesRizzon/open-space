@@ -13,7 +13,7 @@ use socle::{antigravity, motif};
 use std::collections::HashMap;
 use std::os::windows::process::CommandExt;
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::{LazyLock, Mutex, mpsc};
 
 /// Les journaux d'une conversation et de ses sous-agents, même finis : ce qu'ils ont fabriqué compte pour elle.
 struct Sources { journaux: Vec<Source>, dossiers: Vec<String>, equipe: String, n: String, cwd: String }
@@ -68,6 +68,44 @@ fn tours_de(id: &str, s: &Sources) -> Option<(Vec<Tour>, Vec<String>)> {
     Some((std::iter::once(r).chain(autres).collect(), racines))
 }
 static BILANS: Mutex<Option<HashMap<String, (String, Value)>>> = Mutex::new(None); // relu seulement quand un journal a grandi
+
+// Les lignes repliées du bureau n'ouvrent pas la fiche. Une seule file lit les
+// bilans hors du verrou du moteur, une fois par fin de tour ou nouvel essai.
+type Cle = (String, i64, i64);
+static CONTROLES: LazyLock<Mutex<HashMap<Cle, Option<bool>>>> = LazyLock::new(Default::default);
+static A_LIRE: LazyLock<mpsc::Sender<Cle>> = LazyLock::new(|| {
+    let (envoi, lecture) = mpsc::channel::<Cle>();
+    std::thread::spawn(move || {
+        for cle in lecture {
+            let b = bilan_de(&cle.0);
+            if let Some(resultat) = crate::suivi::tenir(&CONTROLES).get_mut(&cle) {
+                *resultat = Some(!b["bloque"].l().is_empty());
+            }
+        }
+    });
+    envoi
+});
+pub fn signaler_blocages(taches: &mut [Value]) {
+    let mut controles = crate::suivi::tenir(&CONTROLES);
+    let mut presents = std::collections::HashSet::new();
+    for q in taches {
+        if q["type"] != "fini" || q["enCours"].vrai() || !matches!(q["equipe"].s(), "claude" | "codex") { continue; }
+        let id = q["id"].texte();
+        let dernier = relance::derniere(&id);
+        let cle = (id, q["t"].n(), dernier);
+        presents.insert(cle.clone());
+        let bloque = controles.entry(cle.clone()).or_insert_with(|| {
+            let _ = A_LIRE.send(cle);
+            None
+        });
+        if bloque.unwrap_or_else(|| !bilan::verifications_bloquees(q["texte"].s()).is_empty()) {
+            q["type"] = "question".into();
+            q["verification"] = true.into();
+        }
+    }
+    controles.retain(|c, _| presents.contains(c));
+}
+
 pub fn bilan_de(id: &str) -> Value {
     let Some(s) = sources(id).filter(|s| !s.journaux.is_empty()) else { return Value::Null };
     let relances = relance::relances(id);
@@ -118,6 +156,7 @@ pub fn fil_de(id: &str) -> Value {
     let ecrit = vif.as_deref().map(socle::js::net).filter(|v| !v.is_empty() && !dernier("dit").iter().any(|d| d == v)).unwrap_or("").to_string();
     let attente = attente.filter(|a| dernier("moi").first().is_none_or(|d| d != socle::js::net(a)));
     (r["id"], r["ici"], r["ecoute"], r["vif"]) = (id.as_str().into(), vif.is_some().into(), repondre::ecoute(id).into(), ecrit.into());
+    if let Some(mode) = repondre::mode(id) { r["mode"] = mode.into(); }
     if let Some(a) = attente { r["attente"] = a.into(); }
     if let Some(a) = repondre::accord_de(id, true) { r["accord"] = a; }
     r

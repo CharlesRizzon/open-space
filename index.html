@@ -227,6 +227,8 @@ dialog{top:var(--haut);width:min(560px,calc(100vw - 32px));max-height:calc(100vh
 <p id="l-voix" class="voix" role="status"></p>
 <div class="l-rang"><span aria-hidden="true">Projet</span><div id="l-projet" role="radiogroup" aria-label="Projet"></div></div>
 <div class="l-rang" id="l-avec"><span aria-hidden="true">Avec</span><div class="l-ia" role="group" aria-label="Avec qui"><button type="button" data-equipe="claude" aria-pressed="true">Claude</button><button type="button" data-equipe="codex" aria-pressed="false">Codex</button><button type="button" data-equipe="antigravity" aria-pressed="false" hidden>Antigravity</button><button type="button" data-equipe="gemini" aria-pressed="false" hidden>Gemini</button></div></div>
+<div id="l-base" hidden></div>
+<details id="l-droits" class="droits" hidden><summary></summary><p></p></details>
 <p id="l-erreur" role="alert"></p>
 <div class="l-bas"><button type="button" id="l-lourd" aria-pressed="false" title="Gardée pour plus tard, elle attendra qu'Unreal ait fini, quel que soit le projet"><i></i>Tâche lourde</button><button type="button" id="l-garder" title="Ctrl + Entrée">Garder pour plus tard</button><button type="button" id="l-lancer">Ouvrir dans Claude</button><button type="button" id="l-demarrer" title="Entrée" hidden>Démarrer</button></div>
 <p class="d-aide" id="l-aide" aria-live="polite"></p>
@@ -291,6 +293,7 @@ dialog{top:var(--haut);width:min(560px,calc(100vw - 32px));max-height:calc(100vh
 <div id="c-bas"><p id="c-compte" role="status"></p><button type="button" id="c-effacer" hidden>Tout effacer</button><button type="button" id="c-copier" hidden>Copier</button><button type="button" id="c-ouvrir" hidden></button></div></dialog>
 <dialog id="lire" aria-labelledby="i-titre"><div class="d-tete"><h2 id="i-titre"></h2><button class="rond" id="i-fermer" type="button" title="Fermer (Échap)" aria-label="Fermer"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div>
 <p class="d-aide" id="i-info"></p><details id="i-demande"><summary><b>Ta demande</b><span></span></summary><p></p></details>
+<details id="i-droits" class="droits" hidden><summary></summary><p></p></details>
 <div id="i-corps" tabindex="-1"></div>
 <div id="i-reponse" hidden><div id="i-saisie"><textarea id="i-texte" rows="2" maxlength="13000" placeholder="Ta réponse" aria-label="Ta réponse"></textarea><div><button type="button" class="b-dicter" id="i-dicter" title="Dicter. Ta voix est transcrite sur ce PC et n'en sort pas."><svg viewBox="0 0 24 24"><path d="M12 4a3 3 0 0 0-3 3v4a3 3 0 0 0 6 0V7a3 3 0 0 0-3-3zM6 11a6 6 0 0 0 12 0M12 17v3"/></svg><span>Dicter</span></button><button type="button" id="i-envoyer" title="Entrée">Envoyer</button></div></div>
 <p id="i-voix" class="voix" role="status"></p><p id="i-erreur" role="alert"></p><p id="i-aide" aria-live="polite"></p></div>

@@ -97,9 +97,23 @@ pub fn repondre(mut q: Request) {
         "/api/tache" if post => {
             if !chez_nous || !lire_entete(&q, "Content-Type").starts_with("application/json") { return rendre(q, 403, "", ""); }
             let Some(b) = corps(&mut q, 100_000) else { return rendre(q, 413, "", "") };
+            let d = serde_json::from_slice::<Value>(&b).unwrap_or_default();
+            // Git ne tient jamais le verrou du moteur. Une copie disparue ou modifiée ne bascule pas sur un autre dossier.
+            if matches!(d["geste"].s(), "lancer" | "demarrer" | "lancerNote") {
+                let debut = std::time::Instant::now();
+                let projet = moteur().depart_git(&d);
+                let choix = &d["valeur"]["base"];
+                let alerte = projet.and_then(|p| git::retard(&p.dossier));
+                if debut.elapsed().as_secs() >= 5 { return rendre(q, 409, JSON, "null"); } // jamais lancer après l'expiration de la demande
+                if let Some(a) = alerte {
+                    if d["geste"] == "lancerNote" || (*choix != a["courant"] && !a["copies"].l().contains(choix)) {
+                        return rendre(q, 409, JSON, a.to_string());
+                    }
+                } else if !choix.is_null() { return rendre(q, 409, JSON, "null"); }
+            }
             let (ok, r) = {
                 let mut m = moteur();
-                let ok = serde_json::from_slice(&b).is_ok_and(|d: Value| m.traiter(&d, js::maintenant(), false));
+                let ok = m.traiter(&d, js::maintenant(), false);
                 let mut plus = json!({});
                 for (c, v) in [("ouvrir", std::mem::take(&mut m.a_ouvrir)), ("suivre", std::mem::take(&mut m.a_suivre))] { if !v.is_empty() { plus[c] = v.into(); } }
                 let r = m.relever();

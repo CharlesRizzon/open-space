@@ -31,6 +31,26 @@ impl Moteur {
         }, projet, racine)
     }
     fn projet_nomme(&mut self, nom: &str) -> Option<Projet> { self.liste_projets().iter().find(|p| p.nom == nom).cloned() }
+    /// La page a choisi une des copies que Git vient de confirmer dans http.rs.
+    fn destination(&mut self, nom: &str, v: &Value) -> Option<Projet> {
+        let mut p = self.projet_nomme(nom)?;
+        let b = &v["base"];
+        if !b.is_null() {
+            if b["racine"] != p.dossier || !Path::new(b["dossier"].s()).canonicalize().ok()?.starts_with(Path::new(&p.dossier).canonicalize().ok()?) { return None; }
+            p.dossier = b["dossier"].texte();
+        }
+        Some(p)
+    }
+    pub fn depart_git(&mut self, d: &Value) -> Option<Projet> {
+        let v = match d["geste"].s() {
+            "lancer" | "demarrer" => &d["valeur"],
+            "lancerNote" => self.s().v["file"].l().iter().find(|n| n["id"] == d["id"])?,
+            _ => return None,
+        };
+        if !matches!(v["equipe"].s(), "claude" | "codex") || !v["projet"].vrai() { return None; }
+        let nom = v["projet"].texte();
+        self.projet_nomme(&nom)
+    }
     // Projets ajoutés à la main : le chemin vient du sélecteur de dossier de Windows, ouvert par l'app, jamais de la page.
     fn changer_ajouts(&mut self, f: impl FnOnce(&mut Vec<Ajout>)) { // un dossier peut changer de projet : les tâches gardées le suivent, et ce qu'on avait déduit des chemins est oublié
         let avant = self.liste_projets();
@@ -100,7 +120,7 @@ impl Moteur {
     // ---------- Lancer ----------
     fn lancer(&mut self, v: &Value) -> bool {
         let Some(n) = travail::propre(v, !v["id"].vrai()) else { return false };
-        let p = self.projet_nomme(&n.projet);
+        let p = self.destination(&n.projet, v);
         if !n.projet.is_empty() && p.is_none() { return false; } // projet disparu : on ne lance pas ailleurs sans le dire
         self.choisir(&n);
         let numero = p.as_ref().filter(|_| n.equipe == "antigravity").and_then(|p| numero_antigravity(p, &antigravity::projets())).unwrap_or_default();
@@ -112,7 +132,7 @@ impl Moteur {
     pub fn demarrable(&self, n: &Value) -> bool { n["projet"].vrai() && !depart::programmes(&CLAUDE, &CODEX).de(n["equipe"].s()).is_empty() }
     fn demarrer(&mut self, v: &Value) -> bool { // sans ouvrir d'app. Un projet est obligatoire : c'est le seul dossier que l'agent peut modifier
         let Some(n) = travail::propre(v, false).filter(|n| matches!(n.equipe.as_str(), "claude" | "codex")) else { return false };
-        let Some(p) = self.projet_nomme(&n.projet) else { return false };
+        let Some(p) = self.destination(&n.projet, v) else { return false };
         if !Path::new(&p.dossier).exists() { return false; }
         let (x, codex, id) = (depart::programmes(&CLAUDE, &CODEX), n.equipe == "codex", repondre::id_neuf(&n.equipe));
         let config = if codex { std::fs::read_to_string(CODEX.join("config.toml")).unwrap_or_default() } else { String::new() };
@@ -195,7 +215,8 @@ impl Moteur {
     /// app : le geste vient de l'app, pas de la page.
     pub fn traiter(&mut self, demande: &Value, now: i64, app: bool) -> bool {
         let (cle, geste, valeur) = (&demande["id"], demande["geste"].s(), &demande["valeur"]);
-        let id = &cle.texte();
+        let id = &repondre::vrai_id(&cle.texte());
+        if app && matches!(geste, "lancer" | "demarrer") && !valeur["base"].is_null() { return false; }
         self.suivi(now);
         self.dernier.t = 0;
         let garder = |m: &mut Moteur, ok: bool| { if ok { m.s().ecrire(); } ok };

@@ -58,6 +58,8 @@ static SUIVI: Mutex<Suivi> = Mutex::new(Suivi { faits: vec![], cours: None });
 fn suivi() -> MutexGuard<'static, Suivi> { SUIVI.lock().unwrap_or_else(PoisonError::into_inner) }
 pub fn en_cours() -> Option<EnCours> { suivi().cours.as_ref().map(|c| c.0.clone()) }
 pub fn relances(id: &str) -> Vec<Essai> { suivi().faits.iter().find(|f| f.0 == id).map_or(vec![], |f| f.1.clone()) }
+/// Pour actualiser le statut sans recopier la sortie des essais à chaque relevé.
+pub fn derniere(id: &str) -> i64 { suivi().faits.iter().find(|f| f.0 == id).and_then(|f| f.1.last()).map_or(0, |e| e.t) }
 fn tuer(pid: u32) {
     if pid != 0 { let _ = Command::new("taskkill").args(["/PID", &pid.to_string(), "/T", "/F"]).creation_flags(SANS_FENETRE).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status(); }
 }
