@@ -41,6 +41,7 @@ impl Moteur {
         let suivre = |nom: &str| avant.iter().find(|p| p.nom == nom).map(|p| projet(&p.dossier)).filter(|n| n != HORS).unwrap_or_else(|| nom.to_string());
         let s = self.s();
         for n in s.v["file"].as_array_mut().into_iter().flatten() { n["projet"] = suivre(n["projet"].s()).into(); }
+        for q in s.table("faites").values_mut() { q["projet"] = suivre(q["projet"].s()).into(); }
         s.v["dernierProjet"] = suivre(s.v["dernierProjet"].s()).into();
     }
     fn ajouter_projet(&mut self, chemin: &str) -> Result<String, String> {

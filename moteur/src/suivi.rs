@@ -25,8 +25,13 @@ fn dite(e: &Extrait, t: i64) -> Value {
     if e.panne { v["panne"] = true.into(); }
     v
 }
+/// Une tâche qui t'attend dit où elle en est. `milieu` : il s'est arrêté en plein tour. Sinon, sa dernière étape est finie : l'app ne la coche qu'après lui.
+fn avec_etapes(mut q: Value, plan: &Value, milieu: bool) -> Value {
+    if q["type"] == "question" && plan["etapes"].l().iter().any(|e| e["etat"] == "reste" || milieu && e["etat"] == "cours") { q["avancement"] = plan.clone(); }
+    q
+}
 /// `v` : { file : notes à lancer, absence, quota : celui de Codex, quotaClaude, choix : projet -> équipe, ia : celles choisies ou écartées, accueilVu, versionVue : celle dont tu connais les nouveautés,
-/// debut, notif, gestes : id -> { t, geste }, gardees : id -> tâche, actifs : agents vus au travail, relais : id -> { t, equipe, dossier } }. Les projets ajoutés à la main sont dans `lieux`.
+/// debut, notif, gestes : id -> { t, geste }, gardees : id -> tâche, actifs : agents vus au travail, relais : id -> { t, equipe, dossier }, faites : id -> tâche finie, sept jours }. Les projets ajoutés à la main sont dans `lieux`.
 pub struct Suivi {
     pub v: Value,
     pub departs: Vec<depart::Lien>, // agents démarrés d'ici ou à qui on a répondu d'ici
@@ -46,7 +51,7 @@ impl Suivi {
             "choix": objet(&j["choix"]), "dernierProjet": j["dernierProjet"].texte(), "ia": objet(&j["ia"]), "ajoutes": [], "departs": [],
             "accueilVu": !ecrit.is_empty() && j["accueilVu"] != false, "versionVue": if motif!(r"^\d+\.\d+\.\d+$").test(j["versionVue"].s()) { j["versionVue"].s() } else { version }, "debut": if debut != 0 { debut } else { now - 24 * 60 * MIN },
             "notif": j["notif"] != false, "panneau": j["panneau"] != false, "theme": lire_theme(j["theme"].s()), "themes": themes, "son": if SONS.contains(&j["son"].s()) { j["son"].s() } else { "windows" }, "nomSon": j["nomSon"].s(), "chat": if CHATS.contains(&j["chat"].s()) { j["chat"].s() } else { CHATS[0] },
-            "gestes": objet(&j["gestes"]), "gardees": objet(&j["gardees"]), "actifs": objet(&j["actifs"]), "relais": objet(&j["relais"]),
+            "gestes": objet(&j["gestes"]), "gardees": objet(&j["gardees"]), "actifs": objet(&j["actifs"]), "relais": objet(&j["relais"]), "faites": objet(&j["faites"]),
         });
         Suivi { v, departs: j["departs"].l().iter().filter_map(depart::Depart::lire).map(|d| depart::Lien::new(d.into())).collect(), ecrit }
     }
@@ -122,10 +127,11 @@ impl Moteur {
             let equipe = a["equipe"].s();
             let fin = self.journaux.fin(equipe, a["journal"].s());
             if fin.as_ref().is_some_and(|f| now - f.ts < DISPARU) { continue; } // elle écrit encore
+            let plan = fin.as_ref().map_or(Value::Null, |f| f.plan.clone());
             let t = fin.map_or(0, |f| if f.arretee != 0 { f.arretee } else if f.fond.as_ref().is_some_and(|x| x.attendu(f.ts, a["lance"].n()).is_some()) { f.ts } else { 0 });
             let s = self.suivi(now);
             s.retirer("actifs", &id);
-            if t != 0 { s.garder(&id, json!({ "id": id, "nom": a["nom"], "projet": a["projet"], "equipe": equipe, "lien": a["lien"], "type": "question", "panne": true, "coupe": true, "t": t, "texte": COUPE })); }
+            if t != 0 { s.garder(&id, avec_etapes(json!({ "id": id, "nom": a["nom"], "projet": a["projet"], "equipe": equipe, "lien": a["lien"], "type": "question", "panne": true, "coupe": true, "t": t, "texte": COUPE }), &plan, true)); }
         }
     }
     pub fn taches(&mut self, agents: &[Agent], now: i64) -> Vec<Value> {
@@ -144,9 +150,10 @@ impl Moteur {
                 Some(j) => { let x = json!({ "nom": a.nom, "projet": a.projet, "equipe": a.equipe, "lien": a.lien, "journal": j, "lance": a.lance }); s.table("actifs").insert(a.id.clone(), x); }
                 None => { s.retirer("actifs", &a.id); }
             }
-            match q { Some(q) => s.garder(&a.id, q), None => { s.retirer("gardees", &a.id); if a.etat == "travail" { s.retirer("gestes", &a.id); } } }
+            match q { Some(q) => s.garder(&a.id, avec_etapes(q, &a.plan, a.etat == "attend" || a.coupe.is_some())), None => { s.retirer("gardees", &a.id); if a.etat == "travail" { s.retirer("gestes", &a.id); s.retirer("faites", &a.id); } } }
         }
         self.chercher_disparus(&presents, now);
+        self.retenir_faites(now);
         let gardees: Vec<(String, i64, bool)> = self.suivi(now).table("gardees").iter().map(|(id, q)| (id.clone(), q["t"].n(), q["type"] == "fini")).collect();
         for (id, t, fini) in gardees {
             let geste = self.s().v["gestes"][&id]["geste"].texte();
@@ -165,6 +172,22 @@ impl Moteur {
             if revenu { q["revenu"] = true.into(); } else if tard && a != 0 { q["rappel"] = a.into(); }
             (q["geste"] != "vu").then_some(q)
         }).collect()
+    }
+
+    /// Ce qui est fini reste sept jours dans « Où on en est », même retiré de « Terminé ». Une question close par « Fait » compte aussi, pas une panne.
+    fn retenir_faites(&mut self, now: i64) {
+        let gardees: Vec<Value> = self.suivi(now).table("gardees").values().cloned().collect();
+        for q in gardees {
+            let (id, importe) = (q["id"].texte(), self.importe(q["id"].s()));
+            let s = self.s();
+            let g = &s.v["gestes"][&id];
+            let close = !q["panne"].vrai() && g["geste"] == "vu" && g["t"].n() >= q["t"].n();
+            if !importe && (q["type"] == "fini" || close) {
+                let f = json!({ "id": id, "nom": q["nom"], "projet": q["projet"], "equipe": q["equipe"], "lien": q["lien"], "t": q["t"], "texte": q["texte"] });
+                s.table("faites").insert(id, f);
+            } else { s.retirer("faites", &id); }
+        }
+        self.s().table("faites").retain(|_, q| now - q["t"].n() <= OUBLI);
     }
 
     // ---------- Agents démarrés d'ici ----------
@@ -224,8 +247,9 @@ impl Moteur {
             (_, Some((t, e))) => dite(&e, t),
             _ => rate(if coupe { COUPE.into() } else { court(l.mot.as_deref().unwrap_or(""), 220) }),
         };
+        let plan = fin.as_ref().map_or(Value::Null, |f| f.plan.clone());
         let q = avec(json!({ "id": l.id, "nom": l.nom, "projet": l.projet, "equipe": l.equipe, "lien": if journal.is_some() { lien_de(l) } else { String::new() } }), suite);
-        self.suivi(now).garder(&l.id, q);
+        self.suivi(now).garder(&l.id, avec_etapes(q, &plan, coupe || l.echec.is_some()));
     }
 
     // ---------- Relais ----------
