@@ -168,7 +168,7 @@ impl Moteur {
     }
 
     // ---------- Agents démarrés d'ici ----------
-    // Leur programme se ferme dès qu'ils ont fini : c'est ici qu'on garde ce qu'ils ont dit. Tant qu'ils travaillent, leur app refuse de les ouvrir : « Arrêter » remplace « Ouvrir ».
+    // Leur programme se ferme dès qu'ils ont fini : c'est ici qu'on garde ce qu'ils ont dit. Tant qu'ils travaillent, leur app refuse de les ouvrir : on les suit ici.
     pub fn suivre_departs(&mut self, agents: &mut Vec<Agent>, now: i64) {
         let s = self.suivi(now);
         s.departs.retain(|l| now - tenir(l).t < OUBLI);
@@ -177,9 +177,9 @@ impl Moteur {
             let mut l = tenir(&lien);
             let mut i = agents.iter().position(|a| a.id == l.id);
             if l.reponse && i.is_some_and(|i| agents[i].debut > l.t) { l.texte = None; } // Codex l'a lue
-            if l.reponse && l.etat != "fini" && let Some(a) = i.map(|i| &mut agents[i]).filter(|a| a.etat == "pause" && a.dit.as_ref().map(|d| d.t).or(a.coupe.as_ref().map(|c| c.t)).filter(|t| *t != 0).unwrap_or(a.depuis) <= l.t) { // son journal ne montre pas encore la réponse
+            if (l.reponse || l.direct) && l.etat != "fini" && let Some(a) = i.map(|i| &mut agents[i]).filter(|a| a.etat == "pause" && a.dit.as_ref().map(|d| d.t).or(a.coupe.as_ref().map(|c| c.t)).filter(|t| *t != 0).unwrap_or(a.depuis) <= l.t) { // son journal ne montre pas encore la réponse
                 if l.etat == "file" && now - l.t > FILE_MAX { l.etat = "fini".into(); l.echec = Some("Ta réponse attend dans la file de Codex. Ouvre la conversation pour la faire partir.".into()); }
-                else { a.mettre("travail", "pense", if l.etat == "file" { "Dans la file de Codex" } else { "Lit ta réponse" }); (a.depuis, a.dit, a.coupe) = (l.t, None, None); }
+                else { a.mettre("travail", "pense", if l.etat == "file" { "Dans la file de Codex" } else if l.reponse { "Lit ta réponse" } else { "Démarre" }); (a.depuis, a.dit, a.coupe) = (l.t, None, None); }
             }
             if l.etat == "file" { if i.map_or(now - l.t > FILE_MAX, |i| agents[i].debut > l.t) { l.etat = "recue".into(); } continue; } // l'app de Codex s'en occupe
             if l.etat == "recue" { continue; }
@@ -192,12 +192,12 @@ impl Moteur {
                 a.arretable = true;
                 a.lien = if a.etat == "pause" { lien_de(&l) } else { String::new() };
                 if let Some(d) = repondre::accord_de(&l.id, false) { a.mettre("attend", "attend", d["titre"].s()); a.depuis = d["t"].n(); }
-                else if l.reponse && a.etat == "attend" { a.mettre("travail", "pense", "Lit ton choix"); } // sa session dit encore qu'il attend
+                else if (l.reponse || l.direct) && a.etat == "attend" { a.mettre("travail", "pense", "Lit ton choix"); } // sa session dit encore qu'il attend
                 continue;
             }
             if l.fin == 0 {
                 l.fin = now;
-                l.mot = Some(l.echec.clone().unwrap_or_else(|| if l.reponse { COUPE.into() } else { depart::panne(&l) }));
+                l.mot = Some(l.echec.clone().unwrap_or_else(|| if l.reponse || l.direct { COUPE.into() } else { depart::panne(&l) }));
                 self.suivi(now).retirer("actifs", &l.id);
                 if i.is_none() && l.etat == "fini" { self.conclure(&mut l, now); }
                 let _ = std::fs::remove_file(&l.sortie); // sinon, effacé plus tard
@@ -213,8 +213,8 @@ impl Moteur {
         let n = l.id.split_once(':').map_or("", |x| x.1).to_string();
         let journal = if claude { self.journal_claude(&n) } else { let _ = self.ouvrir_codex(); self.fil_codex(&n, ["rollout_path"]).map(|[j]| j).filter(|j| !j.is_empty()) }; // base occupée : sa sortie suffira
         let fin: Option<Fin> = journal.as_ref().and_then(|j| self.journaux.fin(&l.equipe, j));
-        if l.reponse && l.texte.is_some() && l.echec.is_none() {
-            if fin.as_ref().is_some_and(|f| f.demande > l.t - 2000) { l.texte = None; } else { l.echec = Some("Ta réponse n'est pas partie : Open Space s'est fermé trop tôt.".into()); }
+        if (l.reponse || l.direct) && l.texte.is_some() && l.echec.is_none() {
+            if fin.as_ref().is_some_and(|f| f.demande > l.t - 2000) { l.texte = None; } else { l.echec = Some(format!("{} : Open Space s'est fermé trop tôt.", if l.reponse { "Ta réponse n'est pas partie" } else { "L'agent n'a pas démarré" })); }
         }
         let coupe = fin.as_ref().is_some_and(|f| f.arretee != 0);
         let dit = fin.as_ref().filter(|_| !coupe).and_then(|f| f.dit.as_ref().filter(|d| !claude || d.t >= f.demande).map(|d| (if f.fin != 0 { f.fin } else { d.t }, extrait(&d.texte, d.panne))));

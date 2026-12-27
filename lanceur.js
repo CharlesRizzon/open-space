@@ -14,6 +14,7 @@ async function envoyer(g, id = '', valeur) {
     if (g === 'repondre') gestesDemo.set(id, 'vu');
     const i = fileDemo.findIndex(n => n.id === (id || valeur?.id));
     if (g === 'noter') i >= 0 ? Object.assign(fileDemo[i], valeur) : fileDemo.push({ ...valeur, id: 'note' + noteDemo++, t: Date.now() }); else if (/^(lancerNote|oublierNote)$/.test(g) || /^(lancer|demarrer)$/.test(g) && valeur.id) envoyer.retiree = fileDemo.splice(i, 1)[0]; else if (g === 'remettreNote') fileDemo.push(envoyer.retiree); else if (g === 'absenceVue') envoyer.absenceVue = true; else if (g === 'revoirAccueil') envoyer.accueil = true; else if (g === 'accueilVu') envoyer.accueil = false; else if (g === 'ia') iaDemo.find(x => x.id === id).active = valeur;
+    if (g === 'demarrer' || g === 'lancerNote' && envoyer.retiree?.projet) suiteFil = derniers.find(a => a.etat === 'travail')?.id || '';
     recevoir(demo()); return true;
   }
   try {
@@ -67,9 +68,9 @@ function expliquer() {
   parId('l-lancer').textContent = gemini ? 'Copier et ouvrir Gemini' : `Ouvrir dans ${nomIA(e)}`;
   const aide = gemini ? "Colle ton texte dans Gemini avec Ctrl + V. Cette conversation n'apparaîtra pas ici."
     : inconnu ? `Antigravity ne connaît pas encore ${p} : choisis son dossier là-bas avant d'envoyer.`
-    : champ.value.trim() ? (direct ? `Démarrer : ${nomIA(e)} part tout de suite, sans ouvrir son app, et ne modifie que le dossier du projet. Ouvrir : ton texte est déjà écrit, à toi de l'envoyer.` : "Ton texte sera déjà écrit : il ne restera qu'à l'envoyer.")
+    : champ.value.trim() ? (direct ? `${nomIA(e)} part tout de suite, et tu le suis ici. Il modifie le dossier du projet sans demander ; pour en sortir, il attend ton accord. Fermer Open Space l'arrête.` : "Ton texte sera déjà écrit : il ne restera qu'à l'envoyer.")
     : e === 'antigravity' ? "Sans texte, Antigravity s'ouvre sur son accueil." : `Sans texte, la conversation s'ouvre vide : tu peux y dicter avec le micro de ${nomIA(e)}.`;
-  const d = parId('l-demarrer'); d.title = `${nomIA(e)} commence sans ouvrir son app. Il ne modifie que le dossier du projet, et ce qui demanderait ton accord est refusé.`;
+  parId('l-demarrer').textContent = `Démarrer ${nomIA(e)}`; parId('l-lancer').title = direct ? "Ton texte y est déjà écrit : à toi de l'envoyer" : 'Entrée';
   if (parId('l-aide').textContent !== aide) parId('l-aide').textContent = aide; // relu à voix haute seulement s'il change
 }
 async function copierPourGemini(texte) { try { await navigator.clipboard.writeText(texte); return true; } catch { return false; } }
@@ -98,12 +99,13 @@ async function chargerProjets(voulu) {
 async function valider(g) {
   const texte = champ.value.trim(); if (!texte && (g !== 'lancer' || noteOuverte)) { erreurLanceur.textContent = 'Écris d\'abord ta demande.'; champ.focus(); return; } // sans texte, une nouvelle conversation s'ouvre vide
   if (g === 'lancer' && texte && equipeChoisie() === 'gemini' && !await copierPourGemini(texte)) { erreurLanceur.textContent = "Le texte n'a pas pu être copié. Réessaie."; return; }
-  if (await envoyer(g, '', { id: noteOuverte?.id, texte, projet: projetChoisi(), equipe: equipeChoisie(), lourd: estLourd() })) { champ.value = ''; marquerLourd(false); noteOuverte = null; parRaccourci = g === 'noter' && parRaccourci; lanceur.close(); }
+  if (await envoyer(g, '', { id: noteOuverte?.id, texte, projet: projetChoisi(), equipe: equipeChoisie(), lourd: estLourd() })) { champ.value = ''; marquerLourd(false); noteOuverte = null; const ailleurs = parRaccourci; parRaccourci = g !== 'lancer' && parRaccourci; lanceur.close(); ailleurs ? suiteFil = '' : suivreDepart(); } // depuis une autre app, on te la rend : l'agent se suit au bureau
   else erreurLanceur.textContent = texte.length > 13000 ? 'Ce texte est trop long : 13 000 caractères au plus.' : g === 'demarrer' ? `${nomIA(equipeChoisie())} n'a pas pu démarrer. Vérifie que le dossier du projet existe encore.` : g === 'lancer' ? "La conversation n'a pas pu être ouverte. Vérifie que le dossier du projet existe encore." : "Ça n'a pas été enregistré. Réessaie.";
 }
-parId('l-form').addEventListener('submit', e => { e.preventDefault(); valider('lancer'); });
-parId('l-garder').addEventListener('click', () => valider('noter')); parId('l-demarrer').addEventListener('click', () => valider('demarrer')); parId('l-fermer').addEventListener('click', () => lanceur.close());
-champ.addEventListener('keydown', e => { if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return; e.preventDefault(); valider(e.ctrlKey ? 'noter' : 'lancer'); });
+parId('l-form').addEventListener('submit', e => { e.preventDefault(); valider(principal()); });
+const principal = () => parId('l-demarrer').hidden ? 'lancer' : 'demarrer'; // celui d'Entrée
+parId('l-lancer').addEventListener('click', () => valider('lancer')); parId('l-garder').addEventListener('click', () => valider('noter')); parId('l-demarrer').addEventListener('click', () => valider('demarrer')); parId('l-fermer').addEventListener('click', () => lanceur.close());
+champ.addEventListener('keydown', e => { if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return; e.preventDefault(); valider(e.ctrlKey ? 'noter' : principal()); });
 champ.addEventListener('input', expliquer);
 parId('l-saisie').addEventListener('click', e => { if (e.target === e.currentTarget) champ.focus(); }); // le vide à côté de « Dicter » fait partie du champ
 choixProjet.addEventListener('change', () => { const e = equipes[projetChoisi()]; iaActives.includes(e) ? choisirEquipe(e) : expliquer(); });
@@ -135,7 +137,7 @@ function dessinerNotes() {
     li.style.setProperty('--projet', nuance(n.projet ? teinte(n.projet) : GRIS)); b.dataset.note = n.id; b.dataset.fait = n.pret ? 'modifier' : 'voir'; b.title = n.pret ? 'Modifier' : ouverte ? '' : `${n.texte}\n${etat}`; if (!n.pret) b.setAttribute('aria-expanded', ouverte);
     li.append(b); if (!ouverte) return li;
     const bouton = (fait, t) => { const x = elt('button', '', t); x.dataset.note = n.id; x.dataset.fait = fait; return x; };
-    li.append(elt('div', 'gestes', bouton('lancerNote', `Lancer avec ${nomIA(n.equipe)}`), !n.pret && bouton('modifier', 'Modifier'), bouton('oublierNote', 'Retirer'))); return li;
+    li.append(elt('div', 'gestes', bouton('lancerNote', `${n.direct ? 'Lancer avec' : 'Ouvrir dans'} ${nomIA(n.equipe)}`), !n.pret && bouton('modifier', 'Modifier'), bouton('oublierNote', 'Retirer'))); return li;
   })));
   if (l.length > 3) { const r = l.length - 3, b = elt('button', 'plus', notesToutes ? 'Réduire' : r > 1 ? `Voir les ${r} autres` : "Voir l'autre"); b.dataset.fait = 'plus'; zoneNotes.append(b); }
 }
@@ -143,8 +145,8 @@ zoneNotes.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return; e.stopPropagation(); const { note: id, fait } = b.dataset, n = travailVu.file.find(n => n.id === id);
   if (fait === 'plus') { notesToutes = !notesToutes; dessinerNotes(); zoneNotes.querySelector('.plus')?.focus({ preventScroll: true }); } else if (fait === 'voir') { noteVue = noteVue === id ? null : id; dessinerNotes(); zoneNotes.querySelector(`[data-note="${id}"][data-fait=voir]`)?.focus({ preventScroll: true }); } else if (fait === 'modifier') ouvrirLanceur(n);
   else if (n && fait === 'lancerNote' && n.equipe === 'gemini' && !await copierPourGemini(n.texte)) { info.hidden = false; info.textContent = "Le texte n'a pas pu être copié. Réessaie."; }
-  else if (n && await envoyer(fait, id)) { defaire.hidden = false; defaire.dataset.id = id; defaire.dataset.note = '1'; defaire.querySelector('span').textContent = `${fait !== 'lancerNote' ? 'Retirée' : n.equipe === 'gemini' ? 'Copiée, à coller dans Gemini' : 'Lancée'} : ${n.texte}`; clearTimeout(minuteur); minuteur = setTimeout(() => { defaire.hidden = true; }, 8000); }
-  else if (n) { info.hidden = false; info.textContent = fait === 'lancerNote' ? `Le dossier de ${n.projet} est introuvable. Modifie la tâche pour changer de projet.` : "Ça n'a pas été enregistré. Réessaie."; }
+  else if (n && await envoyer(fait, id)) { if (suivreDepart()) return; defaire.hidden = false; defaire.dataset.id = id; defaire.dataset.note = '1'; defaire.querySelector('span').textContent = `${fait !== 'lancerNote' ? 'Retirée' : n.equipe === 'gemini' ? 'Copiée, à coller dans Gemini' : 'Ouverte'} : ${n.texte}`; clearTimeout(minuteur); minuteur = setTimeout(() => { defaire.hidden = true; }, 8000); }
+  else if (n) { info.hidden = false; info.textContent = fait === 'lancerNote' ? `${n.direct ? `${nomIA(n.equipe)} n'a pas pu démarrer` : "La conversation n'a pas pu s'ouvrir"}. Vérifie que le dossier de ${n.projet} existe encore.` : "Ça n'a pas été enregistré. Réessaie."; }
 });
 function poserNotes(zone) { const u = zone.querySelector(':scope > .cours') || zone.querySelector(':scope > .urgent') || zone.querySelector(':scope > .en-tete'); u ? u.after(zoneNotes) : zone.prepend(zoneNotes); } // juste après ce qui est en cours
 
@@ -205,5 +207,5 @@ function suivreTravail(d) {
 function travailDemo(agents, taches) {
   if (!noteDemo) for (const [texte, projet, equipe, lourd] of [['Ajoute un écran de pause avec le volume et la sensibilité de la souris', 'Projet A', 'claude'], ['Relis le système de sauvegarde et cherche les cas où on perd la progression', 'Projet B', 'codex'], ['Compare trois idées de nom pour le jeu', '', 'claude'], ['Compile le jeu et lance les tests Unreal', '', 'claude', true], ['Range les sons par catégorie', 'Projet A', 'claude']]) fileDemo.push({ id: 'note' + noteDemo++, t: Date.now(), texte, projet, equipe, lourd });
   const vus = new Set(), now = Date.now(), l = taches.filter(q => q.geste !== 'tard').slice(0, 3).map(q => ({ id: q.id, nom: q.nom, projet: q.projet, etat: q.panne ? 'panne' : q.type, texte: q.texte, lien: true }));
-  return { file: fileDemo.map(n => { const p = !vus.has(n.projet); vus.add(n.projet); if (n.lourd && now % 60000 < 40000) return { ...n, pret: false, attend: true }; return { ...n, pret: !n.projet || p && !agents.some(a => a.projet === n.projet && a.etat !== 'pause') }; }), absence: envoyer.absenceVue || !l.length ? null : { de: now - 52 * 60000, a: now - 60000, lignes: l }, machine: now % 60000 < 40000 ? [{ quoi: 'Éditeur', projet: agents[0]?.projet, t: now - 240000 }] : [], quotas: [{ equipe: 'claude', minutes: 300, reste: 72, fin: now + 2 * 36e5, temps: 40, vide: 0, niveau: '' }, { equipe: 'claude', minutes: 10080, reste: 46, fin: now + 22 * 36e5, temps: 13, vide: 0, niveau: '' }, { equipe: 'claude', nom: 'Fable', minutes: 10080, reste: 84, fin: now + 22 * 36e5, temps: 13, vide: 0, niveau: '' }, { equipe: 'codex', minutes: 10080, reste: 28, fin: now + 3.5 * 864e5, temps: 50, vide: now + 1.4 * 864e5, niveau: 'moyen' }].map(q => ({ ...q, t: now - 180000 })) };
+  return { file: fileDemo.map(n => { const p = !vus.has(n.projet); vus.add(n.projet); if (n.lourd && now % 60000 < 40000) return { ...n, pret: false, attend: true }; return { ...n, direct: !!n.projet, pret: !n.projet || p && !agents.some(a => a.projet === n.projet && a.etat !== 'pause') }; }), absence: envoyer.absenceVue || !l.length ? null : { de: now - 52 * 60000, a: now - 60000, lignes: l }, machine: now % 60000 < 40000 ? [{ quoi: 'Éditeur', projet: agents[0]?.projet, t: now - 240000 }] : [], quotas: [{ equipe: 'claude', minutes: 300, reste: 72, fin: now + 2 * 36e5, temps: 40, vide: 0, niveau: '' }, { equipe: 'claude', minutes: 10080, reste: 46, fin: now + 22 * 36e5, temps: 13, vide: 0, niveau: '' }, { equipe: 'claude', nom: 'Fable', minutes: 10080, reste: 84, fin: now + 22 * 36e5, temps: 13, vide: 0, niveau: '' }, { equipe: 'codex', minutes: 10080, reste: 28, fin: now + 3.5 * 864e5, temps: 50, vide: now + 1.4 * 864e5, niveau: 'moyen' }].map(q => ({ ...q, t: now - 180000 })) };
 }

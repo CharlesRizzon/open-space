@@ -90,7 +90,8 @@ impl Moteur {
         let absence = travail::absence(&mut s.v, &a_faire, now);
         self.dernier.agents = agents;
         let etats = self.dernier.etats();
-        let file = travail::file(&self.s().v, &etats, None);
+        let mut file = travail::file(&self.s().v, &etats, None);
+        for n in &mut file { if self.demarrable(n) { n["direct"] = true.into(); } }
         let projets: Vec<String> = reste.iter().map(|a| a.projet.clone()).chain(a_faire.iter().chain(&file).map(|q| q["projet"].texte())).collect();
         let couleurs = self.colorer(projets.iter().map(|p| p.as_str()), now);
         let (accueil, etat_maj, vigile) = (self.accueil(), self.etat_maj(), self.vigile(&reste));

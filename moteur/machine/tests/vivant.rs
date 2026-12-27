@@ -1,6 +1,6 @@
 //! Départs et réponses avec de faux agents (faux.mjs, lancé par Node), dans un dossier jetable. Ni Claude ni Codex ne sont lancés.
 //! Chaque essai se relance lui-même comme « moteur » : le faux agent est choisi par une variable lue au départ, et on peut ainsi regarder ce qui survit au moteur.
-use machine::depart::{self, Demarrage, Dossiers, Lien};
+use machine::depart::{self, Lien};
 use machine::mesure::en_vie;
 use machine::{quota, repondre};
 use repondre::{Envoi, accord_de, envoyer, trancher};
@@ -34,37 +34,52 @@ fn moteur(nom: &str) -> PathBuf {
     d
 }
 fn chez() -> PathBuf { std::env::var_os("ESSAI").unwrap().into() }
-fn partir(d: &Path, equipe: &str, texte: &str) -> Lien {
-    let (c, dossier) = (d.join("claude"), d.join("Clients\\Acmé"));
-    depart::demarrer(&Demarrage { equipe, dossier: dossier.to_str().unwrap(), texte, nom: "Range \"les sons\" \\", projet: "Acmé" }, &Dossiers { claude: &c, codex: &d.join("codex"), donnees: &d.join("donnees") }).unwrap()
+fn partir(d: &Path, equipe: &str, texte: &str) -> (String, Lien) {
+    let (id, dossier) = (repondre::id_neuf(equipe), d.join("Clients\\Acmé"));
+    let e = Envoi { neuf: true, id: &id, nom: "Range \"les sons\" \\", projet: "Acmé", equipe, dossier: dossier.to_str().unwrap(), lien: "", texte, mode: if equipe == "claude" { "acceptEdits" } else { "workspace-write" }, config: "" };
+    let l = envoyer(&e, "node", &d.join("donnees")).unwrap();
+    (id, l)
 }
 fn dire(d: &Path, id: &str, texte: &str) -> Option<Lien> {
     let (equipe, dossier) = (id.split(':').next().unwrap(), d.join("Clients\\Acmé"));
-    envoyer(&Envoi { id, nom: "n", projet: "p", equipe, dossier: dossier.to_str().unwrap(), lien: "", texte, mode: if equipe == "claude" { "auto" } else { "read-only" }, config: "" }, "node", &d.join("donnees"))
+    envoyer(&Envoi { neuf: false, id, nom: "n", projet: "p", equipe, dossier: dossier.to_str().unwrap(), lien: "", texte, mode: if equipe == "claude" { "auto" } else { "read-only" }, config: "" }, "node", &d.join("donnees"))
 }
 fn fini(l: &Lien) -> Value { jusque("fin", || (!repondre::en_vie(l)).then(|| l.lock().unwrap().json())) }
 
 #[test]
-fn un_agent_demarre_survit_au_moteur_sans_retenir_ses_sorties() {
-    let d = moteur("moteur_demarre"); // ses sorties se ferment alors que l'agent tourne encore
-    let r = &recus(&d)[0];
-    assert!(en_vie(pid(r, "pid")) && en_vie(pid(r, "fils")));
-    std::fs::write(d.join("fin"), "").unwrap();
-    jusque("il finit seul", || (!en_vie(pid(r, "pid"))).then_some(()));
-    let sortie = std::fs::read_dir(d.join("donnees\\departs")).unwrap().flatten().next().unwrap().path();
-    assert_eq!(std::fs::read_to_string(sortie).unwrap().trim(), "Tout est fait.");
-    effacer(d);
-}
+fn lancer_suivre_et_ecrire_en_plein_travail() { effacer(moteur("moteur_lance")); }
 #[test]
 #[ignore = "lancé par l'essai précédent"]
-fn moteur_demarre() {
+fn moteur_lance() {
     let d = chez();
-    let l = partir(&d, "claude", "Range \"les sons\"\n& tout");
-    let r = jusque("reçu", || recus(&d).into_iter().next());
-    assert_eq!((r["texte"].as_str(), r["cwd"].as_str(), &r["bureau"]), (Some("Range \"les sons\"\n& tout"), d.join("Clients\\Acmé").to_str(), &json!([])));
-    assert!(r["args"].as_array().unwrap().contains(&json!("--name=Range \"les sons\" \\")), "{}", r["args"]);
-    depart::suivre(&l, &|_| false); // encore en vie pour ce moteur
-    assert_eq!(l.lock().unwrap().etat, "cours");
+    let (id, l) = partir(&d, "claude", "écris\n& \"tout\"");
+    assert!(repondre::flux(&id).is_some() && repondre::combien() == 1);
+    jusque("il écrit", || (repondre::flux(&id).as_deref() == Some("Je com")).then_some(()));
+    let r = &recus(&d)[0];
+    assert_eq!((r["texte"].as_str(), r["cwd"].as_str(), &r["bureau"]), (Some("écris\n& \"tout\""), d.join("Clients\\Acmé").to_str(), &json!([])));
+    let args = r["args"].as_array().unwrap();
+    assert!(args.contains(&json!("--name=Range \"les sons\" \\")) && args[1] == "--session-id" && args[2] == id[7..], "{args:?}");
+    assert!(!repondre::ecrire(&id, "trop tôt"), "il n'a pas encore lu le premier");
+    std::fs::write(d.join("lu"), "").unwrap();
+    jusque("il écoute", || repondre::ecoute(&id).then_some(()));
+    assert!(repondre::ecrire(&id, "et ça"));
+    assert_eq!(fini(&l)["etat"], "fini");
+    assert_eq!(recus(&d)[1]["texte"], "et ça");
+    assert!(repondre::flux(&id).is_none() && !repondre::ecrire(&id, "trop tard") && repondre::combien() == 0);
+    // Codex choisit son numéro, et reçoit la suite dans le même tour
+    std::fs::remove_file(d.join("recu.jsonl")).unwrap();
+    let (provisoire, l) = partir(&d, "codex", "long");
+    let id = "codex:01234567-89ab-cdef-0123-456789abcdef";
+    jusque("il écrit", || (repondre::flux(id).as_deref() == Some("Je com")).then_some(()));
+    let vu = l.lock().unwrap().clone();
+    assert_eq!((repondre::vrai_id(&provisoire).as_str(), vu.id.as_str(), depart::lien_de(&vu).as_str()), (id, id, "codex://threads/01234567-89ab-cdef-0123-456789abcdef"));
+    jusque("il écoute", || repondre::ecoute(id).then_some(()));
+    assert!(repondre::ecrire(id, "et ça"));
+    let v = fini(&l);
+    assert_eq!((v["etat"].as_str(), v.get("echec")), (Some("fini"), None));
+    let l = recus(&d);
+    assert_eq!(l.iter().filter_map(|x| x["methode"].as_str()).collect::<Vec<_>>(), ["initialize", "initialized", "thread/start", "turn/start", "turn/steer"]);
+    assert_eq!((&l[2]["params"], &l[4]["params"]["expectedTurnId"]), (&json!({ "cwd": d.join("Clients\\Acmé"), "sandbox": "workspace-write", "approvalPolicy": "on-request", "approvalsReviewer": "user" }), &json!("t1")));
     println!("JUSQU'AU BOUT");
 }
 #[test]
@@ -73,18 +88,15 @@ fn arrete_avec_tout_ce_qu_il_a_lance_ou_en_panne_il_dit_pourquoi() { effacer(mot
 #[ignore = "lancé par l'essai précédent"]
 fn moteur_arrete() {
     let d = chez();
-    let l = partir(&d, "codex", "x");
+    let (_, l) = partir(&d, "claude", "long");
     let r = jusque("reçu", || recus(&d).into_iter().next());
-    depart::suivre(&l, &|_| true);
-    { let l = l.lock().unwrap(); assert_eq!((l.id.as_str(), depart::lien_de(&l).as_str()), ("codex:01234567-89ab-cdef-0123-456789abcdef", "codex://threads/01234567-89ab-cdef-0123-456789abcdef")); }
     assert!(depart::arreter(&l) && !depart::arreter(&l));
     jusque("lui et son fils", || (!en_vie(pid(&r, "pid")) && !en_vie(pid(&r, "fils"))).then_some(()));
-    std::thread::sleep(Duration::from_millis(100));
-    assert_eq!(l.lock().unwrap().etat, "arrete");
+    let v = fini(&l);
+    assert_eq!((v["etat"].as_str(), v.get("echec")), (Some("arrete"), None));
     for equipe in ["claude", "codex"] {
-        let l = partir(&d, equipe, "panne");
-        jusque("panne", || (l.lock().unwrap().etat == "fini").then_some(()));
-        assert_eq!(depart::panne(&l.lock().unwrap()), "Error: quota épuisé");
+        let v = fini(&partir(&d, equipe, "panne").1);
+        assert_eq!((v["etat"].as_str(), v["echec"].as_str()), (Some("fini"), Some("L'agent n'a pas démarré : Error: quota épuisé")), "{equipe}");
     }
     println!("JUSQU'AU BOUT");
 }
@@ -100,7 +112,7 @@ fn moteur_claude() {
     let v = fini(&l);
     assert_eq!((v["etat"].as_str(), v.get("texte"), v.get("echec"), &v["lien"]), (Some("fini"), None, None, &json!("")));
     let r = &recus(&d)[0];
-    assert_eq!(r["args"], json!(["-p", "--resume", "c1", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-mode", "auto", "--permission-prompts", "host", "--permission-prompt-tool", "stdio", "--disallowedTools", "AskUserQuestion"]));
+    assert_eq!(r["args"], json!(["-p", "--resume", "c1", "--input-format", "stream-json", "--output-format", "stream-json", "--include-partial-messages", "--verbose", "--permission-mode", "auto", "--permission-prompts", "host", "--permission-prompt-tool", "stdio", "--disallowedTools", "AskUserQuestion"]));
     for (oui, reponse) in [(true, json!({ "behavior": "allow", "updatedInput": { "command": "npm test" } })), (false, json!({ "behavior": "deny", "message": "Refusé par l'utilisateur." }))] {
         let l = dire(&d, "claude:c1", "lance").unwrap();
         let a = jusque("accord", || accord_de("claude:c1", true));
@@ -148,7 +160,7 @@ fn moteur_codex() {
     assert_eq!(fini(&l)["etat"], "fini");
     let l = recus(&d);
     assert_eq!(methodes(&l), ["initialize", "initialized", "thread/resume", "turn/start"]);
-    assert_eq!(l[2]["params"], json!({ "threadId": "x1", "sandbox": "read-only", "approvalPolicy": "on-request", "excludeTurns": true }));
+    assert_eq!(l[2]["params"], json!({ "threadId": "x1", "sandbox": "read-only", "approvalPolicy": "on-request", "approvalsReviewer": "user", "excludeTurns": true }));
     assert_eq!((&l[4]["id"], &l[4]["erreur"]["code"], &l[5]["resultat"]), (&json!(88), &json!(-32601), &json!({ "decision": "accept" })));
     println!("JUSQU'AU BOUT");
 }
