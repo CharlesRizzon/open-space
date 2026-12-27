@@ -4,6 +4,7 @@ use machine::quota::quota_codex;
 use serde_json::{Value, json};
 use socle::annonces::court;
 use socle::attente::{Fond, patiente};
+use socle::cartes;
 use socle::js::{self, Lire};
 use socle::{antigravity, journal, motif};
 use std::collections::{HashMap, HashSet};
@@ -52,7 +53,7 @@ impl<T: Journal> Cache<T> {
 
 // ---------- Claude ----------
 fn fichier_de(v: &Value) -> String { if v.vrai() { js::nom_de(&v.texte()).into() } else { String::new() } }
-fn action_claude(nom: &str, i: &Value) -> Action {
+pub fn action_claude(nom: &str, i: &Value) -> Action {
     let f = || fichier_de(if i["file_path"].vrai() { &i["file_path"] } else { &i["notebook_path"] });
     let court = |s: &str| court(s, 90);
     let ou = |s: String, defaut: &str| if s.is_empty() { defaut.to_string() } else { s };
@@ -68,6 +69,7 @@ fn action_claude(nom: &str, i: &Value) -> Action {
         "Agent" | "Task" | "Workflow" => ("equipe", court(&format!("Délègue : {}", ou(quoi, "une tâche")))),
         "AskUserQuestion" => ("attend", "Te pose une question".into()),
         "ExitPlanMode" => ("attend", "Attend ta validation du plan".into()),
+        n if n.ends_with("__start_session") && i["initiation"] == "offer" => ("attend", "Te propose une nouvelle session".into()),
         n if motif!("browser|chrome", "i").test(n) => ("web", "Pilote le navigateur".into()),
         n if motif!("computer-use", "i").test(n) => ("terminal", "Pilote l'ordinateur".into()),
         n if n.starts_with("mcp__") => ("outil", format!("Utilise {}", n.rsplit("__").next().unwrap_or("").replace('_', " "))),
@@ -116,11 +118,14 @@ pub struct FinClaude {
     pub muette: i64, // heure d'un message resté sans réponse
     pub refus: i64,  // heure de la dernière action refusée
     pub fond: Fond,  // ce qu'il a laissé tourner en arrière-plan
+    pub dernier: String, // le numéro de son dernier message : la boîte de l'app le cite
+    boite: Option<(String, String)>, // la boîte à boutons qu'il a demandée : numéro de l'appel, question
 }
+impl FinClaude { pub fn carte(&self) -> Option<String> { self.boite.as_ref().map(|b| b.1.clone()) } }
 impl Journal for FinClaude {
     fn suffit(&self) -> bool { self.ctx != 0 && self.plan != Plan::Inconnu }
     fn analyser(evts: &[Value], complet: bool, prec: Option<&Self>) -> Option<Self> {
-        let mut f = prec.cloned().unwrap_or_else(|| FinClaude { ts: 0, action: ("", String::new()), modele: String::new(), en_cours: HashSet::new(), dit: None, demande: 0, ctx: 0, plan: if complet { Plan::Aucun } else { Plan::Inconnu }, tour: 0, muette: 0, refus: 0, fond: Fond::default() });
+        let mut f = prec.cloned().unwrap_or_else(|| FinClaude { ts: 0, action: ("", String::new()), modele: String::new(), en_cours: HashSet::new(), dit: None, demande: 0, ctx: 0, plan: if complet { Plan::Aucun } else { Plan::Inconnu }, tour: 0, muette: 0, refus: 0, fond: Fond::default(), dernier: String::new(), boite: None });
         for e in evts {
             let t = journal::heure(e);
             if t != 0 { f.ts = f.ts.max(t); }
@@ -129,6 +134,7 @@ impl Journal for FinClaude {
             let (m, sorte) = (&e["message"], e["type"].s());
             let c = &m["content"];
             if sorte == "assistant" {
+                f.dernier = e["uuid"].texte();
                 let s = m["stop_reason"].s();
                 f.tour = if matches!(s, "" | "tool_use" | "pause_turn") { t } else { 0 };
                 f.muette = 0;
@@ -145,6 +151,7 @@ impl Journal for FinClaude {
                             f.action = action_claude(b["name"].s(), &b["input"]);
                             f.en_cours.insert(b["id"].texte());
                             if b["name"] == "mcp__ccd_turn__update_plan" { f.plan = suivre_plan(f.plan, &b["input"]); }
+                            if cartes::est_boite(b["name"].s()) { f.boite = cartes::boite(&b["input"]).map(|q| (b["id"].texte(), q)); }
                         }
                         "text" => {
                             f.action = ("parle", "Rédige sa réponse".into());
@@ -163,7 +170,9 @@ impl Journal for FinClaude {
                     f.en_cours.remove(&b["tool_use_id"].texte());
                     resultat = true;
                     if refuse(b) { f.refus = t; }
+                    if f.boite.as_ref().is_some_and(|x| b["tool_use_id"] == x.0.as_str()) && cartes::pas_montree(b) { f.boite = None; }
                 }
+                if !resultat { f.boite = None; } // un nouveau tour commence
                 if !resultat && !journal::du_systeme(e) { f.plan = if let Plan::Liste { etapes, .. } = f.plan { Plan::Liste { etapes, vieux: true } } else { Plan::Aucun }; }
                 if !resultat && !e["isMeta"].vrai() {
                     f.action = ("pense", "Lit ton message".into());
@@ -195,6 +204,7 @@ pub struct FinCodex {
     pub debut: i64,
     pub fin: i64,
     appel: Option<Value>, // la question posée, pas encore rendue
+    cartes: Vec<(String, Dit)>, // celles qui ne l'arrêtent pas, encore sans réponse : numéro de l'appel, question
     pub dit: Option<Dit>,
     pub ctx: i64,
     pub limite: i64,
@@ -203,11 +213,14 @@ pub struct FinCodex {
     complet: bool,
     pub en_tour: bool,
 }
-impl FinCodex { pub fn question(&self) -> bool { self.appel.as_ref().is_some_and(|a| a.vrai()) } }
+impl FinCodex {
+    pub fn question(&self) -> bool { self.appel.as_ref().is_some_and(|a| a.vrai()) || !self.cartes.is_empty() }
+    pub fn carte(&self) -> Option<&Dit> { self.cartes.last().map(|c| &c.1) }
+}
 impl Journal for FinCodex {
     fn suffit(&self) -> bool { self.ctx != 0 }
     fn analyser(evts: &[Value], complet: bool, prec: Option<&Self>) -> Option<Self> {
-        let mut f = prec.cloned().unwrap_or_else(|| FinCodex { ts: 0, action_vue: None, action: ("", String::new()), debut: 0, fin: 0, appel: None, dit: None, ctx: 0, limite: 0, quota: None, arret: 0, complet, en_tour: false });
+        let mut f = prec.cloned().unwrap_or_else(|| FinCodex { ts: 0, action_vue: None, action: ("", String::new()), debut: 0, fin: 0, appel: None, cartes: vec![], dit: None, ctx: 0, limite: 0, quota: None, arret: 0, complet, en_tour: false });
         let pose = |f: &mut FinCodex, genre, s: &str| f.action_vue = Some((genre, s.to_string()));
         for e in evts {
             let t = journal::heure(e);
@@ -215,22 +228,32 @@ impl Journal for FinCodex {
             f.ts = f.ts.max(t);
             let (p, sorte) = (&e["payload"], e["payload"]["type"].s());
             let it = &p["item"];
+            if !f.cartes.is_empty() && (it["type"] == "UserMessage" || sorte == "message" && p["role"] == "user") { // ta réponse ferme sa carte, un autre message de toi les ferme toutes
+                let l = if it.is_object() { &it["content"] } else { &p["content"] };
+                let texte = l.l().iter().map(|c| c["text"].s()).collect::<Vec<_>>().join("\n");
+                if cartes::est_reponse(&texte) { f.cartes.retain(|c| !texte.contains(&c.0)); } else if it.is_object() { f.cartes.clear(); }
+            }
             match sorte {
                 "token_count" => {
                     if let Some(q) = quota_codex(&p["rate_limits"], t) { f.quota = Some(q); }
                     let i = &p["info"];
                     if i["model_context_window"].vrai() && i["last_token_usage"]["total_tokens"].vrai() { (f.ctx, f.limite) = (i["last_token_usage"]["total_tokens"].n(), i["model_context_window"].n()); }
                 }
-                "task_started" => { (f.debut, f.fin, f.appel, f.dit, f.arret) = (t, 0, None, None, 0); pose(&mut f, "pense", "Lit ton message"); }
+                "task_started" => { (f.debut, f.fin, f.appel, f.dit, f.arret) = (t, 0, None, None, 0); f.cartes.clear(); pose(&mut f, "pense", "Lit ton message"); }
                 "task_complete" | "turn_aborted" | "turn_complete" => {
                     (f.fin, f.appel) = (t, None);
-                    if sorte == "turn_aborted" { if p["reason"] == "interrupted" { f.dit = None } else { f.arret = t } } // « interrupted » : arrêté par l'utilisateur, rien à lui apprendre
+                    if sorte == "turn_aborted" { if p["reason"] == "interrupted" { f.dit = None; f.cartes.clear(); } else { f.arret = t } } // « interrupted » : arrêté par l'utilisateur, rien à lui apprendre
                 }
                 "message" if p["role"] == "assistant" => {
                     let texte = p["content"].l().iter().map(|c| c["text"].s()).collect::<Vec<_>>().join("\n");
                     if !js::net(&texte).is_empty() { f.dit = Some(Dit { t, texte, panne: false }); }
                 }
                 "function_call" | "custom_tool_call" => match p["name"].s() {
+                    n if cartes::sans_attendre(n) => {
+                        let v = js::json(p["arguments"].s().as_bytes()).unwrap_or_default();
+                        let texte = cartes::questions(&v).into_iter().next().map_or(String::new(), |q| q.0);
+                        f.cartes.push((p["call_id"].texte(), Dit { t, texte: if texte.is_empty() { "Te pose une question".into() } else { texte }, panne: false }));
+                    }
                     n if n.contains("request_user_input") => f.appel = Some(p["call_id"].clone()),
                     n if n.contains("spawn_agent") => pose(&mut f, "equipe", "Lance un sous-agent"),
                     n if n.contains("send_message") || n.contains("followup") => pose(&mut f, "equipe", "Parle à son équipe"),
@@ -238,7 +261,10 @@ impl Journal for FinCodex {
                     n if n.starts_with("wait") => pose(&mut f, "equipe", "Attend son équipe"),
                     _ => pose(&mut f, "terminal", "Lance des commandes"),
                 },
-                s if s.ends_with("_call_output") => if f.appel.as_ref() == Some(&p["call_id"]) { f.appel = None },
+                s if s.ends_with("_call_output") => {
+                    if f.appel.as_ref() == Some(&p["call_id"]) { f.appel = None; }
+                    if !f.cartes.is_empty() && !cartes::acceptee(p) { f.cartes.retain(|c| p["call_id"] != c.0.as_str()); }
+                }
                 s => match it["type"].s() {
                     _ if s == "reasoning" => pose(&mut f, "pense", "Réfléchit"),
                     "Reasoning" => pose(&mut f, "pense", "Réfléchit"),

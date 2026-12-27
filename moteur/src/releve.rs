@@ -55,7 +55,7 @@ impl Moteur {
         self.lire_resumes(&agents);
         let mut finis: HashMap<String, i64> = HashMap::new(); // id -> fin : arrêté, sous-agents compris, sans rien demander. Même une vieille conversation rouverte, absente de la liste.
         for a in agents.iter_mut() {
-            let Some(d) = a.dit.as_ref().filter(|d| self.connus.get(&a.id).is_some_and(|c| c.arrete) && a.coupe.is_none() && !extrait(&d.texte, d.panne).question) else { continue };
+            let Some(d) = a.dit.as_ref().filter(|d| self.connus.get(&a.id).is_some_and(|c| c.arrete) && a.coupe.is_none() && !extrait(&d.texte, d.panne, a.carte.as_deref()).question) else { continue };
             finis.insert(a.id.clone(), d.t);
             if !self.s().v["relais"][&a.id].vrai() { a.contexte = Some(Value::Null); } // il a fini : rien à renouveler, sauf relais déjà commencé
         }
@@ -90,7 +90,8 @@ impl Moteur {
         let absence = travail::absence(&mut s.v, &a_faire, now);
         self.dernier.agents = agents;
         let etats = self.dernier.etats();
-        let file = travail::file(&self.s().v, &etats, None);
+        let mut file = travail::file(&self.s().v, &etats, None);
+        for n in &mut file { if self.demarrable(n) { n["direct"] = true.into(); } }
         let projets: Vec<String> = reste.iter().map(|a| a.projet.clone()).chain(a_faire.iter().chain(&file).map(|q| q["projet"].texte())).collect();
         let couleurs = self.colorer(projets.iter().map(|p| p.as_str()), now);
         let (accueil, etat_maj, vigile) = (self.accueil(), self.etat_maj(), self.vigile(&reste));

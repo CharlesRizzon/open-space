@@ -8,6 +8,7 @@ use fiche::{lire, relance};
 use machine::repondre;
 use serde_json::{Value, json};
 
+use socle::js::Lire;
 use socle::{antigravity, motif};
 use std::collections::HashMap;
 use std::os::windows::process::CommandExt;
@@ -89,6 +90,36 @@ pub fn lire_de(id: &str) -> Value {
     let r = sources(id).and_then(|s| lire::derniere_reponse(&s.moi()?.fichier, &s.equipe));
     let Some(accord) = repondre::accord_de(id, true) else { return r.unwrap_or_default() };
     crate::suivi::avec(json!({ "demande": "", "texte": "" }), crate::suivi::avec(r.unwrap_or(json!({})), json!({ "accord": accord })))
+}
+static FILS: Mutex<Option<HashMap<String, (u64, Value)>>> = Mutex::new(None); // relu seulement quand le journal a grandi
+/// Le fil de la conversation, et ce que l'agent est en train d'écrire s'il travaille ici. id : le vrai, quand Codex vient de choisir le sien.
+/// ecoute : on peut lui écrire tout de suite. vif : son message en cours, pas encore dans le journal. attente : le tien, qu'il n'a pas encore lu.
+pub fn fil_de(id: &str) -> Value {
+    let id = &repondre::vrai_id(id);
+    let vif = repondre::flux(id); // avant le journal : un message fini entre les deux y sera
+    let lu = sources(id).and_then(|s| {
+        let f = &s.moi()?.fichier;
+        let taille = std::fs::metadata(f).ok()?.len();
+        let connu = crate::suivi::tenir(&FILS).as_ref().and_then(|m| m.get(f)).filter(|v| v.0 == taille).map(|v| v.1.clone());
+        connu.or_else(|| {
+            let r = crate::fil::lire(f, &s.equipe)?;
+            let mut g = crate::suivi::tenir(&FILS);
+            let m = g.get_or_insert_default();
+            if m.len() > 20 { m.clear(); }
+            m.insert(f.clone(), (taille, r.clone()));
+            Some(r)
+        })
+    });
+    let attente = moteur().s().depart(id).and_then(|l| { let l = crate::suivi::tenir(l); if matches!(l.etat.as_str(), "cours" | "file") { l.texte.clone() } else { None } });
+    if lu.is_none() && vif.is_none() && attente.is_none() { return Value::Null; }
+    let mut r = lu.unwrap_or_else(|| json!({ "entrees": [], "avant": false }));
+    let dernier = |k: &str| r["entrees"].l().iter().rev().filter(|e| e["k"] == k).take(3).map(|e| e["texte"].texte()).collect::<Vec<_>>();
+    let ecrit = vif.as_deref().map(socle::js::net).filter(|v| !v.is_empty() && !dernier("dit").iter().any(|d| d == v)).unwrap_or("").to_string();
+    let attente = attente.filter(|a| dernier("moi").first().is_none_or(|d| d != socle::js::net(a)));
+    (r["id"], r["ici"], r["ecoute"], r["vif"]) = (id.as_str().into(), vif.is_some().into(), repondre::ecoute(id).into(), ecrit.into());
+    if let Some(a) = attente { r["attente"] = a.into(); }
+    if let Some(a) = repondre::accord_de(id, true) { r["accord"] = a; }
+    r
 }
 pub fn medias_de(id: &str) -> Value { sources(id).map_or_else(|| json!({ "medias": [], "total": 0 }), |s| medias::medias(&s.journaux, &s.dossiers)) }
 /// L'Explorateur s'ouvre sur le fichier, sans le lancer.

@@ -1,4 +1,4 @@
-//! « Répondre » : ta réponse part dans la conversation de l'agent, sans ouvrir son app. S'il veut dépasser ses limites, il demande ton accord sur sa carte.
+//! « Lancer » et « Répondre » : ta demande part à l'agent sans ouvrir son app, et tu peux lui écrire pendant qu'il travaille. S'il veut dépasser ses limites, il demande ton accord.
 //! L'agent vit avec Open Space, qui lui transmet tes accords : fermer l'app l'arrête. Codex déjà ouvert ailleurs reçoit la réponse par sa file ; Claude, jamais, car les deux copies divergeraient (le serveur le vérifie).
 use crate::depart::{self, Depart, Lien, sans_outils};
 use crate::{mesure, verrou};
@@ -10,9 +10,9 @@ use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::Path;
 use std::process::{Child, Stdio};
-use std::sync::atomic::{AtomicI64, AtomicU32, Ordering::SeqCst};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, Ordering::SeqCst};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::{Arc, LazyLock, Mutex, OnceLock};
 use std::time::Duration;
 
 const DELAI: Duration = Duration::from_secs(60);
@@ -25,11 +25,21 @@ struct Conversation {
     accords: Mutex<Vec<Accord>>,
     vers: Mutex<Option<Sender<Value>>>, // ce qu'on lui dit ; vide quand son entrée est fermée
     enfant: Mutex<Option<Arc<Mutex<Child>>>>,
+    flux: Mutex<String>, // le message qu'il est en train d'écrire, avant qu'il soit dans son journal
+    codex: OnceLock<Arc<Codex>>,
+    ajoute: AtomicBool, // un message est parti depuis sa dernière fin de tour
+    pas: AtomicU32,     // ce que Claude a dit, et ce qu'on lui a écrit
 }
 static EN_COURS: LazyLock<Mutex<HashMap<String, Arc<Conversation>>>> = LazyLock::new(Mutex::default); // id -> son agent
+static RENOMMES: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(Mutex::default); // Codex choisit son numéro : celui du départ -> le vrai
 static NUMERO: LazyLock<AtomicI64> = LazyLock::new(|| AtomicI64::new(maintenant())); // celui d'un accord : jamais le même, même après un redémarrage
 
 pub fn en_vie(l: &Lien) -> bool { verrou(&EN_COURS).values().any(|c| Arc::ptr_eq(&c.l, l)) }
+/// Combien travaillent en ce moment : fermer Open Space les arrêterait.
+pub fn combien() -> usize { verrou(&EN_COURS).len() }
+pub fn vrai_id(id: &str) -> String { verrou(&RENOMMES).get(id).cloned().unwrap_or_else(|| id.into()) }
+/// Ce qu'il est en train d'écrire, peut-être rien ; `None` s'il ne travaille pas ici.
+pub fn flux(id: &str) -> Option<String> { let c = verrou(&EN_COURS).get(id).cloned()?; let s = verrou(&c.flux).clone(); Some(s) }
 /// À la fermeture d'Open Space : arrête les agents, et tout ce qu'ils ont lancé. Sans cet appel, Windows n'arrête que les agents.
 pub fn fermer() {
     let l: Vec<Lien> = verrou(&EN_COURS).values().map(|c| c.l.clone()).collect();
@@ -134,9 +144,10 @@ pub fn trancher(id: &str, cle: &Value, oui: bool) -> bool {
 }
 
 // ---------- Envoi ----------
-/// lien : celui de la conversation ; mode : celui de `en_tete_claude`, ou le bac à sable de Codex ; config : le config.toml de Codex.
+/// neuf : une conversation qui commence, au lieu d'une réponse. lien : celui de la conversation ; mode : celui de `en_tete_claude`, ou le bac à sable de Codex ; config : le config.toml de Codex.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Envoi<'a> {
+    pub neuf: bool,
     pub id: &'a str,
     pub nom: &'a str,
     pub projet: &'a str,
@@ -152,7 +163,16 @@ impl Conversation {
     fn demander(&self, demande: Demande, reference: Value, rendre: impl FnOnce(bool) -> Value + Send + 'static) { verrou(&self.accords).push(Accord { cle: NUMERO.fetch_add(1, SeqCst) + 1, t: maintenant(), demande, rendre: Box::new(rendre), reference }); }
     fn oublier(&self, reference: &Value) { verrou(&self.accords).retain(|a| a.reference != *reference); }
     fn lue(&self) { verrou(&self.l).texte = None; }
-    fn rater(&self, pourquoi: &str) { verrou(&self.l).echec = Some(pas_partie(pourquoi)); }
+    fn rater(&self, pourquoi: &str) { let mut l = verrou(&self.l); l.echec = Some(pas_partie(l.reponse, pourquoi)); }
+    fn ecrit(&self, morceau: &str) { verrou(&self.flux).push_str(morceau); }
+    fn efface(&self) { verrou(&self.flux).clear(); }
+    /// Jamais deux verrous à la fois : le relevé tient celui de l'agent quand il demande ses accords.
+    fn nommer(self: &Arc<Self>, id: String) {
+        verrou(&EN_COURS).insert(id.clone(), self.clone());
+        let ancien = { let mut l = verrou(&self.l); l.connu = true; std::mem::replace(&mut l.id, id.clone()) };
+        verrou(&RENOMMES).insert(ancien.clone(), id);
+        verrou(&EN_COURS).remove(&ancien);
+    }
     /// Claude finit d'abord ce qu'il a laissé tourner ; Codex est arrêté après `force`.
     fn finir(&self, force: Option<Duration>) {
         *verrou(&self.vers) = None;
@@ -166,7 +186,7 @@ impl Conversation {
                 l.etat = "fini".into();
                 if l.texte.is_some() && l.echec.is_none() {
                     let x = depart::derniere_ligne(erreurs, |s| motif!(r"error|erreur|limit|login|denied|not found", "i").test(s));
-                    l.echec = Some(pas_partie(x.as_deref().unwrap_or("l'agent s'est fermé sans rien dire")));
+                    l.echec = Some(pas_partie(l.reponse, x.as_deref().unwrap_or("l'agent s'est fermé sans rien dire")));
                 }
             }
             l.id.clone()
@@ -174,19 +194,39 @@ impl Conversation {
         verrou(&EN_COURS).remove(&id); // en dernier : tant qu'il y est, personne d'autre ne décide de sa fin
     }
 }
-fn pas_partie(pourquoi: &str) -> String { format!("Ta réponse n'est pas partie : {}", court(pourquoi, 180)) }
+fn pas_partie(reponse: bool, pourquoi: &str) -> String { format!("{} : {}", if reponse { "Ta réponse n'est pas partie" } else { "L'agent n'a pas démarré" }, court(pourquoi, 180)) }
+/// Un agent neuf ne modifie que son dossier sans demander ; le reste passe par un accord. Il pose ses questions dans son message, où « Répondre » les attend.
+pub fn arguments(e: &Envoi, n: &str) -> Vec<String> {
+    if e.equipe != "claude" { return std::iter::once("app-server".into()).chain(sans_outils(e.config)).collect(); }
+    let mut r = vec!["-p".to_string(), if e.neuf { "--session-id" } else { "--resume" }.into(), n.into()];
+    if e.neuf { r.push(format!("--name={}", e.nom)); }
+    r.extend(["--input-format", "stream-json", "--output-format", "stream-json", "--include-partial-messages", "--verbose", "--permission-mode", e.mode, "--permission-prompts", "host", "--permission-prompt-tool", "stdio", "--disallowedTools", "AskUserQuestion"].map(String::from));
+    r
+}
+pub fn id_neuf(equipe: &str) -> String { format!("{equipe}:{}", uuid::Uuid::new_v4()) }
+/// Peut-on lui écrire ? Pas avant qu'il ait lu le premier message, ni quand il se ferme.
+fn a_l_ecoute(id: &str) -> Option<Arc<Conversation>> { let c = verrou(&EN_COURS).get(id).cloned()?; let ok = verrou(&c.l).texte.is_none() && verrou(&c.vers).is_some(); ok.then_some(c) }
+pub fn ecoute(id: &str) -> bool { a_l_ecoute(id).is_some() }
+/// Un message pour un agent qui travaille ici : il le lit entre deux gestes. Faux s'il vient de finir.
+pub fn ecrire(id: &str, texte: &str) -> bool {
+    let Some(c) = a_l_ecoute(id) else { return false };
+    c.ajoute.store(true, SeqCst);
+    c.pas.fetch_add(1, SeqCst);
+    if let Some(x) = c.codex.get().cloned() { return x.ajouter(c, texte); }
+    let vers = verrou(&c.vers);
+    vers.as_ref().is_some_and(|v| v.send(message_claude(texte)).is_ok())
+}
 /// `None` si une réponse est déjà en route.
 pub fn envoyer(e: &Envoi, exe: &str, donnees: &Path) -> Option<Lien> {
     let ici = donnees.join("departs");
     if exe.is_empty() || std::fs::create_dir_all(&ici).is_err() { return None; }
     let sortie = ici.join(format!("{}.log", uuid::Uuid::new_v4())).to_string_lossy().into();
-    let l: Lien = Arc::new(Mutex::new(Depart { id: e.id.into(), t: maintenant(), pid: 0, nom: e.nom.into(), projet: e.projet.into(), equipe: e.equipe.into(), dossier: e.dossier.into(), lien: e.lien.into(), sortie, etat: "cours".into(), connu: true, reponse: true, texte: Some(e.texte.into()), ..Depart::default() }));
+    let l: Lien = Arc::new(Mutex::new(Depart { id: e.id.into(), t: maintenant(), pid: 0, nom: e.nom.into(), projet: e.projet.into(), equipe: e.equipe.into(), dossier: e.dossier.into(), lien: e.lien.into(), sortie, etat: "cours".into(), connu: !e.neuf || e.equipe == "claude", reponse: !e.neuf, direct: e.neuf, texte: Some(e.texte.into()), ..Depart::default() }));
     let (vers, a_dire) = channel::<Value>();
-    let c = Arc::new(Conversation { l: l.clone(), accords: Mutex::default(), vers: Mutex::new(Some(vers)), enfant: Mutex::default() });
+    let c = Arc::new(Conversation { l: l.clone(), accords: Mutex::default(), vers: Mutex::new(Some(vers)), enfant: Mutex::default(), flux: Mutex::default(), codex: OnceLock::new(), ajoute: AtomicBool::new(false), pas: AtomicU32::new(0) });
     { let mut m = verrou(&EN_COURS); if m.contains_key(e.id) { return None; } m.insert(e.id.into(), c.clone()); }
     let n = e.id.split_once(':').map_or("", |x| x.1).to_string();
-    let args: Vec<String> = if e.equipe == "claude" { ["-p", "--resume", &n, "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-mode", e.mode, "--permission-prompts", "host", "--permission-prompt-tool", "stdio", "--disallowedTools", "AskUserQuestion"].map(String::from).into() } // il pose ses questions dans son message, où « Répondre » les attend
-        else { std::iter::once("app-server".into()).chain(sans_outils(e.config)).collect() };
+    let args = arguments(e, &n);
     match depart::commande(exe, e.equipe, &args, e.dossier).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn() {
         Ok(p) => { mesure::lier(&p); verrou(&l).pid = p.id(); converser(p, c, a_dire, e, n); }
         Err(x) => c.fermee(&depart::pas_lance(exe, &x)),
@@ -206,7 +246,7 @@ fn converser(mut p: Child, c: Arc<Conversation>, a_dire: Receiver<Value>, e: &En
         if let Some(mut s) = erreur { while let Ok(k @ 1..) = s.read(&mut b) { l.extend_from_slice(&b[..k]); if l.len() > 64_000 { l.drain(..l.len() - 16_000); } } }
         js::fin(&String::from_utf8_lossy(&l), 4000).to_string()
     });
-    let mut recu = if e.equipe == "claude" { parler_claude(c.clone(), e.texte) } else { parler_codex(c.clone(), n, e.texte, e.mode) };
+    let mut recu = if e.equipe == "claude" { parler_claude(c.clone(), e.texte) } else { parler_codex(c.clone(), n, e) };
     std::thread::spawn(move || {
         if let Some(s) = sortie { depart::lignes(s, &mut recu); }
         drop(recu); // plus personne ne répondra à Codex
@@ -217,79 +257,132 @@ fn converser(mut p: Child, c: Arc<Conversation>, a_dire: Receiver<Value>, e: &En
 }
 
 type Recu = Box<dyn FnMut(Value) + Send>;
+fn message_claude(texte: &str) -> Value { json!({ "type": "user", "message": { "role": "user", "content": texte } }) }
 fn parler_claude(c: Arc<Conversation>, texte: &str) -> Recu {
-    c.dire(json!({ "type": "user", "message": { "role": "user", "content": texte } }));
-    Box::new(move |m| match m["type"].s() {
-        "assistant" => c.lue(),
-        "control_request" if m["request"]["subtype"] == "can_use_tool" => {
-            let (r, i) = (m["request_id"].clone(), m["request"].get("input").cloned());
-            c.demander(demande_claude(m["request"]["tool_name"].s(), &m["request"]["input"]), r.clone(), move |oui| {
-                let mut reponse = if oui { json!({ "behavior": "allow" }) } else { json!({ "behavior": "deny", "message": "Refusé par l'utilisateur." }) };
-                if let (true, Some(i)) = (oui, i) { reponse["updatedInput"] = i; }
-                json!({ "type": "control_response", "response": { "subtype": "success", "request_id": r, "response": reponse } })
-            });
+    c.dire(message_claude(texte));
+    Box::new(move |m| {
+        if matches!(m["type"].s(), "stream_event" | "assistant") || m["subtype"] == "init" { c.pas.fetch_add(1, SeqCst); }
+        match m["type"].s() {
+            "stream_event" if m["parent_tool_use_id"].is_null() => { // pas ses sous-agents
+                let e = &m["event"];
+                match e["type"].s() {
+                    "content_block_start" => c.efface(),
+                    "content_block_delta" if e["delta"]["type"] == "text_delta" => c.ecrit(e["delta"]["text"].s()),
+                    _ => {}
+                }
+            }
+            "assistant" => c.lue(),
+            "control_request" if m["request"]["subtype"] == "can_use_tool" => {
+                let (r, i) = (m["request_id"].clone(), m["request"].get("input").cloned());
+                c.demander(demande_claude(m["request"]["tool_name"].s(), &m["request"]["input"]), r.clone(), move |oui| {
+                    let mut reponse = if oui { json!({ "behavior": "allow" }) } else { json!({ "behavior": "deny", "message": "Refusé par l'utilisateur." }) };
+                    if let (true, Some(i)) = (oui, i) { reponse["updatedInput"] = i; }
+                    json!({ "type": "control_response", "response": { "subtype": "success", "request_id": r, "response": reponse } })
+                });
+            }
+            "control_cancel_request" => c.oublier(&m["request_id"]),
+            "result" => {
+                if m["subtype"] != "success" && verrou(&c.l).texte.is_some() {
+                    let e = m["errors"].l().iter().map(Lire::texte).collect::<Vec<_>>().join(" ");
+                    c.rater(&if !e.is_empty() { e } else if m["result"].vrai() { m["result"].texte() } else { m["subtype"].texte() });
+                } else { c.lue(); }
+                if !c.ajoute.swap(false, SeqCst) { return c.finir(None); }
+                let (t, c) = (c.pas.load(SeqCst), c.clone()); // ton message est peut-être arrivé après sa fin : il recommence aussitôt
+                std::thread::spawn(move || { std::thread::sleep(Duration::from_secs(3)); if t == c.pas.load(SeqCst) { c.finir(None); } });
+            }
+            _ => {}
         }
-        "control_cancel_request" => c.oublier(&m["request_id"]),
-        "result" => {
-            if m["subtype"] != "success" && verrou(&c.l).texte.is_some() {
-                let e = m["errors"].l().iter().map(Lire::texte).collect::<Vec<_>>().join(" ");
-                c.rater(&if !e.is_empty() { e } else if m["result"].vrai() { m["result"].texte() } else { m["subtype"].texte() });
-            } else { c.lue(); }
-            c.finir(None);
-        }
-        _ => {}
     })
 }
 
 const FORCE: Option<Duration> = Some(Duration::from_secs(10));
-type Attente = Arc<Mutex<Option<HashMap<i64, Sender<Result<(), String>>>>>>; // `None` quand Codex s'est fermé
+type Reponse = Result<Value, String>;
+/// Ce qu'il faut pour lui parler à tout moment.
+struct Codex {
+    attente: Mutex<Option<HashMap<i64, Sender<Reponse>>>>, // `None` quand Codex s'est fermé
+    numero: AtomicI64,
+    fil: Mutex<String>,  // vide tant qu'il n'a pas choisi son numéro
+    tour: Mutex<String>, // celui qui tourne, ou vide
+    tours: AtomicU32,    // les départs de tour et les messages ajoutés : une fin n'est sûre que si rien n'a suivi
+}
 /// Abandonne l'attente quand la lecture s'arrête : ce qui attendait une réponse n'en aura plus.
-struct Reponses(Attente);
-impl Drop for Reponses { fn drop(&mut self) { *verrou(&self.0) = None; } }
+struct Reponses(Arc<Codex>);
+impl Drop for Reponses { fn drop(&mut self) { *verrou(&self.0.attente) = None; } }
+fn entree(texte: &str) -> Value { json!([{ "type": "text", "text": texte, "text_elements": [] }]) }
 
-/// `Err(None)` : Codex s'est fermé, sa fin dira pourquoi.
-fn appeler(c: &Conversation, attente: &Attente, n: &mut i64, methode: &str, params: Value) -> Result<(), Option<String>> {
-    *n += 1;
-    let (ok, recu) = channel();
-    verrou(attente).as_mut().ok_or(None)?.insert(*n, ok);
-    c.dire(json!({ "id": *n, "method": methode, "params": params }));
-    match recu.recv_timeout(DELAI) {
-        Ok(r) => r.map_err(Some),
-        Err(RecvTimeoutError::Timeout) => { if let Some(l) = verrou(attente).as_mut() { l.remove(n); } Err(Some("Codex ne répond pas".into())) }
-        Err(RecvTimeoutError::Disconnected) => Err(None),
+impl Codex {
+    /// `Err(None)` : Codex s'est fermé, sa fin dira pourquoi.
+    fn appeler(&self, c: &Conversation, methode: &str, params: Value) -> Result<Value, Option<String>> {
+        let n = self.numero.fetch_add(1, SeqCst) + 1;
+        let (ok, recu) = channel();
+        verrou(&self.attente).as_mut().ok_or(None)?.insert(n, ok);
+        c.dire(json!({ "id": n, "method": methode, "params": params }));
+        match recu.recv_timeout(DELAI) {
+            Ok(r) => r.map_err(Some),
+            Err(RecvTimeoutError::Timeout) => { if let Some(l) = verrou(&self.attente).as_mut() { l.remove(&n); } Err(Some("Codex ne répond pas".into())) }
+            Err(RecvTimeoutError::Disconnected) => Err(None),
+        }
+    }
+    /// « user » : sans lui, le relecteur automatique de Codex donne les accords à ta place.
+    fn commencer(&self, c: &Arc<Conversation>, e: &Premier) -> Result<(), Option<String>> {
+        self.appeler(c, "initialize", json!({ "clientInfo": { "name": "open-space", "title": "Open Space", "version": "1" }, "capabilities": { "experimentalApi": true } }))?;
+        c.dire(json!({ "method": "initialized" }));
+        if e.neuf {
+            let r = self.appeler(c, "thread/start", json!({ "cwd": e.dossier, "sandbox": e.mode, "approvalPolicy": "on-request", "approvalsReviewer": "user" }))?;
+            let n = r["thread"]["id"].texte();
+            if n.is_empty() { return Err(Some("Codex n'a pas ouvert de conversation".into())); }
+            *verrou(&self.fil) = n.clone();
+            c.nommer(format!("codex:{n}"));
+        } else {
+            let fil = verrou(&self.fil).clone();
+            if let Err(x) = self.appeler(c, "thread/resume", json!({ "threadId": fil, "sandbox": e.mode, "approvalPolicy": "on-request", "approvalsReviewer": "user", "excludeTurns": true })) {
+                if !x.as_deref().is_some_and(|m| motif!(r"active writer", "i").test(m)) { return Err(x); }
+                self.appeler(c, "thread/queue/add", json!({ "threadId": fil, "clientUserMessageId": uuid::Uuid::new_v4().to_string(), "input": entree(&e.texte) }))?; // ouverte ailleurs : elle partira de là-bas
+                { let mut l = verrou(&c.l); l.etat = "file".into(); l.texte = None; }
+                c.finir(FORCE);
+                return Ok(());
+            }
+        }
+        self.tour_neuf(c, &e.texte)?;
+        c.lue();
+        Ok(())
+    }
+    fn tour_neuf(&self, c: &Conversation, texte: &str) -> Result<Value, Option<String>> { let fil = verrou(&self.fil).clone(); self.appeler(c, "turn/start", json!({ "threadId": fil, "input": entree(texte) })) }
+    /// Dans le tour en cours, sinon dans un nouveau : il a pu finir entre-temps.
+    fn ajouter(self: Arc<Self>, c: Arc<Conversation>, texte: &str) -> bool {
+        self.tours.fetch_add(1, SeqCst); // d'abord : la fin en attente est annulée
+        if verrou(&c.vers).is_none() { return false; }
+        let texte = texte.to_string();
+        std::thread::spawn(move || {
+            let (fil, tour) = (verrou(&self.fil).clone(), verrou(&self.tour).clone());
+            let ajoute = !tour.is_empty() && self.appeler(&c, "turn/steer", json!({ "threadId": fil, "expectedTurnId": tour, "input": entree(&texte) })).is_ok();
+            if ajoute { return; }
+            if let Err(e) = self.tour_neuf(&c, &texte) {
+                verrou(&c.l).echec = Some(format!("Ton dernier message n'est pas parti : {}", court(e.as_deref().unwrap_or("Codex s'est fermé"), 180)));
+                c.finir(FORCE);
+            }
+        });
+        true
     }
 }
-fn envoyer_a_codex(c: &Conversation, attente: &Attente, fil: &str, texte: &str, mode: &str) -> Result<(), Option<String>> {
-    let (mut n, input) = (0, json!([{ "type": "text", "text": texte, "text_elements": [] }]));
-    let mut demander = |methode: &str, params| appeler(c, attente, &mut n, methode, params);
-    demander("initialize", json!({ "clientInfo": { "name": "open-space", "title": "Open Space", "version": "1" }, "capabilities": { "experimentalApi": true } }))?;
-    c.dire(json!({ "method": "initialized" }));
-    if let Err(e) = demander("thread/resume", json!({ "threadId": fil, "sandbox": mode, "approvalPolicy": "on-request", "excludeTurns": true })) {
-        if !e.as_deref().is_some_and(|m| motif!(r"active writer", "i").test(m)) { return Err(e); }
-        demander("thread/queue/add", json!({ "threadId": fil, "clientUserMessageId": uuid::Uuid::new_v4().to_string(), "input": input }))?; // ouverte ailleurs : elle partira de là-bas
-        { let mut l = verrou(&c.l); l.etat = "file".into(); l.texte = None; }
-        c.finir(FORCE);
-        return Ok(());
-    }
-    demander("turn/start", json!({ "threadId": fil, "input": input }))?;
-    c.lue();
-    Ok(())
-}
-fn parler_codex(c: Arc<Conversation>, fil: String, texte: &str, mode: &str) -> Recu {
-    let attente: Attente = Arc::new(Mutex::new(Some(HashMap::new())));
+struct Premier { neuf: bool, dossier: String, texte: String, mode: String }
+fn parler_codex(c: Arc<Conversation>, fil: String, e: &Envoi) -> Recu {
+    let x = Arc::new(Codex { attente: Mutex::new(Some(HashMap::new())), numero: AtomicI64::new(0), fil: Mutex::new(if e.neuf { String::new() } else { fil }), tour: Mutex::default(), tours: AtomicU32::new(0) });
+    let _ = c.codex.set(x.clone());
     {
-        let (c, attente, fil, texte, mode) = (c.clone(), attente.clone(), fil.clone(), texte.to_string(), mode.to_string());
-        std::thread::spawn(move || if let Err(Some(e)) = envoyer_a_codex(&c, &attente, &fil, &texte, &mode) { c.rater(&e); c.finir(FORCE); });
+        let (c, x, e) = (c.clone(), x.clone(), Premier { neuf: e.neuf, dossier: e.dossier.into(), texte: e.texte.into(), mode: e.mode.into() });
+        std::thread::spawn(move || if let Err(Some(p)) = x.commencer(&c, &e) { c.rater(&p); c.finir(FORCE); });
     }
-    let (reponses, mut objets, tours) = (Reponses(attente), HashMap::<String, Value>::new(), Arc::new(AtomicU32::new(0)));
+    let (reponses, mut objets) = (Reponses(x), HashMap::<String, Value>::new());
     Box::new(move |m| {
+        let x = &reponses.0;
         let (methode, p) = (m["method"].s(), &m["params"]);
         if let Some(id) = m.get("id").cloned() {
             let i = id.clone();
             match methode {
                 "" => {
-                    let a = id.as_i64().and_then(|id| verrou(&reponses.0).as_mut()?.remove(&id));
-                    if let Some(a) = a { let _ = a.send(if m["error"].vrai() { Err(m["error"]["message"].texte()) } else { Ok(()) }); }
+                    let a = id.as_i64().and_then(|id| verrou(&x.attente).as_mut()?.remove(&id));
+                    if let Some(a) = a { let _ = a.send(if m["error"].vrai() { Err(m["error"]["message"].texte()) } else { Ok(m["result"].clone()) }); }
                 }
                 "item/commandExecution/requestApproval" | "item/fileChange/requestApproval" => c.demander(demande_codex(methode, p, objets.get(p["itemId"].s()).unwrap_or(&Value::Null)), id, move |oui| json!({ "id": i, "result": { "decision": if oui { "accept" } else { "decline" } } })),
                 "item/permissions/requestApproval" => { let droits = p["permissions"].clone(); c.demander(demande_codex(methode, p, &Value::Null), id, move |oui| json!({ "id": i, "result": { "permissions": if oui { droits } else { json!({}) }, "scope": "turn" } })) }
@@ -299,14 +392,16 @@ fn parler_codex(c: Arc<Conversation>, fil: String, texte: &str, mode: &str) -> R
             return;
         }
         if methode == "serverRequest/resolved" { c.oublier(&p["requestId"]); }
-        if p["threadId"] != fil.as_str() { return; } // un sous-agent
+        if p["threadId"] != verrou(&x.fil).as_str() { return; } // un sous-agent
         match methode {
-            "item/started" if p["item"]["type"] == "fileChange" => { objets.insert(p["item"]["id"].s().into(), p["item"].clone()); }
-            "turn/started" => { tours.fetch_add(1, SeqCst); }
+            "item/started" => { c.efface(); if p["item"]["type"] == "fileChange" { objets.insert(p["item"]["id"].s().into(), p["item"].clone()); } }
+            "item/agentMessage/delta" => c.ecrit(p["delta"].s()),
+            "turn/started" => { *verrou(&x.tour) = p["turn"]["id"].texte(); x.tours.fetch_add(1, SeqCst); }
             "turn/completed" => {
+                verrou(&x.tour).clear();
                 if p["turn"]["status"] == "failed" { let e = &p["turn"]["error"]["message"]; verrou(&c.l).echec = Some(court(&if e.vrai() { e.texte() } else { "Codex s'est arrêté sur une erreur.".into() }, 220)); }
-                let (t, tours, c) = (tours.load(SeqCst), tours.clone(), c.clone());
-                std::thread::spawn(move || { std::thread::sleep(Duration::from_millis(1500)); if t == tours.load(SeqCst) { c.finir(FORCE); } }); // un objectif en cours peut relancer un tour aussitôt
+                let (t, x, c) = (x.tours.load(SeqCst), x.clone(), c.clone());
+                std::thread::spawn(move || { std::thread::sleep(Duration::from_millis(1500)); if t == x.tours.load(SeqCst) { c.finir(FORCE); } }); // un objectif en cours peut relancer un tour aussitôt
             }
             _ => {}
         }

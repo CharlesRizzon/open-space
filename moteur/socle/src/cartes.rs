@@ -1,0 +1,27 @@
+//! Les cartes à boutons par lesquelles un agent te demande quelque chose, dans l'app Claude et dans celle de Codex.
+use crate::js::{Lire, net};
+use crate::motif;
+use serde_json::Value;
+
+/// La question d'une boîte de l'app Claude : `{ ask, actions }`, écrite par l'agent (`wrap_up`) ou par l'app sous sa réponse (`answerBox`).
+/// Sans bouton, ce n'est pas une carte ; et proposer seulement d'archiver, c'est dire que tout est fini.
+pub fn boite(v: &Value) -> Option<String> {
+    let q = v["ask"].s();
+    (!net(q).is_empty() && v["actions"].l().iter().any(|a| a["action"] != "archive")).then(|| net(q).into())
+}
+pub fn est_boite(outil: &str) -> bool { outil.ends_with("__wrap_up") }
+/// L'app n'a pas pu dessiner la boîte demandée.
+pub fn pas_montree(rendu: &Value) -> bool {
+    let t = rendu["content"].as_str().unwrap_or_else(|| rendu["content"].l().first().map_or("", |b| b["text"].s()));
+    rendu["is_error"].vrai() || motif!("^Not shown|draws no box").test(t)
+}
+
+/// La carte de Codex n'arrête pas son travail : l'outil rend la main aussitôt, et ta réponse arrive plus tard, dans un message qui cite son numéro.
+pub fn sans_attendre(outil: &str) -> bool { outil.contains("request_user_input_async") }
+pub fn acceptee(rendu: &Value) -> bool { motif!(r#""accepted"\s*:\s*true"#).test(&rendu["output"].texte()) }
+/// Un message qui répond à des cartes, sans rien dire d'autre.
+pub fn est_reponse(texte: &str) -> bool { texte.trim_start().starts_with("<send_user_message_question_reply>") }
+/// Les questions posées, avec leurs choix : `{ questions: [{ question ou title, options }] }`.
+pub fn questions(v: &Value) -> Vec<(String, Vec<Value>)> {
+    v["questions"].l().iter().map(|q| (net(&if q["question"].vrai() { &q["question"] } else { &q["title"] }.texte()).into(), q["options"].l().to_vec())).collect()
+}

@@ -1,7 +1,9 @@
 //! Le moteur d'Open Space : un petit serveur local, en lecture seule sur tes traces.
 //! Il lit ce que Claude, Codex et Antigravity laissent sur le disque et l'expose à la page.
 mod agents;
+mod boites;
 mod fiches;
+mod fil;
 mod gestes;
 mod http;
 mod journaux;
@@ -32,7 +34,7 @@ pub fn maj() -> &'static MiseAJour {
     });
     &M
 }
-/// Ceux qu'il a lancés pour toi s'arrêtent avec lui, sauf les agents partis d'ici.
+/// Ce qu'il a lancé pour toi s'arrête avec lui, agents compris.
 fn fermer(code: i32) -> ! {
     machine::repondre::fermer();
     fiche::relance::arreter();
@@ -70,6 +72,14 @@ fn main() {
                     m.relever();
                     m.annoncer(t);
                 });
+            }
+        });
+        thread::spawn(|| { // l'app prévient avant de se fermer s'il reste des agents
+            let mut vus = 0;
+            loop {
+                let n = machine::repondre::combien();
+                if n != vus { vus = n; dire(&format!("VIVANTS {n}")); }
+                thread::sleep(Duration::from_millis(500));
             }
         });
         thread::spawn(|| { // l'app transmet les clics sur les notifications, et sa fermeture

@@ -42,6 +42,18 @@ fn une_question_posee_par_un_outil_se_lit_avec_ses_choix_jusqu_a_la_reponse() {
     assert_eq!(claude(&[moi("Va"), dit(&[outil("p", "ExitPlanMode", json!({ "plan": "# Plan" }))])]), deux("Va", "# Plan"));
 }
 #[test]
+fn les_cartes_a_boutons_se_lisent_apres_le_message() {
+    let b = |i: Value| outil("w", "mcp__ccd_turn__wrap_up", i);
+    let l = [moi("Va"), dit(&[b(json!({ "recap": "Prêt.", "ask": "Je publie ?", "actions": [{ "label": "Oui" }, { "action": "commit" }] }))]), rendu("w", "Shown in the next-step box."), t("Prêt.")];
+    assert_eq!(claude(&l), deux("Va", "Prêt.\n\n**Je publie ?**\n- Oui"));
+    assert_eq!(claude(&[moi("Va"), dit(&[b(json!({ "recap": "Prêt." }))]), t("Prêt.")]), deux("Va", "Prêt."));
+    let m = |role: &str, text: &str| json!({ "payload": { "type": "message", "role": role, "content": [{ "text": text }] } });
+    let mut c = vec![m("user", "Va"), json!({ "payload": { "type": "function_call", "name": "request_user_input_async", "call_id": "c1", "arguments": "{\"questions\":[{\"title\":\"A ou B ?\",\"options\":[\"A\",\"B\"]}]}" } }), json!({ "payload": { "type": "function_call_output", "call_id": "c1", "output": "{\"accepted\":true}" } }), m("assistant", "Je continue.")];
+    assert_eq!(lire(&c, "codex"), deux("Va", "Je continue.\n\n**A ou B ?**\n- A\n- B"));
+    c.push(m("user", "<send_user_message_question_reply>\n[{\"questionItemId\":\"c1\"}]\n</send_user_message_question_reply>"));
+    assert_eq!(lire(&c, "codex"), deux("Va", "Je continue."));
+}
+#[test]
 fn codex_et_antigravity() {
     let m = |role: &str, text: &str| json!({ "type": "response_item", "payload": { "type": "message", "role": role, "content": [{ "text": text }] } });
     assert_eq!(lire(&[m("user", "Fais-le"), m("user", "# AGENTS.md instructions"), m("user", "<environment_context>x</environment_context>"), m("assistant", "Je lis."), m("assistant", "Fait.")], "codex"), deux("Fais-le", "Fait."));

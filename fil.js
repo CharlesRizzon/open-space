@@ -1,0 +1,67 @@
+'use strict';
+// « Suivre » : la conversation d'un agent en direct, dans la fenêtre de « Lire ». Ce qu'il écrit, ses commandes, ses fichiers ; tes accords et tes messages partent d'ici.
+// Un agent lancé d'ici se suit mot à mot, et on peut lui écrire pendant qu'il travaille. Les autres se suivent par leur journal, en lecture seule. Son moteur : moteur/src/fil.rs.
+let filDe = '', filVu = null, filN = 0, filEchos = [], filGestes = '', suiteFil = ''; // filDe : la conversation suivie, ou rien ; filEchos : tes messages pas encore dans son journal ; suiteFil : l'agent qui vient de partir
+const filDessine = [], filTete = elt('p', 'i-note'), filListe = elt('div', 'f-fil'), filFin = elt('div', 'f-fin'); let filFinVue = ''; // filDessine : la clé de chaque ligne à l'écran, pour ne redessiner que la suite
+
+function ligneFil(e) {
+  if (e.k === 'moi') return elt('div', 'f-moi', e.texte);
+  if (e.k === 'dit') return elt('div', 'f-dit' + (e.etat === 'rate' ? ' rate' : ''), ...miseEnForme(e.texte));
+  const etat = { cours: 'en cours', rate: 'raté' }[e.etat], tete = [elt('span', '', e.texte), etat && elt('small', '', etat)], k = 'f-fait ' + (e.etat || '');
+  return e.detail && e.detail !== e.texte ? elt('details', k, elt('summary', '', ...tete), elt('pre', '', e.detail)) : elt('p', k, ...tete);
+}
+function dessinerFil() {
+  const f = filVu, q = lesTaches.find(q => q.id === filDe), a = derniers.find(a => a.id === filDe), bas = lectureCorps.scrollHeight - lectureCorps.scrollTop - lectureCorps.clientHeight < 60, actif = f.ici || a && a.etat !== 'pause';
+  const dits = f.entrees.filter(e => e.k === 'moi').slice(-8).map(e => e.texte.trim()); filEchos = filEchos.filter(t => !dits.includes(t));
+  parId('i-info').replaceChildren(elt('span', 'proj', a?.projet || q?.projet || ''), ` · ${nomIA(filDe.split(':')[0])} · ${f.accord ? 'Attend ton accord' : actif ? a?.action || 'Démarre' : q ? `${q.panne ? panneDe(q) : q.type === 'question' ? 'Te demande' : 'Fini'} · ${passe(heure() - q.t)}` : 'En pause'}`);
+  if (a?.nom || q?.nom) parId('i-titre').textContent = a?.nom || q.nom;
+  filTete.hidden = !f.avant; filTete.textContent = 'Le début est dans son app.';
+  const cles = f.entrees.map(e => JSON.stringify(e)); let n = 0; while (n < cles.length && cles[n] === filDessine[n]) n++;
+  if (n < filDessine.length || n < cles.length) {
+    const ouverts = [...filListe.children].slice(n).map(x => !!x.open); while (filListe.children.length > n) filListe.lastChild.remove(); // un détail déplié le reste quand la commande finit
+    filListe.append(...f.entrees.slice(n).map((e, i) => { const x = ligneFil(e); if (ouverts[i] && x.tagName === 'DETAILS') x.open = true; return x; })); filDessine.splice(0, Infinity, ...cles);
+  }
+  const attente = [...new Set([f.attente, ...filEchos].filter(Boolean))], fin = JSON.stringify([f.vif, attente, f.accord?.cle, !actif && q?.panne && q.texte, !cles.length && !attente.length && !f.vif]);
+  if (fin !== filFinVue) {
+    filFinVue = fin; filFin.replaceChildren(...(f.vif ? [elt('div', 'f-dit vif', ...miseEnForme(f.vif))] : []), ...attente.map(t => elt('div', 'f-moi attente', t)), ...(f.accord ? [elt('p', 'i-accord', f.accord.titre), elt('pre', '', f.accord.detail)] : []), ...(!actif && q?.panne ? [elt('p', 'f-panne', q.texte)] : []), ...(!cles.length && !attente.length && !f.vif ? [elt('p', 'i-note', 'Rien à montrer pour le moment.')] : []));
+  }
+  if (bas) lectureCorps.scrollTop = lectureCorps.scrollHeight;
+  if (!actif && q?.panne && !champReponse.value && (q.brouillon || filEchos.length)) { champReponse.value = q.brouillon || filEchos.join('\n\n'); filEchos = []; } // pas parti : ton texte revient dans le champ
+  const g = JSON.stringify(gestesFil(q)); if (g !== filGestes) { filGestes = g; dessinerGestes(); } suivreReponse();
+}
+function gestesFil(q) { // les boutons sous le fil
+  const a = derniers.find(a => a.id === filDe), arret = (filVu?.ici || a?.arretable) && ['arreter', 'Arrêter'];
+  if (filVu?.accord) return [['accepter', 'Accepter', filVu.accord.cle], ['refuser', 'Refuser', filVu.accord.cle], arret].filter(Boolean);
+  if (filVu?.ici) return [arret]; if (q) return gestesDe(q).filter(([g]) => g !== 'lire'); return [a?.ouvrable && ['ouvrir', motOuvrir(a.equipe)], arret].filter(Boolean);
+}
+async function suivreAgent(id) {
+  id = ligneDe(id, derniers); const a = derniers.find(a => a.id === id), q = lesTaches.find(q => q.id === id), n = ++filN; lectureN++;
+  Object.assign(lecture.dataset, { fil: '1' }); filDe = lue = id; filVu = null; filEchos = []; filGestes = filFinVue = ''; filDessine.length = 0; filListe.replaceChildren(); filFin.replaceChildren(); lectureTard = false; filTete.hidden = false; filTete.textContent = 'Lecture…';
+  lecture.style.setProperty('--projet', nuance(teinte((a || q)?.projet || ''))); parId('i-titre').textContent = (a || q)?.nom || 'Nouvel agent'; parId('i-info').textContent = ''; parId('i-demande').hidden = true; lectureCorps.replaceChildren(filTete, filListe, filFin); lectureGestes.hidden = true;
+  if (!lecture.open) lecture.showModal(); poserReponse(id); let premier = true, rates = 0;
+  while (n === filN && lecture.open) {
+    let r; try { const x = DEMO ? null : await fetch('/api/fil?id=' + encodeURIComponent(filDe), { signal: AbortSignal.timeout(15000) }); r = DEMO ? filDemo(filDe) : x.ok ? await x.json() : null; } catch { r = null; }
+    if (n !== filN || !lecture.open) return;
+    if (r) {
+      const finit = filVu?.ici && !r.ici; rates = 0; if (r.id !== filDe) filDe = lue = reponseA = r.id; // Codex vient de choisir son numéro
+      filVu = r; dessinerFil(); if (premier) { lectureCorps.scrollTop = lectureCorps.scrollHeight; if (document.activeElement !== champReponse) (zoneReponse.hidden ? lectureCorps : champReponse).focus({ preventScroll: true }); } premier = false;
+      if (finit && !DEMO) fetch('/api/agents').then(r => r.json()).then(recevoir).catch(() => {}); // sa carte arrive sans attendre le prochain relevé
+    } else if (premier && ++rates > 2) { if (q) { lireReponse(id); return; } filTete.textContent = "Cette conversation n'a pas pu être lue. Ouvre-la dans son app."; }
+    await new Promise(r => setTimeout(r, document.hidden ? 4000 : filVu?.ici || derniers.find(a => a.id === filDe)?.etat === 'travail' ? 600 : 2000));
+  }
+}
+const quitterFil = () => { filN++; filDe = ''; filVu = null; delete lecture.dataset.fil; };
+function envoyeDuFil(texte) { filEchos.push(texte); if (filVu) dessinerFil(); lectureCorps.scrollTop = lectureCorps.scrollHeight; }
+// Après un départ d'ici, sa conversation s'ouvre. Vrai si un agent est bien parti.
+function suivreDepart() { const id = suiteFil; suiteFil = ''; if (id) suivreAgent(id); return !!id; }
+
+// ---------- Démo ----------
+let filDemoT = 0;
+function filDemo(id) {
+  const a = derniers.find(a => a.id === id), ici = !!a && a.etat !== 'pause'; filDemoT ||= Date.now(); const mots = 'Le menu de pause répond au clavier. Je vérifie maintenant la **manette**, puis je relance les essais.'.split(' '), n = Math.floor((Date.now() - filDemoT) / 220) % (mots.length + 12);
+  return { id, avant: false, ici, ecoute: ici, vif: ici ? mots.slice(0, n).join(' ') : '', entrees: [
+    { k: 'moi', texte: 'Ajoute un menu de pause, avec la manette et le clavier. Garde la musique pendant la pause.' }, { k: 'dit', texte: 'Je regarde comment les menus sont faits aujourd\'hui.' },
+    { k: 'fait', genre: 'lit', texte: 'Lit menu.js', detail: 'C:\\Projets\\jeu\\src\\menu.js', etat: '' }, { k: 'fait', genre: 'code', texte: 'Écrit pause.js', detail: 'C:\\Projets\\jeu\\src\\pause.js\n\n- const pause = false;\n+ let pause = false;\n+ function basculer() { pause = !pause; musique.volume = pause ? 0.4 : 1; }', etat: '' },
+    { k: 'fait', genre: 'terminal', texte: 'Lance les essais du menu', detail: 'npm test -- menu', etat: 'rate' }, { k: 'dit', texte: 'Un essai échoue : `Échap` était déjà pris par la carte. Je corrige.' }, { k: 'moi', texte: 'Pense aussi au bouton Start' },
+    { k: 'fait', genre: 'terminal', texte: 'Relance les essais', detail: 'npm test', etat: ici ? 'cours' : '' }] };
+}

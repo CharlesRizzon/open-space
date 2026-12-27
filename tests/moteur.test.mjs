@@ -9,16 +9,18 @@ import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as dormir } from 'node:timers/promises';
 import { MOTEUR } from './lancer.mjs';
 
-const D = fs.mkdtempSync(path.join(os.tmpdir(), 'open-space-')), claude = path.join(D, 'claude'), codex = path.join(D, 'codex'), donnees = path.join(D, 'donnees'), projet = path.join(D, 'x'), procs = [];
-for (const d of [path.join(claude, 'sessions'), path.join(claude, 'projects', 'p'), codex, donnees]) fs.mkdirSync(d, { recursive: true });
+const D = fs.mkdtempSync(path.join(os.tmpdir(), 'open-space-')), claude = path.join(D, 'claude'), codex = path.join(D, 'codex'), appli = path.join(D, 'appdata'), boites = path.join(appli, 'Claude', 'claude-code-sessions', 'compte', 'orga'), donnees = path.join(D, 'donnees'), projet = path.join(D, 'x'), procs = [];
+for (const d of [path.join(claude, 'sessions'), path.join(claude, 'projects', 'p'), codex, donnees, boites]) fs.mkdirSync(d, { recursive: true });
 const h = (s = 0) => new Date(Date.now() - s * 1000).toISOString(), ecrire = (f, l) => fs.writeFileSync(f, l.map(x => JSON.stringify(x) + '\n').join('')), journal = id => path.join(claude, 'projects', 'p', id + '.jsonl');
 const vivant = () => { const p = spawn(process.execPath, ['-e', 'setInterval(()=>{},1e9)'], { stdio: 'ignore' }); procs.push(p); return p; };
 const session = (id, p, status) => fs.writeFileSync(path.join(claude, 'sessions', p.pid + '.json'), JSON.stringify({ pid: p.pid, sessionId: id, cwd: projet, name: id, status, startedAt: Date.now(), statusUpdatedAt: Date.now(), entrypoint: 'claude-desktop', hostSessionId: 'local_' + id }));
 const moi = (texte, s) => ({ type: 'user', timestamp: h(s), message: { role: 'user', content: texte } }), dit = (texte, s, stop = 'end_turn', x = {}) => ({ type: 'assistant', timestamp: h(s), message: { model: 'claude-x', stop_reason: stop, content: [{ type: 'text', text: texte }] }, ...x }), outil = s => ({ type: 'assistant', timestamp: h(s), message: { model: 'claude-x', stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 't', name: 'Bash', input: { description: 'Teste' } }] } });
 
+const boite = (id, ask, apres = id) => fs.writeFileSync(path.join(boites, `local_${id}.json`), JSON.stringify({ answerBox: { afterUuid: apres, ask, actions: [{ label: 'Oui' }, { label: 'Non' }] } })); // les boutons que l'app Claude dessine sous une réponse
+
 let moteur, port, notifs = [];
 async function demarrer() {
-  notifs = []; port = 0; moteur = spawn(...MOTEUR, { cwd: path.join(import.meta.dirname, '..'), env: { ...process.env, BUREAU_NODE: process.execPath, BUREAU_APP: '1', BUREAU_DONNEES: donnees, CLAUDE_CONFIG_DIR: claude, CODEX_HOME: codex, BUREAU_ANTIGRAVITY: path.join(D, 'gemini', 'antigravity') }, stdio: ['pipe', 'pipe', 'inherit'] }); procs.push(moteur);
+  notifs = []; port = 0; moteur = spawn(...MOTEUR, { cwd: path.join(import.meta.dirname, '..'), env: { ...process.env, BUREAU_NODE: process.execPath, BUREAU_APP: '1', BUREAU_DONNEES: donnees, APPDATA: appli, CLAUDE_CONFIG_DIR: claude, CODEX_HOME: codex, BUREAU_ANTIGRAVITY: path.join(D, 'gemini', 'antigravity') }, stdio: ['pipe', 'pipe', 'inherit'] }); procs.push(moteur);
   let r = ''; moteur.stdout.setEncoding('utf8').on('data', d => { r += d; const l = r.split('\n'); r = l.pop(); for (const x of l) if (x.startsWith('PORT ')) port = +x.slice(5); else if (x.startsWith('NOTIF ')) notifs.push(JSON.parse(x.slice(6))); });
   while (!port) await dormir(50);
 }
@@ -36,14 +38,22 @@ test('le moteur distingue fin, interruption, erreur et arrêt brutal', { timeout
   cx('cx-interrompu', [debut(60), message(50), [40, { type: 'turn_aborted', reason: 'interrupted' }]]);
   cx('cx-coupe', [debut(60), message(50), [40, { type: 'turn_aborted', reason: 'budget_limited' }]]);
   cx('cx-muet', [debut(2400), message(2300)]);
-  cx('cx-fini', [debut(60), message(50), [40, { type: 'task_complete' }]]); base.close();
+  cx('cx-fini', [debut(60), message(50), [40, { type: 'task_complete' }]]);
+  // une carte de Codex n'arrête pas son travail : elle compte jusqu'à ta réponse, même une fois le tour fini
+  const carte = (s, n) => [[s, { type: 'function_call', name: 'request_user_input_async', call_id: n, arguments: JSON.stringify({ questions: [{ title: `Carte ${n} ?`, options: ['A', 'B'] }] }) }], [s, { type: 'function_call_output', call_id: n, output: '{"accepted":true}' }]], reponse = (s, n) => [s, { type: 'message', role: 'user', content: [{ text: `<send_user_message_question_reply>\n[{"questionItemId":"${n}"}]\n</send_user_message_question_reply>` }] }];
+  cx('cx-carte', [debut(60), ...carte(50, 'c1'), message(5)]); cx('cx-carte-fin', [debut(60), ...carte(50, 'c1'), message(45), [40, { type: 'task_complete' }]]);
+  cx('cx-repondu', [debut(60), ...carte(50, 'c1'), reponse(45, 'c1'), message(44), [40, { type: 'task_complete' }]]); cx('cx-texte', [debut(60), [50, { type: 'message', role: 'assistant', content: [{ text: 'Je publie ?' }] }], [40, { type: 'task_complete' }]]); base.close();
   // Claude
   const a = vivant(), b = vivant(), c = vivant(), d = vivant(), e = vivant();
   ecrire(journal('erreur'), [moi('Vas-y', 60), dit('Failed to authenticate: OAuth session expired.', 50, 'stop_sequence', { isApiErrorMessage: true })]); session('erreur', a, 'idle');
   ecrire(journal('stoppe'), [moi('Vas-y', 60), dit('Je commence.', 50, 'tool_use'), moi('[Request interrupted by user]', 40)]); session('stoppe', b, 'idle');
   ecrire(journal('plante'), [moi('Vas-y', 60), outil(30)]); session('plante', c, 'busy');
   ecrire(journal('ferme'), [moi('Vas-y', 60), outil(50)]); session('ferme', d, 'busy');
-  ecrire(journal('question'), [moi('Vas-y', 60), dit('Je publie ?', 50)]); session('question', e, 'idle');
+  ecrire(journal('question'), [moi('Vas-y', 60), dit('Je publie ?', 50, 'end_turn', { uuid: 'question' })]); session('question', e, 'idle'); boite('question', 'Je publie la version ?');
+  // la même question sans boutons : la tâche est finie. Des boutons d'avant sa dernière réponse, ou qui viennent d'arriver, ne trompent pas
+  for (const [id, s] of [['sans-boutons', 50], ['vieux-boutons', 50], ['bientot', 0]]) { ecrire(journal(id), [moi('Vas-y', 60), dit('Je publie ?', s, 'end_turn', { uuid: id })]); session(id, vivant(), 'idle'); } boite('vieux-boutons', 'Avant ?', 'autre');
+  const cloture = (id, input, rendu = 'Shown in the next-step box.') => { const o = outil(55); o.message.content[0] = { type: 'tool_use', id: 'w', name: 'mcp__ccd_turn__wrap_up', input }; ecrire(journal(id), [moi('Vas-y', 60), o, { type: 'user', timestamp: h(54), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'w', content: [{ type: 'text', text: rendu }] }] } }, dit('Tout est prêt.', 50)]); session(id, vivant(), 'idle'); }, choix = [{ label: 'Oui' }];
+  cloture('bilan-carte', { recap: 'Prêt.', ask: 'Je lance ?', actions: choix }); cloture('bilan-seul', { recap: 'Prêt.' }); cloture('bilan-archive', { recap: 'Prêt.', ask: "J'archive ?", actions: [{ action: 'archive' }] }); cloture('bilan-refuse', { recap: 'Prêt.', ask: 'Je lance ?', actions: choix }, 'Not shown: x');
   ecrire(journal('fini-vieux'), [moi('Vas-y', 1300), dit('Tout est fait.', 1200)]); session('fini-vieux', vivant(), 'idle');
   // sans dossier : l'une travaille dans ce projet, avec un sous-agent, et en a lancé une autre ; la dernière ne touche à aucun projet
   const ici = path.join(import.meta.dirname, '..'), g = vivant(), i = vivant(), k = vivant(), geste5 = Array.from({ length: 5 }, () => { const o = outil(30); o.message.content[0].input.command = `ls "${ici}"`; return o; });
@@ -56,14 +66,19 @@ test('le moteur distingue fin, interruption, erreur et arrêt brutal', { timeout
   // une conversation qui a changé un fichier
   for (const id of ['duo-un']) { const o = outil(20); o.message.content[0] = { type: 'tool_use', id: 't', name: 'Edit', input: { file_path: 'C:\\Projets\\Demo\\menu.js' } }; ecrire(journal(id), [moi('Vas-y', 60), o, { type: 'user', timestamp: h(19), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't', content: 'ok' }] } }]); session(id, vivant(), 'busy'); }
   // il a rendu la main, mais un travail tourne en arrière-plan : il l'attend à son bureau. Un serveur laissé allumé, ou une question, ne le retient pas
-  const fond = (quoi, commande, texte) => { const o = outil(50); o.message.content[0].input = { command: commande, description: quoi, run_in_background: true }; return [moi('Vas-y', 60), o, { type: 'user', timestamp: h(49), toolUseResult: { backgroundTaskId: 'b1' }, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't', content: 'Command running in background with ID: b1.' }] } }, dit(texte, 40)]; }, attentes = { patient: fond('Build the game', 'build.cmd', "J'attends la fin du build."), 'patient-coupe': fond('Build the game', 'build.cmd', 'Le build tourne.'), 'patient-serveur': fond('', 'npm run dev', 'Le site est prêt.'), 'patient-question': fond('Build the game', 'build.cmd', 'Je publie ensuite ?') }, patients = {};
-  for (const [id, l] of Object.entries(attentes)) { const p = patients[id] = vivant(); ecrire(journal(id), l); session(id, p, 'idle'); const s = path.join(claude, 'sessions', p.pid + '.json'); fs.writeFileSync(s, JSON.stringify({ ...JSON.parse(fs.readFileSync(s)), startedAt: Date.now() - 120_000 })); }
+  const fond = (quoi, commande, texte) => { const o = outil(50); o.message.content[0].input = { command: commande, description: quoi, run_in_background: true }; return [moi('Vas-y', 60), o, { type: 'user', timestamp: h(49), toolUseResult: { backgroundTaskId: 'b1' }, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't', content: 'Command running in background with ID: b1.' }] } }, dit(texte, 40)]; }, attentes = { patient: fond('Build the game', 'build.cmd', "J'attends la fin du build."), 'patient-coupe': fond('Build the game', 'build.cmd', 'Le build tourne.'), 'patient-serveur': fond('', 'npm run dev', 'Le site est prêt.'), 'patient-question': fond('Build the game', 'build.cmd', 'Je publie ensuite ?') }, patients = {}; boite('patient-question', 'Je publie ensuite ?');
+  for (const [id, l] of Object.entries(attentes)) { const p = patients[id] = vivant(); l.at(-1).uuid = id; ecrire(journal(id), l); session(id, p, 'idle'); const s = path.join(claude, 'sessions', p.pid + '.json'); fs.writeFileSync(s, JSON.stringify({ ...JSON.parse(fs.readFileSync(s)), startedAt: Date.now() - 120_000 })); }
   // après un redémarrage du PC, un autre programme a repris le numéro de cette session : elle n'est pas là
   const repris = vivant(); session('repris', repris, 'busy'); { const s = path.join(claude, 'sessions', repris.pid + '.json'); fs.writeFileSync(s, JSON.stringify({ ...JSON.parse(fs.readFileSync(s)), procStart: String((Date.now() - 3600_000 + 11_644_473_600_000) * 1e4) })); }
   await demarrer(); let r = await releve(); const codexVu = r.agents.some(x => x.equipe === 'codex') || r.taches.some(x => x.equipe === 'codex');
   assert.deepEqual(r.vigile.surveille.map(s => [s.id, s.verifie, s.refus]), [['claude:refuse', true, true], ['claude:refuse-arrete', false, true], ['claude:second', false, true]]);
   const T = n => r.taches.find(t => t.nom === n);
-  assert.equal(T('erreur').panne, true); assert.equal(T('stoppe'), undefined); assert.equal(T('question').type, 'question'); assert.equal(T('plante'), undefined);
+  assert.equal(T('erreur').panne, true); assert.equal(T('stoppe'), undefined); assert.deepEqual([T('question').type, T('question').texte], ['question', 'Je publie la version ?']); assert.equal(T('plante'), undefined);
+  for (const n of ['sans-boutons', 'vieux-boutons', 'bilan-seul', 'bilan-archive', 'bilan-refuse', 'cx-repondu', 'cx-texte']) assert.equal(T(n).type, 'fini', n);
+  for (const [n, texte] of [['bilan-carte', 'Je lance ?'], ['cx-carte', 'Carte c1 ?'], ['cx-carte-fin', 'Carte c1 ?']]) assert.deepEqual([T(n).type, T(n).texte], ['question', texte], n);
+  assert.equal(r.agents.find(x => x.nom === 'cx-carte').etat, 'attend'); assert.equal(T('bientot'), undefined, "on laisse à l'app le temps de dessiner ses boutons"); boite('bientot', 'Je publie donc ?');
+  assert.ok(await jusque(async () => (await tache('bientot'))?.texte === 'Je publie donc ?', 10), 'ses boutons arrivent');
+  for (const n of ['sans-boutons', 'vieux-boutons', 'bilan-seul', 'bilan-archive', 'bilan-refuse']) await geste('claude:' + n, 'vu'); r = await releve(); // la zone AFK n'a que neuf places
   assert.ok(codexVu, 'Codex lu'); assert.equal(T('cx-fini').type, 'fini'); assert.equal(T('cx-interrompu'), undefined); assert.equal(T('cx-coupe').coupe, true); assert.match(T('cx-muet').texte, /Aucun signe/);
   assert.ok(r.agents.every(x => !('journal' in x) && !('coupe' in x)), 'aucun chemin envoyé à la page');
   assert.ok(!JSON.stringify(r).includes('Projets'));
