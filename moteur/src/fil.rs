@@ -1,7 +1,7 @@
 //! « Suivre » : le fil d'une conversation, relu à la fin de son journal. Ce que tu as écrit, ce que l'agent répond, et chacun de ses gestes : commandes, fichiers, recherches. Lecture seule.
 use crate::journaux::action_claude;
 use fiche::lire::{demande_de, en_texte};
-use machine::repondre::demande_claude;
+use machine::repondre::{demande_claude, nue};
 use serde_json::{Value, json};
 use socle::annonces::court;
 use socle::js::{self, Lire, debut, net, nom_de};
@@ -74,7 +74,7 @@ impl Fil {
         if p["type"] == "turn_aborted" { return self.fait("pause", "Arrêté", "", "", t); }
         if p["type"] != "item_completed" { return; }
         let i = &p["item"];
-        let rate = if matches!(i["status"].s(), "failed" | "declined") || i["exit_code"].n() != 0 { "rate" } else { "" };
+        let (rate, n) = (if matches!(i["status"].s(), "failed" | "declined") || i["exit_code"].n() != 0 { "rate" } else { "" }, self.l.len());
         match i["type"].s() {
             "UserMessage" if objets => self.moi(&en_texte(&i["content"]), i["content"].l().iter().any(|b| b["type"].s().contains("image")), t),
             "AgentMessage" if objets => self.dit(&en_texte(&i["content"]), false, t),
@@ -95,9 +95,34 @@ impl Fil {
             "SubAgentActivity" => self.fait("equipe", "Fait travailler un sous-agent", "", rate, t),
             _ => {}
         }
+        if let Some(x) = self.l.get_mut(n) { x["id"] = i["id"].clone(); }
+    }
+    /// Un geste que Codex vient d'annoncer, écrit comme il le sera dans son journal.
+    fn annonce(&mut self, i: &Value) {
+        let t = i["t"].n() as i64;
+        match i["type"].s() {
+            "commandExecution" => { let c = nue(i["command"].s()); self.fait("terminal", &c, &c, "cours", t); }
+            "fileChange" => {
+                let l = i["changes"].l();
+                let noms = l.iter().map(|c| nom_de(c["path"].s())).collect::<Vec<_>>().join(", ");
+                let detail = l.iter().map(|c| format!("{}\n{}", c["path"].s(), c["diff"].s())).collect::<Vec<_>>().join("\n\n");
+                self.fait("code", &if noms.is_empty() { "Modifie des fichiers".into() } else { format!("Écrit {noms}") }, &detail, "cours", t);
+            }
+            "mcpToolCall" => self.fait("outil", &format!("Utilise {}", i["tool"].texte().replace('_', " ")), &serde_json::to_string_pretty(&i["arguments"]).unwrap_or_default(), "cours", t),
+            "webSearch" => self.fait("web", "Cherche sur le web", &i["query"].texte(), "cours", t),
+            _ => {}
+        }
     }
 }
-/// `{ entrees, avant }` ; avant : la conversation commence plus haut. Rien si le journal n'est pas lisible.
+/// Ajoute au fil lu les gestes pas encore finis, sauf ceux que le journal a déjà, puis retire les numéros, inutiles à la page.
+pub fn completer(fil: &mut Value, gestes: &[Value]) {
+    let Some(l) = fil["entrees"].as_array_mut() else { return };
+    let mut r = Fil::default();
+    for g in gestes { if !l.iter().any(|e| e["id"].vrai() && e["id"] == g["id"]) { r.annonce(g); } }
+    l.append(&mut r.l);
+    for e in l { if let Some(o) = e.as_object_mut() { o.remove("id"); } }
+}
+/// `{ entrees, avant }` ; avant : la conversation commence plus haut. Les gestes gardent leur numéro, pour `completer`. Rien si le journal n'est pas lisible.
 pub fn lire(fichier: &str, equipe: &str) -> Option<Value> {
     let f = File::open(fichier).ok()?;
     let (taille, mut r, mut avant) = (f.metadata().ok()?.len(), Fil::default(), false);
@@ -113,7 +138,6 @@ pub fn lire(fichier: &str, equipe: &str) -> Option<Value> {
         if r.moi || de == 0 { break; }
     }
     if r.l.len() > MAX { r.l.drain(..r.l.len() - MAX); avant = true; }
-    for e in &mut r.l { if let Some(o) = e.as_object_mut() { o.remove("id"); } }
     Some(json!({ "entrees": r.l, "avant": avant }))
 }
 
@@ -123,7 +147,8 @@ mod essais {
     fn relire(nom: &str, equipe: &str, l: &[Value]) -> Vec<Value> {
         let f = std::env::temp_dir().join(format!("open-space-fil-{nom}-{}.jsonl", std::process::id()));
         std::fs::write(&f, l.iter().map(|e| format!("{e}\n")).collect::<String>()).unwrap();
-        let r = lire(f.to_str().unwrap(), equipe).unwrap();
+        let mut r = lire(f.to_str().unwrap(), equipe).unwrap();
+        completer(&mut r, &[]);
         std::fs::remove_file(f).unwrap();
         assert_eq!(r["avant"], false);
         r["entrees"].l().to_vec()
@@ -155,5 +180,23 @@ mod essais {
         let l = relire("neuf", "codex", &l);
         assert_eq!(resume(&l), [("moi", "Va", ""), ("dit", "Fait.", ""), ("fait", "npm test", "rate"), ("fait", "Écrit a.js", "")]);
         assert_eq!(l[3]["detail"], "C:\\p\\a.js\n+y");
+    }
+    #[test]
+    fn codex_montre_ses_gestes_des_leur_depart() {
+        let gestes = [
+            json!({ "type": "commandExecution", "id": "a", "t": 5, "command": "\"C:\\\\WINDOWS\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe\" -Command 'npm test'" }),
+            json!({ "type": "fileChange", "id": "b", "t": 6, "changes": [{ "path": "C:\\p\\a.js", "diff": "+y" }] }),
+        ];
+        let mut f = json!({ "entrees": [{ "k": "moi", "texte": "Va" }] });
+        completer(&mut f, &gestes);
+        assert_eq!(resume(f["entrees"].l()), [("moi", "Va", ""), ("fait", "npm test", "cours"), ("fait", "Écrit a.js", "cours")]);
+        assert_eq!((&f["entrees"][1]["t"], &f["entrees"][2]["detail"]), (&json!(5), &json!("C:\\p\\a.js\n+y")));
+        // déjà dans le journal : une seule fois
+        let mut lu = Fil::default();
+        lu.codex(&json!({ "payload": { "type": "item_completed", "item": { "type": "CommandExecution", "id": "a", "command": ["powershell.exe", "-Command", "npm test"], "exit_code": 0, "status": "completed" } } }), true);
+        let mut f = json!({ "entrees": lu.l });
+        completer(&mut f, &gestes);
+        assert_eq!(resume(f["entrees"].l()), [("fait", "npm test", ""), ("fait", "Écrit a.js", "cours")]);
+        assert!(f["entrees"].l().iter().all(|e| e.get("id").is_none()));
     }
 }

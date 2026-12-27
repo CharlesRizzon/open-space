@@ -26,6 +26,7 @@ struct Conversation {
     vers: Mutex<Option<Sender<Value>>>, // ce qu'on lui dit ; vide quand son entrée est fermée
     enfant: Mutex<Option<Arc<Mutex<Child>>>>,
     flux: Mutex<String>, // le message qu'il est en train d'écrire, avant qu'il soit dans son journal
+    gestes: Mutex<Vec<Value>>, // ce que Codex a commencé : son journal ne l'écrit qu'une fois fini
     codex: OnceLock<Arc<Codex>>,
     ajoute: AtomicBool, // un message est parti depuis sa dernière fin de tour
     pas: AtomicU32,     // ce que Claude a dit, et ce qu'on lui a écrit
@@ -40,6 +41,8 @@ pub fn combien() -> usize { verrou(&EN_COURS).len() }
 pub fn vrai_id(id: &str) -> String { verrou(&RENOMMES).get(id).cloned().unwrap_or_else(|| id.into()) }
 /// Ce qu'il est en train d'écrire, peut-être rien ; `None` s'il ne travaille pas ici.
 pub fn flux(id: &str) -> Option<String> { let c = verrou(&EN_COURS).get(id).cloned()?; let s = verrou(&c.flux).clone(); Some(s) }
+/// Les gestes que Codex n'a pas finis, comme il les annonce, avec leur heure `t`.
+pub fn gestes(id: &str) -> Vec<Value> { let c = verrou(&EN_COURS).get(id).cloned(); c.map_or_else(Vec::new, |c| verrou(&c.gestes).clone()) }
 /// À la fermeture d'Open Space : arrête les agents, et tout ce qu'ils ont lancé. Sans cet appel, Windows n'arrête que les agents.
 pub fn fermer() {
     let l: Vec<Lien> = verrou(&EN_COURS).values().map(|c| c.l.clone()).collect();
@@ -97,6 +100,8 @@ fn sans_lanceur(commande: &str) -> Option<String> {
     let programme = m.g(1).unwrap_or(m.t(2)).replace("\\\\", "\\");
     (motif!(r"^[a-z]:\\(?:Windows|Program Files(?: \(x86\))?)\\(?:[^\\\/]+\\)*(?:powershell|pwsh|cmd|bash)(?:\.exe)?$", "i").test(&programme) && !programme.contains("..")).then(|| m.t(4).into())
 }
+/// La commande sans le programme qui la lance, quand on peut l'enlever sans rien cacher.
+pub fn nue(commande: &str) -> String { sans_lanceur(commande).unwrap_or_else(|| commande.into()) }
 /// Invisible, ou capable de changer l'ordre des lettres à l'écran : ce qu'on lit ne serait pas ce qui part.
 fn cache(c: char, avant: char) -> bool {
     match c {
@@ -149,7 +154,7 @@ fn lire_codex(methode: &str, p: &Value, objet: &Value) -> Demande {
     if methode == "item/permissions/requestApproval" { return ouvrir("Ton accord pour dépasser ses limites", assembler(vec![raison, p.get("permissions").map_or(String::new(), joli)])); }
     if !p["command"].vrai() { return ouvrir(&format!("Ton accord pour se connecter à {}", if reseau["host"].vrai() { reseau["host"].texte() } else { "Internet".into() }), assembler(vec![raison, if reseau.vrai() { joli(reseau) } else { "{}".into() }])); }
     let commande = p["command"].texte();
-    let nue = sans_lanceur(&commande).unwrap_or_else(|| commande.clone());
+    let nue = nue(&commande);
     let droits = si(p["additionalPermissions"].vrai(), || format!("Droits en plus : {}", joli(&p["additionalPermissions"])));
     let complet = droits.is_empty() && !reseau.vrai();
     let notes = vec![si(!raison.is_empty(), || format!("Raison : {raison}")), si(reseau.vrai(), || format!("Réseau : {}", reseau["host"].texte())), droits];
@@ -252,7 +257,7 @@ pub fn envoyer(e: &Envoi, exe: &str, donnees: &Path) -> Option<Lien> {
     let sortie = ici.join(format!("{}.log", uuid::Uuid::new_v4())).to_string_lossy().into();
     let l: Lien = Arc::new(Mutex::new(Depart { id: e.id.into(), t: maintenant(), pid: 0, nom: e.nom.into(), projet: e.projet.into(), equipe: e.equipe.into(), dossier: e.dossier.into(), lien: e.lien.into(), sortie, etat: "cours".into(), connu: !e.neuf || e.equipe == "claude", reponse: !e.neuf, direct: e.neuf, texte: Some(e.texte.into()), ..Depart::default() }));
     let (vers, a_dire) = channel::<Value>();
-    let c = Arc::new(Conversation { l: l.clone(), accords: Mutex::default(), vers: Mutex::new(Some(vers)), enfant: Mutex::default(), flux: Mutex::default(), codex: OnceLock::new(), ajoute: AtomicBool::new(false), pas: AtomicU32::new(0) });
+    let c = Arc::new(Conversation { l: l.clone(), accords: Mutex::default(), vers: Mutex::new(Some(vers)), enfant: Mutex::default(), flux: Mutex::default(), gestes: Mutex::default(), codex: OnceLock::new(), ajoute: AtomicBool::new(false), pas: AtomicU32::new(0) });
     { let mut m = verrou(&EN_COURS); if m.contains_key(e.id) { return None; } m.insert(e.id.into(), c.clone()); }
     let n = e.id.split_once(':').map_or("", |x| x.1).to_string();
     let args = arguments(e, &n);
@@ -423,11 +428,18 @@ fn parler_codex(c: Arc<Conversation>, fil: String, e: &Envoi) -> Recu {
         if methode == "serverRequest/resolved" { c.oublier(&p["requestId"]); }
         if p["threadId"] != verrou(&x.fil).as_str() { return; } // un sous-agent
         match methode {
-            "item/started" => { c.efface(); if p["item"]["type"] == "fileChange" { objets.insert(p["item"]["id"].s().into(), p["item"].clone()); } }
+            "item/started" => {
+                c.efface();
+                let i = &p["item"];
+                if i["type"] == "fileChange" { objets.insert(i["id"].s().into(), i.clone()); }
+                if matches!(i["type"].s(), "commandExecution" | "fileChange" | "mcpToolCall" | "webSearch") { let mut g = i.clone(); g["t"] = maintenant().into(); verrou(&c.gestes).push(g); }
+            }
+            "item/completed" => verrou(&c.gestes).retain(|g| g["id"] != p["item"]["id"]),
             "item/agentMessage/delta" => c.ecrit(p["delta"].s()),
             "turn/started" => { *verrou(&x.tour) = p["turn"]["id"].texte(); x.tours.fetch_add(1, SeqCst); }
             "turn/completed" => {
                 verrou(&x.tour).clear();
+                verrou(&c.gestes).clear(); // interrompu, un geste ne dit pas sa fin
                 if p["turn"]["status"] == "failed" { let e = &p["turn"]["error"]["message"]; verrou(&c.l).echec = Some(court(&if e.vrai() { e.texte() } else { "Codex s'est arrêté sur une erreur.".into() }, 220)); }
                 let (t, x, c) = (x.tours.load(SeqCst), x.clone(), c.clone());
                 std::thread::spawn(move || { std::thread::sleep(Duration::from_millis(1500)); if t == x.tours.load(SeqCst) { c.finir(FORCE); } }); // un objectif en cours peut relancer un tour aussitôt

@@ -96,7 +96,7 @@ static FILS: Mutex<Option<HashMap<String, (u64, Value)>>> = Mutex::new(None); //
 /// ecoute : on peut lui écrire tout de suite. vif : son message en cours, pas encore dans le journal. attente : le tien, qu'il n'a pas encore lu.
 pub fn fil_de(id: &str) -> Value {
     let id = &repondre::vrai_id(id);
-    let vif = repondre::flux(id); // avant le journal : un message fini entre les deux y sera
+    let (vif, gestes) = (repondre::flux(id), repondre::gestes(id)); // avant le journal : ce qui finit entre les deux y sera
     let lu = sources(id).and_then(|s| {
         let f = &s.moi()?.fichier;
         let taille = std::fs::metadata(f).ok()?.len();
@@ -113,6 +113,7 @@ pub fn fil_de(id: &str) -> Value {
     let attente = moteur().s().depart(id).and_then(|l| { let l = crate::suivi::tenir(l); if matches!(l.etat.as_str(), "cours" | "file") { l.texte.clone() } else { None } });
     if lu.is_none() && vif.is_none() && attente.is_none() { return Value::Null; }
     let mut r = lu.unwrap_or_else(|| json!({ "entrees": [], "avant": false }));
+    crate::fil::completer(&mut r, &gestes);
     let dernier = |k: &str| r["entrees"].l().iter().rev().filter(|e| e["k"] == k).take(3).map(|e| e["texte"].texte()).collect::<Vec<_>>();
     let ecrit = vif.as_deref().map(socle::js::net).filter(|v| !v.is_empty() && !dernier("dit").iter().any(|d| d == v)).unwrap_or("").to_string();
     let attente = attente.filter(|a| dernier("moi").first().is_none_or(|d| d != socle::js::net(a)));
