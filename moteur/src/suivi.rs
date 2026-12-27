@@ -13,7 +13,7 @@ use std::collections::HashSet;
 // ---------- Réglages ----------
 pub const SONS: [&str; 19] = ["windows", "bulle", "verre", "pulse", "neon", "orbite", "declic", "marimba", "bol", "nuage", "vague", "goutte", "carillon", "piano", "harpe", "flute", "hibou", "perso", "aucun"]; // perso : le fichier choisi, copié par l'app dans son dossier de données
 pub const CHATS: [&str; 7] = ["siamois", "roux", "noir", "tigre", "tricolore", "chartreux", "smoking"]; // le chat de la zone AFK ; dessinés dans chats.js
-pub const THEMES: [&str; 4] = ["geek", "office", "light", "dark"];
+pub const THEMES: [&str; 9] = ["geek", "office", "taverne", "station", "jardin", "ile", "usine", "light", "dark"];
 pub fn mode_de(theme: &str) -> &'static str { if matches!(theme, "light" | "dark") { "serieux" } else { "fun" } }
 pub fn habit(t: &str) -> String { if mode_de(t) == "serieux" { format!("data-theme=\"serieux\" data-ton=\"{t}\"") } else { format!("data-theme=\"{t}\"") } }
 fn lire_theme(t: &str) -> &str { match t { "pro" => "office", "serieux" => "dark", t if THEMES.contains(&t) => t, _ => "geek" } } // « pro » et « serieux » : les noms d'avant les deux modes

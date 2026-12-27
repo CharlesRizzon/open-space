@@ -93,8 +93,21 @@ sealed class Fenetre : Form
     // Barre de titre, bord et fond de la fenêtre, selon le thème choisi dans la page
     void Habiller(string choix)
     {
-        theme = choix; bool light = choix == "light", clair = choix == "office" || light, dark = choix == "dark"; var fond = light ? Color.FromArgb(248, 250, 253) : clair ? Color.FromArgb(230, 235, 240) : dark ? Color.FromArgb(19, 19, 20) : Fond; BackColor = fond; vue.DefaultBackgroundColor = fond;
-        int sombre = clair ? 0 : 1, barre = ColorTranslator.ToWin32(fond), bord = ColorTranslator.ToWin32(light ? Color.FromArgb(196, 199, 197) : clair ? Color.FromArgb(154, 165, 177) : dark ? Color.FromArgb(68, 71, 70) : Color.FromArgb(143, 91, 255));
+        theme = choix;
+        var (fond, trait, clair) = choix switch // fond : la couleur --barre du thème
+        {
+            "light" => (Color.FromArgb(248, 250, 253), Color.FromArgb(196, 199, 197), true),
+            "dark" => (Color.FromArgb(19, 19, 20), Color.FromArgb(68, 71, 70), false),
+            "office" => (Color.FromArgb(230, 235, 240), Color.FromArgb(154, 165, 177), true),
+            "taverne" => (Color.FromArgb(26, 17, 12), Color.FromArgb(138, 90, 44), false),
+            "station" => (Color.FromArgb(10, 16, 25), Color.FromArgb(62, 110, 140), false),
+            "jardin" => (Color.FromArgb(235, 230, 216), Color.FromArgb(168, 158, 128), true),
+            "ile" => (Color.FromArgb(217, 238, 238), Color.FromArgb(110, 165, 168), true),
+            "usine" => (Color.FromArgb(19, 20, 21), Color.FromArgb(156, 69, 34), false),
+            _ => (Fond, Color.FromArgb(143, 91, 255), false),
+        };
+        BackColor = fond; vue.DefaultBackgroundColor = fond;
+        int sombre = clair ? 0 : 1, barre = ColorTranslator.ToWin32(fond), bord = ColorTranslator.ToWin32(trait);
         DwmSetWindowAttribute(Handle, 20, ref sombre, 4); DwmSetWindowAttribute(Handle, 35, ref barre, 4); DwmSetWindowAttribute(Handle, 34, ref bord, 4);
     }
 

@@ -106,7 +106,7 @@ function etagere(mur, a, z, graine) { // livres et bricoles, sur l'un ou l'autre
 }
 function affiche(type, x, y, z, k, motif) { plan(type, x, y, z, () => { forme(rr(0, 0, 92, 124, 5), '#1a1548'); plein(rr(6, 6, 80, 112, 3), melange(k, '#1a1548', .72)); motif(); }); }
 function decor() {
-  if (OFFICE) return decorPro();
+  vivants = []; if (HABIT.decor) return HABIT.decor();
   const N = [NX, NY]; boite(-.14, NX + .08, -.14, NY + .08, -.34, 0, '#1b1436', '#120d28', '#0d0a20', 10);
   const sol = face([[0, 0, 0], [NX, 0, 0], [NX, NY, 0], [0, NY, 0]], '#2a1f4d'); g.save(); g.clip(sol);
   for (let y = .65, i = 1; y < NY; y += .65, i++) { ligne(trace([[0, y, 0], [NX, y, 0]]), 1.6, '#211840'); for (let x = (i * 2.3) % 4 + .4; x < NX; x += 4) ligne(trace([[x, y - .65, 0], [x, y, 0]]), 1.5, '#211840'); }
@@ -158,6 +158,9 @@ function decor() {
 // ---------- Ce qui vit dans la pièce ----------
 // Les néons ont de brefs faux contacts, chacun à son heure : trois coupures par seconde au plus, pour ne gêner personne. Une image du coin éteint est faite la première fois, puis reposée.
 const LUEUR = 95, COUPURES = [[[0, 100], [300, 700]], [[0, 200], [500, 600], [1000, 1100]], [[0, 600], [900, 1000]]], pannes = new Map(); let remue = false;
+// Dans les autres habits, le décor confie ce qui bouge à `animer`, pendant qu'il se peint : f(i) donne l'image i sur n, posée en x, y, z (ou là où le dit x(i)) et changée toutes les ms.
+let vivants = []; const animer = (ms, n, f, x, y, z = 0) => vivants.push({ ms, n, f, x, y, z });
+function vivre(t) { voile = tr ? fonte(tr.e) : 1; for (const v of vivants) { const i = CALME ? 0 : Math.floor(t / v.ms) % v.n; pose(v.f(i), ...pos(...typeof v.x === 'function' ? v.x(i) : [v.x, v.y, v.z])); } voile = 1; if (vivants.length && !CALME) remue = true; }
 function allumee(cle, t) {
   if (cle.startsWith('ville')) return LUM.jour > .6 || Math.floor(t / (3500 + hash(cle) % 2500)) % 2 < 1; if (cle.startsWith('guirlande')) return Math.floor(t / 1400) % 2 === +cle.at(-1);
   const T = cle === 'code/' ? 7000 : 14000 + hash(cle) % 17000, a = t + hash(cle) % T, u = a % T; if (u < 1200) remue = true; return !COUPURES[hash(cle + Math.floor(a / T)) % 3].some(([d, f]) => u >= d && u < f);
@@ -195,7 +198,7 @@ function feuDe(p, t) { // les crans à dessiner, avec leur opacité
 // Grande salle : plus grande et debout sur le mur, sinon les bulles la cachent.
 function placeHorloge() {
   if (forme_.type === 'chambre') return { mur: 'X', e: .68, x: 1.4, y: 0, z: 2.95 };
-  if (forme_.type === 'petit') return { mur: 'YR', e: 1, x: 0, y: COULOIR + .28, z: OFFICE ? 3.12 : 3.03 };
+  if (forme_.type === 'petit') return { mur: 'YR', e: 1, x: 0, y: COULOIR + .28, z: HABIT.horloge.z };
   const e = Math.max(1.7, Math.min(2.8, (NX + NY) * .08)); return { mur: 'YR', e, x: 0, y: Math.max(COULOIR + .44 + .8 * e, 3.4 * e - .5), z: HM + .9 * e }; // assez loin de l'angle pour ne pas sortir de l'image
 }
 function poserHorloge() {
@@ -383,7 +386,8 @@ function dimensionner(anime) {
   if (!NX || SERIEUX) return; const w = scene.clientWidth, h = scene.clientHeight; if (!w || !h) return; const avant = fond && { fond, K, CX, CY, DPR, vue: vue || { K, CX, CY } }; DPR = devicePixelRatio || 1;
   const cw = Math.round(w * DPR), ch = Math.round(h * DPR); if (cv.width !== cw) cv.width = cw; if (cv.height !== ch) cv.height = ch; cv.style.width = w + 'px'; cv.style.height = h + 'px';
   if (!fond) cam.m = marge(); cible.z = Math.min(cible.z, zMax()); apercu = null; images.clear(); recadrer();
-  const d = ciel = toile.createRadialGradient(cw / 2, ch / 2, 0, cw / 2, ch / 2, Math.max(cw, ch) * .7); d.addColorStop(0, OFFICE ? selon('#3a4766', '#e6d5ce', '#e6ebf0') : selon('#17123a', '#54305e', '#3f5296')); d.addColorStop(1, OFFICE ? selon('#1a2236', '#b3a1ad', '#c2ccd6') : selon('#06050f', '#1f1030', '#1b2452'));
+  const d = ciel = toile.createRadialGradient(cw / 2, ch / 2, 0, cw / 2, ch / 2, Math.max(cw, ch) * .7); HABIT.ciel.forEach((k, i) => d.addColorStop(i, selon(...k)));
+  if (HABIT.autour) { const c = document.createElement('canvas'); c.width = cw; c.height = ch; g = c.getContext('2d'); g.fillStyle = d; g.fillRect(0, 0, cw, ch); g.scale(DPR, DPR); HABIT.autour(cw / DPR, ch / DPR); g = null; ciel = toile.createPattern(c, 'no-repeat'); } // ce qu'on voit autour de la pièce
   if (tr) tr.couche = anime === true && avant && avant.fond.width === cw && avant.fond.height === ch ? avant : null;
   av = performance.now(); image_(av); av = performance.now(); // le temps passé à dessiner la nouvelle pièce ne mange pas la transition
 }
@@ -400,7 +404,7 @@ function objets(t) {
   const o = [], tic = (ms, n) => CALME ? 0 : Math.floor(t / ms) % n;
   const auLit = occupant(c => c.lit), dormeur = auLit && look(auLit.d), partie = occupant(c => c.duo === 0) && occupant(c => c.duo === 1);
   const sous_ = (a, f) => { const v = voile; voile = v * a; f(); voile = v; };
-  for (const m of tr ? [...meubles, ...tr.partis.meubles] : meubles) o.push({ b: m.b, f() { const s = m.lit ? lit(teinte(forme_.droit.ilots[0].nom), m.parti ? null : dormeur) : m.n === 'pouf' ? pouf(m.i) : m.n === 'console' ? ecranDuel(partie ? tic(300, 12) + 1 : 0) : m.n === 'cafe' ? cafetiere(occupant(c => c.cafe) ? tic(400, 3) + 1 : 0) : m.n === 'borne' ? borne(m.i, occupant(c => c.borne === m.i) ? tic(300, 6) : 0) : m.n === 'chat' && !OFFICE ? vieChat(t) : meuble(m.n, m.n === 'serveurs' && !OFFICE ? tic(700, 6) : 0); sous_(m.voile ?? 1, () => pose(s, ...pos(m.x, m.y))); } });
+  for (const m of tr ? [...meubles, ...tr.partis.meubles] : meubles) o.push({ b: m.b, f() { const s = m.lit ? lit(teinte(forme_.droit.ilots[0].nom), m.parti ? null : dormeur) : m.n === 'pouf' ? pouf(m.i) : m.n === 'console' ? ecranDuel(partie ? tic(300, 12) + 1 : 0) : m.n === 'cafe' ? cafetiere(occupant(c => c.cafe) ? tic(400, 3) + 1 : 0) : m.n === 'borne' ? borne(m.i, occupant(c => c.borne === m.i) ? tic(300, 6) : 0) : m.n === 'chat' && !HABIT.meubles?.chat ? vieChat(t) : meuble(m.n, dessinDe(m.n)[5] ? tic(...dessinDe(m.n)[5]) : 0); sous_(m.voile ?? 1, () => pose(s, ...pos(m.x, m.y))); } });
   for (const b of tr ? [...bureaux, ...tr.partis.bureaux] : bureaux) {
     const mi = !!b.mi, e = (x0, x1, y0, y1) => mi ? [b.x + y0, b.x + y1, b.y + x0, b.y + x1] : [b.x + x0, b.x + x1, b.y + y0, b.y + y1], q = pos(b.x, b.y), p = b.qui && persos.get(b.qui), ici = p?.auBureau ? p : null, k = teinte(b.equipe);
     const etat = ici ? ici.d.etat : 'vide', l = ici && look(ici.d), dec = ici ? hash(ici.id) % 900 : 0, lent = ici && /pense|lit|equipe/.test(ici.d.genre), v = CALME ? 0 : Math.floor(t / (lent ? 900 : 200) + hash(b.qui || '') % 2) % 2, souffle = CALME || !ici ? 0 : Math.sin((t + dec) / 700) * 1.5, cafe = ici?.d.genre === 'cafe' ? pauseCafe(t + dec * 7) : null;
@@ -422,7 +426,7 @@ function dessinerPerso(p, t) {
   const l = look(p.d), dec = hash(p.id) % 4000, [x, y] = pos(p.x, p.y, p.saut?.h || 0), c = p.but;
   if (bouge(p) || !c) { pose(debout(l, p.dos, 'marche', Math.floor((p.pas || 0) / .34) % 6), x, y, p.miroir, 0, Math.abs(p.y - COULOIR) < .05 ? Math.max(0, Math.min(1, (p.x - .1) / .7)) : 1); return; }
   const s = CALME ? 0 : Math.sin((t + dec) / 900) * 1.2;
-  if (c.assis && c.dos) { pose(assisDos(l, p.dort), x + (c.duo !== undefined && !CALME && !OFFICE ? Math.round(Math.sin((t + dec) / 260) * 3) : 0), y, true, s * .5); return; } // le joueur se penche avec la manette
+  if (c.assis && c.dos) { pose(assisDos(l, p.dort), x + (c.duo !== undefined && !CALME && !HABIT.sobre ? Math.round(Math.sin((t + dec) / 260) * 3) : 0), y, true, s * .5); return; } // le joueur se penche avec la manette
   if (c.assis) { pose(lounge(l, p.dort, 0), x, y - (c.canape ? 8 : 0), false, s); return; }
   let geste = c.pose || 'debout', f = 0;
   
@@ -446,7 +450,7 @@ function caser(p, blocs) { // blocs : les rectangles de l'étiquette, [gauche, h
 const ecranDe = (x, y) => [(x + CX) * K * DPR, (y + CY) * K * DPR];
 // Bulle : verre sombre, liseré du projet, nom puis action. L'icône de l'action est sur l'écran de l'agent. Le jaune plein est réservé à ceux qui attendent.
 // Couleurs des bulles : verre sombre la nuit, papier blanc le jour.
-const VERRES = [{ fond: 'rgba(19,15,46,.94)', ombre: 'rgba(4,3,14,.7)', texte: '#f6f2ff', doux: '#b9aee6', puce: '#cfc6f5', rail: 'rgba(255,255,255,.16)', fini: '#7df0ab', lien: '#d9d0ff' }, { fond: 'rgba(255,255,255,.97)', ombre: 'rgba(38,50,63,.32)', texte: '#1d2733', doux: '#566373', puce: '#566373', rail: 'rgba(38,50,63,.14)', fini: '#1f8757', lien: '#33475c' }], verre = () => VERRES[+OFFICE], lisere = k => OFFICE ? melange(k, '#101820', .22) : k;
+const VERRES = [{ fond: 'rgba(19,15,46,.94)', ombre: 'rgba(4,3,14,.7)', texte: '#f6f2ff', doux: '#b9aee6', puce: '#cfc6f5', rail: 'rgba(255,255,255,.16)', fini: '#7df0ab', lien: '#d9d0ff' }, { fond: 'rgba(255,255,255,.97)', ombre: 'rgba(38,50,63,.32)', texte: '#1d2733', doux: '#566373', puce: '#566373', rail: 'rgba(38,50,63,.14)', fini: '#1f8757', lien: '#33475c' }], verre = () => HABIT.verre || VERRES[+CLAIR], lisere = k => CLAIR ? melange(k, '#101820', .22) : k;
 const bulles = new Map();
 // Claude, Codex ou Antigravity : une petite étiquette entre la bulle et la tête. Ses couleurs ne sont celles d'aucun projet.
 // Au-dessus de la bulle, ce qu'il fait travailler sur le PC : CPU en bleu, GPU en vert, remplis selon la part prise. Une flamme marque le plus gourmand de tous.
@@ -460,8 +464,8 @@ function mesurerIA(d, t) {
   return { w, rangs, wl: Math.max(0, ...rangs.map(r => r.wl)), ecart, h, jeu, haut: h + Math.round(t * .4), dessus: rangs.length * (h + jeu), coin: rangs.length && d.contexte?.niveau ? Math.round(t) : 0 };
 }
 function etiquetteIA(c, d, m, x, y, t) { // x : son milieu ; y : le bas de la bulle
-  const fond = { claude: '#c2542f', antigravity: '#1a5fd0' }[d.equipe]; y += m.jeu; c.save(); c.shadowColor = verre().ombre; c.shadowBlur = t * .5; c.shadowOffsetY = t * .12; c.fillStyle = fond || (OFFICE ? '#1b1d22' : '#ffffff'); c.beginPath(); c.roundRect(x - m.w / 2, y, m.w, m.h, m.h / 2); c.fill(); c.restore();
-  c.font = `700 ${t * .82}px ${POLICE}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = fond || OFFICE ? '#ffffff' : '#14131c'; c.fillText(nomIA(d.equipe), x, y + m.h / 2 + t * .02);
+  const fond = { claude: '#c2542f', antigravity: '#1a5fd0' }[d.equipe]; y += m.jeu; c.save(); c.shadowColor = verre().ombre; c.shadowBlur = t * .5; c.shadowOffsetY = t * .12; c.fillStyle = fond || (CLAIR ? '#1b1d22' : '#ffffff'); c.beginPath(); c.roundRect(x - m.w / 2, y, m.w, m.h, m.h / 2); c.fill(); c.restore();
+  c.font = `700 ${t * .82}px ${POLICE}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = fond || CLAIR ? '#ffffff' : '#14131c'; c.fillText(nomIA(d.equipe), x, y + m.h / 2 + t * .02);
 }
 const debutPuces = (m, x, w, i) => Math.round(x + Math.max((w - m.rangs[i].wl) / 2, !i && m.coin || -1e9)), hautPuces = (m, y, i) => y - (i + 1) * (m.h + m.jeu);
 const blocsDe = (m, x, y, w, h) => { const d = Math.max(0, (m.w - w) / 2); return [[x - d, y, x + w + d, y + h + m.haut], ...m.rangs.map((r, i) => { const g = debutPuces(m, x, w, i), H = hautPuces(m, y, i); return [g, H, g + r.wl, H + m.h + m.jeu]; })]; }; // x, y, w, h : la bulle seule
@@ -537,10 +541,10 @@ function afk(p, x, y, n) {
     c.font = `600 ${t}px ${POLICE}`; c.fillStyle = verre().texte; c.textAlign = 'center'; c.fillText(texte, w / 2 + pt / 2, bas + h / 2 + t * .05); if (lire) { c.fillStyle = JAUNE; c.beginPath(); c.arc(t * .8, bas + h / 2, t * .28, 0, 7); c.fill(); }
     if (fini) { c.strokeStyle = verre().fini; c.lineWidth = t * .17; c.lineCap = 'round'; c.beginPath(); c.moveTo(t * .5, bas + h / 2); c.lineTo(t * .74, bas + h / 2 + t * .24); c.lineTo(t * 1.15, bas + h / 2 - t * .26); c.stroke(); }
     if (long) aChanger(c, t * .05, bas + t * .05, t * .65, CHARGES[long]);
-    if (!fini && !OFFICE) for (let i = 0; i < 3; i++) { c.font = `italic 800 ${t * (1.5 - i * .27)}px "Trebuchet MS",sans-serif`; const a = w / 2 + t * (-.75 + i * .85), b = haut - t * (.6 + i * .62 + (i === n ? .22 : 0)); c.strokeStyle = 'rgba(11,8,32,.9)'; c.lineWidth = t * .28; c.strokeText(i ? 'z' : 'Z', a, b); c.fillStyle = '#cfe6ff'; c.fillText(i ? 'z' : 'Z', a, b); }
+    if (!fini && !HABIT.sobre) for (let i = 0; i < 3; i++) { c.font = `italic 800 ${t * (1.5 - i * .27)}px "Trebuchet MS",sans-serif`; const a = w / 2 + t * (-.75 + i * .85), b = haut - t * (.6 + i * .62 + (i === n ? .22 : 0)); c.strokeStyle = 'rgba(11,8,32,.9)'; c.lineWidth = t * .28; c.strokeText(i ? 'z' : 'Z', a, b); c.fillStyle = '#cfe6ff'; c.fillText(i ? 'z' : 'Z', a, b); }
     if (bulles.size > 150) bulles.clear(); bulles.set(cle, im);
   }
-  const X = Math.round(sx - w / 2), Y = Math.round(dedans(sy - h - bas - ia.haut)), [a, b] = caser(p, [...blocsDe(ia, X, Y + bas, w, h), ...(fini || OFFICE ? [] : [[X, Y, X + w, Y + haut]])]); poserImage(im, cle, X + a - m - t, Y + b - m); // sans « Zzz », le dessus est libre
+  const X = Math.round(sx - w / 2), Y = Math.round(dedans(sy - h - bas - ia.haut)), [a, b] = caser(p, [...blocsDe(ia, X, Y + bas, w, h), ...(fini || HABIT.sobre ? [] : [[X, Y, X + w, Y + haut]])]); poserImage(im, cle, X + a - m - t, Y + b - m); // sans « Zzz », le dessus est libre
 }
 // Au-dessus du gardien : son écusson et le nom de l'agent contrôlé. Près d'un poste, l'étiquette part vers l'extérieur pour laisser voir l'agent.
 function etiquette(p, x, y) {
@@ -553,7 +557,7 @@ function etiquette(p, x, y) {
   }
   const X = poste_ ? p.but.miroir ? sx - w + h * .9 : sx - h * .9 : sx - w / 2; const L = Math.round(dedans(X, droite() - w)), T = Math.round(dedans(sy - h - t * (poste_ ? .85 : .3))), [a, b] = caser(p, [[L, T, L + w, T + h]]); poserImage(im, cle, L + a - m, T + b - m);
 }
-const absent = () => OFFICE || SERIEUX ? 'En pause' : 'AFK';
+const absent = () => SERIEUX ? 'En pause' : HABIT.absent;
 const nomCourt = d => d.nom.replace(/^ÉCHO\s+/i, '');
 const sommet = p => { const [x, y] = pos(p.x, p.y, p.saut?.h || 0), pose_ = p.but?.assis && !p.but.dos && !bouge(p) && !p.auBureau; return [x + (pose_ ? p.but.lit ? 12 : 30 : 0), y - look(p.d).haut * .96 - (p.auBureau ? 188 : p.but?.lit && !bouge(p) ? 128 : p.but?.dos && p.but.assis && !bouge(p) ? 200 : p.but?.assis && !bouge(p) ? 160 : 174)]; };
 
@@ -595,8 +599,8 @@ function filer(v) { // la caméra bouge : l'aperçu dessous, l'image nette dessu
 }
 function image_(t) {
   if (!fond) return; const dt = Math.min(tr ? 50 : 250, Math.max(0, t - av)); av = vrai = t; const file = camera(dt); avancer(dt); vue = cadre(); if (!file && !tr && decale(vue) && performance.now() - touche > 140) recadrer(); t = Math.floor(t / 100) * 100; // les gestes changent tous ensemble, dix fois par seconde au plus
-  liste_ = []; decorVivant(t); poserHorloge();
-  for (const b of bureaux) { const p = b.qui && persos.get(b.qui); if (p?.auBureau && p.d.etat !== 'pause') { voile = presence(p); const v = b.mi ? [b.x + 1.1, b.y] : [b.x, b.y + 1.1]; if (!OFFICE) pose(halo(p.d.etat === 'attend' ? '#a8741c' : melange(teinte(b.equipe), '#241c4c', .5)), ...pos(...v), false, 0, 1, true); const n = feux.get(p.id)?.n || 0; if (!OFFICE && n > 1) pose(halo('#c8501c'), ...pos(...v), false, 0, (n - 1) / 2 * (CALME ? .8 : [.65, .85, .75, .95][Math.floor(t / 200) % 4]), true); voile = 1; } }
+  liste_ = []; decorVivant(t); vivre(t); poserHorloge();
+  for (const b of bureaux) { const p = b.qui && persos.get(b.qui); if (p?.auBureau && p.d.etat !== 'pause') { voile = presence(p); const v = b.mi ? [b.x + 1.1, b.y] : [b.x, b.y + 1.1]; if (!HABIT.claire) pose(halo(p.d.etat === 'attend' ? '#a8741c' : melange(teinte(b.equipe), '#241c4c', .5)), ...pos(...v), false, 0, 1, true); const n = feux.get(p.id)?.n || 0; if (!HABIT.claire && n > 1) pose(halo('#c8501c'), ...pos(...v), false, 0, (n - 1) / 2 * (CALME ? .8 : [.65, .85, .75, .95][Math.floor(t / 200) % 4]), true); voile = 1; } }
   for (const o of objets(t)) o.f(); textes(t);
   if (tr?.couche) { fondre(tr.couche, tr.e, vue); ancien = null; return; } tampon = null; if (decale(vue)) { filer(vue); ancien = null; return; }
   const r = ancien ? zones(ancien, liste_) : [[0, 0, cv.width, cv.height]]; ancien = liste_; ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -739,11 +743,11 @@ function montrerSons(son = 'windows', nom = '') {
   if (foyer) zone.querySelector(`[data-son="${foyer}"]`)?.focus();
   }
 }
-// Deux modes, deux thèmes dans chacun. Fun : geek et office ont le même plan et les mêmes places, seuls les dessins et les couleurs changent. Sérieux : light et dark, un tableau sans pièce (serieux.js, serieux.css), seules les couleurs changent. Le serveur se souvient du thème choisi dans chaque mode.
+// Deux modes. Fun : une pièce par thème (HABITS), toutes sur le même plan et avec les mêmes places, seuls les dessins et les couleurs changent. Sérieux : light et dark, un tableau sans pièce (serieux.js, serieux.css), seules les couleurs changent. Le serveur se souvient du thème choisi dans chaque mode.
 const boutonsTheme = document.querySelectorAll('[data-theme-choix]'), boutonsMode = document.querySelectorAll('[data-mode-choix]'), modeDe = t => /^(light|dark)$/.test(t) ? 'serieux' : 'fun';
 function habiller(t) {
-  if (!/^(office|light|dark)$/.test(t)) t = 'geek'; const office = t === 'office', serieux = modeDe(t) === 'serieux', clair = office || t === 'light', racine = document.documentElement; for (const b of boutonsTheme) b.setAttribute('aria-pressed', b.dataset.themeChoix === t); for (const b of boutonsMode) b.setAttribute('aria-pressed', b.dataset.modeChoix === modeDe(t)); const nom = serieux ? 'serieux' : t, ton = serieux ? t : ''; if (office === OFFICE && serieux === SERIEUX && clair === CLAIR && racine.dataset.theme === nom && (racine.dataset.ton || '') === ton) return;
-  const changer = () => { /* la pièce se refait comme à l'ouverture */ const piece = !serieux && !SERIEUX; OFFICE = office; SERIEUX = serieux; CLAIR = clair; racine.dataset.theme = nom; if (ton) racine.dataset.ton = ton; else delete racine.dataset.ton; for (const m of [looks, portraits, bulles, images]) m.clear(); panneauVu = ''; plier(replie); if (!piece) { fond = apercu = forme_ = tr = vigile = null; spectres = []; persos.clear(); premier = true; } else if (fond) { dimensionner(); panneau(derniers, lesTaches); } };
+  const serieux = modeDe(t) === 'serieux'; if (!serieux && !Object.hasOwn(HABITS, t)) t = 'geek'; const habit = HABITS[t] || HABITS.geek, clair = habit.page === 'claire' || t === 'light', racine = document.documentElement; for (const b of boutonsTheme) b.setAttribute('aria-pressed', b.dataset.themeChoix === t); for (const b of boutonsMode) b.setAttribute('aria-pressed', b.dataset.modeChoix === modeDe(t)); const nom = serieux ? 'serieux' : t, ton = serieux ? t : ''; if (habit === HABIT && serieux === SERIEUX && clair === CLAIR && racine.dataset.theme === nom && (racine.dataset.ton || '') === ton) return;
+  const changer = () => { /* la pièce se refait comme à l'ouverture */ const piece = !serieux && !SERIEUX; HABIT = habit; SERIEUX = serieux; CLAIR = clair; racine.dataset.theme = nom; if (ton) racine.dataset.ton = ton; else delete racine.dataset.ton; for (const m of [looks, portraits, bulles, images]) m.clear(); panneauVu = ''; plier(replie); if (!piece) { fond = apercu = forme_ = tr = vigile = null; spectres = []; persos.clear(); premier = true; } else if (fond) { dimensionner(); panneau(derniers, lesTaches); } };
   changer();
 }
 for (const b of boutonsTheme) b.addEventListener('click', () => geste('', 'theme', b.dataset.themeChoix)); for (const b of boutonsMode) b.addEventListener('click', () => geste('', 'mode', b.dataset.modeChoix));
