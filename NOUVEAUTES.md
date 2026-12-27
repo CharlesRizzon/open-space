@@ -2,6 +2,13 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
+## 1.3.0 · 27 décembre 2026
+
+Tes agents se parlent, et ça se voit.
+
+- **Boules de papier.** Quand un agent écrit à un collègue, il lui lance une boule de papier sur la tête. Un sous-agent qui arrive reçoit aussi sa mission comme ça. Rien en mode Sérieux, ni si Windows demande moins d'animations.
+- **Suivre Codex.** Ses commandes s'affichent dès leur départ, et non plus une fois finies, quand tu l'as lancé ou que tu lui as répondu d'ici.
+
 ## 1.2.0 · 27 décembre 2026
 
 Tes agents se lancent et se suivent ici, sans ouvrir leur app, et la pièce prend vie.
