@@ -25,7 +25,8 @@ test('sans texte, une conversation s\'ouvre vide, mais une note ne se garde pas'
   const v = { texte: ' ', projet: 'Golem', equipe: 'claude' }, dossier = process.cwd(); assert.equal(propre(v), null); assert.equal(noter({ file: [] }, v, 1), false);
   assert.equal(lienNeuf({ ...propre(v, true), dossier }), 'claude://code/new?folder=' + encodeURIComponent(dossier)); assert.equal(lienNeuf({ ...propre({ equipe: 'codex' }, true) }), 'codex://threads/new');
 });
-test("l'app emporte tous les fichiers du moteur", () => {
+test("l'app emporte tous les fichiers de la page, et le moteur fabriqué, pas celui en JavaScript", () => {
   const ici = path.join(import.meta.dirname, '..'), projet = fs.readFileSync(path.join(ici, 'app', 'OpenSpace.csproj'), 'utf8');
-  assert.deepEqual(fs.readdirSync(ici).filter(f => /\.m?js$/.test(f) && !projet.includes(`..\\${f};`) && !projet.includes(`..\\${f}"`)), []);
+  assert.deepEqual(fs.readdirSync(ici).filter(f => /\.(js|css|html)$/.test(f) && !projet.includes(`..\\${f};`) && !projet.includes(`..\\${f}"`)), []);
+  assert.ok(projet.includes('bin\\fabrique\\**')); assert.ok(!projet.includes('.mjs;') && !projet.includes('.mjs"'));
 });
