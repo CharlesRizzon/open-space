@@ -7,6 +7,7 @@ mod http;
 mod journaux;
 mod lieux;
 mod moteur;
+mod paroles;
 mod releve;
 mod reglages;
 mod suivi;

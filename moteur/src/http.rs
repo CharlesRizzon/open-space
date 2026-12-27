@@ -121,7 +121,7 @@ fn fichier(url: &str) -> Option<(String, &'static str)> {
     let nom = url.strip_prefix('/')?;
     if nom.is_empty() { return Some(("index.html".into(), "text/html")); }
     if let Some(t) = nom.strip_prefix("apercus/").and_then(|n| n.strip_suffix(".png")) { return THEMES.contains(&t).then(|| (nom.into(), "image/png")); }
-    let scripts = ["bureau", "dessin", "chats", "office", "habits", "taverne", "station", "jardin", "ile", "usine", "actions", "memoire", "lanceur", "accueil", "dictee", "repondre", "recherche", "medias", "bilan", "changements", "lire", "veille", "maj", "semaine", "onglets", "serieux", "reglages"];
+    let scripts = ["bureau", "dessin", "chats", "papier", "office", "habits", "taverne", "station", "jardin", "ile", "usine", "actions", "memoire", "lanceur", "accueil", "dictee", "repondre", "recherche", "medias", "bilan", "changements", "lire", "veille", "maj", "semaine", "onglets", "serieux", "reglages"];
     if nom.strip_suffix(".js").is_some_and(|n| scripts.contains(&n)) { return Some((nom.into(), "text/javascript")); }
     matches!(nom, "maj.css" | "habits.css" | "serieux.css" | "reglages.css").then(|| (nom.into(), "text/css"))
 }

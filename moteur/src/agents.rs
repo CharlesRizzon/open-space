@@ -95,7 +95,8 @@ impl Moteur {
                 depuis: ["statusUpdatedAt", "updatedAt", "startedAt"].iter().map(|c| s[c].n()).find(|t| *t != 0).unwrap_or(0), lance: s["startedAt"].n(),
                 dit, journal: journal.clone(), coupe: fin.filter(|f| etat == "pause" && f.tour != 0).map(|f| Coupe { t: f.tour, texte: COUPE.into(), muet: false }),
                 lien: if entree == "claude-desktop" && motif!(r"^local_[\w-]+$").test(hote) { format!("claude://claude.ai/epitaxy/{hote}") } else { String::new() }, dossier,
-                avancement: Some(fin.filter(|_| etat != "pause").map_or(Value::Null, |f| f.plan.avancement())), contexte: Some(contexte), ..Default::default()
+                avancement: Some(fin.filter(|_| etat != "pause").map_or(Value::Null, |f| f.plan.avancement())), contexte: Some(contexte),
+                adresses: vec![hote.into(), format!("uds:{}", s["messagingSocketPath"].s()), s["name"].texte()], mots: fin.map_or(vec![], |f| f.mots.clone()), ..Default::default()
             });
             if let Some(j) = journal { self.sous_agents_claude(&j[..j.len() - 6], &s, now, &mut agents); }
         }
@@ -113,7 +114,7 @@ impl Moteur {
             if now - fin.ts > SILENCE_MAX { self.finis.insert(p, now + 30_000); continue; }
             self.garder(fin.refus, vec![id.clone(), chef.clone()], now);
             agents.push(Agent {
-                id, equipe: "claude".into(), nom: [&meta["description"], &meta["agentType"]].into_iter().find(|v| v.vrai()).map_or("Sous-agent".into(), |v| v.texte()), etat: "travail", genre: fin.action.0, action: fin.action.1.clone(),
+                adresses: vec![id[7..].into()], mots: fin.mots.clone(), id, equipe: "claude".into(), nom: [&meta["description"], &meta["agentType"]].into_iter().find(|v| v.vrai()).map_or("Sous-agent".into(), |v| v.texte()), etat: "travail", genre: fin.action.0, action: fin.action.1.clone(),
                 projet: projet(s["cwd"].s()), modele: fin.modele.clone(), origine: "Sous-agent".into(), chef: Some(chef.clone()), ..Default::default()
             });
         }
@@ -167,7 +168,7 @@ impl Moteur {
                 coupe: if actif { None } else if fin.en_tour { Some(Coupe { t: fin.ts, texte: MUET.into(), muet: true }) } else if fin.arret != 0 { Some(Coupe { t: fin.arret, texte: COUPE.into(), muet: false }) } else { None },
                 contexte: Some(if sous { Value::Null } else { let n = self.compter(&journal, r#""type":"compacted""#); contexte(fin.ctx, fin.limite, n) }), debut: fin.debut,
                 chef: Some(&src["subagent"]["thread_spawn"]).filter(|t| t.vrai()).map(|t| format!("codex:{}", t["parent_thread_id"].texte())),
-                id: cle, journal: Some(journal), ..Default::default()
+                id: cle, journal: Some(journal), adresses: vec![if chemin.is_empty() { "/root".into() } else { chemin }], mots: fin.mots.clone(), ..Default::default()
             });
         }
         Ok(agents)

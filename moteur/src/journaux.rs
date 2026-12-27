@@ -1,5 +1,6 @@
 //! Ce que disent les journaux de Claude, de Codex et d'Antigravity, lus par la fin, et seulement ce qui a été ajouté depuis le dernier relevé.
 //! Windows met la date de modification à jour avec retard sur un fichier ouvert : on se fie donc à la taille et aux horodatages contenus dans le journal.
+use crate::paroles::{Mot, noter};
 use machine::quota::quota_codex;
 use serde_json::{Value, json};
 use socle::annonces::court;
@@ -116,11 +117,12 @@ pub struct FinClaude {
     pub muette: i64, // heure d'un message resté sans réponse
     pub refus: i64,  // heure de la dernière action refusée
     pub fond: Fond,  // ce qu'il a laissé tourner en arrière-plan
+    pub mots: Vec<Mot>,
 }
 impl Journal for FinClaude {
     fn suffit(&self) -> bool { self.ctx != 0 && self.plan != Plan::Inconnu }
     fn analyser(evts: &[Value], complet: bool, prec: Option<&Self>) -> Option<Self> {
-        let mut f = prec.cloned().unwrap_or_else(|| FinClaude { ts: 0, action: ("", String::new()), modele: String::new(), en_cours: HashSet::new(), dit: None, demande: 0, ctx: 0, plan: if complet { Plan::Aucun } else { Plan::Inconnu }, tour: 0, muette: 0, refus: 0, fond: Fond::default() });
+        let mut f = prec.cloned().unwrap_or_else(|| FinClaude { ts: 0, action: ("", String::new()), modele: String::new(), en_cours: HashSet::new(), dit: None, demande: 0, ctx: 0, plan: if complet { Plan::Aucun } else { Plan::Inconnu }, tour: 0, muette: 0, refus: 0, fond: Fond::default(), mots: vec![] });
         for e in evts {
             let t = journal::heure(e);
             if t != 0 { f.ts = f.ts.max(t); }
@@ -144,6 +146,7 @@ impl Journal for FinClaude {
                         "tool_use" => {
                             f.action = action_claude(b["name"].s(), &b["input"]);
                             f.en_cours.insert(b["id"].texte());
+                            noter(&mut f.mots, b["name"].s(), &b["id"], &b["input"], t);
                             if b["name"] == "mcp__ccd_turn__update_plan" { f.plan = suivre_plan(f.plan, &b["input"]); }
                         }
                         "text" => {
@@ -202,12 +205,13 @@ pub struct FinCodex {
     pub arret: i64,
     complet: bool,
     pub en_tour: bool,
+    pub mots: Vec<Mot>,
 }
 impl FinCodex { pub fn question(&self) -> bool { self.appel.as_ref().is_some_and(|a| a.vrai()) } }
 impl Journal for FinCodex {
     fn suffit(&self) -> bool { self.ctx != 0 }
     fn analyser(evts: &[Value], complet: bool, prec: Option<&Self>) -> Option<Self> {
-        let mut f = prec.cloned().unwrap_or_else(|| FinCodex { ts: 0, action_vue: None, action: ("", String::new()), debut: 0, fin: 0, appel: None, dit: None, ctx: 0, limite: 0, quota: None, arret: 0, complet, en_tour: false });
+        let mut f = prec.cloned().unwrap_or_else(|| FinCodex { ts: 0, action_vue: None, action: ("", String::new()), debut: 0, fin: 0, appel: None, dit: None, ctx: 0, limite: 0, quota: None, arret: 0, complet, en_tour: false, mots: vec![] });
         let pose = |f: &mut FinCodex, genre, s: &str| f.action_vue = Some((genre, s.to_string()));
         for e in evts {
             let t = journal::heure(e);
@@ -230,14 +234,14 @@ impl Journal for FinCodex {
                     let texte = p["content"].l().iter().map(|c| c["text"].s()).collect::<Vec<_>>().join("\n");
                     if !js::net(&texte).is_empty() { f.dit = Some(Dit { t, texte, panne: false }); }
                 }
-                "function_call" | "custom_tool_call" => match p["name"].s() {
+                "function_call" | "custom_tool_call" => { noter(&mut f.mots, p["name"].s(), &p["call_id"], &p["arguments"], t); match p["name"].s() {
                     n if n.contains("request_user_input") => f.appel = Some(p["call_id"].clone()),
                     n if n.contains("spawn_agent") => pose(&mut f, "equipe", "Lance un sous-agent"),
                     n if n.contains("send_message") || n.contains("followup") => pose(&mut f, "equipe", "Parle à son équipe"),
                     "wait" | "sleep" => pose(&mut f, "cafe", "Attend la fin d'une commande"),
                     n if n.starts_with("wait") => pose(&mut f, "equipe", "Attend son équipe"),
                     _ => pose(&mut f, "terminal", "Lance des commandes"),
-                },
+                } },
                 s if s.ends_with("_call_output") => if f.appel.as_ref() == Some(&p["call_id"]) { f.appel = None },
                 s => match it["type"].s() {
                     _ if s == "reasoning" => pose(&mut f, "pense", "Réfléchit"),
