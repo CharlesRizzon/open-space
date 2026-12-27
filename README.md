@@ -48,6 +48,8 @@ La zone AFK est pour ceux qui ont fini. Un agent y attend ton geste, sur le cana
 
 Un agent arrêté qui attend quelque chose reste à son poste, en jaune, même si sa conversation est fermée, jusqu'à ta réponse ou ton geste (`aLeurPoste`, dans `bureau.js`). « Plus tard » l'envoie en pause, et il part 15 minutes après son arrêt. Un agent dont l'équipe travaille encore reste aussi à son poste, et boit un café en l'attendant.
 
+Dans la pièce, chaque blocage a sa pose (`signaux.js`) : la main levée pour une question, une feuille à cocher pour un accord, un plan déroulé pour un plan à valider. Après 10 minutes, l'agent s'impatiente et sa bulle dit depuis quand. Après 30 minutes, il s'endort en tenant toujours sa demande. En rouge, une panne ou un arrêt : il est affalé sur son bureau, avec des croix à la place des yeux, ou le visage éteint si sa conversation s'est coupée. Antigravity ne dit pas s'il attend un accord ou une réponse : il lève la main. Pour tout voir : `?demo=signaux`.
+
 « Plus tard » demande quand la remettre dans « À traiter » : dans 1 h, ce soir (18 h), demain (9 h), ou sans rappel.
 
 Un agent qui attend la fin d'un travail n'a pas terminé : il reste à son bureau avec un café, compté « En cours », sans notification, et reprend tout seul à la fin (`moteur/socle/src/attente.rs`). Cela vaut pour une commande laissée en arrière-plan, une surveillance ou un réveil programmé par Claude, et pour une attente au premier plan, chez Claude comme chez Codex.
@@ -270,11 +272,11 @@ Il repart 3 minutes après le dernier contrôle ou refus (`RONDE`, dans `moteur/
 
 ## Horloge
 
-Chaque pièce a une horloge numérique au mur, avec l'heure et la date du PC. Dans la grande salle, elle est posée sur le mur et grandit avec la pièce, pour que les bulles ne la cachent pas. Sa place est dans `placeHorloge` (`bureau.js`), son dessin dans `horloge` (`dessin.js`), pour les deux thèmes.
+Chaque pièce a une horloge numérique au mur, avec l'heure et la date du PC. Dans la grande salle, elle est posée sur le mur et grandit avec la pièce, pour que les bulles ne la cachent pas. Sa place est dans `placeHorloge` (`bureau.js`), son dessin dans `horloge` (`dessin.js`), avec les couleurs de chaque thème.
 
 Dans Geek, la pièce vit un peu : les néons ont de brefs faux contacts, la guirlande de la chambre alterne, des fenêtres de la ville s'allument et s'éteignent, les serveurs clignotent, et le chat regarde autour de lui, remue la queue, s'endort et bâille (`decorVivant` et `vieChat`, dans `bureau.js`). Rien de tout cela ne bouge, feu compris, si Windows demande de réduire les animations.
 
-Dans Geek et Office, il fait jour ou nuit comme dehors : le ciel et la ville aux fenêtres, la lumière dans la pièce et le fond autour suivent le soleil, à l'heure du PC. `lumiere` (`dessin.js`) calcule sa hauteur pour la date, vue du milieu de la France : la nuit tombe vers 17 h 30 en décembre et vers 22 h 15 en juin. `selon` donne une couleur de nuit, d'aube ou de crépuscule, et de jour. La pièce n'est redessinée que lorsque la lumière change d'un cran (`suivreSoleil`, dans `bureau.js`). Pour voir une heure précise : `?demo&heure=21.5`.
+Dans tous les thèmes du mode Fun, il fait jour ou nuit comme dehors : le ciel et le paysage aux fenêtres, la lumière dans la pièce et le fond autour suivent le soleil, à l'heure du PC. `lumiere` (`dessin.js`) calcule sa hauteur pour la date, vue du milieu de la France : la nuit tombe vers 17 h 30 en décembre et vers 22 h 15 en juin. `selon` donne une couleur de nuit, d'aube ou de crépuscule, et de jour. La pièce n'est redessinée que lorsque la lumière change d'un cran (`suivreSoleil`, dans `bureau.js`). Pour voir une heure précise : `?demo&heure=21.5`.
 
 ## Gros logiciels
 
@@ -319,11 +321,13 @@ La barre de titre de Windows est remplacée par celle de l'app : trois blocs («
 
 ## Réglages
 
-« Réglages », en haut à droite de la fenêtre, ou `Ctrl + ,`. Quatre rubriques : « Apparence » (mode, thème et, dans Geek, le chat), « Notifications » (et leur son), « Projets » (leur dossier, en ajouter, retirer ceux ajoutés à la main) et « Aide » (l'accueil et les raccourcis clavier). Chaque choix s'applique et s'enregistre tout de suite. Un nouveau raccourci s'ajoute aussi dans `#g-touches`, dans `index.html`.
+« Réglages », en haut à droite de la fenêtre, ou `Ctrl + ,`. Quatre rubriques : « Apparence » (mode, thème et, dans Geek, Station et Usine, le chat), « Notifications » (et leur son), « Projets » (leur dossier, en ajouter, retirer ceux ajoutés à la main) et « Aide » (l'accueil et les raccourcis clavier). Chaque choix s'applique et s'enregistre tout de suite. Un nouveau raccourci s'ajoute aussi dans `#g-touches`, dans `index.html`.
 
 ## Thèmes
 
-Il y a deux modes, et deux thèmes dans chacun. Mode « Fun » : « Geek » et « Office » changent le décor et les couleurs : salle d'arcade, ou bureaux clairs. Le plan et les places des agents sont les mêmes. Mode « Sérieux » : la pièce et les personnages disparaissent. « Light » et « Dark » sont le même logiciel sobre, en clair ou en sombre, en trois panneaux : les listes à gauche, les conversations au milieu, le détail à droite. Ce qui t'attend est en cartes, en haut : le message, puis « Ouvrir » et « Répondre ». Le reste tient sur une ligne : l'état, le nom, le projet, l'activité, l'avancement (une case par étape), la charge du PC et la durée ; ses boutons viennent au survol. Une seule couleur d'interface, celle de la visière du logo : les autres disent l'état d'un agent ou son projet. Les titres et les chiffres sont en Bahnschrift, livrée avec Windows. Un clic ouvre le détail à droite : le message, les tests, les fichiers, les images et les conversations liées. Échap le ferme. Mêmes gestes, et rien n'est dessiné en arrière-plan. Chaque mode se souvient de son thème. Le choix est gardé dans `taches.json`, et la barre de titre de l'app suit. Un nouveau meuble dans `dessin.js` doit avoir son équivalent dans `office.js`. Pour essayer sans rien enregistrer : `?demo&theme=office`, `light` ou `dark`.
+Il y a deux modes. Le mode « Fun » a sept thèmes, qui changent le décor, les meubles, les tenues et les couleurs : « Geek » (salle d'arcade), « Office » (bureaux clairs), « Taverne », « Station » (en orbite), « Jardin japonais », « Île » et « Usine ». Le plan et les places des agents sont les mêmes. Mode « Sérieux » : la pièce et les personnages disparaissent. « Light » et « Dark » sont le même logiciel sobre, en clair ou en sombre, en trois panneaux : les listes à gauche, les conversations au milieu, le détail à droite. Ce qui t'attend est en cartes, en haut : le message, puis « Ouvrir » et « Répondre ». Le reste tient sur une ligne : l'état, le nom, le projet, l'activité, l'avancement (une case par étape), la charge du PC et la durée ; ses boutons viennent au survol. Une seule couleur d'interface, celle de la visière du logo : les autres disent l'état d'un agent ou son projet. Les titres et les chiffres sont en Bahnschrift, livrée avec Windows. Un clic ouvre le détail à droite : le message, les tests, les fichiers, les images et les conversations liées. Échap le ferme. Mêmes gestes, et rien n'est dessiné en arrière-plan. Chaque mode se souvient de son thème. Le choix est gardé dans `taches.json`, et la barre de titre de l'app suit. Pour essayer sans rien enregistrer : `?demo&theme=taverne`, ou un autre nom de `THEMES`.
+
+Un thème Fun est un « habit » : une entrée de `HABITS`, avec ses dessins, ses couleurs et ses tenues. Ce qu'il ne définit pas vient de Geek (`dessin.js`). Taverne, Station, Jardin, Île et Usine partagent la charpente de `habits.js` (pièce, bureaux, canapé, lit, cuisine), et n'apportent que leurs matières et leurs détails. `animer`, appelé dans `decor`, ajoute au décor un élément qui bouge. Le début de `habits.js` dit ce qu'il faut toucher pour en ajouter un. Le jaune reste réservé aux agents qui t'attendent. Un nouveau meuble dans `dessin.js` doit avoir son équivalent dans chaque thème.
 
 ## Où est quoi
 
@@ -356,8 +360,11 @@ Les fichiers en `.rs` sont ceux du moteur, dans `moteur/`. Les autres sont ceux 
 - `moteur/archives/src/recherche.rs`, `recherche.js` : l'index des conversations et la recherche.
 - `moteur/archives/src/memoire.rs`, `memoire.js` : la vue mémoire, par projet. Lecture seule.
 - `index.html`, `bureau.js`, `dessin.js` : la page et ses dessins.
-- `chats.js` : les chats de Geek, au choix dans les réglages. Le roux dort toujours ; les autres prennent les poses de `vieChat`. En ajouter un : une robe dans `CHATS`, et son nom dans `CHATS` de `moteur/src/suivi.rs`.
+- `chats.js` : les chats de Geek, Station et Usine, au choix dans les réglages. Le roux dort toujours ; les autres prennent les poses de `vieChat`. En ajouter un : une robe dans `CHATS`, et son nom dans `CHATS` de `moteur/src/suivi.rs`.
 - `office.js` : les dessins du thème Office.
+- `habits.js`, `habits.css` : la charpente commune des cinq thèmes suivants, et leurs couleurs de page.
+- `taverne.js`, `station.js`, `jardin.js`, `ile.js`, `usine.js` : les dessins de chacun.
+- `signaux.js` : les poses, les visages et les écrans de ceux qui t'attendent ou sont en panne, dans tous les thèmes.
 - `actions.js` : le clic et le double-clic sur un agent de la pièce.
 - `reglages.js`, `reglages.css` : la fenêtre des réglages.
 - `serieux.js`, `serieux.css` : le mode Sérieux, et les couleurs de Light et de Dark.
@@ -371,6 +378,8 @@ Les fichiers en `.rs` sont ceux du moteur, dans `moteur/`. Les autres sont ceux 
 - `app/Programme.cs` : la fenêtre Windows et les notifications.
 - `app/icone.html`, `app/icone.mjs` : le dessin de l'icône. `node app/icone.mjs` refait `icone.ico`.
 - `app/apercus.mjs` : refait les aperçus des thèmes.
+
+Dans l'app, le moteur ne répond qu'à sa fenêtre : elle seule a la clé, tirée au hasard à chaque ouverture. Lancé à la main sur le port 4848, il répond à tout programme de ce PC.
 
 Les réglages restent dans `%LOCALAPPDATA%\LeBureau`, l'ancien nom de l'app. La variable `BUREAU_DONNEES` en donne un autre, pour essayer sans y toucher, même à côté de l'app ouverte. `BUREAU_ANTIGRAVITY` donne un autre dossier d'Antigravity, pour les essais.
 

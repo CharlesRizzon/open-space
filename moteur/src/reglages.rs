@@ -6,6 +6,12 @@ use std::sync::LazyLock;
 fn env(nom: &str) -> Option<String> { std::env::var(nom).ok().filter(|v| !v.is_empty()) }
 /// Lancé par l'app Windows : port libre, et arrêt avec elle.
 pub static APP: LazyLock<bool> = LazyLock::new(|| env("BUREAU_APP").is_some_and(|v| v == "1"));
+/// L'app donne une clé au départ, sur la première ligne de l'entrée : seule sa fenêtre peut alors parler au moteur. Jamais dans une variable, que d'autres programmes peuvent lire.
+pub static CLE: LazyLock<Option<String>> = LazyLock::new(|| (*APP && env("BUREAU_CLE").is_some()).then(|| {
+    let mut l = String::new();
+    let _ = std::io::stdin().read_line(&mut l);
+    l.trim().to_string()
+}));
 pub static PORT: LazyLock<u16> = LazyLock::new(|| if *APP { 0 } else { env("PORT").and_then(|p| p.parse().ok()).filter(|p| *p != 0).unwrap_or(4848) });
 /// Le dossier de la page : celui du programme, ou le premier au-dessus qui la contient.
 pub static ICI: LazyLock<PathBuf> = LazyLock::new(|| {

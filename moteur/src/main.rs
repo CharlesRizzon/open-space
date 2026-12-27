@@ -45,6 +45,7 @@ fn fermer(code: i32) -> ! {
 fn main() {
     machine::mesure::garder_ses_tuyaux();
     if std::env::args().nth(1).as_deref() == Some("installer-dictee") { std::process::exit(reseau::dictee::installer(&chaine(&DONNEES))); }
+    if CLE.as_ref().is_some_and(|c| c.len() < 32) { eprintln!("la clé de l'app n'est pas arrivée"); std::process::exit(1) } // sans elle, mieux vaut ne rien ouvrir
     let serveur = match tiny_http::Server::http(("127.0.0.1", *PORT)) {
         Ok(s) => s,
         Err(e) => {

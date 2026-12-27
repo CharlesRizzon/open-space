@@ -21,6 +21,7 @@ pub struct Agent {
     pub nom: String,
     pub etat: &'static str,
     pub genre: &'static str,
+    pub demande: Option<&'static str>, // ce qu'attend un agent en « attend » : question, accord ou plan ; `None` : on ne sait pas
     pub action: String,
     pub projet: String,
     pub modele: String,
@@ -49,7 +50,7 @@ pub struct Agent {
 pub struct Coupe { pub t: i64, pub texte: String, pub muet: bool }
 impl Agent {
     pub fn sous_agent(&self) -> bool { self.chef.is_some() || self.origine == "Sous-agent" }
-    pub fn mettre(&mut self, etat: &'static str, genre: &'static str, action: impl Into<String>) { (self.etat, self.genre, self.action) = (etat, genre, action.into()); }
+    pub fn mettre(&mut self, etat: &'static str, genre: &'static str, action: impl Into<String>) { (self.etat, self.genre, self.action, self.demande) = (etat, genre, action.into(), None); }
     /// Ce qu'en reçoit la page : ni chemin, ni lien.
     pub fn json(&self) -> Value {
         let mut m = Map::new();
@@ -68,6 +69,7 @@ impl Agent {
         for (c, v) in textes { if let Some(v) = v { poser(c, v.as_str().into()); } }
         for (c, v) in [("avancement", &self.avancement), ("contexte", &self.contexte), ("conso", &self.conso), ("logiciels", &self.logiciels)] { if let Some(v) = v { poser(c, v.clone()); } }
         if self.arretable { poser("arretable", true.into()); }
+        if let Some(d) = self.demande { poser("demande", d.into()); }
         if let Some(r) = self.relais { poser("relais", r.into()); }
         poser("ouvrable", (!self.lien.is_empty()).into());
         Value::Object(m)

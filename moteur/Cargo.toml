@@ -23,6 +23,7 @@ ureq = { version = "3", default-features = false, features = ["native-tls"] }
 sha1 = "0.11"
 sha2 = "0.11"
 uuid = { version = "1", features = ["v4"] }
+toml = { version = "1", default-features = false, features = ["parse", "serde", "std", "preserve_order"] }
 
 [workspace.dependencies.windows-sys]
 version = "0.61"

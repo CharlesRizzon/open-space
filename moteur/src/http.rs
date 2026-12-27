@@ -15,11 +15,17 @@ use tiny_http::{Header, Method, Request, Response, StatusCode};
 
 const JSON: &str = "application/json; charset=utf-8";
 fn entete(nom: &str, valeur: &str) -> Header { Header::from_bytes(nom, valeur).unwrap_or_else(|_| Header::from_bytes("X-Content-Type-Options", "nosniff").unwrap()) }
-fn entetes() -> Vec<Header> { vec![entete("Cache-Control", "no-store"), entete("X-Content-Type-Options", "nosniff"), entete("X-Frame-Options", "SAMEORIGIN")] }
+fn entetes() -> Vec<Header> { vec![entete("Cache-Control", "no-store"), entete("X-Content-Type-Options", "nosniff"), entete("X-Frame-Options", "SAMEORIGIN"), entete("Cross-Origin-Resource-Policy", "same-origin"), entete("Referrer-Policy", "no-referrer")] }
+/// Ce que la page a le droit de charger : ses fichiers et ses images, rien d'ailleurs. Un texte d'agent qui deviendrait du code ne partirait pas.
+fn regles(nonce: &str) -> String { format!("default-src 'none'; script-src 'self' 'nonce-{nonce}'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'") }
+/// La clé de l'app est dans un cookie que la page ne voit pas.
+fn a_la_cle(cookies: &str, cle: &str) -> bool { cookies.split(';').any(|c| c.trim().strip_prefix("cle=") == Some(cle)) }
 fn lire_entete(q: &Request, nom: &'static str) -> String { q.headers().iter().find(|h| h.field.equiv(nom)).map_or(String::new(), |h| h.value.as_str().into()) }
-fn rendre(q: Request, statut: u16, sorte: &str, corps: impl Into<Vec<u8>>) {
+fn rendre(q: Request, statut: u16, sorte: &str, corps: impl Into<Vec<u8>>) { rendre_avec(q, statut, sorte, corps, vec![]) }
+fn rendre_avec(q: Request, statut: u16, sorte: &str, corps: impl Into<Vec<u8>>, en_plus: Vec<Header>) {
     let corps = corps.into();
     let mut h = entetes();
+    h.extend(en_plus);
     if !sorte.is_empty() { h.push(entete("Content-Type", sorte)); }
     let n = corps.len();
     let _ = q.respond(Response::new(StatusCode(statut), h, std::io::Cursor::new(corps), Some(n), None).with_chunked_threshold(usize::MAX)); // la page a pu se fermer entre-temps
@@ -43,6 +49,10 @@ pub fn repondre(mut q: Request) {
     if !motif!(r"^(localhost|127\.0\.0\.1)(:\d+)?$").test(&hote) { return rendre(q, 403, "", ""); }
     let entier = q.url().to_string();
     let url = entier.split('?').next().unwrap_or("").to_string();
+    if url.starts_with("/api/") {
+        if matches!(lire_entete(&q, "Sec-Fetch-Site").as_str(), "cross-site" | "same-site") { return rendre(q, 403, "", ""); } // un autre site, même servi par ce PC
+        if CLE.as_ref().is_some_and(|c| !a_la_cle(&lire_entete(&q, "Cookie"), c)) { return rendre(q, 403, "", ""); }
+    }
     let (id, post) = (parametre(&entier, "id").unwrap_or_default(), *q.method() == Method::Post);
     let chez_nous = lire_entete(&q, "Origin") == format!("http://{hote}"); // agir : seulement depuis notre page
     match url.as_str() {
@@ -100,9 +110,12 @@ pub fn repondre(mut q: Request) {
         _ => {
             let Some((f, sorte)) = fichier(&url) else { return rendre(q, 404, "", "") };
             let Ok(d) = std::fs::read(ICI.join(f)) else { return rendre(q, 500, "", "") };
+            let sorte = format!("{sorte}; charset=utf-8");
+            if url != "/" { return rendre(q, 200, &sorte, d); }
+            let nonce = uuid::Uuid::new_v4().simple().to_string();
             // le thème est dans la page dès l'ouverture, sans éclair sombre
-            let d = if url == "/" { String::from_utf8_lossy(&d).replacen("<html ", &format!("<html {} ", habit(moteur().s().v["theme"].s())), 1).into_bytes() } else { d };
-            rendre(q, 200, &format!("{sorte}; charset=utf-8"), d)
+            let d = String::from_utf8_lossy(&d).replacen("<html ", &format!("<html {} ", habit(moteur().s().v["theme"].s())), 1).replace("<script>", &format!("<script nonce=\"{nonce}\">"));
+            rendre_avec(q, 200, &sorte, d, vec![entete("Content-Security-Policy", &regles(&nonce))])
         }
     }
 }
@@ -111,9 +124,9 @@ fn fichier(url: &str) -> Option<(String, &'static str)> {
     let nom = url.strip_prefix('/')?;
     if nom.is_empty() { return Some(("index.html".into(), "text/html")); }
     if let Some(t) = nom.strip_prefix("apercus/").and_then(|n| n.strip_suffix(".png")) { return THEMES.contains(&t).then(|| (nom.into(), "image/png")); }
-    let scripts = ["bureau", "dessin", "chats", "office", "actions", "memoire", "lanceur", "accueil", "dictee", "repondre", "recherche", "medias", "bilan", "changements", "lire", "fil", "veille", "maj", "semaine", "onglets", "serieux", "reglages"];
+    let scripts = ["bureau", "dessin", "chats", "office", "habits", "taverne", "station", "jardin", "ile", "usine", "signaux", "actions", "memoire", "lanceur", "accueil", "dictee", "repondre", "recherche", "medias", "bilan", "changements", "lire", "fil", "veille", "maj", "semaine", "onglets", "serieux", "reglages"];
     if nom.strip_suffix(".js").is_some_and(|n| scripts.contains(&n)) { return Some((nom.into(), "text/javascript")); }
-    matches!(nom, "maj.css" | "fil.css" | "serieux.css" | "reglages.css").then(|| (nom.into(), "text/css"))
+    matches!(nom, "maj.css" | "fil.css" | "habits.css" | "serieux.css" | "reglages.css").then(|| (nom.into(), "text/css"))
 }
 /// La page est affichée : c'est le moment de mesurer, sans la faire attendre.
 fn mesurer() {
@@ -179,4 +192,14 @@ fn dictee(url: &str, post: bool, corps: &[u8]) -> Result<Value, String> {
         }
     }
     Ok(voix().etat())
+}
+
+#[cfg(test)]
+mod essais {
+    use super::a_la_cle;
+    #[test]
+    fn la_cle_doit_etre_la_bonne_et_entiere() {
+        assert!(a_la_cle("cle=abc", "abc") && a_la_cle("x=1; cle=abc", "abc"));
+        for c in ["", "cle=", "cle=ab", "cle=abcd", "xcle=abc", "abc", "cle=x; y=abc"] { assert!(!a_la_cle(c, "abc"), "{c}"); }
+    }
 }
