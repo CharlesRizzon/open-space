@@ -1,0 +1,10 @@
+<!DOCTYPE html><meta charset="utf-8"><pre id="o"></pre><script>
+// Dessine l'icône : la même tête que dans la barre du haut de l'app (#marque dans index.html) ; icone.mjs récupère ces images.
+document.getElementById('o').textContent = [16, 24, 32, 48, 64, 256].map(n => {
+  const c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'), k = n / 28; g.scale(k, k); g.translate(-2, -2.5); // la tête occupe toute la largeur
+  const boite = (x, y, l, h, r, teinte) => { g.fillStyle = teinte; g.beginPath(); g.roundRect(x, y, l, h, r); g.fill(); };
+  boite(2, 4, 28, 25, 10, '#f1eafc'); boite(5, 9, 22, 15, 7, '#0d0a2a');
+  g.strokeStyle = '#3fdcff'; g.lineWidth = 3; g.lineCap = 'round'; g.stroke(new Path2D('M11 14v4M21 14v4'));
+  return n + ' ' + c.toDataURL();
+}).join('\n');
+</script>

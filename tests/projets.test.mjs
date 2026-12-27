@@ -1,0 +1,83 @@
+// Premier lancement et projets ajoutés à la main, avec le vrai moteur dans un dossier jetable.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { DatabaseSync } from 'node:sqlite';
+import { setTimeout as dormir } from 'node:timers/promises';
+
+const D = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'open-space-projets-'))), claude = path.join(D, 'claude'), codex = path.join(D, 'codex'), donnees = path.join(D, 'donnees'), procs = [];
+const dossier = (...l) => { const d = path.join(D, ...l); fs.mkdirSync(d, { recursive: true }); return d; };
+const acme = dossier('Clients', 'Acme'), site = dossier('Clients', 'Acme', 'site'), api = dossier('Clients', 'Acme', 'api'), autre = dossier('Clients', 'Autre', 'Acme');
+let moteur, port, reponses = [], choisir = 0;
+async function demarrer() {
+  port = 0; moteur = spawn(process.execPath, ['serveur.mjs'], { cwd: path.join(import.meta.dirname, '..'), env: { ...process.env, BUREAU_APP: '1', BUREAU_DONNEES: donnees, CLAUDE_CONFIG_DIR: claude, CODEX_HOME: codex, BUREAU_ANTIGRAVITY: path.join(D, 'gemini', 'antigravity') }, stdio: ['pipe', 'pipe', 'inherit'] }); procs.push(moteur);
+  let r = ''; moteur.stdout.setEncoding('utf8').on('data', d => { r += d; const l = r.split('\n'); r = l.pop(); for (const x of l) if (x.startsWith('PORT ')) port = +x.slice(5); else if (x.startsWith('PROJET ')) reponses.push(JSON.parse(x.slice(7))); else if (x === 'CHOISIRPROJET') choisir++; });
+  while (!port) await dormir(50);
+}
+const lire = async u => (await fetch(`http://localhost:${port}/api/${u}`)).json(), noms = async () => (await lire('projets')).projets.map(p => p.nom).sort();
+const page = (id, geste, valeur) => fetch(`http://localhost:${port}/api/tache`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: `http://localhost:${port}` }, body: JSON.stringify({ id, geste, valeur }) });
+const app = async chemin => { const n = reponses.length; moteur.stdin.write(JSON.stringify({ geste: 'ajouterProjet', valeur: chemin }) + '\n'); while (reponses.length === n) await dormir(20); return reponses.at(-1); };
+test.after(async () => { for (const p of procs) p.kill(); await dormir(500); fs.rmSync(D, { recursive: true, force: true, maxRetries: 5 }); });
+
+test('premier lancement, sans Claude ni Codex, puis avec', { timeout: 60_000 }, async () => {
+  await demarrer(); let r = await lire('agents');
+  assert.deepEqual(r.erreurs, [], "l'absence de Codex n'est pas une erreur"); assert.deepEqual(r.accueil, { claude: false, codex: false, antigravity: false, projets: 0 });
+  // des conversations arrivent : l'accueil le voit
+  dossier('codex'); const b = new DatabaseSync(path.join(codex, 'state_1.sqlite')); b.exec('CREATE TABLE threads (id TEXT, rollout_path TEXT, source TEXT, thread_source TEXT, archived INT, updated_at INT, name TEXT, title TEXT, cwd TEXT)'); b.close();
+  assert.equal((await page('', 'choisirProjet')).status, 200); assert.equal(choisir, 1, "l'app est appelée"); await dormir(1100);
+  r = await lire('agents'); assert.equal(r.accueil.codex, true);
+  // les choix faits pendant l'accueil sont gardés, et il reste ouvert
+  await page('', 'theme', 'office'); await page('', 'notif'); await page('', 'son', 'harpe'); r = await lire('agents');
+  assert.deepEqual([r.theme, r.notif, r.son, !!r.accueil], ['office', false, 'harpe', true]);
+  for (const t of ['geek', 'office', 'light', 'dark']) { const i = await fetch(`http://localhost:${port}/apercus/${t}.png`); assert.equal(i.status, 200, t); assert.match(i.headers.get('content-type'), /^image\/png/); }
+  for (const f of ['reglages.js', 'reglages.css', 'actions.js']) assert.equal((await fetch(`http://localhost:${port}/${f}`)).status, 200, f);
+  await page('', 'accueilVu'); assert.equal((await lire('agents')).accueil, null);
+  await page('', 'revoirAccueil'); assert.ok((await lire('agents')).accueil, 'rouvert depuis les réglages'); await page('', 'accueilVu'); assert.equal((await lire('agents')).accueil, null);
+});
+
+test('« Nouvelle tâche » ne propose que les IA choisies', { timeout: 60_000 }, async () => {
+  const actives = async () => (await lire('projets')).ia.filter(x => x.active).map(x => x.id).filter(x => x !== 'gemini'), choisir = async (id, v) => (await page(id, 'ia', v)).status; // Gemini dépend du PC
+  if ((await lire('projets')).ia.some(x => x.id === 'gemini')) assert.equal(await choisir('gemini', false), 200);
+  assert.deepEqual(await actives(), ['codex'], 'sans choix : celles trouvées'); assert.equal(await choisir('codex', false), 400, 'il en reste une');
+  assert.equal(await choisir('claude', true), 200); assert.equal(await choisir('codex', false), 200); assert.deepEqual(await actives(), ['claude']);
+  for (const [id, v] of [['antigravity', true], ['autre', true], ['constructor', true], ['codex', 'oui']]) assert.equal(await choisir(id, v), 400, id);
+  moteur.kill(); await dormir(300); await demarrer(); assert.deepEqual(await actives(), ['claude'], 'gardé après un redémarrage'); assert.equal(await choisir('codex', true), 200); assert.deepEqual(await actives(), ['claude', 'codex']);
+});
+
+test('un projet ajouté à la main', { timeout: 60_000 }, async () => {
+  assert.equal((await page('', 'ajouterProjet', acme)).status, 400, 'la page ne peut pas donner un chemin'); assert.deepEqual(await noms(), []);
+  assert.deepEqual(await app(site), { nom: 'site' }); assert.deepEqual(await app(site), { nom: 'site' }, 'deux fois : un seul'); assert.deepEqual(await noms(), ['site']); assert.equal((await lire('projets')).projets[0].dossier, site, 'les réglages montrent le dossier');
+  await page('', 'noter', { texte: 'Plus tard', projet: 'site', equipe: 'claude' });
+  assert.deepEqual(await app(acme), { nom: 'Acme' }); assert.deepEqual(await app(autre), { nom: 'Acme (Autre)' }, 'même nom, autre dossier');
+  for (const d of [path.parse(D).root, os.homedir(), path.dirname(os.homedir()), dossier('Projets'), path.join(D, 'absent'), process.env.SystemRoot]) assert.ok((await app(d)).erreur, d);
+  // retiré : ses tâches gardées passent au projet qui contient son dossier
+  assert.equal((await page('site', 'retirerProjet')).status, 200); assert.equal((await lire('agents')).file[0].projet, 'Acme'); assert.ok(fs.existsSync(site)); assert.equal((await page('site', 'retirerProjet')).status, 400);
+  // une conversation dans un sous-dossier est à lui ; une conversation sans dossier le rejoint par ses commandes
+  const vivant = (id, cwd, cmd) => { const p = spawn(process.execPath, ['-e', 'setInterval(()=>{},1e9)'], { stdio: 'ignore' }); procs.push(p); const t = s => new Date(Date.now() - s * 1000).toISOString();
+    fs.writeFileSync(path.join(dossier('claude', 'projects', 'p'), id + '.jsonl'), [{ type: 'user', timestamp: t(60), cwd, message: { role: 'user', content: 'Vas-y' } }, ...Array.from({ length: 5 }, () => ({ type: 'assistant', timestamp: t(30), message: { model: 'claude-x', stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 't', name: 'Bash', input: { command: cmd } }] } }))].map(x => JSON.stringify(x) + '\n').join(''));
+    fs.writeFileSync(path.join(dossier('claude', 'sessions'), p.pid + '.json'), JSON.stringify({ pid: p.pid, sessionId: id, cwd, name: id, status: 'busy', startedAt: Date.now(), statusUpdatedAt: Date.now(), entrypoint: 'cli' })); };
+  vivant('dedans', api, 'dir'); vivant('sans-dossier', os.homedir(), `cd ${acme} && dir`); vivant('voisin', os.homedir(), `ls "${acme}ville"`); await dormir(1100);
+  const a = (await lire('agents')).agents, lieu = n => a.find(x => x.nom === n)?.projet; assert.equal(lieu('dedans'), 'Acme'); assert.equal(lieu('sans-dossier'), 'Acme'); assert.equal(lieu('voisin'), 'Hors projet');
+  // gardé après un redémarrage ; un dossier supprimé n'est plus proposé
+  await dormir(200); moteur.kill(); await dormir(300); fs.rmSync(autre, { recursive: true }); await demarrer(); assert.deepEqual(await noms(), ['Acme']); assert.equal((await lire('agents')).accueil, null);
+});
+
+test("les projets de Codex sont proposés sans attendre qu'il soit ouvert, et des réglages existants ne montrent pas l'accueil", { timeout: 60_000 }, async () => {
+  moteur.kill(); await dormir(300); const ici = path.join(import.meta.dirname, '..'), b = new DatabaseSync(path.join(codex, 'state_1.sqlite')); b.prepare('INSERT INTO threads (id, cwd, archived, updated_at, source) VALUES (?,?,1,?,?)').run('x', ici, 1, 'vscode'); b.close();
+  fs.writeFileSync(path.join(donnees, 'taches.json'), JSON.stringify({ debut: Date.now() })); // comme avant cette version
+  await demarrer(); const l = await noms(); if (!/\\Temp\\/i.test(ici)) assert.deepEqual(l, [path.basename(ici)]); // lu avant tout relevé : la base n'est pas encore ouverte
+  assert.equal((await lire('agents')).accueil, null);
+});
+
+test('deux modes, chacun avec son thème, et les anciens thèmes repris', { timeout: 60_000 }, async () => {
+  const relancer = async j => { moteur.kill(); await dormir(300); fs.writeFileSync(path.join(donnees, 'taches.json'), JSON.stringify({ debut: Date.now(), ...j })); await demarrer(); };
+  const theme = async () => (await lire('agents')).theme, habit = async () => (await (await fetch(`http://localhost:${port}/`)).text()).match(/<html ([^>]*?) lang/)[1];
+  await relancer({ theme: 'pro' }); assert.equal(await theme(), 'office'); assert.equal(await habit(), 'data-theme="office"');
+  await page('', 'mode', 'serieux'); assert.equal(await theme(), 'dark'); await page('', 'theme', 'light'); assert.equal(await habit(), 'data-theme="serieux" data-ton="light"');
+  await page('', 'mode', 'fun'); assert.equal(await theme(), 'office', 'Fun retrouve son thème'); await page('', 'mode', 'serieux'); assert.equal(await theme(), 'light', 'Sérieux aussi');
+  for (const [g, v] of [['theme', 'pro'], ['mode', 'autre'], ['mode', 'constructor']]) assert.equal((await page('', g, v)).status, 400, v); assert.equal(await theme(), 'light');
+  await relancer({ theme: 'serieux' }); assert.equal(await theme(), 'dark'); await page('', 'mode', 'fun'); assert.equal(await theme(), 'geek');
+});

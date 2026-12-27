@@ -1,0 +1,61 @@
+/* La fenêtre des réglages : les rubriques à gauche, la rubrique choisie à droite. Les couleurs viennent du thème. */
+#reglages{width:min(820px,calc(100vw - 32px));height:min(600px,calc(100vh - 32px - var(--haut)));overflow:hidden}
+#g-cadre{display:grid;grid-template-columns:200px minmax(0,1fr);height:100%}
+#g-menu{padding:18px 12px;border-right:1px solid var(--trait);background:color-mix(in srgb,var(--carte) 45%,var(--verre))}
+#g-menu>div{display:grid;gap:2px}
+#g-menu h2{margin:0 10px 14px;font-size:18px;color:var(--texte)}
+#g-menu button{display:flex;align-items:center;gap:10px;height:36px;padding:0 10px;border-radius:10px;color:var(--texte2);text-align:left}
+#g-menu button:hover{background:var(--survol)}
+#g-menu button[aria-selected=true]{background:var(--bouton);color:var(--texte);font-weight:600}
+#g-menu svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#g-fermer{position:absolute;top:14px;right:14px}
+#g-corps{overflow-y:auto;padding:20px 28px 28px;scrollbar-width:thin;scrollbar-color:var(--rail) transparent}
+#g-corps:focus-visible,#g-corps section:focus-visible{outline:2px solid var(--inter-on);outline-offset:-2px}
+#g-corps h3{margin:0;font-size:18px;line-height:1.3;font-weight:650}
+#g-corps h4{margin:26px 0 10px;font-size:14px;font-weight:600}
+#g-corps .g-intro{margin:3px 44px 0 0;color:var(--doux);font-size:13px}
+#g-corps h4+.g-intro{margin:-7px 0 12px}
+
+/* Une ligne : ce que c'est à gauche, le geste à droite */
+.g-rang{display:flex;align-items:center;justify-content:space-between;gap:24px;width:100%;margin-top:18px;padding:14px 0;border-block:1px solid var(--trait);border-radius:0;text-align:left;font-weight:400}
+.g-rang b{display:block;font-weight:600}.g-rang small{display:block;margin-top:1px;color:var(--doux);font-size:13px}
+.g-rang i{flex:none}
+.g-bouton{flex:none;height:34px;padding:0 14px;border-radius:10px;background:var(--bouton);color:var(--bouton-texte);font-size:13px;font-weight:600;white-space:nowrap}.g-bouton:hover{background:var(--bouton-survol)}
+
+/* Le mode et le thème */
+.g-modes,.g-themes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.g-modes button{display:grid;align-content:start;gap:1px;padding:11px 14px 12px;border-radius:12px;box-shadow:inset 0 0 0 1px var(--trait);text-align:left}
+.g-modes button:hover{background:var(--survol)}.g-modes [aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--inter-on)}
+.g-themes button{display:grid;align-content:start;gap:1px;text-align:left;border-radius:12px}
+.g-themes img{display:block;width:100%;height:auto;margin-bottom:8px;border-radius:12px;box-shadow:0 0 0 1px var(--trait)}
+.g-themes button:hover img{box-shadow:0 0 0 1px var(--doux)}.g-themes [aria-pressed=true] img{box-shadow:0 0 0 2px var(--verre),0 0 0 4px var(--inter-on)}
+:is(.g-modes,.g-themes) b{font-weight:600}:is(.g-modes,.g-themes) span{color:var(--doux);font-size:13px}
+
+/* Les sons */
+#reglages .sons{gap:8px}
+#reglages .sons button{display:flex;align-items:center;justify-content:space-between;gap:8px;height:38px;padding:0 12px;background:none;box-shadow:inset 0 0 0 1px var(--trait);color:var(--texte2);font-weight:400}
+#reglages .sons button:hover{background:var(--survol)}
+#reglages .sons button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--inter-on);color:var(--texte);font-weight:600}
+#reglages .sons button[aria-pressed=true]::after{content:"";flex:none;width:5px;height:10px;margin:-3px 3px 0 0;border:solid var(--inter-on);border-width:0 2px 2px 0;transform:rotate(45deg)}
+#reglages .sons [data-son=choisir]{justify-self:start;background:var(--bouton);box-shadow:none;color:var(--bouton-texte);font-size:13px;font-weight:600}#reglages .sons [data-son=choisir]:hover{background:var(--bouton-survol)}
+
+/* Les IA */
+#g-liste-ia{gap:0;margin:18px 0 12px;border-top:1px solid var(--trait)}#g-liste-ia .g-rang{margin:0;padding:10px 0;border-top:0}
+
+/* Les projets */
+#g-projets{gap:0;margin-top:18px;border-top:1px solid var(--trait)}
+#g-projets li{display:grid;grid-template-columns:10px minmax(0,1fr) auto;align-items:center;gap:0 12px;min-height:54px;padding:8px 0;border-bottom:1px solid var(--trait)}
+#g-projets i{width:10px;height:10px;border-radius:50%;background:var(--projet)}
+#g-projets b,#g-projets small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#g-projets b{font-weight:600}#g-projets small{color:var(--doux);font-size:12.5px}
+#g-projets .vide{display:block;padding:18px 0;color:var(--doux)}
+#g-projets-bas{display:flex;align-items:center;gap:14px;margin-top:16px}#g-projets-bas:empty{display:none}
+:is(#g-erreur,#g-erreur-ia){margin:12px 0 0;color:var(--texte-n2);font-size:13px;font-weight:600}:is(#g-erreur,#g-erreur-ia):empty{display:none}
+
+/* L'aide */
+#g-touches{margin:0;border-top:1px solid var(--trait)}
+#g-touches div{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:40px;border-bottom:1px solid var(--trait)}
+#g-touches dt{color:var(--texte2)}#g-touches dd{margin:0;white-space:nowrap}
+#g-touches kbd{display:inline-block;min-width:24px;padding:2px 7px;border-radius:6px;background:var(--bouton);color:var(--bouton-texte);font:600 12px/1.5 "Segoe UI",system-ui,sans-serif;text-align:center}
+
+:root[data-theme=serieux] #reglages .g-rang{border-radius:0}:root[data-theme=serieux] #g-touches .b-piece{display:none}
+@media(max-width:640px){#g-cadre{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}#g-menu{padding:14px 12px 10px;border-right:0;border-bottom:1px solid var(--trait)}#g-menu>div{display:flex;flex-wrap:wrap}#g-menu h2{margin-bottom:8px}#g-menu svg{display:none}#g-corps{padding:18px 20px 24px}#reglages .sons{grid-template-columns:repeat(2,1fr)}}

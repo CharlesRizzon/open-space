@@ -1,0 +1,91 @@
+// Le vrai moteur, avec de faux journaux dans un dossier jetable. Ne touche ni aux réglages ni aux conversations. Dure environ une minute.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { DatabaseSync } from 'node:sqlite';
+import { setTimeout as dormir } from 'node:timers/promises';
+
+const D = fs.mkdtempSync(path.join(os.tmpdir(), 'open-space-')), claude = path.join(D, 'claude'), codex = path.join(D, 'codex'), donnees = path.join(D, 'donnees'), projet = path.join(D, 'x'), procs = [];
+for (const d of [path.join(claude, 'sessions'), path.join(claude, 'projects', 'p'), codex, donnees]) fs.mkdirSync(d, { recursive: true });
+const h = (s = 0) => new Date(Date.now() - s * 1000).toISOString(), ecrire = (f, l) => fs.writeFileSync(f, l.map(x => JSON.stringify(x) + '\n').join('')), journal = id => path.join(claude, 'projects', 'p', id + '.jsonl');
+const vivant = () => { const p = spawn(process.execPath, ['-e', 'setInterval(()=>{},1e9)'], { stdio: 'ignore' }); procs.push(p); return p; };
+const session = (id, p, status) => fs.writeFileSync(path.join(claude, 'sessions', p.pid + '.json'), JSON.stringify({ pid: p.pid, sessionId: id, cwd: projet, name: id, status, startedAt: Date.now(), statusUpdatedAt: Date.now(), entrypoint: 'claude-desktop', hostSessionId: 'local_' + id }));
+const moi = (texte, s) => ({ type: 'user', timestamp: h(s), message: { role: 'user', content: texte } }), dit = (texte, s, stop = 'end_turn', x = {}) => ({ type: 'assistant', timestamp: h(s), message: { model: 'claude-x', stop_reason: stop, content: [{ type: 'text', text: texte }] }, ...x }), outil = s => ({ type: 'assistant', timestamp: h(s), message: { model: 'claude-x', stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 't', name: 'Bash', input: { description: 'Teste' } }] } });
+
+let moteur, port, notifs = [];
+async function demarrer() {
+  notifs = []; port = 0; moteur = spawn(process.execPath, ['serveur.mjs'], { cwd: path.join(import.meta.dirname, '..'), env: { ...process.env, BUREAU_APP: '1', BUREAU_DONNEES: donnees, CLAUDE_CONFIG_DIR: claude, CODEX_HOME: codex, BUREAU_ANTIGRAVITY: path.join(D, 'gemini', 'antigravity') }, stdio: ['pipe', 'pipe', 'inherit'] }); procs.push(moteur);
+  let r = ''; moteur.stdout.setEncoding('utf8').on('data', d => { r += d; const l = r.split('\n'); r = l.pop(); for (const x of l) if (x.startsWith('PORT ')) port = +x.slice(5); else if (x.startsWith('NOTIF ')) notifs.push(JSON.parse(x.slice(6))); });
+  while (!port) await dormir(50);
+}
+const releve = async () => (await fetch(`http://localhost:${port}/api/agents`)).json(), geste = (id, geste, valeur) => fetch(`http://localhost:${port}/api/tache`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: `http://localhost:${port}` }, body: JSON.stringify({ id, geste, valeur }) }).then(r => r.json());
+const tache = async id => (await releve()).taches.find(t => t.nom === id), jusque = async (f, s = 45) => { for (const fin = Date.now() + s * 1000; Date.now() < fin; await dormir(500)) { const r = await f(); if (r) return r; } };
+const annonce = nom => notifs.flatMap(n => n.taches).find(t => t.titre.endsWith('· ' + nom));
+test.after(async () => { for (const p of procs) p.kill(); await dormir(500); fs.rmSync(D, { recursive: true, force: true, maxRetries: 5 }); });
+
+test('le moteur distingue fin, interruption, erreur et arrêt brutal', { timeout: 240_000 }, async () => {
+  fs.writeFileSync(path.join(donnees, 'taches.json'), JSON.stringify({ debut: Date.now() - 3600_000 }));
+  // Codex : la table et les journaux que l'app lit
+  const base = new DatabaseSync(path.join(codex, 'state_1.sqlite')); base.exec('CREATE TABLE threads (id TEXT, rollout_path TEXT, source TEXT, thread_source TEXT, archived INT, updated_at INT, name TEXT, title TEXT, cwd TEXT, model TEXT, originator TEXT, agent_nickname TEXT, agent_path TEXT)');
+  const cx = (id, l) => { const f = path.join(codex, id + '.jsonl'); ecrire(f, l.map(([s, payload]) => ({ timestamp: h(s), payload }))); base.prepare('INSERT INTO threads (id, rollout_path, source, archived, updated_at, name, cwd) VALUES (?,?,?,0,?,?,?)').run(id, f, 'vscode', Math.floor(Date.now() / 1000), id, projet); };
+  const debut = s => [s, { type: 'task_started' }], message = s => [s, { type: 'message', role: 'assistant', content: [{ text: 'Je regarde les fichiers.' }] }];
+  cx('cx-interrompu', [debut(60), message(50), [40, { type: 'turn_aborted', reason: 'interrupted' }]]);
+  cx('cx-coupe', [debut(60), message(50), [40, { type: 'turn_aborted', reason: 'budget_limited' }]]);
+  cx('cx-muet', [debut(2400), message(2300)]);
+  cx('cx-fini', [debut(60), message(50), [40, { type: 'task_complete' }]]); base.close();
+  // Claude
+  const a = vivant(), b = vivant(), c = vivant(), d = vivant(), e = vivant();
+  ecrire(journal('erreur'), [moi('Vas-y', 60), dit('Failed to authenticate: OAuth session expired.', 50, 'stop_sequence', { isApiErrorMessage: true })]); session('erreur', a, 'idle');
+  ecrire(journal('stoppe'), [moi('Vas-y', 60), dit('Je commence.', 50, 'tool_use'), moi('[Request interrupted by user]', 40)]); session('stoppe', b, 'idle');
+  ecrire(journal('plante'), [moi('Vas-y', 60), outil(30)]); session('plante', c, 'busy');
+  ecrire(journal('ferme'), [moi('Vas-y', 60), outil(50)]); session('ferme', d, 'busy');
+  ecrire(journal('question'), [moi('Vas-y', 60), dit('Je publie ?', 50)]); session('question', e, 'idle');
+  ecrire(journal('fini-vieux'), [moi('Vas-y', 1300), dit('Tout est fait.', 1200)]); session('fini-vieux', vivant(), 'idle');
+  // sans dossier : l'une travaille dans ce projet, avec un sous-agent, et en a lancé une autre ; la dernière ne touche à aucun projet
+  const ici = path.join(import.meta.dirname, '..'), g = vivant(), i = vivant(), k = vivant(), geste5 = Array.from({ length: 5 }, () => { const o = outil(30); o.message.content[0].input.command = `ls "${ici}"`; return o; });
+  ecrire(journal('ailleurs'), [moi('Vas-y', 60), ...geste5]); session('ailleurs', g, 'busy'); fs.mkdirSync(path.join(claude, 'projects', 'p', 'ailleurs', 'subagents'), { recursive: true }); ecrire(path.join(claude, 'projects', 'p', 'ailleurs', 'subagents', 'agent-aide.jsonl'), [moi('Mission', 50), outil(20)]);
+  ecrire(journal('fille'), [{ type: 'derived-from', sessions: [{ id: 'ailleurs', via: 'launch' }] }, moi('Vas-y', 60), outil(30)]); session('fille', i, 'busy'); ecrire(journal('generale'), [moi('Vas-y', 60), outil(30)]); session('generale', k, 'busy');
+  // action refusée à Claude : chez un agent au travail, chez un sous-agent, chez un agent arrêté ; ni un vieux refus, ni un texte qui en parle
+  const refus = (s, x = {}) => ({ type: 'user', timestamp: h(s), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't', is_error: true, content: 'Permission for this action was denied by the Claude Code auto mode classifier. Reason: [Unauthorized Access].', ...x }] } });
+  for (const [id, l, etat] of [['refuse', [refus(5)], 'busy'], ['refuse-arrete', [refus(60), dit('Je publie ?', 50)], 'idle'], ['refuse-vieux', [refus(400)], 'busy'], ['refuse-cite', [refus(5, { is_error: false })], 'busy'], ['refuse-chef', [], 'busy']]) { ecrire(journal(id), [moi('Vas-y', 500), outil(450), ...l]); session(id, vivant(), etat); }
+  fs.mkdirSync(path.join(claude, 'projects', 'p', 'refuse-chef', 'subagents'), { recursive: true }); ecrire(path.join(claude, 'projects', 'p', 'refuse-chef', 'subagents', 'agent-second.jsonl'), [moi('Mission', 90), outil(80), refus(70, { content: [{ type: 'text', text: 'Permission for this command was denied by a built-in Claude Code safety check, not by the user.' }] })]);
+  // une conversation qui a changé un fichier
+  for (const id of ['duo-un']) { const o = outil(20); o.message.content[0] = { type: 'tool_use', id: 't', name: 'Edit', input: { file_path: 'C:\\Projets\\Demo\\menu.js' } }; ecrire(journal(id), [moi('Vas-y', 60), o, { type: 'user', timestamp: h(19), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't', content: 'ok' }] } }]); session(id, vivant(), 'busy'); }
+  // il a rendu la main, mais un travail tourne en arrière-plan : il l'attend à son bureau. Un serveur laissé allumé, ou une question, ne le retient pas
+  const fond = (quoi, commande, texte) => { const o = outil(50); o.message.content[0].input = { command: commande, description: quoi, run_in_background: true }; return [moi('Vas-y', 60), o, { type: 'user', timestamp: h(49), toolUseResult: { backgroundTaskId: 'b1' }, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't', content: 'Command running in background with ID: b1.' }] } }, dit(texte, 40)]; }, attentes = { patient: fond('Build the game', 'build.cmd', "J'attends la fin du build."), 'patient-coupe': fond('Build the game', 'build.cmd', 'Le build tourne.'), 'patient-serveur': fond('', 'npm run dev', 'Le site est prêt.'), 'patient-question': fond('Build the game', 'build.cmd', 'Je publie ensuite ?') }, patients = {};
+  for (const [id, l] of Object.entries(attentes)) { const p = patients[id] = vivant(); ecrire(journal(id), l); session(id, p, 'idle'); const s = path.join(claude, 'sessions', p.pid + '.json'); fs.writeFileSync(s, JSON.stringify({ ...JSON.parse(fs.readFileSync(s)), startedAt: Date.now() - 120_000 })); }
+  // après un redémarrage du PC, un autre programme a repris le numéro de cette session : elle n'est pas là
+  const repris = vivant(); session('repris', repris, 'busy'); { const s = path.join(claude, 'sessions', repris.pid + '.json'); fs.writeFileSync(s, JSON.stringify({ ...JSON.parse(fs.readFileSync(s)), procStart: String((Date.now() - 3600_000 + 11_644_473_600_000) * 1e4) })); }
+  await demarrer(); let r = await releve(); const codexVu = r.agents.some(x => x.equipe === 'codex') || r.taches.some(x => x.equipe === 'codex');
+  assert.deepEqual(r.vigile.surveille.map(s => [s.id, s.verifie, s.refus]), [['claude:refuse', true, true], ['claude:refuse-arrete', false, true], ['claude:second', false, true]]);
+  const T = n => r.taches.find(t => t.nom === n);
+  assert.equal(T('erreur').panne, true); assert.equal(T('stoppe'), undefined); assert.equal(T('question').type, 'question'); assert.equal(T('plante'), undefined);
+  assert.ok(codexVu, 'Codex lu'); assert.equal(T('cx-fini').type, 'fini'); assert.equal(T('cx-interrompu'), undefined); assert.equal(T('cx-coupe').coupe, true); assert.match(T('cx-muet').texte, /Aucun signe/);
+  assert.ok(r.agents.every(x => !('journal' in x) && !('coupe' in x)), 'aucun chemin envoyé à la page');
+  assert.ok(!JSON.stringify(r).includes('Projets'));
+  const lire = async u => (await fetch(`http://localhost:${port}${u}`)).json(), bilan = await lire('/api/bilan?id=claude:duo-un'); assert.deepEqual([bilan.total, bilan.fichiers[0].sorte, bilan.nonLance], [1, 'modifie', true]); assert.equal(await lire('/api/bilan?id=claude:inconnu'), null); assert.ok(Array.isArray((await lire('/api/semaine')).projets));
+  assert.deepEqual((({ demande, texte }) => [demande, texte])(await lire('/api/lire?id=claude:question')), ['Vas-y', 'Je publie ?']); assert.equal((await lire('/api/lire?id=codex:cx-fini')).texte, 'Je regarde les fichiers.'); for (const id of ['claude:inconnu', '', 'claude:../x']) assert.equal(await lire('/api/lire?id=' + id), null);
+  // fini : il reste en zone AFK jusqu'au geste, même longtemps après ; une question n'y va pas
+  const la = r => r.agents.some(x => x.nom === 'fini-vieux'); assert.equal(T('fini-vieux').salon, true); assert.ok(la(r)); assert.equal(T('question').salon, undefined);
+  assert.ok(!la(await geste('claude:fini-vieux', 'vu')), 'traité : il part'); assert.ok(la(await geste('claude:fini-vieux', 'annuler')), 'annulé : il revient');
+  const lieu = id => r.agents.find(x => x.id === 'claude:' + id).projet; assert.equal(lieu('generale'), 'Hors projet');
+  if (!/\\Temp\\/i.test(ici)) { assert.notEqual(lieu('ailleurs'), 'Hors projet'); assert.equal(lieu('aide'), lieu('ailleurs')); assert.equal(lieu('fille'), lieu('ailleurs')); } // le dossier temporaire n'est jamais un projet
+  const V = id => r.agents.find(x => x.id === 'claude:' + id); assert.deepEqual([V('patient').etat, V('patient').genre, V('patient').action], ['travail', 'cafe', 'Attend : Build the game']); assert.equal(T('patient'), undefined, 'pas terminé'); assert.ok(!('lance' in V('patient')));
+  assert.equal(T('patient-serveur').type, 'fini'); assert.equal(T('patient-question').type, 'question');
+  fs.appendFileSync(journal('patient'), [{ type: 'queue-operation', operation: 'enqueue', timestamp: h(), content: '<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n</task-notification>' }, dit('Le build est bon.', 0)].map(x => JSON.stringify(x) + '\n').join('')); assert.equal((await jusque(() => tache('patient'), 10)).type, 'fini', 'le travail attendu est fini, et il a répondu'); assert.ok(!notifs.flatMap(n => n.taches).some(t => t.titre.endsWith('· patient-coupe')));
+  const present = async n => (await releve()).agents.some(x => x.nom === n); assert.ok(await jusque(async () => !await present('repris')), 'numéro repris par un autre programme');
+  patients['patient-coupe'].kill(); assert.ok(await jusque(async () => !await present('patient-coupe'), 10)); { const s = path.join(claude, 'sessions', patients['patient-coupe'].pid + '.json'); fs.writeFileSync(s, JSON.stringify({ ...JSON.parse(fs.readFileSync(s)), pid: vivant().pid })); } // Windows redonne aussitôt son numéro : il ne revient pas pour autant
+  assert.equal((await jusque(() => tache('patient-coupe'))).coupe, true, 'fermé avant la fin du travail attendu');
+  // l'une finit puis se ferme ; l'autre est tuée en plein travail
+  ecrire(journal('ferme'), [moi('Vas-y', 60), outil(50), dit('Tout est fait.', 0)]); d.kill(); c.kill();
+  const p = await jusque(() => tache('plante')); assert.equal(p.coupe, true); assert.ok(await jusque(() => annonce('plante'), 20)); assert.equal(await tache('ferme'), undefined);
+  // « Plus tard » : retirée, puis de retour à l'heure, avec une notification
+  const id = 'claude:question', l = await geste(id, 'tard', Date.now() + 8000); const mise = l.taches.find(t => t.id === id); assert.equal(mise.geste, 'tard'); assert.ok(mise.rappel);
+  assert.match((await jusque(() => annonce('question'), 40)).texte, /mis de côté/); assert.equal((await tache('question')).geste, '');
+  // PC redémarré : l'agent au travail au moment de la coupure est signalé à la réouverture
+  const f = vivant(); ecrire(journal('coupure'), [moi('Vas-y', 60), outil(40)]); session('coupure', f, 'busy'); await jusque(async () => (await releve()).agents.some(x => x.nom === 'coupure')); await dormir(1500);
+  moteur.kill(); f.kill(); await dormir(500); await demarrer(); assert.ok(await jusque(() => annonce('coupure'), 60), 'coupure annoncée'); // 35 s d'ordinaire, 5 de plus chaque fois que son numéro est repris avant d'avoir été vu libre
+});

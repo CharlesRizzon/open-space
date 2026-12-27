@@ -1,0 +1,10 @@
+# Fabriqué par app/construire.cmd
+app/bin/
+app/obj/
+Open Space/
+Open Space.zip
+Le Bureau/
+
+# Anciennes versions et essais de dessin
+archives/
+propositions/

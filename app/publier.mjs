@@ -1,0 +1,31 @@
+// Publie une version : « node app/publier.mjs » fabrique et vérifie tout sans rien envoyer, « node app/publier.mjs --publier » l'envoie ensuite sur GitHub.
+// Part du dernier commit, dans un dossier à part : ce qui n'est pas commité n'est pas publié. Le numéro et les notes viennent de NOUVEAUTES.md.
+import { execFileSync, spawn } from 'node:child_process'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
+import { lireNotes } from '../maj.mjs';
+const racine = path.join(import.meta.dirname, '..'), envoyer = process.argv.includes('--publier'), dire = t => console.log('\n' + t), arreter = t => { console.error('\nARRÊT : ' + t); process.exit(1); };
+const lire = (...a) => execFileSync(a[0], a.slice(1), { cwd: racine, encoding: 'utf8' }).trim(), faire = (cwd, ...a) => execFileSync(a[0], a.slice(1), { cwd, stdio: 'inherit' });
+
+const commit = lire('git', 'rev-parse', 'HEAD'), [note] = lireNotes(lire('git', 'show', 'HEAD:NOUVEAUTES.md')); if (!note?.texte) arreter('NOUVEAUTES.md, dans le dernier commit, ne commence pas par une version et ses notes.');
+const etiquette = 'v' + note.version; if (lire('git', 'ls-remote', '--tags', 'origin', 'refs/tags/' + etiquette)) arreter(`la version ${note.version} est déjà publiée. Ajoute la suivante en haut de NOUVEAUTES.md.`);
+if (envoyer && lire('git', 'ls-remote', 'origin', 'refs/heads/main').split(/\s/)[0] !== commit) arreter("le dernier commit d'ici n'est pas celui de main sur GitHub. Envoie-le d'abord.");
+if (lire('git', 'status', '--porcelain')) dire('Attention : des changements ne sont pas commités. Ils ne seront pas dans cette version.');
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'publier-')), source = path.join(tmp, 'source'), zip = path.join(racine, 'app', 'bin', 'Open-Space.zip'); let moteur;
+try {
+  lire('git', 'worktree', 'add', '--detach', source, commit);
+  dire('Essais'); faire(source, process.execPath, '--test', '--test-timeout=600000', 'tests/');
+  dire(`Fabrication de la version ${note.version}`); faire(source, 'cmd.exe', '/d', '/c', path.join('app', 'construire.cmd')); const app = path.join(source, 'Open Space');
+  const vraie = lire('powershell.exe', '-NoProfile', '-Command', `(Get-Item -LiteralPath '${path.join(app, 'Open Space.exe').replaceAll("'", "''")}').VersionInfo.FileVersion`); if (vraie !== note.version + '.0') throw new Error(`l'app porte la version ${vraie}`);
+  for (const l of ['Open Space', 'Node.js', 'WebView2', 'WebView2 - composants', 'Microsoft.NETCore.App', 'Microsoft.NETCore.App - composants', 'Microsoft.WindowsDesktop.App']) if (!fs.existsSync(path.join(app, 'licences', l + '.txt'))) throw new Error(`la licence « ${l} » manque dans l'app`);
+  // Le moteur fabriqué démarre et sert toute la page : un fichier oublié dans OpenSpace.csproj se voit ici.
+  const env = { ...process.env, BUREAU_APP: '1', BUREAU_DONNEES: path.join(tmp, 'donnees'), CLAUDE_CONFIG_DIR: path.join(tmp, 'claude'), CODEX_HOME: path.join(tmp, 'codex') };
+  moteur = spawn(path.join(app, 'moteur', 'node.exe'), ['serveur.mjs'], { cwd: path.join(app, 'moteur'), env, stdio: ['pipe', 'pipe', 'inherit'] });
+  const port = await new Promise((oui, non) => { let r = ''; moteur.stdout.setEncoding('utf8').on('data', d => { const m = (r += d).match(/^PORT (\d+)/m); if (m) oui(m[1]); }); moteur.on('exit', () => non(new Error("le moteur fabriqué s'est arrêté"))); });
+  const u = x => fetch(`http://localhost:${port}${x}`), page = await (await u('/')).text(); for (const [, f] of page.matchAll(/(?:src|href)="(\/[^"]+)"/g)) { const r = await u(f); if (!r.ok) throw new Error(`${f} manque dans l'app (${r.status})`); }
+  if ((await (await u('/api/nouveautes')).json()).version !== note.version) throw new Error('les notes manquent dans l\'app'); moteur.kill(); moteur = null;
+  fs.mkdirSync(path.dirname(zip), { recursive: true }); fs.rmSync(zip, { force: true }); faire(source, path.join(process.env.SystemRoot, 'System32', 'tar.exe'), '-a', '-cf', zip, 'Open Space');
+  dire(`Prête : ${zip} (${Math.round(fs.statSync(zip).size / 1e6)} Mo)`);
+  if (envoyer) { const notes = path.join(tmp, 'notes.md'); fs.writeFileSync(notes, note.texte); faire(racine, 'gh', 'release', 'create', etiquette, zip, '--target', commit, '--title', `Open Space ${note.version}`, '--notes-file', notes); dire('Publiée. Les apps ouvertes la prendront dans les quatre heures.'); }
+  else dire('Rien n\'a été envoyé. « node app/publier.mjs --publier » la publie.');
+} catch (e) { console.error('\nARRÊT : ' + e.message); process.exitCode = 1; }
+finally { moteur?.kill(); try { lire('git', 'worktree', 'remove', '--force', source); } catch { lire('git', 'worktree', 'prune'); } fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); }
