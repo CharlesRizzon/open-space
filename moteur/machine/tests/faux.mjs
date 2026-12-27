@@ -22,5 +22,5 @@ if (equipe === 'claude') {
 } else lignes.on('line', l => { const m = JSON.parse(l); noter({ id: m.id, methode: m.method, params: m.params, resultat: m.result, erreur: m.error });
   if (m.method === 'thread/resume' && fs.existsSync(path.join(D, 'tenue'))) dire({ id: m.id, error: { code: -1, message: 'thread x already has an active writer' } });
   else if (m.id !== undefined && m.method) dire({ id: m.id, result: {} });
-  if (m.method === 'turn/start') { const threadId = m.params.threadId; dire({ method: 'turn/started', params: { threadId, turn: {} } }); dire({ id: 88, method: 'inconnu', params: {} }); dire({ id: 90, method: 'item/commandExecution/requestApproval', params: { threadId, itemId: 'i', command: '"C:\\x\\powershell.exe" -Command "npm test"' } }); }
+  if (m.method === 'turn/start') { const threadId = m.params.threadId; dire({ method: 'turn/started', params: { threadId, turn: {} } }); dire({ id: 88, method: 'inconnu', params: {} }); dire({ id: 90, method: 'item/commandExecution/requestApproval', params: { threadId, itemId: 'i', command: '"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command "npm test"' } }); }
   if (m.id === 90) dire({ method: 'turn/completed', params: { threadId: 'x1', turn: { status: 'completed' } } }); });

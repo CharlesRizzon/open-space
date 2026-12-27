@@ -63,6 +63,7 @@ sealed class Fenetre : Form
     readonly NotifyIcon notif = new() { Text = "Open Space" };
     int relances, attendent;
     string origine = "";
+    readonly string cle = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)); // sans elle, le moteur ne répond pas : un autre programme du PC ne peut ni lire tes conversations, ni accepter à ta place
 
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attribut, ref int valeur, int taille);
     [StructLayout(LayoutKind.Sequential)] struct FLASHWINFO { public uint cbSize; public IntPtr hwnd; public uint dwFlags, uCount, dwTimeout; }
@@ -170,7 +171,7 @@ sealed class Fenetre : Form
                 StandardOutputEncoding = System.Text.Encoding.UTF8,
             },
         };
-        p.StartInfo.Environment["BUREAU_APP"] = "1";
+        p.StartInfo.Environment["BUREAU_APP"] = "1"; p.StartInfo.Environment["BUREAU_CLE"] = "1"; // la clé elle-même passe par l'entrée, que personne d'autre ne lit
         var erreurs = "";
         p.ErrorDataReceived += (_, e) => { if (e.Data != null && erreurs.Length < 1500) erreurs += e.Data + "\n"; };
         p.OutputDataReceived += (_, e) =>
@@ -178,7 +179,7 @@ sealed class Fenetre : Form
             var d = e.Data ?? ""; if (d.StartsWith("NOTIF ")) { SurFenetre(() => Notifier(d[6..])); return; } if (d.StartsWith("THEME ")) { SurFenetre(() => Habiller(d[6..])); return; } if (d.StartsWith("SON ")) { SurFenetre(() => Ecouter(d[4..])); return; } if (d == "CHOISIRSON") { SurFenetre(ChoisirSon); return; } if (d == "CHOISIRPROJET") { SurFenetre(ChoisirProjet); return; } if (d.StartsWith("PROJET ")) { SurFenetre(() => vue.CoreWebView2?.PostWebMessageAsString("projet " + d[7..])); return; } if (d.StartsWith("OUVRIR ")) { SurFenetre(() => Ouvrir(d[7..])); return; }
             if (d == "REDEMARRER") { SurFenetre(() => { if (MiseAJour.Lancer()) Close(); }); return; }
             var m = Regex.Match(d, @"^PORT (\d+)$");
-            if (m.Success) SurFenetre(() => { absent = false; origine = $"http://localhost:{m.Groups[1].Value}/"; vue.CoreWebView2.Navigate(origine); });
+            if (m.Success) SurFenetre(() => { absent = false; origine = $"http://localhost:{m.Groups[1].Value}/"; DonnerCle(vue.CoreWebView2.CookieManager); vue.CoreWebView2.Navigate(origine); });
         };
         p.Exited += (_, _) => SurFenetre(async () =>
         {
@@ -186,9 +187,12 @@ sealed class Fenetre : Form
             if (++relances > 3) { MessageBox.Show(this, "Le moteur du bureau s'est arrêté.\n\n" + erreurs, "Open Space", MessageBoxButtons.OK, MessageBoxIcon.Error); Close(); return; }
             await Task.Delay(1000); if (!fermeture) LancerMoteur();
         });
-        try { p.Start(); p.BeginOutputReadLine(); p.BeginErrorReadLine(); moteur = p; try { p.PriorityClass = ProcessPriorityClass.BelowNormal; } catch { /* sans gravité */ } }
+        try { p.Start(); p.StandardInput.WriteLine(cle); p.StandardInput.Flush(); p.BeginOutputReadLine(); p.BeginErrorReadLine(); moteur = p; try { p.PriorityClass = ProcessPriorityClass.BelowNormal; } catch { /* sans gravité */ } }
         catch (Exception e) { MessageBox.Show(this, "Le moteur du bureau est introuvable.\n\n" + e.Message, "Open Space", MessageBoxButtons.OK, MessageBoxIcon.Error); Close(); }
     }
+
+    // Un cookie de session, invisible pour la page elle-même : il part avec chacune de ses demandes, et disparaît avec l'app.
+    void DonnerCle(CoreWebView2CookieManager m) { var c = m.CreateCookie("cle", cle, "localhost", "/"); c.IsHttpOnly = true; c.SameSite = CoreWebView2CookieSameSiteKind.Strict; m.AddOrUpdateCookie(c); }
 
     void ArreterMoteur()
     {

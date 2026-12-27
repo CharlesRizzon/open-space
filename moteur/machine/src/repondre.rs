@@ -76,17 +76,48 @@ fn joli(v: &Value) -> String { serde_json::to_string_pretty(v).unwrap_or_default
 fn assembler(l: Vec<String>) -> String { coupe(l.into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join("\n\n")) }
 fn ouvrir(titre: &str, detail: String) -> Demande { Demande { titre: court(titre, TITRE), entier: false, detail } }
 fn si(oui: bool, texte: impl FnOnce() -> String) -> String { if oui { texte() } else { String::new() } }
-fn pour_lancer(commande: &str, nue: &str, notes: Vec<String>) -> Demande {
+fn pour_lancer(commande: &str, nue: &str, complet: bool, notes: Vec<String>) -> Demande {
     let n = net(nue);
     let t = format!("Ton accord pour lancer : {n}");
-    let entier = n == net(commande) && !n.contains('\n') && longueur(&t) <= TITRE && notes.iter().all(String::is_empty);
-    Demande { titre: court(&t, TITRE), entier, detail: assembler([vec![commande.to_string()], notes].concat()) }
+    Demande { titre: court(&t, TITRE), entier: complet && !n.contains(['\n', '\r']) && longueur(&t) <= TITRE, detail: assembler([vec![commande.to_string()], notes].concat()) }
 }
-pub fn demande_claude(outil: &str, i: &Value) -> Demande {
+/// Ce que lance vraiment PowerShell, cmd ou Bash. Seulement si c'est toute la commande, et le programme de Windows ou de Program Files : sinon l'agent pourrait cacher devant une autre commande, ou un programme à lui.
+fn sans_lanceur(commande: &str) -> Option<String> {
+    let m = motif!(r#"^(?:"([^"]+)"|([^\s"']+))\s+(?:-NoProfile\s+)?(?:-Command|-lc|\/c)\s+(["'])([\s\S]*)\3$"#, "i").trouve(net(commande))?;
+    let programme = m.g(1).unwrap_or(m.t(2)).replace("\\\\", "\\");
+    (motif!(r"^[a-z]:\\(?:Windows|Program Files(?: \(x86\))?)\\(?:[^\\\/]+\\)*(?:powershell|pwsh|cmd|bash)(?:\.exe)?$", "i").test(&programme) && !programme.contains("..")).then(|| m.t(4).into())
+}
+/// Invisible, ou capable de changer l'ordre des lettres à l'écran : ce qu'on lit ne serait pas ce qui part.
+fn cache(c: char, avant: char) -> bool {
+    match c {
+        '\n' | '\r' | '\t' => false,
+        '\u{200c}' | '\u{200d}' => avant.is_ascii(), // ailleurs, ils assemblent des emojis et des lettres
+        '\u{ad}' | '\u{61c}' | '\u{115f}' | '\u{1160}' | '\u{180e}' | '\u{200b}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{3164}' | '\u{feff}' | '\u{ffa0}' | '\u{e0000}'..='\u{e007f}' => true,
+        _ => c.is_control(),
+    }
+}
+/// Les caractères cachés s'écrivent en clair, et la demande ne s'accepte plus sans ouvrir le détail.
+fn montrer(mut d: Demande) -> Demande {
+    for s in [&mut d.titre, &mut d.detail] {
+        let mut avant = ' ';
+        if !s.chars().any(|c| cache(c, std::mem::replace(&mut avant, c))) { continue; }
+        d.entier = false;
+        avant = ' ';
+        *s = s.chars().fold(String::with_capacity(s.len() + 16), |mut r, c| { if cache(c, std::mem::replace(&mut avant, c)) { r += &format!("⟨U+{:04X}⟩", c as u32); } else { r.push(c); } r });
+    }
+    d
+}
+pub fn demande_claude(outil: &str, i: &Value) -> Demande { montrer(lire_claude(outil, i)) }
+/// objet : ce que Codex a annoncé juste avant, avec les changements ; `null` sinon.
+pub fn demande_codex(methode: &str, p: &Value, objet: &Value) -> Demande { montrer(lire_codex(methode, p, objet)) }
+fn lire_claude(outil: &str, i: &Value) -> Demande {
     let f = if i["file_path"].vrai() { &i["file_path"] } else { &i["notebook_path"] }.texte();
     let nom = nom_de(&f);
     match outil {
-        "Bash" | "PowerShell" if i["command"].is_string() => pour_lancer(i["command"].s(), i["command"].s(), vec![si(i["run_in_background"].vrai(), || "En arrière-plan.".into()), si(i["dangerouslyDisableSandbox"].vrai(), || "Sans bac à sable.".into())]),
+        "Bash" | "PowerShell" if i["command"].is_string() => {
+            let (fond, libre) = (i["run_in_background"].vrai(), i["dangerouslyDisableSandbox"].vrai());
+            pour_lancer(i["command"].s(), i["command"].s(), !fond && !libre, vec![si(fond, || "En arrière-plan.".into()), si(libre, || "Sans bac à sable.".into())])
+        }
         "ExitPlanMode" => ouvrir("Ton accord pour exécuter son plan", coupe(if i["plan"].vrai() { i["plan"].texte() } else { "Le plan est dans son dernier message.".into() })),
         "Write" if !f.is_empty() => ouvrir(&format!("Ton accord pour écrire {nom}"), coupe(format!("{f}\n\n{}", i["content"].texte()))),
         "Edit" if !f.is_empty() => {
@@ -96,8 +127,7 @@ pub fn demande_claude(outil: &str, i: &Value) -> Demande {
         _ => ouvrir(&format!("Ton accord pour utiliser {}", outil.strip_prefix("mcp__").unwrap_or(outil).replace("__", " : ")), coupe(if i.is_null() { "{}".into() } else { joli(i) })),
     }
 }
-/// objet : ce que Codex a annoncé juste avant, avec les changements ; `null` sinon.
-pub fn demande_codex(methode: &str, p: &Value, objet: &Value) -> Demande {
+fn lire_codex(methode: &str, p: &Value, objet: &Value) -> Demande {
     let (raison, reseau) = (p["reason"].texte(), &p["networkApprovalContext"]);
     if methode == "item/fileChange/requestApproval" {
         let l = objet["changes"].l();
@@ -109,12 +139,11 @@ pub fn demande_codex(methode: &str, p: &Value, objet: &Value) -> Demande {
     if methode == "item/permissions/requestApproval" { return ouvrir("Ton accord pour dépasser ses limites", assembler(vec![raison, p.get("permissions").map_or(String::new(), joli)])); }
     if !p["command"].vrai() { return ouvrir(&format!("Ton accord pour se connecter à {}", if reseau["host"].vrai() { reseau["host"].texte() } else { "Internet".into() }), assembler(vec![raison, if reseau.vrai() { joli(reseau) } else { "{}".into() }])); }
     let commande = p["command"].texte();
-    let nue = motif!(r#"^"?[^"]*?\b(?:powershell|pwsh|cmd|bash)(?:\.exe)?"?\s+(?:-NoProfile\s+)?(?:-Command|-lc|\/c)\s+"#, "i").remplace_un(&commande, |_| String::new());
-    let nue = motif!(r#"^(["'])([\s\S]*)\1$"#).remplace_un(&nue, |m| m.t(2).into());
+    let nue = sans_lanceur(&commande).unwrap_or_else(|| commande.clone());
     let droits = si(p["additionalPermissions"].vrai(), || format!("Droits en plus : {}", joli(&p["additionalPermissions"])));
-    let entier = droits.is_empty() && !reseau.vrai() && !nue.contains('\n') && longueur(&format!("Ton accord pour lancer : {}", net(&nue))) <= TITRE; // le programme qui la lance n'apprend rien
+    let complet = droits.is_empty() && !reseau.vrai();
     let notes = vec![si(!raison.is_empty(), || format!("Raison : {raison}")), si(reseau.vrai(), || format!("Réseau : {}", reseau["host"].texte())), droits];
-    Demande { entier, ..pour_lancer(&commande, &nue, notes) }
+    pour_lancer(&commande, &nue, complet, notes)
 }
 /// { cle, t, titre, entier, detail si demandé }
 pub fn accord_de(id: &str, detail: bool) -> Option<Value> {
