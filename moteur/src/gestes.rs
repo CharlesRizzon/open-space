@@ -209,6 +209,11 @@ impl Moteur {
                 if *APP { dire(&format!("SON {v}")); } // l'app le fait écouter
                 garder(self, true)
             }
+            "chat" => {
+                if !CHATS.contains(&valeur.s()) { return false; }
+                self.s().v["chat"] = valeur.s().into();
+                garder(self, true)
+            }
             "choisirSon" => { if *APP { dire("CHOISIRSON"); } true }
             "choisirProjet" => { if *APP { dire("CHOISIRPROJET"); } *APP }
             "ajouterProjet" => {

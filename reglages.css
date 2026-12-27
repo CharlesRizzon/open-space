@@ -31,6 +31,13 @@
 .g-themes button:hover img{box-shadow:0 0 0 1px var(--doux)}.g-themes [aria-pressed=true] img{box-shadow:0 0 0 2px var(--verre),0 0 0 4px var(--inter-on)}
 :is(.g-modes,.g-themes) b{font-weight:600}:is(.g-modes,.g-themes) span{color:var(--doux);font-size:13px}
 
+/* Le chat : seul Geek en a un */
+:root:not([data-theme=geek]) #g-chat{display:none}
+#g-chats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+#g-chats button{display:grid;justify-items:center;gap:2px;padding:6px 6px 9px;border-radius:12px;box-shadow:inset 0 0 0 1px var(--trait);font-size:13px}
+#g-chats button:hover{background:var(--survol)}#g-chats [aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--inter-on)}
+#g-chats canvas{display:block;width:100%;height:auto}#g-chats b{font-weight:400;color:var(--texte2)}#g-chats [aria-pressed=true] b{font-weight:600;color:var(--texte)}
+
 /* Les sons */
 #reglages .sons{gap:8px}
 #reglages .sons button{display:flex;align-items:center;justify-content:space-between;gap:8px;height:38px;padding:0 12px;background:none;box-shadow:inset 0 0 0 1px var(--trait);color:var(--texte2);font-weight:400}
@@ -58,4 +65,4 @@
 #g-touches kbd{display:inline-block;min-width:24px;padding:2px 7px;border-radius:6px;background:var(--bouton);color:var(--bouton-texte);font:600 12px/1.5 "Segoe UI",system-ui,sans-serif;text-align:center}
 
 :root[data-theme=serieux] #reglages .g-rang{border-radius:0}:root[data-theme=serieux] #g-touches .b-piece{display:none}
-@media(max-width:640px){#g-cadre{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}#g-menu{padding:14px 12px 10px;border-right:0;border-bottom:1px solid var(--trait)}#g-menu>div{display:flex;flex-wrap:wrap}#g-menu h2{margin-bottom:8px}#g-menu svg{display:none}#g-corps{padding:18px 20px 24px}#reglages .sons{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:640px){#g-cadre{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}#g-menu{padding:14px 12px 10px;border-right:0;border-bottom:1px solid var(--trait)}#g-menu>div{display:flex;flex-wrap:wrap}#g-menu h2{margin-bottom:8px}#g-menu svg{display:none}#g-corps{padding:18px 20px 24px}#g-chats{grid-template-columns:repeat(2,minmax(0,1fr))}#reglages .sons{grid-template-columns:repeat(2,1fr)}}
