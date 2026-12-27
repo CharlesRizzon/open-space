@@ -3,12 +3,14 @@
 use serde_json::{Value, json};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 
 pub const P: &str = "C:\\Projets\\Demo";
 pub struct Dossier(pub PathBuf);
 impl Dossier {
     pub fn neuf(nom: &str) -> Dossier {
-        let d = std::env::temp_dir().join(format!("{nom}-{}-{:x}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        static N: AtomicU32 = AtomicU32::new(0); // l'heure ne suffit pas : deux essais lancés ensemble recevaient parfois le même dossier
+        let d = std::env::temp_dir().join(format!("{nom}-{}-{:x}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos(), N.fetch_add(1, Ordering::Relaxed)));
         fs::create_dir_all(&d).unwrap();
         Dossier(fs::canonicalize(&d).unwrap().to_string_lossy().trim_start_matches(r"\\?\").into())
     }
