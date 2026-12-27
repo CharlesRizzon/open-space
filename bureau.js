@@ -89,10 +89,9 @@ function fenetre(type, x, y, z, w, h, graine) { // dans la ville, des lumières 
   clignotant('ville|' + graine, 4, cadreDe(type, x, y, z, 0, 0, w, h), () => plan(type, x, y, z, () => {
     let n = 0; const al = () => hash(graine + '/' + n++) % 1000 / 1000;
     forme(rr(-9, -9, w + 18, h + 18, 8), '#4b3a86', '#352a68', -4, -4); const v = rr(0, 0, w, h, 4); g.save(); g.clip(v);
-    ['#11123c', '#1f1852', '#3a1f68', '#5f2878', '#96398a'].forEach((k, i) => { g.fillStyle = k; g.beginPath(); g.moveTo(0, i * h / 5 - 4); for (let a = 0; a <= w; a += 30) g.quadraticCurveTo(a + 15, i * h / 5 + (i ? -10 + (a / 30 % 2) * 12 : 0), a + 30, i * h / 5 - 4); g.lineTo(w, h); g.lineTo(0, h); g.fill(); });
-    if (graine.includes('lune')) { plein(rond(w * .76, 46, 24), '#ffeccb'); plein(rond(w * .76 - 11, 40, 21), '#1f1852'); }
-    for (let i = 0; i < 16; i++) plein(rond(al() * w, al() * h * .45, 1 + al() * 1.2), '#ffeccb');
-    for (let a = -6; a < w;) { const l = 26 + al() * 24, b = h * (.2 + al() * .4); g.fillStyle = al() > .5 ? '#0f0c30' : '#17113f'; g.fillRect(a, h - b, l, b); if (al() > .6) g.fillRect(a + l / 2, h - b - 14, 2, 14); for (let j = 8; j < b - 6; j += 13) for (let i = 6; i < l - 6; i += 10) if (al() > .52) { g.fillStyle = [JAUNE, CYAN, ROSE, AMBRE][al() * 4 | 0]; if (hash([graine, a | 0, i, j].join()) % 7 !== +ETEINT) g.fillRect(a + i, h - b + j, 4.5, 6); } a += l + 2; }
+    const cieux = ['#11123c', '#1f1852', '#3a1f68', '#5f2878', '#96398a'].map((k, i) => selon(k, (LUM.matin ? ['#4a5aa8', '#8272bc', '#d98ab0', '#ffb08a', '#ffe0a0'] : ['#2f2c74', '#6a3a8c', '#c2508a', '#ff7d5a', '#ffc066'])[i], ['#3f8fe0', '#5aa6ea', '#7cbcf2', '#a3d3f7', '#cfeafc'][i])), nuit = 1 - LUM.jour; cieux.forEach((k, i) => { g.fillStyle = k; g.beginPath(); g.moveTo(0, i * h / 5 - 4); for (let a = 0; a <= w; a += 30) g.quadraticCurveTo(a + 15, i * h / 5 + (i ? -10 + (a / 30 % 2) * 12 : 0), a + 30, i * h / 5 - 4); g.lineTo(w, h); g.lineTo(0, h); g.fill(); });
+    astres(w, h, graine, cieux[1]); if (LUM.jour > .3) for (const [a, b] of [[.12, .3], [.55, .2], [.9, .36]]) for (const [q, s, r] of [[-20, 4, 11], [0, 0, 16], [20, 4, 10]]) plein(rond(a * w + q, b * h + s, r * 1.5, r * .6), selon('#ffffff', '#ffd2b8', '#ffffff'), .75 * LUM.jour);
+    for (let a = -6; a < w;) { const l = 26 + al() * 24, b = h * (.2 + al() * .4); const mur = al() > .5 ? selon('#0f0c30', '#3a2058', '#6f8fc0') : selon('#17113f', '#4a2a66', '#86a4d0'); g.fillStyle = mur; g.fillRect(a, h - b, l, b); if (al() > .6) g.fillRect(a + l / 2, h - b - 14, 2, 14); for (let j = 8; j < b - 6; j += 13) for (let i = 6; i < l - 6; i += 10) if (al() > .52) { g.fillStyle = melange(melange(mur, '#ffffff', .4), [JAUNE, CYAN, ROSE, AMBRE][al() * 4 | 0], Math.min(1, nuit * 1.5)); if (hash([graine, a | 0, i, j].join()) % 7 !== +ETEINT) g.fillRect(a + i, h - b + j, 4.5, 6); } a += l + 2; }
     g.restore(); for (let a = 1; a < w / 150; a++) forme(rr(a * w / Math.round(w / 140 + .3) - 5, 0, 10, h, 2), '#4b3a86', '#352a68', -3, 0);
     forme(rr(-18, h + 6, w + 36, 15, 5), '#5a479c', '#3b2f74', 0, -5);
   }));
@@ -128,6 +127,10 @@ function decor() {
   face([[0, -.14, HM], [NX, -.14, HM], [NX, 0, HM], [0, 0, HM]], '#3a2f7c'); face([[-.14, -.14, HM], [0, -.14, HM], [0, NY, HM], [-.14, NY, HM]], '#34377f'); face([[0, NY, 0], [-.14, NY, 0], [-.14, NY, HM], [0, NY, HM]], '#171642'); face([[NX, 0, 0], [NX, -.14, 0], [NX, -.14, HM], [NX, 0, HM]], '#1b1546');
   const lg = NY - COULOIR > 9.5, ld = NX > 11.5, mc = lg ? (COULOIR + NY) / 2 + .5 : (COULOIR + .8 + NY - 2.95) / 2, mx = ld ? 2.4 + (NX - 2.4) / 2 : (NX - .9) / 2;
   for (const [i, mi] of ilots) mi ? flaque('Y', 0, (i.a + i.b) / 2, 2.5, 400, teinte(i.nom), .3, mg) : flaque('X', (i.a + i.b) / 2, 0, 2.5, 400, teinte(i.nom), .3, md); flaque('Y', 0, 2, 1.8, 330, '#2b4bb8', .5, mg);
+  if (LUM.jour) { // la lumière du dehors éclaircit la pièce et tombe au pied des fenêtres
+    voiler(selon('#8ea4e8', '#e08a8a', '#8ea4e8'), .26 * LUM.jour); const k = selon('#ffffff', LUM.matin ? '#ffd9a0' : '#ff9a5a', '#e6efff'), a = .17 * LUM.jour, tache = (...p) => { g.save(); g.clip(sol); g.globalCompositeOperation = 'screen'; plein(chemin(p.map(([x, y]) => P(x, y)), 4), k, a); g.restore(); };
+    for (const y of CH ? [1.1, 2.1] : [NY - 2.75, NY - 1.7]) tache([.1, y], [.1, y + .9], [2.6, y + 1.7], [2.6, y + .8]); if (!CH) for (const x of [NX - 3, NX - 1.85]) tache([x, .1], [x + 1, .1], [x + 1.8, 2.4], [x + .8, 2.4]);
+  }
   face([[0, 0, 0], [0, NY, 0], [0, NY, .2], [0, 0, .2]], '#141338'); face([[0, 0, 0], [NX, 0, 0], [NX, 0, .2], [0, 0, .2]], '#19123c');
   neon(trace([[0, NY - .15, .24], [0, COULOIR + .75, .24]]), VIOLET, 5, .8); neon(trace([[0, COULOIR - .75, .24], [0, 0, .24], [NX - .15, 0, .24]]), VIOLET, 5, .8);
   neon(trace([[0, CH || PT ? NY - .25 : COULOIR - .2, HM - .2], [0, .1, HM - .2]]), tout, 7); clignotant('tube', LUEUR, [P(.1, 0, HM - .2), P(1.7, 0, HM - .2)], () => neon(trace([[.1, 0, HM - .2], [1.7, 0, HM - .2]]), VIOLET, 7));
@@ -156,7 +159,7 @@ function decor() {
 // Les néons ont de brefs faux contacts, chacun à son heure : trois coupures par seconde au plus, pour ne gêner personne. Une image du coin éteint est faite la première fois, puis reposée.
 const LUEUR = 95, COUPURES = [[[0, 100], [300, 700]], [[0, 200], [500, 600], [1000, 1100]], [[0, 600], [900, 1000]]], pannes = new Map(); let remue = false;
 function allumee(cle, t) {
-  if (cle.startsWith('ville')) return Math.floor(t / (3500 + hash(cle) % 2500)) % 2 < 1; if (cle.startsWith('guirlande')) return Math.floor(t / 1400) % 2 === +cle.at(-1);
+  if (cle.startsWith('ville')) return LUM.jour > .6 || Math.floor(t / (3500 + hash(cle) % 2500)) % 2 < 1; if (cle.startsWith('guirlande')) return Math.floor(t / 1400) % 2 === +cle.at(-1);
   const T = cle === 'code/' ? 7000 : 14000 + hash(cle) % 17000, a = t + hash(cle) % T, u = a % T; if (u < 1200) remue = true; return !COUPURES[hash(cle + Math.floor(a / T)) % 3].some(([d, f]) => u >= d && u < f);
 }
 function decorVivant(t) {
@@ -196,7 +199,7 @@ function placeHorloge() {
   const e = Math.max(1.7, Math.min(2.8, (NX + NY) * .08)); return { mur: 'YR', e, x: 0, y: Math.max(COULOIR + .44 + .8 * e, 3.4 * e - .5), z: HM + .9 * e }; // assez loin de l'angle pour ne pas sortir de l'image
 }
 function poserHorloge() {
-  const d = new Date(heure()), h = d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }), j = d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }), ici = placeHorloge(), la = tr?.partis.horloge, f = (q, a) => pose(horloge(q.mur, q.e, h, j), ...pos(q.x, q.y, q.z), false, 0, a);
+  const d = new Date(instant()), h = d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }), j = d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }), ici = placeHorloge(), la = tr?.partis.horloge, f = (q, a) => pose(horloge(q.mur, q.e, h, j), ...pos(q.x, q.y, q.z), false, 0, a);
   if (la && (la.mur !== ici.mur || la.y !== ici.y)) { f(la, 1 - fonte(tr.e)); f(ici, fonte(tr.e)); } else f(ici, 1);
 }
 
@@ -380,7 +383,7 @@ function dimensionner(anime) {
   if (!NX || SERIEUX) return; const w = scene.clientWidth, h = scene.clientHeight; if (!w || !h) return; const avant = fond && { fond, K, CX, CY, DPR, vue: vue || { K, CX, CY } }; DPR = devicePixelRatio || 1;
   const cw = Math.round(w * DPR), ch = Math.round(h * DPR); if (cv.width !== cw) cv.width = cw; if (cv.height !== ch) cv.height = ch; cv.style.width = w + 'px'; cv.style.height = h + 'px';
   if (!fond) cam.m = marge(); cible.z = Math.min(cible.z, zMax()); apercu = null; images.clear(); recadrer();
-  const d = ciel = toile.createRadialGradient(cw / 2, ch / 2, 0, cw / 2, ch / 2, Math.max(cw, ch) * .7); d.addColorStop(0, OFFICE ? '#e6ebf0' : '#17123a'); d.addColorStop(1, OFFICE ? '#c2ccd6' : '#06050f');
+  const d = ciel = toile.createRadialGradient(cw / 2, ch / 2, 0, cw / 2, ch / 2, Math.max(cw, ch) * .7); d.addColorStop(0, OFFICE ? selon('#3a4766', '#e6d5ce', '#e6ebf0') : selon('#17123a', '#54305e', '#3f5296')); d.addColorStop(1, OFFICE ? selon('#1a2236', '#b3a1ad', '#c2ccd6') : selon('#06050f', '#1f1030', '#1b2452'));
   if (tr) tr.couche = anime === true && avant && avant.fond.width === cw && avant.fond.height === ch ? avant : null;
   av = performance.now(); image_(av); av = performance.now(); // le temps passé à dessiner la nouvelle pièce ne mange pas la transition
 }
@@ -620,6 +623,9 @@ function textes(t) {
 
 // ---------- Panneau ----------
 let decalage = 0; const heure = () => Date.now() + decalage;
+// L'heure de la pièce : son horloge et sa lumière. « ?heure=21.5 » la fige à 21 h 30, pour voir le jour et la nuit.
+const FIGEE = parseFloat(new URLSearchParams(location.search).get('heure')), instant = () => Number.isNaN(FIGEE) ? heure() : new Date().setHours(0, FIGEE * 60, 0, 0);
+function suivreSoleil() { const l = lumiere(instant()); if (l.cle === LUM.cle || tr) return; LUM = l; if (fond) dimensionner(); } // pendant une transition, on attend la prochaine fois
 function duree(ms) { const m = Math.floor(ms / 60000); return m < 1 ? "à l'instant" : m < 60 ? `depuis ${m} min` : m < 1440 ? `depuis ${Math.floor(m / 60)} h` : `depuis ${Math.floor(m / 1440)} j`; }
 const modele = m => m.replace(/^claude-/, '').replace(/-(\d+)-(\d+).*$/, ' $1.$2').replace(/^\w/, x => x.toUpperCase());
 let panneauVu = '', aTraiter = new Set(), finis = new Set(), toutFini = false; // finis : terminé sans rien te demander
@@ -811,5 +817,5 @@ async function relever() {
   } catch { info.hidden = false; info.textContent = 'Connexion au bureau perdue. Relance Open Space.'; }
   setTimeout(relever, document.hidden ? 10000 : 3000);
 }
-new ResizeObserver(dimensionner).observe(scene); addEventListener('resize', dimensionner);
+suivreSoleil(); setInterval(suivreSoleil, 30000); new ResizeObserver(dimensionner).observe(scene); addEventListener('resize', dimensionner);
 relever(); requestAnimationFrame(boucle);

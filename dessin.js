@@ -9,6 +9,24 @@ let OFFICE = false, CLAIR = false; // OFFICE : les dessins d'Office (office.js) 
 const hash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); h ^= h >>> 15; h = Math.imul(h, 2246822519); return (h ^ h >>> 13) >>> 0; };
 const rvb = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
 const melange = (a, b, t) => { const A = rvb(a), B = rvb(b); return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, '0')).join(''); };
+// ---------- Jour et nuit ----------
+// En mode Fun, la lumière suit le soleil : sa hauteur à cette date et à cette heure, vue du milieu de la France, donc plus longtemps l'été que l'hiver.
+// jour : 0 la nuit, 1 en plein jour. dore : 1 quand le soleil touche l'horizon. Par paliers, pour ne redessiner la pièce que lorsque ça se voit.
+function lumiere(t) {
+  const d = new Date(t), an = d.getFullYear(), rad = Math.PI / 180, ete = (new Date(an, 0, 1).getTimezoneOffset() - d.getTimezoneOffset()) / 60;
+  const angle = (d.getHours() + d.getMinutes() / 60 - 12.85 - ete) * 15 * rad, decl = -23.44 * rad * Math.cos(2 * Math.PI * ((t - new Date(an, 0, 1)) / 864e5 + 11) / 365), lat = 46.5 * rad;
+  const hauteur = Math.asin(Math.sin(lat) * Math.sin(decl) + Math.cos(lat) * Math.cos(decl) * Math.cos(angle)) / rad, doux = v => { v = Math.max(0, Math.min(1, v)); return Math.round(v * v * (3 - 2 * v) * 20) / 20; };
+  const l = { jour: doux((hauteur + 6) / 16), dore: doux(1 - Math.abs(hauteur - 1) / 9), matin: angle < 0, haut: Math.round(Math.max(-.1, Math.min(1, hauteur / 25)) * 10) / 10 }; return { ...l, cle: Object.values(l).join() };
+}
+let LUM = { jour: 0, dore: 0, matin: false, haut: 0, cle: '' };
+const selon = (nuit, dore, jour) => melange(melange(nuit, jour, LUM.jour), dore, LUM.dore); // une couleur à cette heure-ci
+const voiler = (k, a) => { if (a <= 0) return; g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-atop'; g.globalAlpha = a; g.fillStyle = k; g.fillRect(0, 0, g.canvas.width, g.canvas.height); g.restore(); }; // teinte ce qui est déjà dessiné
+function astres(w, h, graine, fond) { // étoiles, lune et soleil, derrière la ville ; fond : la couleur du ciel autour de la lune
+  const nuit = 1 - LUM.jour, al = n => hash(graine + '*' + n) % 1000 / 1000; if (nuit > .3) for (let i = 0; i < Math.min(40, w / 16); i++) plein(rond(al(i) * w, al(i + 'y') * h * .45, 1 + al(i + 'r') * 1.2), '#ffeccb', nuit);
+  if (!/lune|^est$/.test(graine)) return; const x = Math.min(w * .76, w - 40), y = h * (.86 - .6 * LUM.haut), k = selon('#ff8a4a', LUM.matin ? '#ffd08a' : '#ff9a4a', '#fff3c4');
+  if (nuit > .5) { const q = nuit * 2 - 1; plein(rond(x, 46, 24), '#ffeccb', q); plein(rond(x - 11, 40, 21), fond, q); }
+  if (LUM.haut > -.1) { const a = w * .3, d = g.createRadialGradient(a, y, 10, a, y, 80); d.addColorStop(0, k); d.addColorStop(1, k + '00'); g.save(); g.globalAlpha = .7; g.fillStyle = d; g.fillRect(a - 80, y - 80, 160, 160); g.restore(); plein(rond(a, y, 19), melange(k, '#ffffff', .3)); }
+}
 const chem = d => typeof d === 'string' ? new Path2D(d) : d;
 const rr = (x, y, w, h, r = 4) => { const p = new Path2D(); p.roundRect(x, y, w, h, r); return p; };
 const rond = (x, y, a, b = a, r = 0) => { const p = new Path2D(); p.ellipse(x, y, a, b, r, 0, 7); return p; };
@@ -51,11 +69,12 @@ const ombre = (x, y, a, b, al = .42) => plein(rond(x, y, a, b), OFFICE ? '#26323
 const nuance = k => CLAIR ? melange(k, '#101820', .42) : melange(k, '#ffffff', .22); // couleur de projet lisible en texte sur le panneau
 
 // ---------- Images prêtes à poser (redessinées quand la taille change) ----------
+const LUMINEUX = /^(ecran|feu|halo|duel|reunion|horloge|mlampadaire)/, eclairer = () => { voiler(OFFICE ? '#141c42' : '#cfdcff', OFFICE ? .36 * (1 - LUM.jour) : .1 * LUM.jour); voiler('#ff8c46', .1 * LUM.dore); }; // meubles et personnages prennent la lumière de l'heure, sauf ce qui éclaire
 const images = new Map(); let K = .4, DPR = 1;
 function image(cle, w, h, ox, oy, f) {
   let s = images.get(cle); if (s) return s;
   const c = document.createElement('canvas'), z = K * DPR; c.width = Math.ceil(w * z); c.height = Math.ceil(h * z);
-  const av = [g, OX, OY]; g = c.getContext('2d'); OX = OY = 0; g.scale(z, z); g.translate(ox, oy); f(); [g, OX, OY] = av;
+  const av = [g, OX, OY]; g = c.getContext('2d'); OX = OY = 0; g.scale(z, z); g.translate(ox, oy); g.save(); f(); g.restore(); if (!LUMINEUX.test(cle)) eclairer(); [g, OX, OY] = av;
   s = { cle, c, w, h, ox, oy }; if (images.size > 900) images.clear(); images.set(cle, s); return s;
 }
 

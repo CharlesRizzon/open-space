@@ -1,5 +1,5 @@
 'use strict';
-// ---------- Thème Office : le même plan, dans des bureaux de jour ----------
+// ---------- Thème Office : le même plan, dans des bureaux clairs ----------
 // Chaque dessin remplace celui du même nom dans dessin.js et garde ses dimensions : les agents s'y placent sans rien changer ailleurs.
 const ENCRE = '#26323f', ACIERS = ['#c9d0d8', '#9aa5b1', '#838f9c'], BLANC = ['#fbfcfd', '#dfe4e9', '#cad1d9'], NOYER = ['#b98a62', '#96694a', '#7f573c'], CHENE = ['#e6cfa9', '#c9ab7e', '#b5966a'], TISSU = ['#5f7a99', '#466080', '#3a516d'], COUSSIN = ['#7690ae', '#557191', '#47617f'], CUIR = ['#a9714c', '#835237', '#6d432c'];
 const FEUILLES = ['#4f9a68', '#2f6d4b', '#3f8559', '#285f42'];
@@ -49,7 +49,7 @@ const MEUBLES_PRO = {
   tableBasse: [300, 220, 150, 110, () => {
     ombreSol(-.6, .7, -.36, .5, 10); for (const [a, b] of [[-.55, -.32], [.48, -.32], [-.55, .26], [.48, .26]]) boite(a, a + .07, b, b + .07, 0, .36, ...ACIERS); boite(-.62, .62, -.38, .38, .34, .41, ...NOYER, 5);
     boite(-.42, .02, -.2, .16, .41, .435, '#2f5d8c', '#e8ecf0', '#cfd6de', 2); boite(-.36, .06, -.14, .2, .435, .46, '#f4f6f8', '#dfe4e9', '#c3ccd6', 2); plan('SOL', -.3, -.08, .462, () => { plein(rr(0, 0, 40, 8, 1), ENCRE); plein(rr(0, 13, 40, 14, 1), '#b9c4d0'); }); tasse(...P(.38, .05, .5), .85); }],
-  lampadaire: [300, 440, 150, 390, () => { ombre(6, 4, 40, 16); forme(rond(0, 0, 28, 12), '#5b6774', '#3c4753', -4, -4); ligne('M0 -4 L0 -200', 5, '#7c8794'); forme('M-34 -262 L34 -262 L50 -194 Q0 -180 -50 -194Z', '#fffdf6', '#e6dcc4', -9, -5); plein(rond(0, -262, 34, 7), '#fff6da'); }],
+  lampadaire: [300, 440, 150, 390, () => { ombre(6, 4, 40, 16); if (LUM.jour < 1) { const d = g.createRadialGradient(0, -225, 20, 0, -225, 145); d.addColorStop(0, 'rgba(255,214,140,.75)'); d.addColorStop(1, 'rgba(255,200,120,0)'); g.save(); g.globalAlpha = 1 - LUM.jour; g.fillStyle = d; g.fill(rond(0, -225, 145)); g.restore(); } forme(rond(0, 0, 28, 12), '#5b6774', '#3c4753', -4, -4); ligne('M0 -4 L0 -200', 5, '#7c8794'); forme('M-34 -262 L34 -262 L50 -194 Q0 -180 -50 -194Z', '#fffdf6', '#e6dcc4', -9, -5); plein(rond(0, -262, 34, 7), '#fff6da'); }],
   plante: [250, 330, 125, 290, () => { ombre(6, 4, 52, 20); feuillage([[-88, -72], [80, -78], [-56, -136], [52, -146], [-4, -170], [-92, -18], [88, -22]], 0, -52); forme('M-38 -66 L-32 2 Q0 17 32 2 L38 -66 Q0 -50 -38 -66Z', '#f4f6f8', '#c3ccd6', -14, 0); plein(rond(0, -65, 37, 8), '#6b5443'); }],
   mange: [180, 280, 90, 215, () => { ombre(4, 4, 46, 18); forme(rond(0, 0, 32, 13), ...ACIERS.slice(0, 2), -4, -4); ligne('M0 -4 L0 -108', 7, ACIERS[1]); plein(rond(0, -108, 56, 25), '#b5bec8'); forme(rond(0, -114, 56, 25), '#ffffff', '#e3e8ed', -4, -4); tasse(-18, -130); plein('M4 -120 L30 -132 L46 -122 L20 -110Z', '#2f5d8c'); plein('M6 -122 L31 -134 L46 -124 L21 -112Z', '#f7f9fb'); }],
   chat: [230, 190, 110, 135, () => { // jardinière basse
@@ -105,13 +105,13 @@ function costume(l, x = 0, y = 0) {
 
 // ---------- Décor fixe ----------
 function enseigne(txt, x, y, t, k) { g.save(); g.font = `600 ${t}px "Segoe UI",system-ui,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(38,50,63,.2)'; g.fillText(txt, x + 3, y + 4); g.fillStyle = k; g.fillText(txt, x, y); g.restore(); }
-function baie(type, x, y, z, w, h, graine) { // baie vitrée sur la ville, de jour
+function baie(type, x, y, z, w, h, graine) { // baie vitrée sur la ville
   if (w < 70) return; plan(type, x, y, z, () => {
     let n = 0; const al = () => hash(graine + '/' + n++) % 1000 / 1000; forme(rr(-8, -8, w + 16, h + 16, 3), '#aab4bf', '#8b97a4', -3, -3); const v = rr(0, 0, w, h, 1); g.save(); g.clip(v);
-    const d = g.createLinearGradient(0, 0, 0, h); d.addColorStop(0, '#9cc6e8'); d.addColorStop(1, '#eaf4fb'); g.fillStyle = d; g.fillRect(0, 0, w, h);
-    for (let a = 30 + al() * 90; a < w; a += 170 + al() * 160) { const b = h * (.14 + al() * .22); for (const [q, s, r] of [[-24, 5, 14], [0, 0, 20], [24, 5, 13]]) plein(rond(a + q, b + s, r * 1.5, r * .62), '#ffffff', .85); }
-    for (const [k, haut, c] of [['#c3d6e6', .34, null], ['#9fb8cd', .16, '#d9e7f2']]) for (let a = -10; a < w;) { const l = 26 + al() * 30, b = h * (haut + al() * .36); g.fillStyle = k; g.fillRect(a, h - b, l, b); if (c) { g.fillStyle = c; for (let j = 7; j < b - 5; j += 11) for (let i = 5; i < l - 6; i += 9) if (al() > .3) g.fillRect(a + i, h - b + j, 4.5, 5.5); } a += l + 3 + al() * 14; }
-    for (let a = 0; a < w; a += 24) plein(rond(a + al() * 10, h + 4, 20, 9 + al() * 9), '#7fae8b'); for (let a = -40; a < w; a += 280) plein(`M${a + 60} 0 H${a + 110} L${a + 50} ${h} H${a}Z`, '#ffffff', .2);
+    const d = g.createLinearGradient(0, 0, 0, h); const haut = selon('#0d1433', LUM.matin ? '#7f9bcf' : '#5a5a9c', '#9cc6e8'); d.addColorStop(0, haut); d.addColorStop(1, selon('#2c3a6e', LUM.matin ? '#ffd9b0' : '#ffab70', '#eaf4fb')); g.fillStyle = d; g.fillRect(0, 0, w, h); astres(w, h, graine, melange(haut, selon('#2c3a6e', '#ffab70', '#eaf4fb'), .3)); const nuage = selon('#26315c', '#ffd2b8', '#ffffff'), allume = 1 - LUM.jour;
+    for (let a = 30 + al() * 90; a < w; a += 170 + al() * 160) { const b = h * (.14 + al() * .22); for (const [q, s, r] of [[-24, 5, 14], [0, 0, 20], [24, 5, 13]]) plein(rond(a + q, b + s, r * 1.5, r * .62), nuage, .85 - .4 * allume - .3 * LUM.dore); }
+    for (const [k, haut, c] of [[selon('#1b2550', '#b98a9c', '#c3d6e6'), .34, null], [selon('#111936', '#6d5f86', '#9fb8cd'), .16, selon('#ffd98a', '#ffd9a0', '#d9e7f2')]]) for (let a = -10; a < w;) { const l = 26 + al() * 30, b = h * (haut + al() * .36); g.fillStyle = k; g.fillRect(a, h - b, l, b); if (c) { g.fillStyle = c; for (let j = 7; j < b - 5; j += 11) for (let i = 5; i < l - 6; i += 9) if (al() > .3 + .3 * allume) g.fillRect(a + i, h - b + j, 4.5, 5.5); } a += l + 3 + al() * 14; }
+    for (let a = 0; a < w; a += 24) plein(rond(a + al() * 10, h + 4, 20, 9 + al() * 9), selon('#16302f', '#5c7a64', '#7fae8b')); for (let a = -40; a < w; a += 280) plein(`M${a + 60} 0 H${a + 110} L${a + 50} ${h} H${a}Z`, '#ffffff', .05 + .15 * LUM.jour);
     g.restore(); const m = Math.max(1, Math.round(w / 150)); for (let a = 1; a < m; a++) forme(rr(a * w / m - 4, 0, 8, h, 0), '#aab4bf', '#8b97a4', -3, 0); forme(rr(-14, h + 6, w + 28, 11, 2), '#ffffff', '#c3ccd6', 0, -4);
   });
 }
@@ -128,17 +128,19 @@ function decorPro() {
   if (CH) { const k = teinte(forme_.droit.ilots[0].nom); plan('SOL', 3.35, 4.35, 0, () => { plein(rond(0, 0, 148), melange(k, '#d5dae0', .72)); ligne(rond(0, 0, 134), 4, melange(k, '#e4e7eb', .4)); }); }
   else { moquette(AFK.x - .1, NX - .15, AFK.y - .05, NY - .15, '#ccd3db', '#aeb8c3'); plan('SOL', PT ? (NX - 1.1) / 2 : (AFK.x + NX) / 2, NY - (PT ? .4 : .5), 0, () => enseigne('ESPACE DÉTENTE', 0, 0, PT ? 44 : 58, '#8995a3')); }
   // le soleil entre par les baies
-  g.save(); g.clip(sol); g.globalCompositeOperation = 'soft-light'; const rayon = (...p) => { g.save(); g.globalAlpha = .55; g.fillStyle = '#ffffff'; g.fill(chemin(p.map(([x, y]) => P(x, y)), 2)); g.restore(); };
+  g.save(); g.clip(sol); g.globalCompositeOperation = 'soft-light'; const rayon = (...p) => { g.save(); g.globalAlpha = .55 * LUM.jour; g.fillStyle = selon('#ffffff', '#ffc08a', '#ffffff'); g.fill(chemin(p.map(([x, y]) => P(x, y)), 2)); g.restore(); };
   for (let y = COULOIR + 1.1; y < NY - 1; y += 1.3) rayon([.25, y], [.25, y + 1.1], [2.5, y + 2], [2.5, y + .9]); for (let x = .8; x < NX - 1.4; x += 1.3) rayon([x, .25], [x + 1.1, .25], [x + 1.9, 2], [x + .8, 2]); g.restore();
   // murs
   face([[0, 0, 0], [0, NY, 0], [0, NY, HM], [0, 0, HM]], MUR[0]); face([[0, 0, 0], [NX, 0, 0], [NX, 0, HM], [0, 0, HM]], MUR[1]);
   face([[0, -.14, HM], [NX, -.14, HM], [NX, 0, HM], [0, 0, HM]], '#ffffff'); face([[-.14, -.14, HM], [0, -.14, HM], [0, NY, HM], [-.14, NY, HM]], '#ffffff'); face([[0, NY, 0], [-.14, NY, 0], [-.14, NY, HM], [0, NY, HM]], '#c3ccd6'); face([[NX, 0, 0], [NX, -.14, 0], [NX, -.14, HM], [NX, 0, HM]], '#b5bfca');
   for (const [i, mi] of ilots) { const a = Math.max(.05, i.a - 1.15), b = i.b + 1.2, k = teinte(i.nom), mur = (z0, z1, c) => face(mi ? [[0, a, z0], [0, b, z0], [0, b, z1], [0, a, z1]] : [[a, 0, z0], [b, 0, z0], [b, 0, z1], [a, 0, z1]], c); mur(2.32, HM - .06, melange(k, MUR[mi ? 0 : 1], .84)); mur(2.32, 2.37, k); }
   face([[0, 0, 0], [0, NY, 0], [0, NY, .14], [0, 0, .14]], '#ffffff'); face([[0, 0, 0], [NX, 0, 0], [NX, 0, .14], [0, 0, .14]], '#f4f6f8'); ligne(trace([[0, NY, .14], [0, 0, .14], [NX, 0, .14]]), 1.6, '#c3ccd6'); ligne(trace([[0, 0, 0], [0, 0, HM]]), 2, '#c9d0d8');
+  eclairer(); if (LUM.jour < 1) { // le soir, les plafonniers prennent le relais
+    const a = .42 * (1 - LUM.jour), k = '#ffcf8a'; for (const [i, mi] of ilots) { const m = (i.a + i.b) / 2; mi ? flaque('SOL', 1.8, m, 0, 380, k, a, sol) : flaque('SOL', m, 1.8, 0, 380, k, a, sol); } flaque('SOL', CH ? 3.35 : (AFK.x + NX) / 2, CH ? 4.35 : (AFK.y + NY) / 2, 0, CH ? 300 : 520, k, a, sol); }
   baie('X', .45, 0, 2.16, (NX - .9) * U, 150, 'est'); baie('YR', 0, NY - .4, 2.16, (NY - .4 - COULOIR - .95) * U, 150, 'ouest');
   // porte vitrée
   plan('YR', 0, COULOIR + .62, 2.05, () => { const w = 1.24 * U, h = 2.05 * U; plein(rr(-9, -9, w + 18, h + 9, 2), '#7c8794'); const d = g.createLinearGradient(0, 0, w, h); d.addColorStop(0, '#d5e4ee'); d.addColorStop(1, '#b3c8d8'); g.fillStyle = d; g.fillRect(0, 0, w, h); plein(`M30 0 H70 L20 ${h} H0 V${h * .5}Z`, '#ffffff', .4); ligne(`M${w / 2} 0 V${h}`, 4, '#7c8794'); for (const q of [-12, 12]) ligne(`M${w / 2 + q} ${h * .44} v44`, 5, '#5b6774'); forme(rr(w / 2 - 34, -46, 68, 28, 4), '#2b8a63', '#1f6d4d', -2, -2); ligne(`M${w / 2 + 16} -32 h-32 m9 -7 l-9 7 l9 7`, 3.6, '#ffffff'); });
-  for (const [i, mi] of ilots) { const m = (i.a + i.b) / 2, nom = i.nom.toUpperCase(), t = Math.min(66, (i.cols * PAS * U - 34) / nom.length / .66), c = melange(teinte(i.nom), ENCRE, .35); mi ? plan('YR', 0, m, 2.8, () => enseigne(nom, 0, 0, t, c)) : plan('X', m, 0, 2.8, () => enseigne(nom, 0, 0, t, c)); }
+  for (const [i, mi] of ilots) { const m = (i.a + i.b) / 2, nom = i.nom.toUpperCase(), t = Math.min(66, (i.cols * PAS * U - 34) / nom.length / .66), c = melange(teinte(i.nom), ENCRE, .35 + .25 * (1 - LUM.jour)); mi ? plan('YR', 0, m, 2.8, () => enseigne(nom, 0, 0, t, c)) : plan('X', m, 0, 2.8, () => enseigne(nom, 0, 0, t, c)); }
   if (CH) { tableau('YR', 0, 2.9, 1.95, 118, 92, 1); return; }
   const y = COULOIR > 5 ? 4.75 : PT ? 1.7 : 2.5; tableau('YR', 0, y, 2.95, 104, 84, 1); if (COULOIR > 5) tableau('YR', 0, y - 1.05, 2.95, 84, 84, 0);
 }
