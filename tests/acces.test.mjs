@@ -14,7 +14,7 @@ test.after(async () => { for (const p of procs) p.kill(); await dormir(300); fs.
 
 test("dans l'app, rien ne répond sans la clé, ni lecture ni geste", { timeout: 60_000 }, async () => {
   const port = await demarrer({ BUREAU_CLE: '1' }, CLE), corps = JSON.stringify({ geste: 'theme', valeur: 'office' }), poste = { Origin: 'http://localhost:' + port, 'Content-Type': 'application/json' }, cookie = { Cookie: 'cle=' + CLE };
-  for (const u of ['/api/agents', '/api/projets', '/api/recherche?q=x', '/api/fil?id=x', '/api/media?cle=x', '/api/dictee']) { assert.equal((await demander(port, u)).statut, 403, u); assert.equal((await demander(port, u, { Cookie: 'cle=' + CLE.slice(1) })).statut, 403, u); }
+  for (const u of ['/api/agents', '/api/projets', '/api/recherche?q=x', '/api/fil?id=x', '/api/media?cle=x']) { assert.equal((await demander(port, u)).statut, 403, u); assert.equal((await demander(port, u, { Cookie: 'cle=' + CLE.slice(1) })).statut, 403, u); }
   assert.equal((await demander(port, '/api/tache', poste, corps)).statut, 403); assert.notEqual(JSON.parse((await demander(port, '/api/agents', cookie)).t).theme, 'office');
   assert.equal((await demander(port, '/api/tache', { ...poste, ...cookie }, corps)).statut, 200); assert.equal(JSON.parse((await demander(port, '/api/agents', cookie)).t).theme, 'office');
 });

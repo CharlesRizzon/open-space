@@ -55,7 +55,7 @@ mod essais {
 
     #[test]
     fn un_telechargement_coupe_reprend_un_fichier_abime_est_refuse() {
-        let (d, contenu, plages) = (Dossier::neuf("dictee"), "0123456789".repeat(1000).into_bytes(), Arc::new(Mutex::new(vec![])));
+        let (d, contenu, plages) = (Dossier::neuf("telechargement"), "0123456789".repeat(1000).into_bytes(), Arc::new(Mutex::new(vec![])));
         let (c, p) = (contenu.clone(), plages.clone());
         let s = Site::ouvrir(move |_, plage| {
             p.lock().unwrap().push(plage.to_string());
@@ -75,7 +75,7 @@ mod essais {
     }
     #[test]
     fn un_site_introuvable_ou_ferme_est_dit() {
-        let d = Dossier::neuf("dictee");
+        let d = Dossier::neuf("telechargement");
         let essai = |url: &str| telecharger(url, 10, "0", &d.0.join("f"), &mut |_| {}).unwrap_err();
         assert_eq!(essai("https://site-qui-n-existe-pas.invalid/f"), "pas de connexion à Internet");
         assert_eq!(essai("http://127.0.0.1:9/f"), "fetch failed");

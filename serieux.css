@@ -21,7 +21,7 @@
 :root[data-theme=serieux]{
   body{font-size:14px;background:var(--menu)}
   button,#m-cherche,#r-saisie,.l-ia,#l-projet label,#b-projets>span,#s-copier{border-radius:7px}
-  :is(#l-saisie,#i-saisie,.media,#absence,#defaire,#info,.g-modes button,.g-themes button,.g-themes img,#g-chats button,.m-racine,#v-image,.r-ligne,#b-ia li,#b-gestes li,#b-themes button,#b-themes img,#b-corps .interrupteur){border-radius:9px}
+  :is(#i-saisie,.media,#absence,#defaire,#info,.g-modes button,.g-themes button,.g-themes img,#g-chats button,.m-racine,#v-image,.r-ligne,#b-ia li,#b-gestes li,#b-themes button,#b-themes img,#b-corps .interrupteur){border-radius:9px}
   :is(.corps,.s-conv,.fiche>button,#absence p button,.retirer){border-radius:5px}
   button{transition:background-color .12s,border-color .12s}
   button:focus-visible{outline-color:var(--inter-on)}

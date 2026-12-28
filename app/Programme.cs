@@ -166,7 +166,6 @@ sealed class Fenetre : Form
         c.DocumentTitleChanged += (_, _) => Titre(c.DocumentTitle);
         c.NavigationCompleted += (_, e) => { if (e.IsSuccess && raccourci) c.PostWebMessageAsString("raccourci Ctrl + Alt + N"); };
         c.WebMessageReceived += (_, e) => { if (!e.Source.StartsWith(origine, StringComparison.Ordinal)) return; var m = e.TryGetWebMessageAsString(); if (m == "fini") Rendre(); };
-        c.PermissionRequested += (_, e) => { if (e.PermissionKind == CoreWebView2PermissionKind.Microphone && origine != "" && e.Uri.StartsWith(origine, StringComparison.Ordinal)) { e.State = CoreWebView2PermissionState.Allow; e.SavesInProfile = false; } }; // « Dicter » : le micro ne s'ouvre qu'après un clic
         c.ContainsFullScreenElementChanged += (_, _) => PleinEcran(c.ContainsFullScreenElement);
         LancerMoteur();
     }

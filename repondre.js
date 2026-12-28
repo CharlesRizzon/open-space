@@ -1,5 +1,5 @@
 'use strict';
-// « Répondre », sous la conversation : écris ou dicte, et la réponse part dans sa conversation. Son moteur : repondre.rs.
+// « Répondre », sous la conversation : écris, et la réponse part dans sa conversation. Son moteur : repondre.rs.
 // Seul Codex en reçoit d'ici. Pour Antigravity, la réponse est copiée, à toi de la coller. Une conversation de Claude s'ouvre dans son app : le champ n'est pas là.
 const zoneReponse = parId('i-reponse'), champReponse = parId('i-texte'), envoyerReponse = parId('i-envoyer'), erreurReponse = parId('i-erreur'), brouillons = new Map(); // brouillons : id -> { t, texte } pas encore parti, oublié quand l'agent a reparlé
 let reponseA = '', envoiReponse = false;
@@ -8,7 +8,6 @@ const tacheLue = () => lesTaches.find(q => q.id === reponseA);
 const modeReponse = () => { const f = filDe && filDe === reponseA ? filVu : null, q = tacheLue(); if (cartes?.cle) return (f || q)?.accord?.cle === cartes.cle ? 'choix' : ''; return f?.accord || q?.accord ? '' : f?.ici ? f.ecoute ? 'ici' : 'bientot' : f?.repondre || q?.repondre || ''; };
 
 function poserReponse(id) { // à l'ouverture de la fenêtre
-  if (id !== reponseA) abandonnerDictee(lecture); // ce qui se dictait était pour l'autre conversation
   reponseA = id; cartes = null; const q = tacheLue(); erreurReponse.textContent = ''; const b = brouillons.get(id); champReponse.value = (b?.t === q?.t ? b?.texte : null) ?? q?.brouillon ?? ''; suivreReponse(); if (!zoneReponse.hidden && (q?.type === 'question' || champReponse.value)) champReponse.focus({ preventScroll: true });
 }
 function suivreReponse() { // à chaque relevé : la conversation a pu s'ouvrir ou se fermer ailleurs
@@ -40,7 +39,6 @@ envoyerReponse.addEventListener('click', partirReponse);
 champReponse.addEventListener('input', () => { if (cartes) { cartes.reponses[cartes.n].texte = champReponse.value; suivreReponse(); } else brouillons.set(reponseA, { t: tacheLue()?.t, texte: champReponse.value }); erreurReponse.textContent = ''; });
 champReponse.addEventListener('keydown', e => { if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return; e.preventDefault(); partirReponse(); });
 parId('i-saisie').addEventListener('click', e => { if (e.target === e.currentTarget) champReponse.focus(); });
-brancherDictee({ fenetre: lecture, champ: champReponse, dicter: parId('i-dicter'), dit: parId('i-voix'), saisie: parId('i-saisie'), boutons: ['i-envoyer'] });
 
 // ---------- Cartes de choix ----------
 // Une question posée avec des choix se montre comme dans son app : une carte par choix, une question à la fois. Le champ sert à répondre autre chose, ou à préciser.
@@ -73,7 +71,7 @@ function suivreCartes(q) { // à chaque relevé, et après chaque choix : sans r
   const t = !zoneReponse.hidden ? '' : cartes.cle || !q ? "Cette question n'attend plus de réponse." : 'Réponds là où cette conversation est ouverte.', p = zone.querySelector('.i-ailleurs'); if (p.textContent !== t) p.textContent = t;
 }
 lectureCorps.addEventListener('click', e => {
-  const b = e.target.closest('#i-cartes button'); if (!b || !cartes || dicteeEnCours()) return; // une dictée en cours s'écrit dans la question affichée
+  const b = e.target.closest('#i-cartes button'); if (!b || !cartes) return;
   if (b.dataset.question) { montrerCarte(+b.dataset.question); parId('i-cartes').querySelector('[aria-current]')?.focus(); return; }
   const q = cartes.questions[cartes.n], r = cartes.reponses[cartes.n], nom = q.choix[b.dataset.choix].nom, pris = r.choix.includes(nom);
   r.choix = q.plusieurs ? q.choix.map(x => x.nom).filter(x => x === nom ? !pris : r.choix.includes(x)) : pris ? [] : [nom]; erreurReponse.textContent = ''; suivreReponse();

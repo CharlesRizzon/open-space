@@ -19,7 +19,6 @@ mod suivi;
 use archives::recherche::Chercheur;
 use moteur::{chaine, dire, moteur};
 use reglages::*;
-use reseau::dictee::Dictee;
 use reseau::maj::{self, MiseAJour, Options};
 use socle::js::{self, Lire};
 use std::io::BufRead;
@@ -28,7 +27,6 @@ use std::thread;
 use std::time::Duration;
 
 pub fn chercheur() -> &'static Chercheur { static C: LazyLock<Chercheur> = LazyLock::new(|| Chercheur::new(&chaine(&CLAUDE), &chaine(&CODEX), &chaine(&DONNEES))); &C }
-pub fn voix() -> &'static Dictee { static V: LazyLock<Dictee> = LazyLock::new(|| reseau::dictee::dictee(&chaine(&DONNEES))); &V }
 pub fn maj() -> &'static MiseAJour {
     static M: LazyLock<MiseAJour> = LazyLock::new(|| {
         let faux = FAUX_GITHUB.as_ref().map(|u| (u.clone(), u.splitn(4, '/').take(3).collect::<Vec<_>>().join("/") + "/"));
@@ -41,13 +39,11 @@ pub fn maj() -> &'static MiseAJour {
 fn fermer(code: i32) -> ! {
     machine::repondre::fermer();
     fiche::relance::arreter();
-    voix().fermer();
     std::process::exit(code)
 }
 
 fn main() {
     machine::mesure::garder_ses_tuyaux();
-    if std::env::args().nth(1).as_deref() == Some("installer-dictee") { std::process::exit(reseau::dictee::installer(&chaine(&DONNEES))); }
     if CLE.as_ref().is_some_and(|c| c.len() < 32) { eprintln!("la clé de l'app n'est pas arrivée"); std::process::exit(1) } // sans elle, mieux vaut ne rien ouvrir
     let serveur = match tiny_http::Server::http(("127.0.0.1", *PORT)) {
         Ok(s) => s,

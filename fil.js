@@ -12,14 +12,6 @@ function droitsAgent(equipe, mode, ici, ecoute) {
   const accords = { auto: ' Les autorisations se décident sans toi, comme dans son app.', 'danger-full-access': ' Rien ne t’est demandé.' };
   return [titre, 'Commandes et fichiers selon les droits Windows. Serveurs MCP, extensions et pilotage du navigateur et du PC désactivés dans Open Space.' + (accords[mode] || ' Les demandes d’autorisation apparaissent ici.')];
 }
-function montrerCapacites(e, direct) {
-  const d = parId('l-droits');
-  d.hidden = !['codex', 'claude'].includes(e);
-  if (d.hidden) return;
-  const [titre, texte] = droitsAgent(e, modesApps[e], direct);
-  d.querySelector('summary').textContent = direct ? 'Démarrer ici · ' + titre : 'Ouvrir dans ' + nomIA(e);
-  d.querySelector('p').textContent = direct ? texte : 'Les outils et les accords dépendent de l’application choisie. Ensuite, tu peux le suivre' + (e === 'codex' ? ' et lui écrire' : '') + ' d’ici.';
-}
 function ligneFil(e) {
   if (e.k === 'moi') return e.texte.length > 320 || e.texte.split('\n').length > 5 ? elt('details', 'f-moi', elt('summary', '', elt('span', '', e.texte))) : elt('div', 'f-moi', e.texte); // longue : un clic la déplie
   if (e.k === 'dit') return elt('div', 'f-dit' + (e.etat === 'rate' ? ' rate' : ''), ...miseEnForme(e.texte));

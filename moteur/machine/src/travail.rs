@@ -99,7 +99,7 @@ pub fn resume_de(t: &str) -> Option<String> {
 }
 
 // ---------- File d'attente ----------
-// Une note est une tâche écrite mais pas lancée. La première d'un projet est proposée dès que plus aucun agent n'y travaille.
+// Une note est une tâche gardée mais pas lancée : un projet et une IA. Celles d'avant la 1.4.3 ont aussi un texte, et parfois « lourd ». La première d'un projet est proposée dès que plus aucun agent n'y travaille.
 static RETIREE: Mutex<Option<(usize, Value)>> = Mutex::new(None); // la dernière note retirée, pour « Annuler »
 #[derive(Clone, Debug, PartialEq)]
 pub struct Note {
@@ -108,12 +108,16 @@ pub struct Note {
     pub equipe: String,
     pub lourd: bool,
 }
-/// vide : accepte une demande sans texte.
-pub fn propre(v: &Value, vide: bool) -> Option<Note> {
+pub fn propre(v: &Value) -> Option<Note> {
     let texte = v["texte"].texte();
     let texte = net(&texte);
-    if texte.is_empty() && !vide || !tient(texte) { return None; }
+    if !tient(texte) { return None; }
     Some(Note { texte: texte.into(), projet: v["projet"].s().into(), equipe: equipe_de(v["equipe"].s()).into(), lourd: v["lourd"] == true })
+}
+/// Son nom dans la liste et les notifications.
+pub fn titre_note(n: &Value) -> String {
+    let ia = match n["equipe"].s() { "codex" => "Codex", "antigravity" => "Antigravity", "gemini" => "Gemini", _ => "Claude" };
+    if n["texte"].vrai() { n["texte"].texte() } else { format!("Nouvelle tâche avec {ia}") }
 }
 fn base36(mut n: u64) -> String {
     let mut r = vec![];
@@ -121,7 +125,7 @@ fn base36(mut n: u64) -> String {
     r.into_iter().rev().collect()
 }
 pub fn noter(s: &mut Value, v: &Value, now: i64) -> bool {
-    let (Some(n), Some(file)) = (propre(v, false), s["file"].as_array_mut()) else { return false };
+    let (Some(n), Some(file)) = (propre(v), s["file"].as_array_mut()) else { return false };
     let champs = [("texte", json!(n.texte)), ("projet", json!(n.projet)), ("equipe", json!(n.equipe)), ("lourd", json!(n.lourd))];
     let i = match file.iter().position(|x| !v["id"].is_null() && x["id"] == v["id"]) {
         Some(i) => i,
