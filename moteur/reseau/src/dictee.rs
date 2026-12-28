@@ -115,17 +115,25 @@ impl Moteur {
     fn arrete(&self) -> bool { verrou(&self.programme).as_mut().is_some_and(|p| !matches!(p.try_wait(), Ok(None))) }
     fn tuer(&self) { if let Some(p) = verrou(&self.programme).as_mut() { let _ = p.kill(); } }
 }
-struct Etat { version: Option<Version>, etape: &'static str, recu: u64, erreur: String, ouvert: Option<Arc<Moteur>>, repos: Option<Sender<()>>, en_cours: Attente, tenir: Option<Sender<()>> }
+struct Etat { version: Option<Version>, etape: &'static str, recu: u64, erreur: String, ouvert: Option<Arc<Moteur>>, demandes: usize, repos: Option<Sender<()>>, en_cours: Attente, tenir: Option<Sender<()>> }
 struct Interieur { d: PathBuf, mots: PathBuf, repos: Duration, versions: Versions, etat: Mutex<Etat> }
 #[derive(Clone)]
 pub struct Dictee(Arc<Interieur>);
+/// Une demande en cours : Whisper ne se repose qu'après la dernière.
+struct Demande(Arc<Interieur>);
+impl Demande {
+    fn neuve(i: &Arc<Interieur>) -> Demande { let mut e = i.etat(); e.demandes += 1; e.repos = None; Demande(i.clone()) }
+}
+impl Drop for Demande {
+    fn drop(&mut self) { let mut e = self.0.etat(); e.demandes -= 1; if e.demandes == 0 && e.ouvert.is_some() { self.0.reposer(&mut e); } }
+}
 
 /// `donnees` : le dossier des réglages. Une minute sans dictée, et Whisper rend la mémoire de la carte graphique. Il se recharge en une seconde environ, pendant qu'on parle.
 pub fn dictee(donnees: &str) -> Dictee { Dictee::avec(donnees, Duration::from_secs(60), VERSIONS.clone()) }
 impl Dictee {
     /// Pour les essais : un autre repos, d'autres fichiers.
     pub fn avec(donnees: &str, repos: Duration, versions: Versions) -> Dictee {
-        let etat = Etat { version: None, etape: "", recu: 0, erreur: String::new(), ouvert: None, repos: None, en_cours: Attente::finie(), tenir: None };
+        let etat = Etat { version: None, etape: "", recu: 0, erreur: String::new(), ouvert: None, demandes: 0, repos: None, en_cours: Attente::finie(), tenir: None };
         Dictee(Arc::new(Interieur { d: Path::new(donnees).join("dictee"), mots: Path::new(donnees).join("mots.txt"), repos, versions, etat: Mutex::new(etat) }))
     }
     pub fn etat(&self) -> Value {
@@ -164,7 +172,7 @@ impl Dictee {
     /// Lance Whisper sans attendre : il se charge pendant qu'on parle.
     pub fn preparer(&self) {
         let i = self.0.clone();
-        std::thread::spawn(move || if let Err(e) = i.demarrer(i.installee()) { eprintln!("dictée {e}"); });
+        std::thread::spawn(move || { let _demande = Demande::neuve(&i); if let Err(e) = i.demarrer(i.installee()) { eprintln!("dictée {e}"); } });
     }
     /// `pcm` : 16 000 échantillons de 16 bits par seconde. `noms` : les noms propres à reconnaître.
     pub fn transcrire(&self, pcm: &[u8], noms: &[String]) -> Result<String, String> {
@@ -230,14 +238,13 @@ impl Interieur {
     fn demarrer(self: &Arc<Self>, v: Option<Version>) -> Result<Arc<Moteur>, String> {
         let moi = {
             let mut e = self.etat();
-            e.repos = None;
             let v = v.ok_or("Whisper manque")?;
             if let Some(m) = e.ouvert.clone().filter(|m| !m.arrete()) { drop(e); return m.attendre().map(|_| m); }
             let moi = Arc::new(Moteur::neuf());
             e.ouvert = Some(moi.clone());
             drop(e);
             let r = self.ouvrir(&moi, &v);
-            if r.is_ok() { self.reposer(); } else { self.oublier(&moi); }
+            if r.is_err() { self.oublier(&moi); }
             moi.dire_pret(r);
             moi
         };
@@ -274,9 +281,9 @@ impl Interieur {
             std::thread::sleep(Duration::from_millis(50));
         }
     }
-    fn reposer(self: &Arc<Self>) {
+    fn reposer(self: &Arc<Self>, e: &mut Etat) {
         let (envoi, annule): (Sender<()>, Receiver<()>) = channel();
-        self.etat().repos = Some(envoi);
+        e.repos = Some(envoi);
         let (moi, d) = (Arc::downgrade(self), self.repos);
         std::thread::spawn(move || {
             if annule.recv_timeout(d) != Err(RecvTimeoutError::Timeout) { return; }
@@ -292,22 +299,18 @@ impl Interieur {
         if let Some(o) = o { o.tuer(); }
     }
     fn demander(self: &Arc<Self>, v: Option<Version>, pcm: &[u8], mots: &str, voix: bool) -> Result<String, String> {
+        let _demande = Demande::neuve(self);
         let m = self.demarrer(v)?;
-        self.etat().repos = None;
         let limite = format!("----voix-{}", uuid::Uuid::new_v4().simple());
         let mut corps = format!("--{limite}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"voix.wav\"\r\nContent-Type: application/octet-stream\r\n\r\n").into_bytes();
         corps.extend(wav(pcm));
         for (nom, valeur) in [("response_format", "json"), ("prompt", mots)].into_iter().chain((!voix).then_some(("vad", "false"))) { corps.extend(format!("\r\n--{limite}\r\nContent-Disposition: form-data; name=\"{nom}\"\r\n\r\n{valeur}").bytes()); }
         corps.extend(format!("\r\n--{limite}--\r\n").bytes());
-        let r = (|| {
-            let muet = "Whisper ne répond pas";
-            let mut r = client(|c| c.timeout_global(Some(Duration::from_secs(290)))).post(format!("{}/inference", m.adresse.get().map_or("", |a| a))).content_type(format!("multipart/form-data; boundary={limite}")).send(&corps[..]).map_err(|e| dire(e, muet))?;
-            if !r.status().is_success() { return Err(format!("Whisper a répondu {}", r.status().as_u16())); }
-            let j = js::json(&r.body_mut().read_to_vec().map_err(|e| dire(e, muet))?).ok_or("la réponse de Whisper est illisible")?;
-            Ok(js::serrer(&j["text"].texte()))
-        })();
-        if self.etat().ouvert.is_some() { self.reposer(); }
-        r
+        let muet = "Whisper ne répond pas";
+        let mut r = client(|c| c.timeout_global(Some(Duration::from_secs(290)))).post(format!("{}/inference", m.adresse.get().map_or("", |a| a))).content_type(format!("multipart/form-data; boundary={limite}")).send(&corps[..]).map_err(|e| dire(e, muet))?;
+        if !r.status().is_success() { return Err(format!("Whisper a répondu {}", r.status().as_u16())); }
+        let j = js::json(&r.body_mut().read_to_vec().map_err(|e| dire(e, muet))?).ok_or("la réponse de Whisper est illisible")?;
+        Ok(js::serrer(&j["text"].texte()))
     }
 }
 
@@ -453,8 +456,9 @@ mod essais {
         let (premier, un) = (ouvert(), pid());
         assert_eq!(r, format!("prompt=PetitRobot, Mon Mot, GrandNom. wav=144 vad= options=-m modele.bin -l fr -nt --vad -vm silence.bin --host 127.0.0.1 -t 8 pid={un} un PetitRobot"));
         assert!(!premier.arrete());
+        d.preparer(); // une dictée commencée puis annulée
         assert!(s_arrete(&premier), "au repos, il rend la mémoire");
-        let ensemble: Vec<_> = (0..3).map(|_| { let d = d.clone(); std::thread::spawn(move || d.transcrire(&[0; 4], &[])) }).collect(); // un seul Whisper pour trois demandes
+        let ensemble: Vec<_> = (0..3).map(|_| { let d = d.clone(); std::thread::spawn(move || d.transcrire(&[0; 4], &["Lenteur".into()])) }).collect(); // un seul Whisper pour trois demandes, plus longues que le repos : il ne se ferme pas sur la suivante
         let textes: Vec<_> = ensemble.into_iter().map(|f| f.join().unwrap().unwrap()).collect();
         let (second, deux) = (ouvert(), pid());
         assert!(deux != un && textes.iter().all(|r| r.contains(&format!("pid={deux} "))), "{textes:?}");
