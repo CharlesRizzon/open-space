@@ -115,6 +115,9 @@ pub fn repondre(mut q: Request) {
                 let connue = dossier.and_then(|p| git::retard(&p)).is_some_and(|a| *choix == a["courant"] || a["copies"].l().contains(choix));
                 if !connue || debut.elapsed().as_secs() >= 5 { return rendre(q, 409, JSON, "null"); } // jamais lancer après l'expiration de la demande
             }
+            if d["geste"] == "validerResultat" && d["valeur"]["oui"] == true {
+                fiches::completer_estimation(d["id"].s(), d["valeur"]["t"].n());
+            }
             let (ok, r) = {
                 let mut m = moteur();
                 let ok = m.traiter(&d, js::maintenant(), false);
@@ -142,7 +145,7 @@ fn fichier(url: &str) -> Option<(String, &'static str)> {
     let nom = url.strip_prefix('/')?;
     if nom.is_empty() { return Some(("index.html".into(), "text/html")); }
     if let Some(t) = nom.strip_prefix("apercus/").and_then(|n| n.strip_suffix(".png")) { return THEMES.contains(&t).then(|| (nom.into(), "image/png")); }
-    let scripts = ["bureau", "dessin", "chats", "papier", "office", "habits", "gens", "taverne", "station", "jardin", "ile", "usine", "jeu", "signaux", "actions", "memoire", "lanceur", "accueil", "repondre", "recherche", "medias", "bilan", "changements", "lire", "fil", "veille", "maj", "semaine", "avancement", "onglets", "serieux", "reglages"];
+    let scripts = ["bureau", "dessin", "chats", "papier", "office", "habits", "gens", "taverne", "station", "jardin", "ile", "usine", "village-batiments", "village-figurines", "village-metiers", "village-quartier", "village", "village-gestion", "village-jeu", "jeu", "signaux", "actions", "memoire", "lanceur", "accueil", "repondre", "recherche", "medias", "bilan", "changements", "lire", "fil", "veille", "maj", "semaine", "avancement", "onglets", "serieux", "reglages"];
     if nom.strip_suffix(".js").is_some_and(|n| scripts.contains(&n)) { return Some((nom.into(), "text/javascript")); }
     matches!(nom, "maj.css" | "fil.css" | "avancement.css" | "habits.css" | "jeu.css" | "serieux.css" | "reglages.css").then(|| (nom.into(), "text/css"))
 }

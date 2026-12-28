@@ -61,7 +61,12 @@ test('Critère local, validation limitée au rendu et reprises distinctes par se
   const donnees = d('donnees'), journal = d('claude', 'projects', 'p', 'menu.jsonl'), fichier = d('donnees', 'taches.json');
   fs.mkdirSync(path.dirname(journal), { recursive: true }); fs.mkdirSync(donnees);
   const gardee = { id, t: fin, equipe: 'claude', nom: 'Menu', projet: 'Demo', type: 'fini', texte: 'Prêt.', lien: 'claude://exemple' };
-  fs.writeFileSync(fichier, JSON.stringify({ gardees: { [id]: gardee, 'claude:attente': { ...gardee, id: 'claude:attente', attente: "J'attends ton accord." } } }));
+  const gardees = { [id]: gardee, 'claude:attente': { ...gardee, id: 'claude:attente', attente: "J'attends ton accord." } };
+  for (const [nom, champs] of Object.entries({ ancien: {}, essai: { essai: true }, aide: { chef: id }, enfant: { parent: id }, sans: { projet: '' } })) {
+    const cle = 'claude:' + nom;
+    gardees[cle] = { ...gardee, id: cle, ...champs };
+  }
+  fs.writeFileSync(fichier, JSON.stringify({ gardees, validations: { 'claude:ancien': fin } }));
   const lignes = ['Corrige le menu', 'Garde la manette', 'OK merci !'].map((content, i) => JSON.stringify({ type: 'user', timestamp: new Date(fin + i).toISOString(), cwd: racine, message: { role: 'user', content } })).join('\n') + '\n';
   fs.writeFileSync(journal, lignes);
   let moteur, url, sortie;
@@ -80,6 +85,11 @@ test('Critère local, validation limitée au rendu et reprises distinctes par se
   };
   await demarrer();
   const q = async () => (await lire('agents')).taches.find(x => x.id === id);
+  const exploits = async () => (await lire('agents')).exploits;
+  const un = { valides: 1, aujourdhui: 1, coffres: 1, points: 1 };
+  const annule = { valides: 0, aujourdhui: 0, coffres: 1, points: 0 };
+  const primeFixee = (q, n) => assert.deepEqual([q.prime, q.primeFixee, q.estimationEnCours], [n, true, undefined]);
+  assert.deepEqual(await exploits(), {});
   assert.equal((await q()).valide, undefined);
   assert.equal((await lire('fil?id=' + id)).precision, 'Garde la manette');
   await agir('critere', 'x'.repeat(501), id, 400);
@@ -89,28 +99,66 @@ test('Critère local, validation limitée au rendu et reprises distinctes par se
   assert.equal((await agir('corriger', { t: fin })).valide, undefined);
   for (let i = 0; i < 50 && !sortie.includes('OUVRIR'); i++) await dormir(20);
   assert.match(sortie, /OUVRIR claude:\/\/exemple/);
-  assert.equal((await agir('validerResultat', { t: fin, oui: true })).valide, true);
+  await agir('validerResultat', { t: fin, oui: false }, 'claude:ancien');
+  for (const nom of ['ancien', 'essai', 'aide', 'enfant']) {
+    await agir('validerResultat', { t: fin, oui: true }, 'claude:' + nom);
+  }
+  assert.deepEqual(await exploits(), {}, 'aucun coffre pour une ancienne validation, un essai ou un agent rattaché');
+  const premier = await agir('validerResultat', { t: fin, oui: true, prime: 3, etapesFaites: 99 });
+  assert.equal(premier.valide, true);
+  primeFixee(premier, 1); // les données de la page ne déterminent jamais la prime
+  await agir('validerResultat', { t: fin, oui: true });
+  const village = { stock: { bois: 0, fer: 0, savoir: 0, vivres: 0, influence: 0 }, niveaux: { chateau: 0, auberge: 0, ateliers: 0 }, pris: {} };
+  await agir('villages', { Demo: village });
+  assert.deepEqual(await exploits(), { Demo: un });
   await agir('motifReprise', { t: fin, motif: 'invalide' }, id, 400);
   for (const motif of ['sans', 'test', 'objectif']) await agir('motifReprise', { t: fin, motif });
   await agir('motifReprise', { t: fin - 7 * 86400000, motif: 'autre' });
   await arreter(); await demarrer();
   const apres = await q();
+  primeFixee(apres, 1);
+  assert.deepEqual(await exploits(), { Demo: un });
   assert.deepEqual([apres.valide, apres.critere, apres.motif], [true, 'Start ouvre le menu', 'objectif']);
   const semaine = async () => (await lire('semaine?decalage=' + (new Date(fin).getDay() === 0 && new Date().getDay() === 1 ? -1 : 0))).projets.flatMap(p => p.conversations).find(c => c.id === id);
   for (let i = 0; i < 50 && !await semaine(); i++) await dormir(200);
   assert.equal((await semaine()).motif, 'objectif');
-  assert.equal((await agir('validerResultat', { t: fin, oui: false })).valide, undefined);
-  await agir('validerResultat', { t: fin, oui: true });
+  const retrait = await agir('validerResultat', { t: fin, oui: false });
+  assert.equal(retrait.valide, undefined);
+  primeFixee(retrait, 1);
+  assert.deepEqual(await exploits(), { Demo: annule });
+  await arreter();
+  const ancien = JSON.parse(fs.readFileSync(fichier));
+  const entree = ancien.registreValidations[id + '|' + fin];
+  assert.deepEqual(Object.keys(entree).sort(), ['date', 'prime', 'projet', 'valide']);
+  assert.equal(entree.prime, 1);
+  // Un registre d'avant les primes reste à un point malgré un bilan désormais plus riche.
+  delete entree.prime;
+  ancien.gardees[id].etapesFaites = 3;
+  fs.writeFileSync(fichier, JSON.stringify(ancien));
+  await demarrer();
+  primeFixee(await q(), 1);
+  assert.deepEqual(await exploits(), { Demo: annule });
+  primeFixee(await agir('validerResultat', { t: fin, oui: true, prime: 3 }), 1);
+  assert.deepEqual(await exploits(), { Demo: un });
   await agir('critere', ''); await agir('motifReprise', { t: fin, motif: '' });
   assert.equal((await semaine()).motif, undefined);
   await arreter();
   const suivi = JSON.parse(fs.readFileSync(fichier));
+  assert.deepEqual(suivi.villages, { Demo: village });
   assert.equal(Object.keys(suivi.reprises).length, 1);
   suivi.gardees[id].t += 1000;
   fs.writeFileSync(fichier, JSON.stringify(suivi));
   await demarrer();
   assert.equal((await q()).valide, undefined);
   assert.equal((await lire('fil?id=' + id)).critere, undefined);
+  primeFixee(await agir('validerResultat', { t: fin + 1000, oui: true, prime: 1 }), 2);
+  await agir('validerResultat', { t: fin, oui: true }, 'claude:sans');
+  const deux = { valides: 2, aujourdhui: 2, coffres: 3, points: 3 };
+  assert.deepEqual(await exploits(), { Demo: deux, 'Hors projet': un });
+  primeFixee(await agir('validerResultat', { t: fin + 1000, oui: false }), 2);
+  assert.deepEqual(await exploits(), { Demo: { ...un, coffres: 3 }, 'Hors projet': un });
+  primeFixee(await agir('validerResultat', { t: fin + 1000, oui: true, prime: 3 }), 2);
+  assert.deepEqual(await exploits(), { Demo: deux, 'Hors projet': un });
   await agir('vu', null);
   assert.equal(await q(), undefined);
   assert.equal(fs.readFileSync(journal, 'utf8'), lignes);

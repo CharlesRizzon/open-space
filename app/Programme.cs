@@ -9,14 +9,29 @@ namespace OpenSpace;
 
 static class Programme
 {
+    internal static bool DemoQuartier { get; private set; }
+    internal static bool DemoVillage { get; private set; }
+
     [STAThread]
     static void Main(string[] args)
     {
         if (args is ["--poser", var cible, var pid] && int.TryParse(pid, out int n)) { ApplicationConfiguration.Initialize(); MiseAJour.Poser(cible, n); return; }
+        DemoQuartier = args.Contains("--demo-quartier");
+        DemoVillage = DemoQuartier || args.Contains("--demo-village");
+        if (DemoVillage)
+        {
+            // Les essais ont une sauvegarde indépendante et aucun journal d'agent réel.
+            var profil = Path.Combine(Path.GetTempPath(), "OpenSpace-Village-" + (args.Contains("--essai-jetable") ? Guid.NewGuid().ToString("N") : DemoQuartier ? "demo-quartier" : "demo-auto"));
+            Environment.SetEnvironmentVariable("BUREAU_DONNEES", profil);
+            Environment.SetEnvironmentVariable("CODEX_HOME", Path.Combine(profil, "codex"));
+            Environment.SetEnvironmentVariable("CLAUDE_CONFIG_DIR", Path.Combine(profil, "claude"));
+            Environment.SetEnvironmentVariable("BUREAU_ANTIGRAVITY", Path.Combine(profil, "antigravity"));
+            Environment.SetEnvironmentVariable("GEMINI_CLI_HOME", Path.Combine(profil, "gemini"));
+        }
         // Une seule fenêtre : un deuxième lancement ramène la première devant.
         using var reveil = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\LeBureau.Reveil" + (Environment.GetEnvironmentVariable("BUREAU_DONNEES") is { } essai ? "." + essai.Replace('\\', '_') : ""), out bool premier); // une copie d'essai peut tourner à côté de la vraie
         if (!premier) { reveil.Set(); return; }
-        if (!args.Contains("--sans-maj") && MiseAJour.Lancer()) return; // une version attend : elle se pose, puis rouvre l'app
+        if (!DemoVillage && !args.Contains("--sans-maj") && MiseAJour.Lancer()) return; // une version attend : elle se pose, puis rouvre l'app
         Identite.Declarer();
         ApplicationConfiguration.Initialize();
         using var f = new Fenetre();
@@ -71,7 +86,7 @@ sealed partial class Fenetre : Form
 
     public Fenetre()
     {
-        Text = "Open Space"; BackColor = Fond; MinimumSize = new Size(760, 520);
+        Text = Programme.DemoVillage ? "Open Space · Taverne en démo" : "Open Space"; BackColor = Fond; MinimumSize = new Size(760, 520);
         using (var ico = typeof(Fenetre).Assembly.GetManifestResourceStream("icone.ico")!) Icon = new Icon(ico, SystemInformation.IconSize); // toutes les tailles, pour une barre des tâches nette
         StartPosition = FormStartPosition.CenterScreen; ClientSize = LogicalToDeviceUnits(new Size(1500, 860));
         Restaurer();
@@ -161,6 +176,7 @@ sealed partial class Fenetre : Form
             Close(); return;
         }
         var c = vue.CoreWebView2;
+        if (Programme.DemoVillage) await c.AddScriptToExecuteOnDocumentCreatedAsync(Programme.DemoQuartier ? "window.essaiVillageNatif = true; window.essaiQuartier = true" : "window.essaiVillageNatif = true");
         c.Settings.AreDefaultContextMenusEnabled = false; c.Settings.IsStatusBarEnabled = false; c.Settings.AreDevToolsEnabled = false; c.Settings.AreBrowserAcceleratorKeysEnabled = false; c.Settings.IsNonClientRegionSupportEnabled = true; // « app-region: drag » déplace la fenêtre
         c.NewWindowRequested += (_, e) => e.Handled = true;
         c.NavigationStarting += (_, e) => { if (origine == "" || !e.Uri.StartsWith(origine, StringComparison.Ordinal)) e.Cancel = true; };
@@ -193,7 +209,7 @@ sealed partial class Fenetre : Form
             if (d == "REDEMARRER") { SurFenetre(() => { if (!FermerQuandMeme("Mettre à jour")) return; entendu = MiseAJour.Lancer(); if (entendu) Close(); }); return; } // demandé avant de lancer la mise à jour, qui attend la fermeture
             if (d.StartsWith("VIVANTS ")) { if (int.TryParse(d[8..], out var n)) SurFenetre(() => vivants = n); return; }
             var m = Regex.Match(d, @"^PORT (\d+)$");
-            if (m.Success) SurFenetre(() => { absent = false; origine = $"http://localhost:{m.Groups[1].Value}/"; DonnerCle(vue.CoreWebView2.CookieManager); vue.CoreWebView2.Navigate(origine); });
+            if (m.Success) SurFenetre(() => { absent = false; origine = $"http://localhost:{m.Groups[1].Value}/"; DonnerCle(vue.CoreWebView2.CookieManager); vue.CoreWebView2.Navigate(origine + (Programme.DemoVillage ? "?demo=village&theme=jeu&heure=17" + (Programme.DemoQuartier ? "&replie" : "") : "")); });
         };
         p.Exited += (_, _) => SurFenetre(async () =>
         {

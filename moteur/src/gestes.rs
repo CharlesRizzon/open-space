@@ -255,6 +255,10 @@ impl Moteur {
                 garder(self, true)
             }
             "jeu" => { if !valeur.is_object() { return false; } self.s().v["jeu"] = lire_jeu(valeur); garder(self, true) }
+            "villages" => {
+                let ok = self.s().garder_villages(valeur);
+                garder(self, ok)
+            }
             "chat" => {
                 if !CHATS.contains(&valeur.s()) { return false; }
                 self.s().v["chat"] = valeur.s().into();
@@ -304,9 +308,17 @@ impl Moteur {
                         let (t, Some(oui)) = (&valeur["t"], valeur["oui"].as_bool()) else { return false };
                         if !t.is_i64() || t.n() <= 0 { return false; }
                         if oui {
-                            if !self.dernier.taches.iter().any(|q| q["id"] == id.as_str() && q["t"] == *t && rendu(q)) { return false; }
+                            let Some(q) = self.dernier.taches.iter().find(|q| q["id"] == id.as_str() && q["t"] == *t && rendu(q)) else { return false };
+                            if !q["essai"].vrai() && !q["parent"].vrai() && !q["chef"].vrai() && q["origine"] != "Sous-agent" {
+                                // La prime vient du dernier relevé du moteur, jamais du geste envoyé par la page.
+                                let (projet, prime) = (q["projet"].s().to_owned(), prime_resultat(q));
+                                self.s().noter_exploit(id, t.n(), Some((&projet, prime)), now);
+                            }
                             self.s().table("validations").insert(id.clone(), t.clone());
-                        } else if self.s().v["validations"][id] == *t { self.s().retirer("validations", id); }
+                        } else if self.s().v["validations"][id] == *t {
+                            self.s().retirer("validations", id);
+                            self.s().noter_exploit(id, t.n(), None, now);
+                        }
                         else { return false; }
                     }
                 }

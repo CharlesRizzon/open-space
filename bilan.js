@@ -44,6 +44,9 @@ function choixReprise(q, apres) {
   });
   return choix;
 }
+function quetePrincipale(q) {
+  return !q.essai && !q.chef && !q.parent && q.origine!=='Sous-agent';
+}
 function rendu(q) {
   return q?.type === 'fini' && !q.enCours && !q.poste && !q.accord && !q.verification && !q.panne && !q.geste;
 }
@@ -82,7 +85,25 @@ function dessinerFiche(d) {
   }
   for (const s of b.reste) if (!dit.includes(simple(s).slice(0, 60))) l.push(elt('p', 'essayer', elt('i', '', '→'), elt('span', '', elt('b', '', 'À essayer · '), s))); // déjà dit par la carte : on ne répète pas
   } else if (corrigeable) l.push(elt('small', '', 'Bilan indisponible'));
-  if (fin) l.push(elt('span', '', q.valide ? 'Validé par toi après essai' : 'Ton essai reste à valider'));
+  if (fin) {
+    const quete=document.documentElement.classList.contains('en-village') && quetePrincipale(q);
+    let texte=q.valide?'Validé par toi après essai':'Ton essai reste à valider';
+    if (quete) {
+      const n=q.prime || 1, xp=n*100+' XP';
+      if (q.valide) texte='Quête validée · '+xp;
+      else if (q.primeFixee) texte='Rétablir '+xp+' · '+(n>1?'coffres déjà reçus':'coffre déjà reçu');
+      else if (q.estimationEnCours) texte='Estimation en cours…';
+      else {
+        const indices=[];
+        if (q.etapesFaites) indices.push(pluriel(q.etapesFaites,'étape'));
+        if (q.fichiersQuete) indices.push(pluriel(q.fichiersQuete,'fichier'));
+        if (q.controlesQuete) indices.push('contrôles réussis');
+        l.push(elt('small','',indices.length?'Estimation · '+indices.join(' · '):'Peu d’indices · récompense de base'));
+        texte=xp+' · '+pluriel(n,'coffre')+' · '+pluriel(n,'chantier');
+      }
+    }
+    l.push(elt('span',quete?(q.valide?'v-prime':'v-prime offre'):'',texte));
+  }
   if (corrigeable) l.push(...actionsBilan(d, q, fin));
   if (!d.fil && (corrigeable || q?.type === 'fini')) l.push(elt('div', 'f-actions', bouton('mission', '', 'Voir la mission')));
   const foyer = d.zone.contains(document.activeElement) && document.activeElement.dataset; d.zone.replaceChildren(...l); d.zone.hidden = !l.length; if (foyer) (foyer.fiche && d.zone.querySelector(`[data-fiche="${foyer.fiche}"][data-cle="${foyer.cle}"]`) || d.zone.querySelector('button'))?.focus({ preventScroll: true });
@@ -134,7 +155,7 @@ function nouvelleFiche(id, fil = false) {
   return d;
 }
 function actualiserFiche(d, q) {
-  const tour = DEMO ? q.id : q.t, vue = JSON.stringify([tour, q.type, q.verification, q.attente, q.poste, q.geste, q.enCours, q.valide, q.critere, q.motif, q.repondre, q.accord, q.panne, q.lien]);
+  const tour = DEMO ? q.id : q.t, vue = JSON.stringify([document.documentElement.classList.contains('en-village'), tour, q.type, q.verification, q.attente, q.poste, q.geste, q.enCours, q.valide, q.prime, q.primeFixee, q.estimationEnCours, q.etapesFaites, q.fichiersQuete, q.controlesQuete, q.critere, q.motif, q.repondre, q.accord, q.panne, q.lien]);
   if (d.tour !== tour) {
     d.zone.hidden = true; d.zone.replaceChildren();
     Object.assign(d, { tour, t: 0, vu: '', bilan: null, ouverte: false, sortie: '', correction: false, tous: false });
@@ -162,6 +183,8 @@ setInterval(() => { if (!document.hidden) poserBilans(parId('listes')); }, 15000
 // ---------- Démo ----------
 function bilanDemo(id) {
   const n = +id.replace(/\D/g, '') % 4, f = (nom, sorte = 'modifie') => ({ cle: nom, nom, sorte }), vide = { fichiers: [], total: 0, essais: [], reste: [], nonLance: false, flou: false, ancien: false };
+  const essai = essaiDeQuete(id);
+  if (essai) return vide;
   return [{ ...vide, fichiers: [f('src/menu.js'), f('src/pause.js', 'cree'), f('vieux.js', 'supprime')], total: 3, essais: [{ genre: 'tests', nom: 'vitest', etat: 'reussi', n: 2 }, { genre: 'build', nom: 'npm run build', etat: 'reussi', n: 1 }], reste: ['Il reste à essayer la manette dans le menu.'] },
     { ...vide, fichiers: [f('Combat.cpp'), f('Combat.h')], total: 2, nonLance: true, flou: true }, { ...vide, fichiers: [f('app/page.tsx')], total: 1, essais: [{ genre: 'tests', nom: 'npm run test', etat: 'echoue', n: 3, cle: 'a', relancable: true }, { genre: 'controle', nom: 'tsc', etat: 'reussi', n: 1, avant: true, cle: 'b', relancable: true }] }, vide][n];
 }
