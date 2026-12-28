@@ -6,7 +6,7 @@ use socle::js::{self, Lire, Motif, Prise, net, nom_de};
 use socle::{antigravity, journal, motif};
 use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
-use std::io::{Seek, SeekFrom};
+use std::io::{ErrorKind, Read, Seek, SeekFrom};
 use std::path::Path;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
@@ -122,8 +122,9 @@ fn lire_ligne(e: &Value, codex: bool, note: Noter) {
 }
 #[derive(Clone, Debug)]
 struct Cite { f: String, t: i64, sur: bool, rang: u64 }
+/// `compresse` : la taille du journal compressé déjà lu en entier. Il ne grandit plus, et le relire prend des secondes.
 #[derive(Default)]
-struct Journal { lu: u64, debut: i64, vus: HashMap<String, Cite>, rang: u64, saute: bool }
+struct Journal { lu: u64, compresse: u64, debut: i64, vus: HashMap<String, Cite>, rang: u64, saute: bool }
 impl Journal {
     fn noter(&mut self, texte: &str, cwd: &str, sur: bool, t: i64) {
         let c = cites(texte, cwd);
@@ -135,16 +136,23 @@ impl Journal {
         }
     }
     fn avancer(&mut self, s: &Source) -> std::io::Result<()> {
-        let f = File::open(&s.fichier)?;
-        let size = f.metadata()?.len();
-        if size < self.lu { *self = Journal::default(); }
-        while self.lu < size {
-            let b = journal::morceau(&f, self.lu, (BLOC as u64).min(size - self.lu) as usize)?;
-            let (n, fin) = (b.len(), journal::fin_des_lignes(&b));
+        let reel = journal::reel(&s.fichier);
+        let (size, compresse) = (fs::metadata(&reel)?.len(), reel != s.fichier);
+        if compresse && size == self.compresse { return Ok(()); }
+        if !compresse && size < self.lu { *self = Journal::default(); }
+        let mut f = match journal::suite(&s.fichier, self.lu) {
+            Err(e) if e.kind() == ErrorKind::UnexpectedEof => { *self = Journal::default(); journal::suite(&s.fichier, 0)? }
+            f => f?,
+        };
+        let mut b = Vec::with_capacity(BLOC);
+        loop {
+            f.by_ref().take((BLOC - b.len()) as u64).read_to_end(&mut b)?;
+            let (bout, fin) = (b.len() < BLOC, journal::fin_des_lignes(&b));
             if fin == 0 {
-                if n < BLOC { break; }
+                if bout { break; }
                 self.saute = true; // une ligne plus longue que le bloc
-                self.lu += n as u64;
+                self.lu += b.len() as u64;
+                b.clear();
                 continue;
             }
             for l in b[..fin - 1].split(|c| *c == b'\n') {
@@ -158,8 +166,10 @@ impl Journal {
                 lire_ligne(&e, s.codex, &mut |texte, cwd, sur| self.noter(texte, cwd, sur, t));
             }
             self.lu += fin as u64;
-            if self.lu + (n - fin) as u64 >= size { break; } // la dernière ligne n'est pas finie
+            b.drain(..fin);
+            if bout { break; } // ce qui reste n'est pas fini d'écrire
         }
+        if compresse { self.compresse = size; }
         Ok(())
     }
     /// Dans l'ordre où ils ont été cités pour la dernière fois.

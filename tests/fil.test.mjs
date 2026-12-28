@@ -19,9 +19,11 @@ const roulement = path.join(codex, 'x1.jsonl'), vieux = path.join(codex, 'x2.jso
 const mot = (role, text) => ({ timestamp: t, type: 'response_item', payload: { type: 'message', role, content: [{ type: 'input_text', text }] } }), bruit = lignes([{ timestamp: t, type: 'response_item', payload: { type: 'bruit', texte: 'x'.repeat(1e6) } }]);
 fs.writeFileSync(vieux + '.zst', zstdCompressSync(lignes([mot('user', 'Classe les images'), mot('assistant', 'Classé.')])));
 fs.writeFileSync(long + '.zst', zstdCompressSync(lignes([mot('user', 'Refais le moteur')]) + bruit.repeat(40) + lignes([mot('user', 'Et la doc'), mot('assistant', 'Écrite.')])));
+const illustre = path.join(codex, 'x4.jsonl'), regarde = nom => { const f = path.join(projet, nom); fs.writeFileSync(f, 'image'); return lignes([{ timestamp: t, type: 'event_msg', payload: { type: 'item_completed', item: { type: 'ImageView', path: f } } }]); };
+fs.writeFileSync(illustre + '.zst', zstdCompressSync(lignes([mot('user', 'Dessine')]) + regarde('debut.png') + bruit.repeat(20) + regarde('milieu.png') + bruit.repeat(20)));
 fs.writeFileSync(roulement, lignes([{ timestamp: t, type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'Range le code' }] } }]));
 { const b = new DatabaseSync(path.join(codex, 'state_1.sqlite')); b.exec('CREATE TABLE threads (id TEXT, rollout_path TEXT, cwd TEXT, source TEXT, thread_source TEXT, updated_at INTEGER, archived INTEGER)');
-  for (const [id, f] of [['x1', roulement], ['x2', vieux], ['x3', long]]) b.prepare("INSERT INTO threads VALUES (?, ?, ?, 'vscode', 'user', ?, 0)").run(id, f, projet, Math.floor(Date.now() / 1000)); b.close(); }
+  for (const [id, f] of [['x1', roulement], ['x2', vieux], ['x3', long], ['x4', illustre]]) b.prepare("INSERT INTO threads VALUES (?, ?, ?, 'vscode', 'user', ?, 0)").run(id, f, projet, Math.floor(Date.now() / 1000)); b.close(); }
 
 let port = 0, r = '';
 const moteur = spawn(...MOTEUR, { env: { ...process.env, BUREAU_APP: '1', BUREAU_FAUX_AGENT: path.join(D, 'rien.mjs'), BUREAU_DONNEES: path.join(D, 'donnees'), CLAUDE_CONFIG_DIR: claude, CODEX_HOME: codex, BUREAU_ANTIGRAVITY: path.join(D, 'gemini'), APPDATA: path.join(D, 'roaming'), LOCALAPPDATA: path.join(D, 'local') }, stdio: ['pipe', 'pipe', 'inherit'] });
@@ -39,6 +41,12 @@ test('une vieille conversation de Codex, compressée, se lit aussi', { timeout: 
   assert.deepEqual(await dits('x2'), ['Classe les images', ['Classe les images', 'Classé.']]);
   assert.deepEqual(await dits('x3'), ['Refais le moteur', ['Et la doc', 'Écrite.']], 'trop longue pour être gardée entière');
   assert.ok(await lire('bilan?id=codex:x3'), 'sa fiche aussi'); assert.deepEqual(fs.readdirSync(codex).filter(f => /x[23]/.test(f)), ['x2.jsonl.zst', 'x3.jsonl.zst'], 'rien n\'est écrit chez Codex');
+});
+
+test('les images citées par une conversation compressée s\'affichent', { timeout: 30_000 }, async () => {
+  const noms = async () => (await lire('medias?id=codex:x4')).medias.map(m => m.nom).sort();
+  assert.deepEqual(await noms(), ['debut.png', 'milieu.png'], 'même au milieu, hors des deux bouts gardés');
+  assert.deepEqual(await noms(), ['debut.png', 'milieu.png'], 'pareil la seconde fois');
 });
 
 test('la recherche garde une conversation de Codex après sa compression', { timeout: 60_000 }, async () => {
