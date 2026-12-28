@@ -32,7 +32,7 @@ fn avec_etapes(mut q: Value, plan: &Value, milieu: bool) -> Value {
     q
 }
 /// `v` : { file : notes à lancer, absence, quota : celui de Codex, quotaClaude, choix : projet -> équipe, ia : celles choisies ou écartées, accueilVu, versionVue : celle dont tu connais les nouveautés,
-/// debut, notif, gestes : id -> { t, geste }, gardees : id -> tâche, actifs : agents vus au travail, relais : id -> { t, equipe, dossier }, messages : id -> { t, texte, rate }, à envoyer quand il aura fini, faites : id -> tâche finie, sept jours }. Les projets ajoutés à la main sont dans `lieux`.
+/// debut, notif, gestes : id -> { t, geste }, gardees : id -> tâche, actifs : agents vus au travail, relais : id -> { t, equipe, dossier, direct, resume }, messages : id -> { t, texte, rate }, à envoyer quand il aura fini, faites : id -> tâche finie, sept jours }. Les projets ajoutés à la main sont dans `lieux`.
 pub struct Suivi {
     pub v: Value,
     pub departs: Vec<depart::Lien>, // agents démarrés d'ici ou à qui on a répondu d'ici
@@ -47,14 +47,15 @@ impl Suivi {
         for t in [j["themes"]["fun"].s(), j["themes"]["serieux"].s(), lire_theme(j["theme"].s())] { if THEMES.contains(&t) { themes[mode_de(t)] = t.into(); } }
         let ou = |v: &Value| if v.vrai() { v.clone() } else { Value::Null };
         let debut = j["debut"].as_f64().or_else(|| j["debut"].s().parse().ok()).unwrap_or(0.) as i64;
-        let mut messages = objet(&j["messages"]);
+        let (mut messages, mut relais) = (objet(&j["messages"]), objet(&j["relais"]));
+        if let Some(r) = relais.as_object_mut() { r.retain(|_, r| r["direct"].vrai() || r["resume"].vrai()); } // jusqu'à la 1.5.0, une demande à coller attendait aussi ici
         if let Some(m) = messages.as_object_mut() { m.retain(|id, _| !id.starts_with("claude:")); } // jusqu'à la 1.4.0, on écrivait aussi à Claude d'ici
         let v = json!({
             "file": j["file"].l().iter().filter(|n| n["id"].vrai() && n["texte"].is_string()).collect::<Vec<_>>(), "absence": ou(&j["absence"]), "quota": ou(&j["quota"]), "quotaClaude": ou(&j["quotaClaude"]),
             "choix": objet(&j["choix"]), "dernierProjet": j["dernierProjet"].texte(), "ia": objet(&j["ia"]), "ajoutes": [], "departs": [],
             "accueilVu": !ecrit.is_empty() && j["accueilVu"] != false, "versionVue": if motif!(r"^\d+\.\d+\.\d+$").test(j["versionVue"].s()) { j["versionVue"].s() } else { version }, "debut": if debut != 0 { debut } else { now - 24 * 60 * MIN },
             "notif": j["notif"] != false, "panneau": j["panneau"] != false, "theme": lire_theme(j["theme"].s()), "themes": themes, "son": if SONS.contains(&j["son"].s()) { j["son"].s() } else { "windows" }, "nomSon": j["nomSon"].s(), "chat": if CHATS.contains(&j["chat"].s()) { j["chat"].s() } else { CHATS[0] },
-            "gestes": objet(&j["gestes"]), "gardees": objet(&j["gardees"]), "actifs": objet(&j["actifs"]), "relais": objet(&j["relais"]), "messages": messages, "faites": objet(&j["faites"]),
+            "gestes": objet(&j["gestes"]), "gardees": objet(&j["gardees"]), "actifs": objet(&j["actifs"]), "relais": relais, "messages": messages, "faites": objet(&j["faites"]),
         });
         Suivi { v, departs: j["departs"].l().iter().filter_map(depart::Depart::lire).filter(|d| d.equipe == "codex").map(|d| depart::Lien::new(d.into())).collect(), ecrit }
     }
@@ -269,11 +270,11 @@ impl Moteur {
     }
 
     // ---------- Relais ----------
-    // Le relais est gardé jusqu'à la reprise avec le résumé, même si l'app est relancée.
+    // « relais » ouvre tout de suite la suite. « relaisDirect », pour un Codex qu'on peut joindre d'ici, lui demande d'abord un résumé : ce relais est gardé jusqu'à la reprise, même si l'app est relancée.
     // On ne le propose qu'à l'arrêt : en plein travail, le résumé serait faux et deux agents toucheraient les mêmes fichiers.
     pub fn etape_relais(&mut self, id: &str, contexte: Option<&Value>) -> Option<&'static str> {
         let r = &self.s().v["relais"][id];
-        if r.vrai() { return Some(if r["resume"].vrai() { "pret" } else if r["direct"].vrai() { "envoye" } else { "neuve" }); }
+        if r.vrai() { return Some(if r["resume"].vrai() { "pret" } else { "envoye" }); }
         let (niveau, connu) = (contexte?["niveau"].n(), self.connus.get(id)?);
         if niveau == 0 { None } else if connu.arrete { Some("relais") } else if niveau == 2 { Some("attendre") } else { None }
     }
@@ -287,19 +288,29 @@ impl Moteur {
         if change { s.ecrire(); }
     }
     pub fn ouvrir_lien(&mut self, l: &str) { if *APP { dire(&format!("OUVRIR {l}")) } else { self.a_ouvrir = l.into() } }
+    /// Le premier message de la suite, d'après le journal de l'ancienne conversation.
+    fn passation(&mut self, id: &str, equipe: &str) -> Option<String> {
+        let n = id.split_once(':')?.1;
+        let journal = if equipe == "codex" { let _ = self.ouvrir_codex(); self.fil_codex(n, ["rollout_path"]).map(|[j]| j).filter(|j| !j.is_empty()) } else { self.journal_claude(n) }?;
+        let dit = self.journaux.fin(equipe, &journal).and_then(|f| f.dit).map_or(String::new(), |d| d.texte);
+        let nom = self.dernier.agents.iter().find(|a| a.id == id).map_or(String::new(), |a| a.nom.clone());
+        Some(travail::passation(&nom, &journal, &dit))
+    }
     pub fn relayer(&mut self, id: &str, geste: &str, valeur: &Value, now: i64) -> bool {
-        let connu = self.connus.get(id).filter(|c| c.arrete).map(|c| (c.equipe.clone(), c.dossier.clone(), c.lien.clone()));
+        let connu = self.connus.get(id).filter(|c| c.arrete).map(|c| (c.equipe.clone(), c.dossier.clone()));
         let neuf = |equipe: &str, dossier: &str, texte: &str| travail::lien_neuf(travail::Neuf { equipe, dossier, texte, numero: "" });
         let lien = match geste {
             "relais" | "relaisDirect" => {
-                let Some((equipe, dossier, lien)) = connu else { return false };
+                let Some((equipe, dossier)) = connu else { return false };
                 if self.s().v["relais"][id].vrai() { return false; }
-                let direct = geste == "relaisDirect";
-                if direct {
+                if geste == "relais" {
+                    let Some(texte) = self.passation(id, &equipe) else { return false };
+                    Some(neuf(&equipe, &dossier, &texte))
+                } else {
                     if self.mode_du_fil(id) != Some("direct") || self.s().v["messages"][id].vrai() || !self.repondre(id, valeur) { return false; }
-                } else if !lien.is_empty() { self.ouvrir_lien(&lien); }
-                self.s().table("relais").insert(id.into(), json!({ "t": now, "equipe": equipe, "dossier": dossier, "direct": direct }));
-                None
+                    self.s().table("relais").insert(id.into(), json!({ "t": now, "equipe": equipe, "dossier": dossier, "direct": true }));
+                    None
+                }
             }
             _ => {
                 if geste == "neuve" && !self.s().v["relais"][id]["resume"].vrai() { return false; }

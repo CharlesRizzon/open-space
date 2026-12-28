@@ -215,12 +215,13 @@ Une tâche finie n'affiche rien de tout cela : il n'y a rien à renouveler. Si t
 
 Quand l’agent et ses sous-agents se sont arrêtés et qu’une réponse est attendue, **Passer le relais** apparaît directement sur la carte, au-dessus des actions habituelles. En mode Sérieux, il se trouve dans le détail de la conversation.
 
+- Pour Claude, un clic suffit : une nouvelle conversation s’ouvre dans le même dossier, avec le texte déjà dans la zone de saisie. Relis-le et envoie-le. Il donne le journal de l’ancienne conversation et son dernier message ; le nouvel agent y retrouve la suite, puis te dit où on en est avant de modifier quoi que ce soit. L’ancien agent n’a rien à faire. Claude peut demander de confirmer le dossier.
 - Si Codex peut recevoir une réponse d’ici, sa fenêtre s’ouvre avec la demande de résumé préremplie. Tu peux la modifier avant de cliquer sur « Demander le résumé ». Fermer la fenêtre sans envoyer préserve ton brouillon ordinaire.
-- Pour Claude ou si Codex ne reçoit pas de réponse d’ici, la demande est copiée. Colle-la dans la conversation avec Ctrl + V et envoie-la. Open Space ouvre cette conversation quand il dispose de son lien.
+- Si Codex ne reçoit pas de réponse d’ici, c’est comme pour Claude.
 
-Dès qu’il reconnaît le résumé, Open Space ouvre une nouvelle conversation dans le même dossier avec le résumé prêt à relire et à envoyer. Claude peut demander de confirmer le dossier. « Annuler » arrête la reprise automatique, sans interrompre le travail de l’agent. Si tu as relancé Open Space entre-temps, clique sur « Reprendre avec le résumé » quand il est prêt.
+Dès qu’il reconnaît le résumé de Codex, Open Space ouvre une nouvelle conversation dans le même dossier avec le résumé prêt à relire et à envoyer. « Annuler » arrête la reprise automatique, sans interrompre le travail de l’agent. Si tu as relancé Open Space entre-temps, clique sur « Reprendre avec le résumé » quand il est prêt.
 
-Le résumé est reconnu à sa première phrase, « Relais d'une conversation précédente » (`resume_de`, dans `moteur/machine/src/travail.rs`). La demande est dans `DEMANDE` (`bureau.js`) : les deux vont ensemble.
+Le résumé est reconnu à sa première phrase, « Relais d'une conversation précédente » (`resume_de`, dans `moteur/machine/src/travail.rs`). La demande est dans `DEMANDE` (`bureau.js`) : les deux vont ensemble. Le texte sans résumé est dans `passation`, à côté de `resume_de`.
 
 Ces liens n'envoient rien. Liens utilisés : `claude://code/new?q=…&folder=…`, `codex://threads/new?prompt=…&path=…` et `antigravity://open?prompt=…&project=…`.
 
