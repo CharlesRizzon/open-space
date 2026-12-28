@@ -21,9 +21,13 @@ const ATTENTE: &str = r"\bj['’]attend(?:s|rai)\b|\battend(?:ent)? (?:(?:toujou
 const ACCORD: &str = r"^sans (?:ton|ta) |^(?!.*\bai\b).*(?:\bje n(?:e |['’]).*\bsans|\b(?:avec|sur)) (?:ton|ta) (?:avis|accord|feu vert|réponse|décision|choix|validation|signal|go|oui)\b";
 const FACULTATIF: &str = r"^(?:si|s['’]ils?|quand|dès que|lorsque|if|when)\b|\b(?:aucune?|rien|plus|sans)\b.*\ben attente\b"; // « Si ça te plaît, dis-le-moi » n'oblige à rien
 const SUITE: &str = r"^(?:quand|dès que|lorsque|une fois)\b.*\b(?:dis|préviens)(?:-le)?[- ]moi\b.*\bje\b.*\p{L}rai\b"; // « Quand elle aura fini, dis-le-moi et je fusionnerai » : il lui reste du travail
+// Il attend qu'un autre agent ait fini : « mieux vaut attendre que l'autre agent ait commité », « une fois ces sessions terminées », « je reprends dès que la session a fini ».
+// « Quand l'agent a fini, il part » décrit seulement ce que fait un programme : il faut un futur, « ces sessions-là », ou que ce soit lui qui reprenne.
+const AUTRE: &str = r"\b(?:mieux vaut|vaut mieux|(?:simple|mieux|prudent|sûr) est|(?<!ne )faut|faudra|dois|devra|préfère|conseille|propose)\b.*\battendre (?:que |qu['’]|la fin )|\b(?:quand|lorsque|que|qu['’]|lorsqu['’]) ?(?:\S+ ){0,3}?(?:sessions?|agents?|conversations?|fils?|travail|travaux|tâches?|autres?|elles?|ils?)\b.{0,80}?\b(?:aura|auront|ait|aient|sera|seront|soit|soient) (?:(?:bien|tout|enfin) )?(?:fini|terminé|committ?é|rendu|livré|libéré|à l['’]arrêt|au repos)|\bune fois (?:l['’]autre|les (?:deux )?autres|cette|cet|ces|ce) (?:sessions?|agents?|conversations?|fils?|travail|travaux|tâches?)\b.{0,60}?(?:fini|terminé|committ?é|libéré|à l['’]arrêt|au repos)|\b(?:je |j['’]).*\b(?:dès que|quand) (?:la|l['’]autre|les autres|cette|cet|ces) ?(?:sessions?|agents?|conversations?)\b|\bj(?:e |['’]).*\bdès qu['’]elles?\b|\b(?:once|until|when) (?:the|that) other (?:session|agent|conversation)s?\b";
+const PASSE: &str = r"\bj['’]ai\b|\bne serai pas\b"; // « une fois ces sessions terminées, j'ai fusionné » : c'est fait
 
 // Parmi ceux qui attendent, son travail est fini quand il n'y manque qu'un regard : une relecture, ou ton essai. Une question n'en est une que si elle te propose de regarder.
-const RELECTURE: &str = r"\b(?:attend(?:s|ent|rai|re)?|attente|reste|manque|besoin|needs?|waiting) (?:(?:toujours|encore|maintenant|donc|plus que|de|du|la|le|une|ta|ton|sa|leur|for|on|a|the|your|code) |d['’]une )*(?:relecture|review|revue|essai|test)\b|(?:\battend(?:s|rai)? (?:que tu (?:la |le |les |l['’])?|d['’]être )|(?<!\p{L})à toi (?:de |d['’])(?:la |le |les |l['’])?)(?:relire|relises|relue?|tester|testes|essayer|essaies|vérifier|vérifies|regarder|regardes)\b|\b(?:pr|pull request) attend(?! (?:que|ton (?:accord|feu vert|go)))\b|\b(?:dis|préviens)(?:-le)?[- ]moi (?:si|ce que tu en penses)\b";
+const RELECTURE: &str = r"\b(?:attend(?:s|ent|rai|re)?|attente|reste|manque|besoin|needs?|waiting) (?:(?:toujours|encore|maintenant|donc|plus que|de|du|la|le|une|ta|ton|sa|leur|for|on|a|the|your|code) |d['’]une )*(?:relecture|review|revue|(?:essai|test)(?! (?:de |d['’])(?:l['’]autre|une autre|cette|la) (?:session|agent|conversation)))\b|(?:\battend(?:s|rai)? (?:que tu (?:la |le |les |l['’])?|d['’]être )|(?<!\p{L})à toi (?:de |d['’])(?:la |le |les |l['’])?)(?:relire|relises|relue?|tester|testes|essayer|essaies|vérifier|vérifies|regarder|regardes)\b|\b(?:pr|pull request) attend(?! (?:que|ton (?:accord|feu vert|go)))\b|\b(?:dis|préviens)(?:-le)?[- ]moi (?:si|ce que tu en penses)\b";
 const PROPOSE: &str = r"\b(?:(?:peux|pourrais|veux)-tu|tu (?:peux|pourrais|veux)) (?:la |le |les |l['’])?(?:relire|tester|essayer|vérifier|regarder)\b";
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -63,7 +67,7 @@ fn attente(paragraphes: &[String]) -> Option<String> {
     paragraphes.iter().rev().take(2).flat_map(|p| phrases(p)).find(|s| {
         let nu = sans_citation(s);
         let nu = nu.as_str();
-        nu.ends_with('?') || motif!(SUITE, "iu").test(nu) || (motif!(ATTENTE, "iu").test(nu) || motif!(ACCORD, "iu").test(nu)) && !motif!(FACULTATIF, "iu").test(nu)
+        nu.ends_with('?') || motif!(SUITE, "iu").test(nu) || motif!(AUTRE, "iu").test(nu) && !motif!(PASSE, "iu").test(nu) || (motif!(ATTENTE, "iu").test(nu) || motif!(ACCORD, "iu").test(nu)) && !motif!(FACULTATIF, "iu").test(nu)
     }).map(|s| court(s, 220))
 }
 /// Ce qu'il attend (`attente`) est une relecture : son travail à lui est fini.
