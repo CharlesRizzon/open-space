@@ -1,4 +1,4 @@
-// Le dossier où les agents partent quand la branche principale a avancé.
+// Le dossier d'où partent les agents quand la branche principale a avancé : dit, jamais imposé.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -8,7 +8,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { setTimeout as dormir } from 'node:timers/promises';
 import { MOTEUR } from './lancer.mjs';
 
-test('choix explicite, contrôlé à nouveau au lancement, y compris depuis une note', { timeout: 45_000 }, async t => {
+test('un projet en retard se lance quand même, et une copie choisie est vérifiée au lancement', { timeout: 45_000 }, async t => {
   const D = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'open-space-base-')));
   const dossier = n => path.join(D, n), projet = dossier('Mon projet'), copie = path.join(projet, '.claude', 'worktrees', 'à jour');
   const git = (...args) => execFileSync('git', ['-C', projet, '-c', 'user.name=Essai', '-c', 'user.email=essai@example.test', '-c', 'commit.gpgsign=false', ...args], { windowsHide: true, env: { ...process.env, GIT_CONFIG_GLOBAL: dossier('aucun'), GIT_CONFIG_NOSYSTEM: '1' } });
@@ -33,25 +33,28 @@ test('choix explicite, contrôlé à nouveau au lancement, y compris depuis une 
   const note = { texte: 'essai', projet: 'Mon projet', equipe: 'claude' };
   const faire = (geste, valeur, id) => fetch('http://localhost:' + port + '/api/tache', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'http://localhost:' + port }, body: JSON.stringify({ geste, valeur, id }) });
   const { file } = await (await faire('noter', note)).json();
-  const r = await faire('lancerNote', undefined, file[0].id);
-  assert.equal(r.status, 409);
-  const { reference, courant, copies, manque } = await r.json();
+  const base = async () => (await fetch('http://localhost:' + port + '/api/base?projet=' + encodeURIComponent('Mon projet'))).json();
+  const { reference, courant, copies, manque } = await base();
   assert.deepEqual([reference, courant.branche, manque], ['origin/main', 'ancienne', 1]);
   assert.deepEqual(copies.map(c => c.dossier), [copie]);
-  assert.equal((await faire('lancer', { ...note, equipe: 'codex' })).status, 409);
   assert.equal((await faire('demarrer', { ...note, base: { ...copies[0], dossier: D } })).status, 409);
   assert.ok(!fs.existsSync(dossier('depart')));
   assert.equal((await faire('lancer', { ...note, base: courant })).status, 200);
   await attendre(() => journal.includes('OUVRIR '));
   assert.equal(new URL(journal.match(/OUVRIR (.+)/)[1]).searchParams.get('folder'), projet);
-  const validation = await faire('demarrer', { ...note, base: copies[0], id: file[0].id });
-  assert.equal(validation.status, 200);
+  const parti = async ou => { await attendre(() => fs.existsSync(dossier('depart')) && fs.statSync(dossier('depart')).size); assert.equal(fs.readFileSync(dossier('depart'), 'utf8'), ou); fs.rmSync(dossier('depart')); };
+  const validation = await faire('lancerNote', undefined, file[0].id);
+  assert.equal(validation.status, 200, 'une note part sans rien demander');
   assert.deepEqual((await validation.json()).file, []);
-  await attendre(() => fs.existsSync(dossier('depart')) && fs.statSync(dossier('depart')).size);
-  assert.equal(fs.readFileSync(dossier('depart'), 'utf8'), copie);
+  await parti(projet);
+  assert.equal((await faire('demarrer', note)).status, 200);
+  await parti(projet);
+  assert.equal((await faire('demarrer', { ...note, base: copies[0] })).status, 200);
+  await parti(copie);
   git('-C', copie, 'commit', '--allow-empty', '-m', 'Déjà modifiée');
   assert.equal((await faire('lancer', { ...note, base: copies[0] })).status, 409);
   git('checkout', '-q', 'main');
+  assert.equal(await base(), null);
   assert.equal((await faire('lancer', { ...note, base: courant })).status, 409);
   assert.equal((await faire('lancer', note)).status, 200);
 });

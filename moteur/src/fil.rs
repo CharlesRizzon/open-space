@@ -36,6 +36,7 @@ impl Fil {
         let a = &e["attachment"];
         if a["type"] == "queued_command" && a["commandMode"] == "prompt" { return self.moi(&en_texte(&a["prompt"]), false, t); } // écrit pendant qu'il travaillait
         if e["type"] == "assistant" {
+            if e["message"]["model"] == "<synthetic>" && en_texte(c) == "No response requested." { return; } // écrit par Claude Code quand on reprend une conversation arrêtée sur une question
             for b in c.l() {
                 match b["type"].s() {
                     "text" => self.dit(b["text"].s(), e["isApiErrorMessage"].vrai(), t),
@@ -172,6 +173,7 @@ mod essais {
             json!({ "type": "attachment", "attachment": { "type": "queued_command", "commandMode": "prompt", "prompt": "Et la doc" } }),
             json!({ "type": "attachment", "attachment": { "type": "queued_command", "commandMode": "task-notification", "prompt": "non" } }),
             json!({ "type": "assistant", "isSidechain": true, "message": { "content": [{ "type": "text", "text": "sous-agent" }] } }),
+            json!({ "type": "assistant", "message": { "model": "<synthetic>", "content": [{ "type": "text", "text": "No response requested." }] } }),
             json!({ "type": "assistant", "message": { "content": [{ "type": "tool_use", "id": "b", "name": "Edit", "input": { "file_path": "C:\\p\\a.js", "old_string": "x", "new_string": "y" } }] } }),
         ]);
         assert_eq!(resume(&l), [("moi", "Corrige", ""), ("dit", "Je regarde.", ""), ("fait", "npm test", "rate"), ("moi", "Et la doc", ""), ("fait", "Écrit a.js", "cours")]);

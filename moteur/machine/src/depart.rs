@@ -112,6 +112,8 @@ pub struct Depart {
     pub etat: String,
     pub connu: bool,
     pub reponse: bool,
+    /// La conversation qu'il continue à part, parce que son app la tient ; vide sinon.
+    pub de: String,
     /// Lancé d'ici, avec tes accords. Sans lui ni `reponse`, il date de la 1.1.0 : il travaillait seul, même app fermée.
     pub direct: bool,
     /// La réponse, gardée tant qu'elle n'est pas arrivée.
@@ -128,7 +130,7 @@ impl Depart {
     pub fn lire(v: &Value) -> Option<Depart> {
         let (s, si) = (|c: &str| v[c].texte(), |c: &str| v[c].vrai().then(|| v[c].texte()));
         if !v["id"].vrai() || !v["sortie"].vrai() { return None; }
-        Some(Depart { id: s("id"), t: v["t"].n(), pid: v["pid"].n() as u32, nom: s("nom"), projet: s("projet"), equipe: s("equipe"), dossier: s("dossier"), lien: s("lien"), sortie: s("sortie"), etat: s("etat"), connu: v["connu"].vrai(), reponse: v["reponse"].vrai(), direct: v["direct"].vrai(), texte: si("texte"), echec: si("echec"), fin: v["fin"].n(), mot: si("mot") })
+        Some(Depart { id: s("id"), t: v["t"].n(), pid: v["pid"].n() as u32, nom: s("nom"), projet: s("projet"), equipe: s("equipe"), dossier: s("dossier"), lien: s("lien"), sortie: s("sortie"), etat: s("etat"), connu: v["connu"].vrai(), reponse: v["reponse"].vrai(), de: v["de"].s().into(), direct: v["direct"].vrai(), texte: si("texte"), echec: si("echec"), fin: v["fin"].n(), mot: si("mot") })
     }
     pub fn json(&self) -> Value {
         let mut r = json!({ "id": self.id, "t": self.t, "pid": self.pid, "nom": self.nom, "projet": self.projet, "equipe": self.equipe, "dossier": self.dossier });
@@ -138,6 +140,7 @@ impl Depart {
         mettre(true, "etat", json!(self.etat));
         mettre(self.connu, "connu", json!(true));
         mettre(self.reponse, "reponse", json!(true));
+        mettre(!self.de.is_empty(), "de", json!(self.de));
         mettre(self.direct, "direct", json!(true));
         mettre(self.texte.is_some(), "texte", json!(self.texte));
         mettre(self.echec.is_some(), "echec", json!(self.echec));

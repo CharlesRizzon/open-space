@@ -62,6 +62,7 @@ pub fn repondre(mut q: Request) {
             rendre(q, 200, JSON, r)
         }
         "/api/projets" => { let r = moteur().projets_json(); rendre_json(q, &r) }
+        "/api/base" => { let d = moteur().dossier_de(&parametre(&entier, "projet").unwrap_or_default()); rendre_json(q, &d.and_then(|d| git::retard(&d)).unwrap_or_default()) }
         "/api/faites" => { let r = moteur().faites_json(); rendre_json(q, &r) }
         "/api/recherche" => { let r = chercher(&parametre(&entier, "q").unwrap_or_default()); rendre_json(q, &r) }
         "/api/memoires" => {
@@ -99,18 +100,13 @@ pub fn repondre(mut q: Request) {
             if !chez_nous || !lire_entete(&q, "Content-Type").starts_with("application/json") { return rendre(q, 403, "", ""); }
             let Some(b) = corps(&mut q, 100_000) else { return rendre(q, 413, "", "") };
             let d = serde_json::from_slice::<Value>(&b).unwrap_or_default();
-            // Git ne tient jamais le verrou du moteur. Une copie disparue ou modifiée ne bascule pas sur un autre dossier.
-            if matches!(d["geste"].s(), "lancer" | "demarrer" | "lancerNote") {
+            // Une copie choisie est vérifiée au dernier moment : disparue ou modifiée, on ne bascule pas sur un autre dossier. Git ne tient jamais le verrou du moteur.
+            let choix = &d["valeur"]["base"];
+            if matches!(d["geste"].s(), "lancer" | "demarrer") && !choix.is_null() {
                 let debut = std::time::Instant::now();
-                let projet = moteur().depart_git(&d);
-                let choix = &d["valeur"]["base"];
-                let alerte = projet.and_then(|p| git::retard(&p.dossier));
-                if debut.elapsed().as_secs() >= 5 { return rendre(q, 409, JSON, "null"); } // jamais lancer après l'expiration de la demande
-                if let Some(a) = alerte {
-                    if d["geste"] == "lancerNote" || (*choix != a["courant"] && !a["copies"].l().contains(choix)) {
-                        return rendre(q, 409, JSON, a.to_string());
-                    }
-                } else if !choix.is_null() { return rendre(q, 409, JSON, "null"); }
+                let dossier = moteur().dossier_de(&d["valeur"]["projet"].texte());
+                let connue = dossier.and_then(|p| git::retard(&p)).is_some_and(|a| *choix == a["courant"] || a["copies"].l().contains(choix));
+                if !connue || debut.elapsed().as_secs() >= 5 { return rendre(q, 409, JSON, "null"); } // jamais lancer après l'expiration de la demande
             }
             let (ok, r) = {
                 let mut m = moteur();

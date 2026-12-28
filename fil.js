@@ -1,12 +1,12 @@
 'use strict';
 // « Suivre » : la conversation d'un agent en direct, dans la fenêtre de « Lire ». Ce qu'il écrit, ses commandes, ses fichiers ; tes accords et tes messages partent d'ici.
-// Un agent lancé d'ici se suit mot à mot, et on peut lui écrire pendant qu'il travaille. Les autres se suivent par leur journal, en lecture seule. Son moteur : moteur/src/fil.rs.
+// Un agent lancé d'ici se suit mot à mot, et on peut lui écrire pendant qu'il travaille. Les autres se suivent par leur journal ; ton message leur parvient aussi (repondre.js). Son moteur : moteur/src/fil.rs.
 let filConnu = null, filDe = '', filVu = null, filN = 0, filEchos = [], filGestes = '', suiteFil = ''; // filDe : la conversation suivie, ou rien ; filConnu : { nom, projet, t, ouvrable } si elle est finie et déjà rangée ; filEchos : tes messages pas encore dans son journal ; suiteFil : l'agent qui vient de partir
 const filDessine = [], filTete = elt('p', 'i-note'), filListe = elt('div', 'f-fil'), filFin = elt('div', 'f-fin'); let filFinVue = ''; // filDessine : la clé de chaque ligne à l'écran, pour ne redessiner que la suite
 
-// Indiquer les droits du lancement réel. Un journal externe ne donne aucun droit de pilotage.
+// Les droits du lancement réel. Ceux d'un agent lancé ailleurs se règlent là-bas.
 function droitsAgent(equipe, mode, ici, ecoute) {
-  if (!ici) return ['Suivi en lecture seule', "Open Space lit le journal. Gère les outils et les autorisations dans l’application de l’agent."];
+  if (!ici) return [`Lancé dans ${nomIA(equipe)}`, 'Ses outils et ses accords se règlent là-bas.' + (equipe === 'antigravity' ? '' : ' Tes messages, eux, partent d’ici.')];
   const acces = { 'workspace-write': 'Écriture dans le projet', 'read-only': 'Lecture seule', acceptEdits: 'Modifications acceptées', plan: 'Planification', dontAsk: 'Sans demande d’accord', manual: 'Accords manuels', auto: 'Autorisations automatiques', bypassPermissions: 'Sans limites', 'danger-full-access': 'Accès complet' };
   const titre = [acces[mode] || 'Mode inconnu', ecoute && 'Message possible'].filter(Boolean).join(' · ');
   const outils = equipe === 'codex' ? 'Commandes et fichiers selon les droits Windows. Serveurs MCP, extensions et pilotage du navigateur et du PC désactivés dans Open Space.'
@@ -20,7 +20,7 @@ function montrerCapacites(e, direct) {
   if (d.hidden) return;
   const [titre, texte] = droitsAgent(e, modesApps[e], direct);
   d.querySelector('summary').textContent = direct ? 'Démarrer ici · ' + titre : 'Ouvrir dans ' + nomIA(e);
-  d.querySelector('p').textContent = direct ? texte : "Les outils et les accords dépendent de l’application choisie. Open Space suit son journal en lecture seule.";
+  d.querySelector('p').textContent = direct ? texte : "Les outils et les accords dépendent de l’application choisie. Ensuite, tu peux le suivre et lui écrire d’ici.";
 }
 function ligneFil(e) {
   if (e.k === 'moi') return elt('div', 'f-moi', e.texte);
@@ -31,7 +31,7 @@ function ligneFil(e) {
 function dessinerFil() {
   const posees = filVu.accord ? filVu.accord.questions : !filEchos.length && filVu.questions, cle = filVu.accord?.cle;
   const f = filVu, q = lesTaches.find(q => q.id === filDe), a = derniers.find(a => a.id === filDe), bas = lectureCorps.scrollHeight - lectureCorps.scrollTop - lectureCorps.clientHeight < 60, actif = f.ici || a && a.etat !== 'pause';
-  const dits = f.entrees.filter(e => e.k === 'moi').slice(-8).map(e => e.texte.trim()); filEchos = filEchos.filter(t => !dits.includes(t));
+  const dits = f.entrees.filter(e => e.k === 'moi').slice(-8).map(e => e.texte.trim()); filEchos = filEchos.filter(t => !dits.includes(t) && !f.garde?.includes(t));
   parId('i-info').replaceChildren(elt('span', 'proj', a?.projet || q?.projet || filConnu?.projet || ''), ` · ${nomIA(filDe.split(':')[0])} · ${f.accord?.questions ? 'Te pose une question' : f.accord ? 'Attend ton accord' : actif ? a?.action || 'Démarre' : q ? `${q.verification ? 'Vérification bloquée' : q.panne ? panneDe(q) : q.type === 'question' ? 'Te demande' : q.attente ? 'En attente' : 'Fini'} · ${passe(heure() - q.t)}` : filConnu ? `Fini · ${passe(heure() - filConnu.t)}` : 'En pause'}`);
   if (a?.nom || q?.nom) parId('i-titre').textContent = a?.nom || q.nom;
   const d = parId('i-droits'), [titre, texte] = droitsAgent(filDe.split(':')[0], f.mode, f.ici, f.ecoute);
@@ -44,13 +44,18 @@ function dessinerFil() {
     const ouverts = [...filListe.children].slice(n).map(x => !!x.open); while (filListe.children.length > n) filListe.lastChild.remove(); // un détail déplié le reste quand la commande finit
     filListe.append(...f.entrees.slice(n).map((e, i) => { const x = ligneFil(e); if (ouverts[i] && x.tagName === 'DETAILS') x.open = true; return x; })); filDessine.splice(0, Infinity, ...cles);
   }
-  const attente = [...new Set([f.attente, ...filEchos].filter(Boolean))], fin = JSON.stringify([f.vif, attente, cle, posees, !actif && q?.panne && q.texte, !cles.length && !attente.length && !f.vif]);
+  const attente = [...new Set([f.attente, ...filEchos].filter(Boolean))], fin = JSON.stringify([f.vif, attente, f.garde, cle, posees, !actif && q?.panne && q.texte, !cles.length && !attente.length && !f.garde && !f.vif]);
   if (fin !== filFinVue) {
-    filFinVue = fin; if (cartes && !(posees && cartes.marque === marqueCartes(posees, cle))) quitterCartes(); filFin.replaceChildren(...(f.vif ? [elt('div', 'f-dit vif', ...miseEnForme(f.vif))] : []), ...attente.map(t => elt('div', 'f-moi attente', t)), ...(posees ? [poserCartes(posees, cle)] : f.accord ? [elt('p', 'i-accord', f.accord.titre), elt('pre', '', f.accord.detail)] : []), ...(!actif && q?.panne ? [elt('p', 'f-panne', q.texte)] : []), ...(!cles.length && !attente.length && !f.vif ? [elt('p', 'i-note', 'Rien à montrer pour le moment.')] : [])); if (posees) montrerCarte(cartes.n);
+    filFinVue = fin; if (cartes && !(posees && cartes.marque === marqueCartes(posees, cle))) quitterCartes(); filFin.replaceChildren(...(f.vif ? [elt('div', 'f-dit vif', ...miseEnForme(f.vif))] : []), ...attente.map(t => elt('div', 'f-moi attente', t)), ...(f.garde ? [elt('div', 'f-moi attente garde', f.garde), elt('div', 'f-garde', 'Partira quand il aura fini', boutonReprendre())] : []), ...(posees ? [poserCartes(posees, cle)] : f.accord ? [elt('p', 'i-accord', f.accord.titre), elt('pre', '', f.accord.detail)] : []), ...(!actif && q?.panne ? [elt('p', 'f-panne', q.texte)] : []), ...(!cles.length && !attente.length && !f.garde && !f.vif ? [elt('p', 'i-note', 'Rien à montrer pour le moment.')] : [])); if (posees) montrerCarte(cartes.n);
   }
   if (bas && !cartes) lectureCorps.scrollTop = lectureCorps.scrollHeight;
   if (!actif && q?.panne && !champReponse.value && (q.brouillon || filEchos.length)) { champReponse.value = q.brouillon || filEchos.join('\n\n'); filEchos = []; } // pas parti : ton texte revient dans le champ
   const g = JSON.stringify(gestesFil(q)); if (g !== filGestes) { filGestes = g; dessinerGestes(); } suivreReponse();
+}
+function boutonReprendre() { // le message n'est pas encore parti : il revient dans le champ
+  const b = elt('button', '', 'Reprendre'), id = filDe, texte = filVu.garde;
+  b.addEventListener('click', async () => { if (!await envoyer('reprendreMessage', id)) { erreurReponse.textContent = 'Ton message vient de partir.'; return; } if (filDe !== id) return; delete filVu.garde; champReponse.value = [texte, champReponse.value.trim()].filter(Boolean).join('\n\n'); dessinerFil(); champReponse.focus(); });
+  return b;
 }
 function gestesFil(q) { // les boutons sous le fil
   const a = derniers.find(a => a.id === filDe), arret = (filVu?.ici || a?.arretable) && ['arreter', 'Arrêter'];

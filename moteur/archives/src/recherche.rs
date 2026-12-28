@@ -248,7 +248,7 @@ impl Index {
         if v.as_ref().is_some_and(|v| v.lu > x.taille) { self.oublier(&x.id)?; v = None; } // journal réécrit
         let v = v.unwrap_or_default();
         let ou = |a: &str, b: &str| if a.is_empty() { b.to_string() } else { a.to_string() };
-        let mut s = Suivi { cwd: ou(&x.cwd, &v.cwd), nom: ou(&x.nom, &v.nom), nom_sur: !v.nom.is_empty(), importe: false };
+        let mut s = Suivi { cwd: ou(&x.cwd, &v.cwd), nom: ou(&x.nom, &v.nom), nom_sur: !v.nom.is_empty(), importe: false, suite: None };
         let analyser = match equipe_de(&x.id) { "claude" => lire_claude, "codex" => lire_codex, _ => lire_antigravity };
         let f = std::fs::File::open(&x.fichier)?;
         let (mut pos, mut maj, mut reste, mut saute) = (v.lu, v.maj, vec![], false);
@@ -346,7 +346,7 @@ fn nfc(s: &str) -> String {
 }
 
 // ---------- Lecture d'un journal ----------
-struct Suivi { cwd: String, nom: String, nom_sur: bool, importe: bool }
+struct Suivi { cwd: String, nom: String, nom_sur: bool, importe: bool, suite: Option<i64> }
 struct Ecrit { toi: bool, t: i64, texte: String }
 fn fin_de_ligne(b: &[u8], de: usize) -> Option<usize> { memchr::memchr(b'\n', &b[de..]).map(|i| de + i) }
 fn contient(b: &[u8], mot: &str) -> bool { memchr::memmem::find(b, mot.as_bytes()).is_some() }
@@ -361,11 +361,14 @@ fn lire_claude(l: &[u8], j: &mut Suivi) -> Option<Ecrit> {
         if n.vrai() && (choisi || !j.nom_sur) { j.nom = n.texte(); j.nom_sur = choisi; }
         return None;
     }
+    // Une conversation reprise à part commence par une copie de l'autre, déjà dans l'index. suite : l'heure de sa reprise, 0 tant qu'elle n'est pas lue.
+    if l.starts_with(br#"{"type":"derived-from""#) { if contient(l, r#""via":"fork""#) { j.suite = Some(0); } return None; }
+    if j.suite == Some(0) && l.starts_with(br#"{"type":"queue-operation""#) { j.suite = Some(heure(&js::json(l)?)); return None; }
     let moi = contient(l, r#""type":"user""#) && !contient(l, r#""tool_use_id""#);
     if !moi && !(contient(l, r#""type":"assistant""#) && contient(l, r#""type":"text""#)) { return None; }
     let e = js::json(l)?;
     if j.cwd.is_empty() && e["cwd"].vrai() { j.cwd = e["cwd"].texte(); }
-    if e["isMeta"].vrai() || e["isSidechain"].vrai() || e["isCompactSummary"].vrai() || e["origin"]["kind"] == "task-notification" { return None; }
+    if e["isMeta"].vrai() || e["isSidechain"].vrai() || e["isCompactSummary"].vrai() || e["origin"]["kind"] == "task-notification" || j.suite.is_some_and(|t| heure(&e) < t) { return None; }
     let toi = match e["type"].s() { "user" => true, "assistant" => false, _ => return None };
     let c = &e["message"]["content"];
     let t = c.as_str().map_or_else(|| textes(c.l()), String::from);
@@ -421,12 +424,15 @@ mod essais {
         assert_eq!(s.iter().map(|c| (c.id.as_str(), c.demandes, c.temps / MIN)).collect::<Vec<_>>(), [("claude:deux", 1, 0), ("claude:un", 1, 5)]);
         // un ajout, une suppression : un nouveau passage les voit
         let suite = std::fs::read_to_string(&un).unwrap() + &ligne("user", "2026-12-21T11:00:00Z", "Et la lampe ?");
+        // reprise à part : elle recopie tout avant sa propre suite, qui seule compte
+        std::fs::write(projet.join("trois.jsonl"), "{\"type\":\"derived-from\",\"v\":1,\"sessions\":[{\"via\":\"fork\"}]}\n{\"type\":\"queue-operation\",\"operation\":\"enqueue\",\"timestamp\":\"2026-12-21T12:00:00Z\"}\n".to_string() + &suite + &ligne("user", "2026-12-21T12:00:01Z", "Et le plafonnier ?")).unwrap();
         std::fs::write(&un, suite).unwrap();
         std::fs::remove_file(projet.join("deux.jsonl")).unwrap();
         c.fil.lock().unwrap().indexe = 0;
         c.indexer();
         attendre(&c);
         assert_eq!((c.chercher("lampe").resultats.len(), c.chercher("autre").resultats.len(), c.chercher("éclairage").resultats[0].n), (1, 0, 2));
+        assert_eq!(c.chercher("plafonnier").resultats.iter().map(|x| (x.id.as_str(), x.n)).collect::<Vec<_>>(), [("claude:trois", 1)]);
         std::thread::scope(|s| for _ in 0..4 { s.spawn(|| assert_eq!(c.chercher("lampe").resultats.len(), 1)); }); // depuis plusieurs fils
         drop(c);
         std::thread::sleep(std::time::Duration::from_millis(200));
