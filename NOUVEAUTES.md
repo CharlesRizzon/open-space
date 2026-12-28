@@ -2,6 +2,11 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
+## 1.5.1 · 28 décembre 2026
+
+- **Passer le relais, en un clic.** Pour Claude, une nouvelle conversation s'ouvre tout de suite dans le même dossier, avec le texte déjà écrit : relis-le et envoie-le. Plus rien à copier ni à coller. Le nouvel agent retrouve la suite dans l'ancienne conversation, puis te dit où on en est avant de modifier quoi que ce soit. Codex fait toujours son résumé d'abord, quand Open Space peut lui écrire.
+- **Correction.** La fenêtre d'un agent lit aussi les anciennes conversations de Codex, qu'il compresse au bout d'une semaine environ.
+
 ## 1.5.0 · 28 décembre 2026
 
 - **Passer le relais, plus vite.** Quand une conversation devient longue et que l'agent s'est arrêté, le bouton est directement sur sa carte. Pour Codex, la demande de résumé est déjà écrite : relis-la et envoie-la. Pour Claude, elle est copiée, à coller dans sa conversation. Dès que le résumé est prêt, une nouvelle conversation s'ouvre avec lui, dans le même dossier. « Conversation neuve » est retiré.
