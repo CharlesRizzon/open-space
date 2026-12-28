@@ -84,6 +84,10 @@ pub struct Programme {
     /// En minuscules, comme `tasklist` relu par le moteur.
     pub nom: String,
 }
+impl Programme {
+    /// Est-ce bien celui lancé à `parti`, une heure de `maintenant()` ? Windows redonne vite le numéro d'un programme fermé, à un autre parti plus tard. Une minute de marge : un antivirus peut retarder un lancement.
+    pub fn est_parti(&self, parti: i64) -> bool { self.depart <= parti + EPOQUE + 60_000 }
+}
 /// Ce que donnait `tasklist`. `None` si Windows refuse.
 pub fn programmes() -> Option<std::collections::BTreeMap<u32, Programme>> {
     let l = lister(&mut vec![])?;

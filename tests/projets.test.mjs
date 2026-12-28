@@ -68,7 +68,7 @@ test('un projet ajouté à la main', { timeout: 60_000 }, async () => {
 });
 
 test("les projets de Codex sont proposés sans attendre qu'il soit ouvert, et des réglages existants ne montrent pas l'accueil", { timeout: 60_000 }, async () => {
-  moteur.kill(); await dormir(300); const ici = path.join(import.meta.dirname, '..'), b = new DatabaseSync(path.join(codex, 'state_1.sqlite')); b.prepare('INSERT INTO threads (id, cwd, archived, updated_at, source) VALUES (?,?,1,?,?)').run('x', ici, 1, 'vscode'); b.close();
+  moteur.kill(); await dormir(300); const ici = path.join(import.meta.dirname, '..').split(path.sep + '.claude' + path.sep + 'worktrees' + path.sep)[0], b = new DatabaseSync(path.join(codex, 'state_1.sqlite')); b.prepare('INSERT INTO threads (id, cwd, archived, updated_at, source) VALUES (?,?,1,?,?)').run('x', ici, 1, 'vscode'); b.close();
   fs.writeFileSync(path.join(donnees, 'taches.json'), JSON.stringify({ debut: Date.now() })); // comme avant cette version
   await demarrer(); const l = await noms(); if (!/\\Temp\\/i.test(ici)) assert.deepEqual(l, [path.basename(ici)]); // lu avant tout relevé : la base n'est pas encore ouverte
   assert.equal((await lire('agents')).accueil, null);

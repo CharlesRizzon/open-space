@@ -114,5 +114,6 @@ pub fn phrase(q: &Value, sorte: Sorte, now: i64) -> String {
     if q["revenu"].vrai() { return format!("Tu l'avais mis de côté : {texte}"); }
     if sorte == Sorte::Rappel { return format!("T'attend depuis {} : {texte}", depuis(now - q["t"].n())); }
     if q["coupe"].vrai() { return texte.into(); }
+    if q["verification"].vrai() { return format!("Vérification bloquée · {texte}"); }
     format!("{} : {texte}", if q["panne"].vrai() { "En panne" } else if q["type"] == "question" { "Te demande" } else { "C'est fait" })
 }

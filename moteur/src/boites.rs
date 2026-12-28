@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-struct Vue { fichier: PathBuf, date: Option<SystemTime>, boite: Option<(String, String)> } // boite : le message qu'elle suit, sa question
+struct Vue { fichier: PathBuf, date: Option<SystemTime>, boite: Option<(String, String, Value)> } // boite : le message qu'elle suit, sa question, ses boutons
 #[derive(Default)]
 pub struct Boites(HashMap<String, Vue>);
 
@@ -20,10 +20,10 @@ fn chercher(session: &str) -> Option<PathBuf> {
     let nom = format!("{session}.json");
     bases.iter().flat_map(|b| sous(&b.join("claude-code-sessions"))).flat_map(|c| sous(&c)).map(|o| o.join(&nom)).filter_map(|f| Some((date(&f)?, f))).max().map(|x| x.1)
 }
-fn lire(v: &Value) -> Option<(String, String)> { let b = &v["answerBox"]; Some((b["afterUuid"].texte(), cartes::boite(b)?)) }
+fn lire(v: &Value) -> Option<(String, String, Value)> { let b = &v["answerBox"]; Some((b["afterUuid"].texte(), cartes::boite(b)?, cartes::choix(b)?)) }
 impl Boites {
-    /// La question posée sous ce message. Une boîte plus ancienne ne compte plus : tu y as répondu.
-    pub fn question(&mut self, session: &str, message: &str) -> Option<String> {
+    /// La question posée sous ce message, et ses choix. Une boîte plus ancienne ne compte plus : tu y as répondu.
+    pub fn question(&mut self, session: &str, message: &str) -> Option<(String, Value)> {
         if !self.0.contains_key(session) {
             if self.0.len() > 500 { self.0.clear(); }
             self.0.insert(session.into(), Vue { fichier: chercher(session)?, date: None, boite: None });
@@ -32,6 +32,6 @@ impl Boites {
         let d = date(&v.fichier);
         if d.is_none() { self.0.remove(session); return None; }
         if d != v.date && let Some(j) = std::fs::read(&v.fichier).ok().and_then(|b| js::json(&b)) { (v.date, v.boite) = (d, lire(&j)); } // en cours d'écriture : au prochain relevé
-        v.boite.as_ref().filter(|b| !message.is_empty() && b.0 == message).map(|b| b.1.clone())
+        v.boite.as_ref().filter(|b| !message.is_empty() && b.0 == message).map(|b| (b.1.clone(), b.2.clone()))
     }
 }
