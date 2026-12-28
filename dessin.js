@@ -6,7 +6,7 @@ const U = 122, KX = .87, KY = .5, AX = U * KX, AY = U * KY;
 const P = (x, y, z = 0) => [OX + (x - y) * AX, OY + (x + y) * AY - z * U];
 const ROSE = '#ff3f9f', CYAN = '#3fdcff', AMBRE = '#ffb45e', VIOLET = '#8d6bff', VERT = '#63f2a0', JAUNE = '#ffd75a', ORANGE = '#ff7d42', NUIT = '#0b0820';
 // Chaque pièce du mode Fun a son habit : ses réglages, et ses dessins quand ils remplacent ceux de Geek, qui sont ici. Les autres habits sont dans office.js, taverne.js, station.js, jardin.js, ile.js et usine.js.
-// page : 'claire' ou rien. claire : la pièce est claire, sans halo au sol. sobre : ni « Zzz » ni gestes de joueur. nuit, jour : la teinte que prend la pièce à cette heure, et sa force. ciel : le fond autour, au milieu puis au bord, voir `selon`.
+// tete, teteDos, auPoste, etabli, manie : des gens et leur métier à la place des robots et de leur PC, voir gens.js. page : 'claire' ou rien. claire : la pièce est claire, sans halo au sol. sobre : ni « Zzz » ni gestes de joueur. nuit, jour : la teinte que prend la pièce à cette heure, et sa force. ciel : le fond autour, au milieu puis au bord, voir `selon`.
 const HABITS = { geek: { ombre: ['#0a0720', 1], nuit: ['#cfdcff', 0], jour: ['#cfdcff', .1], ciel: [['#17123a', '#54305e', '#3f5296'], ['#06050f', '#1f1030', '#1b2452']], fumee: '#8d84bd', vapeur: 'rgba(255,255,255,.62)', absent: 'AFK', coiffes: ['antenne', 'chat', 'lapin', 'antennes', 'ours', 'casquette', 'bonnet', 'casque', 'crete'],
   horloge: { z: 3.03, genre: 'neon', r: 12, boitier: ['#5a469c', '#8d75d8', '#2c2258'], ecran: '#0c0a24', chiffre: '#3fdcff', date: '#ff9fd0' } } };
 let HABIT = HABITS.geek, CLAIR = false; // CLAIR : la page est claire
@@ -127,7 +127,7 @@ const looks = new Map();
 // Le gardien n'est d'aucun projet : uniforme marine, coque acier, regard en visière, écusson.
 const ACIER = '#c3d0f5', GARDE = { id: 'garde', garde: true, coque: ['#dbe2f7', '#7681b4'], peau: ['#e6ebfa', '#7681b4'], pull: ['#46538f', '#1d2350', '#5b6aad'], jean: ['#2c3466', '#151a3c'], accent: ACIER, coiffe: 'casquette', haut: HAUTEUR.casquette, casque: false, carre: true, yeux: 7, bouche: 2 }, ECUSSON = 'M0 -17 C7 -11 13 -11 17 -11 C17 5 11 14 0 20 C-11 14 -17 5 -17 -11 C-13 -11 -7 -11 0 -17Z';
 function look(a) {
-  if (a.gardien) return GARDE;
+  if (a.gardien) return HABIT.gens ? GARDIEN : GARDE;
   const cle = a.id + '|' + teinte(a.projet); if (looks.has(cle)) return looks.get(cle);
   const h = hash(a.id), n = (m, d) => Math.floor(h / d) % m, coiffe = HABIT.coiffes[n(HABIT.coiffes.length, 311)];
   const k = teinte(a.projet), coque = [melange(k, '#ffffff', .45), melange(k, '#2a1a60', .32)]; // tout le robot est à la couleur du projet : tête claire, pull vif, pantalon sombre
@@ -176,7 +176,8 @@ function teteDos(l) {
   if (l.casque) { ligne('M-68 -14 C-62 -102 68 -102 74 -14', 9, '#d5cdf5'); for (const x of [-82, 60]) forme(rr(x, -22, 25, 50, 12), l.pull[2], l.pull[1], -5, -3); }
   g.restore();
 }
-function basket(x, y, l, r = 0) { g.save(); g.translate(x, y); g.rotate(r); forme('M-22 3 C-24 -11 -6 -15 11 -11 L12 6 C2 12 -18 12 -22 3Z', '#f1eafc', '#9d8cc9', -3, -4); ligne('M-21 7 Q-5 13 11 7', 4, l.accent); g.restore(); }
+const SEMELLE = l => HABIT.chausse?.(l) || ['#f1eafc', '#9d8cc9', l.accent]; // [dessus, ombre, semelle]
+function basket(x, y, l, r = 0) { const [c, o, s] = SEMELLE(l); g.save(); g.translate(x, y); g.rotate(r); forme('M-22 3 C-24 -11 -6 -15 11 -11 L12 6 C2 12 -18 12 -22 3Z', c, o, -3, -4); ligne('M-21 7 Q-5 13 11 7', 4, s); g.restore(); }
 const main = (x, y, l, r = 10) => forme(rond(x, y, r), ...l.peau, -3, -3);
 function mug(x, y) { ligne(`M${x + 9} ${y - 5} q11 2 0 13`, 4, '#cdbfe8'); forme(rr(x - 11, y - 11, 21, 24, 5), '#f1eafc', '#a08cd0', -5, 0); plein(rond(x - .5, y - 10, 9, 3), '#5a2a34'); }
 const godet = (x, y) => (HABIT.tasse || mug)(x, y);
@@ -192,7 +193,7 @@ function buste(l, dos) {
 const debout = (l, dos, pose, f) => image(`d|${l.id}|${dos}|${pose}|${f}`, 290, 335, 145, 303, () => {
   const p = pose === 'marche' ? Math.sin(f / 6 * Math.PI * 2) : 0, q = pose === 'marche' ? Math.cos(f / 6 * Math.PI * 2) : 0, s = dos ? 1 : -1, C = l.pull;
   ombre(2, 2, 52, 17); g.translate(0, pose === 'marche' ? -Math.abs(q) * 4 : 0);
-  const jambe = (x, a, b) => { const h = Math.max(0, b) * 10, u = x + a * 15 * s; membre(`M${x} -40 Q${x + a * 5 * s} -26 ${u} ${-12 - h}`, 27, l.jean); if (dos) forme(rond(u + 2, -4 - h, 15, 10), '#f1eafc', '#9d8cc9', -3, -3); else { g.save(); g.translate(u + 2, -4 - h); g.scale(1.18, 1.18); basket(0, 0, l, a * -.12); g.restore(); } };
+  const jambe = (x, a, b) => { const h = Math.max(0, b) * 10, u = x + a * 15 * s; membre(`M${x} -40 Q${x + a * 5 * s} -26 ${u} ${-12 - h}`, 27, l.jean); if (dos) forme(rond(u + 2, -4 - h, 15, 10), ...SEMELLE(l).slice(0, 2), -3, -3); else { g.save(); g.translate(u + 2, -4 - h); g.scale(1.18, 1.18); basket(0, 0, l, a * -.12); g.restore(); } };
   const bras = (x, a) => { const c = x < 0 ? -1 : 1; membre(`M${x} -96 Q${x + c * 19} -72 ${x + c * 7 + a * 14 * s} -56`, 25, C); main(x + c * 6 + a * 15 * s, -46, l, 11.5); };
   if (pose === 'joue') for (const c of [-1, 1]) membre(`M${2 + c * 42} -96 Q${2 + c * 60} -84 ${2 + c * 40} -76`, 25, C);
   jambe(19, -p, q); jambe(-17, p, -q);
