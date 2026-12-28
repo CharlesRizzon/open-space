@@ -54,10 +54,11 @@ test('le moteur distingue fin, interruption, erreur et arrêt brutal', { timeout
   ecrire(journal('plante'), [moi('Vas-y', 60), outil(30)]); session('plante', c, 'busy');
   ecrire(journal('ferme'), [moi('Vas-y', 60), outil(50)]); session('ferme', d, 'busy');
   ecrire(journal('question'), [moi('Vas-y', 60), dit('Je publie ?', 50, 'end_turn', { uuid: 'question' })]); session('question', e, 'idle'); boite('question', 'Je publie la version ?');
-  // la même question sans boutons : la tâche est finie. Des boutons d'avant sa dernière réponse, ou qui viennent d'arriver, ne trompent pas
+  // la même question sans boutons compte aussi. Des boutons d'avant sa dernière réponse, ou qui viennent d'arriver, ne trompent pas
   for (const [id, s] of [['sans-boutons', 50], ['vieux-boutons', 50], ['bientot', 0]]) { ecrire(journal(id), [moi('Vas-y', 60), dit('Je publie ?', s, 'end_turn', { uuid: id })]); session(id, vivant(), 'idle'); } boite('vieux-boutons', 'Avant ?', 'autre');
   const cloture = (id, input, rendu = 'Shown in the next-step box.') => { const o = outil(55); o.message.content[0] = { type: 'tool_use', id: 'w', name: 'mcp__ccd_turn__wrap_up', input }; ecrire(journal(id), [moi('Vas-y', 60), o, { type: 'user', timestamp: h(54), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'w', content: [{ type: 'text', text: rendu }] }] } }, dit('Tout est prêt.', 50)]); session(id, vivant(), 'idle'); }, choix = [{ label: 'Oui' }];
   cloture('bilan-carte', { recap: 'Prêt.', ask: 'Je lance ?', actions: choix }); cloture('bilan-seul', { recap: 'Prêt.' }); cloture('bilan-archive', { recap: 'Prêt.', ask: "J'archive ?", actions: [{ action: 'archive' }] }); cloture('bilan-refuse', { recap: 'Prêt.', ask: 'Je lance ?', actions: choix }, 'Not shown: x');
+  ecrire(journal('en-attente'), [moi('Vas-y', 60), dit("C'est prêt.\n\nJ'attends ton accord avant de publier.", 50)]); session('en-attente', vivant(), 'idle');
   ecrire(journal('relecture'), [moi('Vas-y', 60), dit("C'est poussé.\n\nLa PR est en attente de relecture.", 50)]); session('relecture', vivant(), 'idle');
   ecrire(journal('fini-vieux'), [moi('Vas-y', 1300), dit('Tout est fait.', 1200)]); session('fini-vieux', vivant(), 'idle');
   // arrêtés sur l'utilisateur : une question, un plan, et une commande qui attend son accord
@@ -86,17 +87,17 @@ test('le moteur distingue fin, interruption, erreur et arrêt brutal', { timeout
   assert.deepEqual(r.paroles.map(p => [p.de, p.a]), [['claude:parle', 'claude:ecoute']]); assert.ok(!JSON.stringify(r).includes('Un secret'));
   const T = n => r.taches.find(t => t.nom === n);
   assert.equal(T('erreur').panne, true); assert.equal(T('stoppe'), undefined); assert.deepEqual([T('question').type, T('question').texte], ['question', 'Je publie la version ?']); assert.equal(T('plante'), undefined);
-  for (const n of ['sans-boutons', 'vieux-boutons', 'bilan-seul', 'bilan-archive', 'bilan-refuse', 'cx-repondu', 'cx-texte']) assert.equal(T(n).type, 'fini', n);
-  for (const [n, texte] of [['bilan-carte', 'Je lance ?'], ['cx-carte', 'Carte c1 ?'], ['cx-carte-fin', 'Carte c1 ?']]) assert.deepEqual([T(n).type, T(n).texte], ['question', texte], n);
+  for (const n of ['en-attente', 'bilan-seul', 'bilan-refuse', 'cx-repondu']) assert.equal(T(n).type, 'fini', n);
+  for (const [n, texte] of [['bilan-carte', 'Je lance ?'], ['bilan-archive', "J'archive ?"], ['sans-boutons', 'Je publie ?'], ['vieux-boutons', 'Je publie ?'], ['cx-texte', 'Je publie ?'], ['cx-carte', 'Carte c1 ?'], ['cx-carte-fin', 'Carte c1 ?']]) assert.deepEqual([T(n).type, T(n).texte], ['question', texte], n);
   assert.equal(r.agents.find(x => x.nom === 'cx-carte').etat, 'attend'); assert.equal(T('bientot'), undefined, "on laisse à l'app le temps de dessiner ses boutons"); boite('bientot', 'Je publie donc ?');
   assert.ok(await jusque(async () => (await tache('bientot'))?.texte === 'Je publie donc ?', 10), 'ses boutons arrivent');
-  // sans boutons, il attend quand même : « En attente », pas « C'est fait ». L'ouvrir ne le retire pas ; sa réponse suivante met le statut à jour
-  assert.deepEqual([T('sans-boutons').attente, T('cx-fini').attente], ['Je publie ?', undefined]);
+  // sans question à la fin, il attend quand même : « En attente », pas « C'est fait ». L'ouvrir ne le retire pas ; sa réponse suivante met le statut à jour
+  assert.deepEqual([T('en-attente').attente, T('cx-fini').attente], ["J'attends ton accord avant de publier.", undefined]);
   // bloqué sur autre chose qu'une relecture, il reste à son poste ; fini, ou en attente de relecture, il va en zone AFK
-  assert.deepEqual(['sans-boutons', 'relecture', 'fini-vieux', 'question'].map(n => [T(n).poste, T(n).reste]), [[true, true], [undefined, true], [undefined, true], [undefined, undefined]]);
-  await geste('claude:sans-boutons', 'ouvrir'); assert.equal((await tache('sans-boutons'))?.attente, 'Je publie ?', 'ouvert, il attend toujours');
-  fs.appendFileSync(journal('sans-boutons'), [moi('Oui', 0), dit('Publié.', 0)].map(x => JSON.stringify(x) + '\n').join('')); assert.ok(await jusque(async () => { const q = await tache('sans-boutons'); return q?.texte === 'Publié.' && !q.attente && !q.poste; }, 10), 'il a répondu : fait');
-  for (const n of ['sans-boutons', 'vieux-boutons', 'bilan-seul', 'bilan-archive', 'bilan-refuse']) await geste('claude:' + n, 'vu'); r = await releve(); // la zone AFK n'a que neuf places
+  assert.deepEqual(['en-attente', 'relecture', 'fini-vieux', 'question'].map(n => [T(n).poste, T(n).reste]), [[true, true], [undefined, true], [undefined, true], [undefined, undefined]]);
+  await geste('claude:en-attente', 'ouvrir'); assert.ok((await tache('en-attente'))?.attente, 'ouvert, il attend toujours');
+  for (const n of ['sans-boutons', 'en-attente']) { fs.appendFileSync(journal(n), [moi('Oui', 0), dit('Publié.', 0)].map(x => JSON.stringify(x) + '\n').join('')); assert.ok(await jusque(async () => { const q = await tache(n); return q?.type === 'fini' && q.texte === 'Publié.' && !q.attente && !q.poste; }, 10), 'il a répondu : fait'); }
+  for (const n of ['sans-boutons', 'en-attente', 'vieux-boutons', 'bilan-seul', 'bilan-archive', 'bilan-refuse']) await geste('claude:' + n, 'vu'); r = await releve(); // la zone AFK n'a que neuf places
   assert.deepEqual(['pose', 'planifie', 'demande', 'refuse'].map(n => { const a = r.agents.find(x => x.nom === n); return [a.etat, a.demande, n === 'refuse' ? '' : a.action]; }), [['attend', 'question', 'Te pose une question'], ['attend', 'plan', 'Attend ta validation du plan'], ['attend', 'accord', 'Attend ton accord'], ['travail', undefined, '']]);
   assert.ok(codexVu, 'Codex lu'); assert.equal(T('cx-fini').type, 'fini'); assert.equal(T('cx-interrompu'), undefined); assert.equal(T('cx-coupe').coupe, true); assert.match(T('cx-muet').texte, /Aucun signe/);
   { const x = r.agents.find(x => x.nom === 'cx-accord'), q = T('cx-accord'); assert.deepEqual([x.etat, x.demande, q.type, q.panne, q.texte, q.repondre], ['attend', 'accord', 'question', undefined, "Attend ton autorisation dans l'app Codex", undefined]); assert.ok(Math.abs(q.t - (Date.now() - 2290_000)) < 60_000, 'depuis la demande'); }
