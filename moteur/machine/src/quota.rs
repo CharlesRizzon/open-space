@@ -1,5 +1,5 @@
 //! Les quotas de Claude et de Codex : ce qu'il reste, quand ça repart, et si le rythme tient jusque-là.
-use crate::{depart, mesure, modeles, nombre, verrou};
+use crate::{depart, mesure, nombre, verrou};
 use serde_json::{Value, json};
 use socle::js::{self, Lire, maintenant};
 use socle::motif;
@@ -34,7 +34,6 @@ pub fn quota_codex(r: &Value, t: i64) -> Option<Value> {
 
 // ---------- Claude ----------
 // Claude n'écrit pas de quota à jour sur le disque. Son programme le donne si on le lui demande (`get_usage`, ce que montre `/usage`).
-// Ses modèles se demandent en même temps (`initialize`), pour « Nouvelle tâche » et « Répondre ».
 // Aucun message n'est envoyé : ni conversation créée, ni quota consommé. Open Space ne lit pas la connexion, c'est le programme de Claude qui s'en sert.
 pub fn quota_claude(r: &Value, t: i64) -> Option<Value> {
     let f: Vec<Value> = r["rate_limits"]["limits"].l().iter().filter_map(|x| {
@@ -79,14 +78,11 @@ pub fn interroger(mut c: Command, recu: impl FnOnce(Value)) {
     let (fini, garde) = mpsc::channel::<()>();
     let q = p.clone();
     std::thread::spawn(move || if garde.recv_timeout(DELAI) == Err(mpsc::RecvTimeoutError::Timeout) { let _ = verrou(&q).kill(); });
-    if let Some(e) = &mut entree { let _ = e.write_all(b"{\"type\":\"control_request\",\"request_id\":\"modeles\",\"request\":{\"subtype\":\"initialize\"}}\n{\"type\":\"control_request\",\"request_id\":\"quota\",\"request\":{\"subtype\":\"get_usage\"}}\n"); }
-    let mut reste = 2;
+    if let Some(e) = &mut entree { let _ = e.write_all(b"{\"type\":\"control_request\",\"request_id\":\"quota\",\"request\":{\"subtype\":\"get_usage\"}}\n"); }
     if let Some(s) = sortie {
         depart::lignes(s, |m| if m["type"] == "control_response" {
-            let r = &m["response"];
-            if r["request_id"] == "modeles" { modeles::retenir_claude(&r["response"]); } else if let Some(q) = quota_claude(&r["response"], maintenant()) && let Some(f) = recu.take() { f(q); }
-            reste -= 1;
-            if reste == 0 { entree = None; } // il n'a plus rien à attendre : il se ferme
+            if let Some(q) = quota_claude(&m["response"]["response"], maintenant()) && let Some(f) = recu.take() { f(q); }
+            entree = None; // il n'a plus rien à attendre : il se ferme
         });
     }
     drop(entree);

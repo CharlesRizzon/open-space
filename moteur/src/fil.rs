@@ -1,7 +1,7 @@
 //! « Suivre » : le fil d'une conversation, relu à la fin de son journal. Ce que tu as écrit, ce que l'agent répond, et chacun de ses gestes : commandes, fichiers, recherches. Lecture seule.
 use crate::journaux::action_claude;
 use fiche::lire::{demande_de, en_texte};
-use machine::repondre::{demande_claude, nue};
+use machine::repondre::{detail_claude, nue};
 use serde_json::{Value, json};
 use socle::annonces::court;
 use socle::js::{self, Lire, debut, net, nom_de};
@@ -44,7 +44,7 @@ impl Fil {
                         let (nom, i) = (b["name"].s(), &b["input"]);
                         let (genre, mut texte) = action_claude(nom, i);
                         if matches!(nom, "Bash" | "PowerShell") && !i["description"].vrai() { texte = i["command"].texte(); }
-                        let detail = match nom { "Read" => i["file_path"].texte(), _ => demande_claude(nom, i).detail };
+                        let detail = match nom { "Read" => i["file_path"].texte(), _ => detail_claude(nom, i) };
                         self.fait(genre, &texte, &detail, "cours", t);
                         if let Some(x) = self.l.last_mut() { x["id"] = b["id"].clone(); }
                     }

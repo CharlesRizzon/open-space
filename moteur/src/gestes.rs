@@ -6,7 +6,7 @@ use crate::suivi::*;
 use crate::{fiches, maj, modes};
 use archives::memoire::travail_de;
 use machine::travail::{self, Lieu, Neuf, Note, Projet};
-use machine::modeles::{self, Choix};
+use machine::modeles::Choix;
 use machine::{depart, repondre};
 use serde_json::{Value, json};
 use socle::annonces::court;
@@ -121,17 +121,15 @@ impl Moteur {
         true
     }
     fn choisir(&mut self, n: &Note) { let s = self.s(); s.v["dernierProjet"] = n.projet.as_str().into(); s.table("choix").insert(n.projet.clone(), n.equipe.as_str().into()); }
-    /// Peut-il partir d'ici ? Il lui faut un projet, et son programme installé et connecté.
-    pub fn demarrable(&self, n: &Value) -> bool { n["projet"].vrai() && !depart::programmes(&CLAUDE, &CODEX).de(n["equipe"].s()).is_empty() }
+    /// Peut-il partir d'ici ? Codex seulement, avec un projet, et son programme installé et connecté.
+    pub fn demarrable(&self, n: &Value) -> bool { n["projet"].vrai() && n["equipe"] == "codex" && !depart::codex(&CODEX).is_empty() }
     fn demarrer(&mut self, v: &Value) -> bool { // sans ouvrir d'app, avec le mode choisi dans la sienne. Un projet est obligatoire : c'est là qu'il travaille
-        let Some(n) = travail::propre(v, false).filter(|n| matches!(n.equipe.as_str(), "claude" | "codex")) else { return false };
+        let Some(n) = travail::propre(v, false).filter(|n| n.equipe == "codex") else { return false };
         let Some(p) = self.destination(&n.projet, v) else { return false };
         if !Path::new(&p.dossier).exists() { return false; }
-        let (x, codex, id) = (depart::programmes(&CLAUDE, &CODEX), n.equipe == "codex", repondre::id_neuf(&n.equipe));
-        let config = if codex { std::fs::read_to_string(CODEX.join("config.toml")).unwrap_or_default() } else { String::new() };
-        let choix = if codex { n.choix.clone() } else { modeles::accorder(&modeles::claude().0, n.choix.clone().sinon(modes::modele_claude())) }; // Codex relit lui-même son config.toml
-        let e = repondre::Envoi { neuf: true, de: "", id: &id, nom: &court(&n.texte, 60), projet: &p.nom, equipe: &n.equipe, dossier: &p.dossier, lien: "", texte: &n.texte, mode: if codex { modes::codex(&config) } else { modes::claude() }, modele: &choix.modele, effort: &choix.effort, config: &config };
-        let Some(l) = repondre::envoyer(&e, x.de(&n.equipe), &DONNEES) else { return false };
+        let (id, config) = (repondre::id_neuf(), std::fs::read_to_string(CODEX.join("config.toml")).unwrap_or_default());
+        let e = repondre::Envoi { neuf: true, id: &id, nom: &court(&n.texte, 60), projet: &p.nom, dossier: &p.dossier, lien: "", texte: &n.texte, mode: modes::codex(&config), modele: &n.choix.modele, effort: &n.choix.effort, config: &config };
+        let Some(l) = repondre::envoyer(&e, &depart::codex(&CODEX), &DONNEES) else { return false };
         self.choisir(&n);
         self.a_suivre = id;
         self.s().departs.push(l);
@@ -139,31 +137,20 @@ impl Moteur {
     }
 
     // ---------- Répondre ----------
-    /// « direct » : la réponse part dans la conversation. « suite » : l'app de Claude la tient, elle continue ici à part, avec tout son contexte. « apres » : il travaille ailleurs, le message attend sa fin.
-    /// « copie » : la page la copie et ouvre l'app, pour Antigravity, ou si Codex attend sa réponse chez lui.
+    /// « direct » : la réponse part dans la conversation. « apres » : il travaille ailleurs, le message attend sa fin.
+    /// « copie » : la page la copie et ouvre l'app, pour Antigravity, ou si Codex attend sa réponse chez lui. Rien pour Claude : sa conversation s'ouvre dans son app.
     pub fn mode_reponse(&mut self, q: &Value, agents: Option<&[Agent]>) -> Option<&'static str> { // sans agents, juste avant l'envoi : on relit le disque
         let (id, equipe) = (q["id"].s(), q["equipe"].s());
         if self.s().depart(id).is_some_and(|l| matches!(tenir(l).etat.as_str(), "cours" | "file")) { return None; }
-        let n = id.split_once(':').map_or(id, |x| x.1);
-        let p = depart::programmes(&CLAUDE, &CODEX);
         let agent = agents.unwrap_or(&self.dernier.agents).iter().find(|a| a.id == id);
         let etat = agent.map(|a| a.etat);
         if equipe == "codex" && agent.is_some_and(|a| a.demande == Some("accord")) { return None; } // une autorisation se donne d'un clic, dans son app
         match equipe {
-            "codex" if !p.codex.is_empty() && etat != Some("attend") => return Some(if etat == Some("travail") { "apres" } else { "direct" }), // sa question attend dans son app : une réponse mise dans la file ne partirait qu'après
-            "claude" if !p.claude.is_empty() && self.journal_claude(n).is_some() => {
-                let ouvert = if agents.is_some() { etat } else { self.claude_ouvert(n).map(|occupe| if occupe && etat != Some("attend") { "travail" } else { etat.unwrap_or("pause") }) };
-                return Some(match ouvert { None => "direct", Some("travail") => "apres", _ => "suite" });
-            }
+            "claude" => return None,
+            "codex" if !depart::codex(&CODEX).is_empty() && etat != Some("attend") => return Some(if etat == Some("travail") { "apres" } else { "direct" }), // sa question attend dans son app : une réponse mise dans la file ne partirait qu'après
             _ => {}
         }
         q["lien"].vrai().then_some("copie")
-    }
-    /// Relu sur le disque : deux programmes dans la même conversation la couperaient en deux. Vrai s'il y travaille.
-    fn claude_ouvert(&mut self, n: &str) -> Option<bool> {
-        self.relever_programmes();
-        let dir = CLAUDE.join("sessions");
-        noms(&dir).iter().filter(|f| f.ends_with(".json")).filter_map(|f| lire_json(&dir.join(f))).find(|s| s["sessionId"] == n && self.pid_vivant(s)).map(|s| !motif!("^$|^idle$|wait|perm|input|block", "i").test(s["status"].s()))
     }
     /// Une conversation à qui écrire, même rangée ou seulement retrouvée. Pas un sous-agent.
     fn joignable(&mut self, id: &str, agents: Option<&[Agent]>) -> Option<Value> {
@@ -182,18 +169,8 @@ impl Moteur {
         self.dernier.agents = agents;
         r
     }
-    /// Où continue une conversation reprise ici. Si tu l'as fait repartir dans son app depuis, c'est de nouveau elle.
-    pub fn suite_de(&mut self, id: &str) -> String {
-        let mut id = repondre::vrai_id(id);
-        for _ in 0..20 {
-            let r = self.s().v["reprises"][&id].clone();
-            if !r["id"].vrai() || self.dernier.agents.iter().any(|a| a.id == id && (a.etat == "travail" || a.depuis > r["t"].n())) { break; }
-            id = r["id"].texte();
-        }
-        id
-    }
     fn repondre(&mut self, id: &str, v: &Value) -> bool {
-        let (id, texte, choix) = (&self.suite_de(id), if v.is_object() { v["texte"].texte() } else { v.texte() }, Choix::lire(v));
+        let (id, texte, choix) = (&repondre::vrai_id(id), if v.is_object() { v["texte"].texte() } else { v.texte() }, Choix::lire(v));
         let texte = js::net(&texte);
         if texte.is_empty() || js::longueur(texte) > 13000 { return false; }
         if repondre::ecoute(id) { return repondre::ecrire(id, texte); } // il travaille ici : le message le rejoint
@@ -204,52 +181,27 @@ impl Moteur {
         let texte = if garde.vrai() && !garde["rate"].vrai() { format!("{}\n\n{texte}", garde["texte"].s()) } else { texte.into() };
         if js::longueur(&texte) > 13000 { return false; }
         if mode == "apres" { let mut m = json!({ "t": js::maintenant(), "texte": texte }); choix.poser(&mut m); self.s().table("messages").insert(id.into(), m); self.s().ecrire(); return true; }
-        self.envoyer_reponse(&q, &texte, &choix, mode == "suite")
+        self.envoyer_reponse(&q, &texte, &choix)
     }
     /// Le modèle et l'effort d'une conversation, comme elle les a eus en dernier.
     pub fn choix_du_fil(&mut self, id: &str) -> Choix {
-        let (equipe, n) = id.split_once(':').unwrap_or_default();
-        match equipe {
-            "claude" => {
-                let c = self.journal_claude(n).map(|j| modeles::dernier_claude(&j)).unwrap_or_default();
-                if modeles::propose(&modeles::claude().0, &c.modele) { c } else { Choix::default() }
-            }
-            "codex" => {
-                let _ = self.ouvrir_codex();
-                let de = |c| self.fil_codex(n, [c]).map_or(String::new(), |[x]| x);
-                Choix::neuf(&de("model"), &de("reasoning_effort"))
-            }
-            _ => Choix::default(),
-        }
+        let Some(n) = id.strip_prefix("codex:") else { return Choix::default() };
+        let _ = self.ouvrir_codex();
+        let de = |c| self.fil_codex(n, [c]).map_or(String::new(), |[x]| x);
+        Choix::neuf(&de("model"), &de("reasoning_effort"))
     }
-    fn envoyer_reponse(&mut self, q: &Value, texte: &str, choix: &Choix, suite: bool) -> bool {
-        let (id, equipe) = (q["id"].s(), q["equipe"].s());
-        let n = id.split_once(':').map_or("", |x| x.1);
-        let (dossier, mode, config) = if equipe == "claude" {
-            let e = repondre::en_tete_claude(&self.journal_claude(n).unwrap_or_default());
-            (e.cwd, if e.ici && e.mode == "acceptEdits" { modes::claude() } else { e.mode }, String::new()) // les départs d'avant étaient tous en acceptEdits, sans que tu l'aies choisi
-        } else {
-            let _ = self.ouvrir_codex();
-            let Some([cwd, bac]) = self.fil_codex(n, ["cwd", "sandbox_policy"]) else { return false };
-            let config = std::fs::read_to_string(CODEX.join("config.toml")).unwrap_or_default();
-            (net(&cwd), repondre::reprise_codex(&bac, modes::codex(&config)), config)
-        };
+    fn envoyer_reponse(&mut self, q: &Value, texte: &str, choix: &Choix) -> bool { // sans choix, Codex reprend ceux de la conversation
+        let id = q["id"].s();
+        let _ = self.ouvrir_codex();
+        let Some([cwd, bac]) = self.fil_codex(id.split_once(':').map_or("", |x| x.1), ["cwd", "sandbox_policy"]) else { return false };
+        let (dossier, config) = (net(&cwd), std::fs::read_to_string(CODEX.join("config.toml")).unwrap_or_default());
         if dossier.is_empty() || !Path::new(&dossier).exists() { return false; }
-        let choix = if equipe == "claude" { modeles::accorder(&modeles::claude().0, choix.clone().sinon(self.choix_du_fil(id))) } else { choix.clone() }; // Codex reprend les siens tout seul
-        let (p, neuf) = (depart::programmes(&CLAUDE, &CODEX), if suite { repondre::id_neuf(equipe) } else { id.into() });
-        let e = repondre::Envoi { neuf: false, de: if suite { id } else { "" }, id: &neuf, nom: q["nom"].s(), projet: q["projet"].s(), equipe, dossier: &dossier, lien: if suite { "" } else { q["lien"].s() }, texte, mode, modele: &choix.modele, effort: &choix.effort, config: &config };
-        let Some(l) = repondre::envoyer(&e, if equipe == "claude" { &p.claude } else { &p.codex }, &DONNEES) else { return false };
-        let (s, now) = (self.s(), js::maintenant());
+        let e = repondre::Envoi { neuf: false, id, nom: q["nom"].s(), projet: q["projet"].s(), dossier: &dossier, lien: q["lien"].s(), texte, mode: repondre::reprise_codex(&bac, modes::codex(&config)), modele: &choix.modele, effort: &choix.effort, config: &config };
+        let Some(l) = repondre::envoyer(&e, &depart::codex(&CODEX), &DONNEES) else { return false };
+        let s = self.s();
         s.departs.retain(|x| tenir(x).id != id);
         s.departs.push(l);
-        s.retirer("messages", id);
-        if suite { // celle de l'app est traitée : la suite est ici
-            s.geste(id, now, "vu", None);
-            s.table("reprises").insert(id.into(), json!({ "t": now, "id": neuf }));
-        } else {
-            s.retirer("gardees", id);
-            s.retirer("gestes", id);
-        }
+        for t in ["messages", "gardees", "gestes"] { s.retirer(t, id); }
         s.ecrire();
         true
     }
@@ -258,8 +210,8 @@ impl Moteur {
         for (id, m) in self.s().table("messages").clone() {
             if m["rate"].vrai() || agents.iter().any(|a| a.id == id && a.etat == "attend") { continue; } // il te demande quelque chose là-bas : à toi de voir
             let Some(q) = self.joignable(&id, Some(agents)) else { continue };
-            let Some(mode) = self.mode_reponse(&q, Some(agents)).filter(|m| matches!(*m, "direct" | "suite")) else { continue };
-            if !self.envoyer_reponse(&q, m["texte"].s(), &Choix::lire(&m), mode == "suite") { let s = self.s(); s.table("messages")[&id]["rate"] = true.into(); s.ecrire(); }
+            if self.mode_reponse(&q, Some(agents)) != Some("direct") { continue; }
+            if !self.envoyer_reponse(&q, m["texte"].s(), &Choix::lire(&m)) { let s = self.s(); s.table("messages")[&id]["rate"] = true.into(); s.ecrire(); }
         }
     }
 
