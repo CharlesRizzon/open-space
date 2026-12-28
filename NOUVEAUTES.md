@@ -8,6 +8,7 @@ La version la plus récente en haut. Son numéro est celui de l'app.
 - **Plus d'étapes dans la liste des tâches.** La barre au-dessus de l'agent dit où il en est. La liste entière reste dans « Suivre ».
 - **« Nouvelle tâche » va droit au but.** Choisis le projet et l'IA, puis « Ouvrir dans Claude » ou « Garder pour plus tard ». Ta demande s'écrit dans l'app. Codex s'ouvre aussi dans la sienne. Les tâches déjà gardées restent, avec leur texte.
 - **Plus de dictée.** Open Space ne télécharge plus de modèle à l'installation et n'utilise plus le micro. Si tu l'avais, supprime le dossier `%LOCALAPPDATA%\LeBureau\dictee` pour récupérer jusqu'à 2,8 Go.
+- **La zone AFK, seulement pour ceux qui ont fini.** Ceux dont le travail attend une relecture ou ton essai y sont aussi, avec « À relire ». Un agent qui attend autre chose, comme ton accord, reste à son bureau avec un café. « Plus tard » le fait partir tout de suite, et il revient au rappel.
 
 ## 1.4.2 · 28 décembre 2026
 
