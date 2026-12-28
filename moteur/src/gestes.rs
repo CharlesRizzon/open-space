@@ -277,6 +277,40 @@ impl Moteur {
                 if geste == "retour" { self.absent = false; } // les rappels attendent le retour
                 self.organiser(id, geste, valeur, now)
             }
+            "critere" | "motifReprise" | "validerResultat" | "corriger" if !app => {
+                if !motif!(r"^(?:claude|codex|antigravity):[\w-]{1,160}$").test(id) { return false; }
+                match geste {
+                    "critere" => {
+                        let Some(texte) = valeur.as_str().map(str::trim) else { return false };
+                        if js::longueur(texte) > 500 { return false; }
+                        if texte.is_empty() { self.s().retirer("criteres", id); }
+                        else { self.s().table("criteres").insert(id.clone(), texte.into()); }
+                    }
+                    "motifReprise" => {
+                        let Some(motif) = valeur["motif"].as_str() else { return false };
+                        let t = valeur["t"].n();
+                        if t <= 0 || t > now || !matches!(motif, "" | "sans" | "test" | "objectif" | "regression" | "autre") { return false; }
+                        let cle = format!("{}|{id}", archives::semaine::bornes(0, t).de);
+                        if motif.is_empty() { self.s().retirer("reprises", &cle); }
+                        else { self.s().table("reprises").insert(cle, motif.into()); }
+                    }
+                    "corriger" => { // ouvrir sans classer et sans envoyer de message
+                        let Some(q) = self.dernier.taches.iter().find(|q| q["id"] == id.as_str() && q["t"] == valeur["t"] && q["lien"].vrai()) else { return false };
+                        self.ouvrir_lien(&q["lien"].texte());
+                        return true;
+                    }
+                    _ => {
+                        let (t, Some(oui)) = (&valeur["t"], valeur["oui"].as_bool()) else { return false };
+                        if !t.is_i64() || t.n() <= 0 { return false; }
+                        if oui {
+                            if !self.dernier.taches.iter().any(|q| q["id"] == id.as_str() && q["t"] == *t && rendu(q)) { return false; }
+                            self.s().table("validations").insert(id.clone(), t.clone());
+                        } else if self.s().v["validations"][id] == *t { self.s().retirer("validations", id); }
+                        else { return false; }
+                    }
+                }
+                garder(self, true)
+            }
             "montrerMedia" => fiches::montrer_media(id),
             "repondre" => !app && self.repondre(id, valeur),
             "reprendreMessage" => { let ok = !app && self.s().retirer("messages", id); garder(self, ok) }

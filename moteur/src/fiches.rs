@@ -73,14 +73,27 @@ static BILANS: Mutex<Option<HashMap<String, (String, Value)>>> = Mutex::new(None
 // Les lignes repliées du bureau n'ouvrent pas la fiche. Une seule file lit les
 // bilans hors du verrou du moteur, une fois par fin de tour ou nouvel essai.
 type Cle = (String, i64, i64);
-static CONTROLES: LazyLock<Mutex<HashMap<Cle, Option<bool>>>> = LazyLock::new(Default::default);
+#[derive(Default)]
+struct Controle { bloque: bool, resume: String }
+fn controle(b: &Value) -> Controle {
+    let essais = b["essais"].l();
+    let mut mots = vec![];
+    if essais.iter().any(|e| e["etat"] == "echoue") { mots.push("Échec"); }
+    if b["nonLance"].vrai() { mots.push("Aucun test repéré"); }
+    if essais.iter().any(|e| e["avant"].vrai()) { mots.push("À relancer"); }
+    if essais.iter().any(|e| e["etat"] == "inconnu") { mots.push("Résultat inconnu"); }
+    if mots.is_empty() && !essais.is_empty() { mots.push("Contrôles réussis"); }
+    if !b["reste"].l().is_empty() { mots.push("À essayer"); }
+    Controle { bloque: !b["bloque"].l().is_empty(), resume: mots.join(" · ") }
+}
+static CONTROLES: LazyLock<Mutex<HashMap<Cle, Option<Controle>>>> = LazyLock::new(Default::default);
 static A_LIRE: LazyLock<mpsc::Sender<Cle>> = LazyLock::new(|| {
     let (envoi, lecture) = mpsc::channel::<Cle>();
     std::thread::spawn(move || {
         for cle in lecture {
             let b = bilan_de(&cle.0);
             if let Some(resultat) = crate::suivi::tenir(&CONTROLES).get_mut(&cle) {
-                *resultat = Some(!b["bloque"].l().is_empty());
+                *resultat = Some(controle(&b));
             }
         }
     });
@@ -90,7 +103,7 @@ pub fn signaler_blocages(taches: &mut [Value]) {
     let mut controles = crate::suivi::tenir(&CONTROLES);
     let mut presents = std::collections::HashSet::new();
     for q in taches {
-        if q["type"] != "fini" || q["enCours"].vrai() || !matches!(q["equipe"].s(), "claude" | "codex") { continue; }
+        if q["type"] != "fini" || q["enCours"].vrai() { continue; }
         let id = q["id"].texte();
         let dernier = relance::derniere(&id);
         let cle = (id, q["t"].n(), dernier);
@@ -99,7 +112,8 @@ pub fn signaler_blocages(taches: &mut [Value]) {
             let _ = A_LIRE.send(cle);
             None
         });
-        if bloque.unwrap_or_else(|| !bilan::verifications_bloquees(q["texte"].s()).is_empty()) {
+        if let Some(c) = bloque.as_ref().filter(|c| !c.resume.is_empty()) { q["controles"] = c.resume.as_str().into(); }
+        if matches!(q["equipe"].s(), "claude" | "codex") && bloque.as_ref().map(|c| c.bloque).unwrap_or_else(|| !bilan::verifications_bloquees(q["texte"].s()).is_empty()) {
             q["type"] = "question".into();
             q["verification"] = true.into();
             if let Some(m) = q.as_object_mut() { m.shift_remove("attente"); } // elle est « À traiter », pas « En attente »
@@ -111,7 +125,7 @@ pub fn signaler_blocages(taches: &mut [Value]) {
 pub fn bilan_de(id: &str) -> Value {
     let Some(s) = sources(id).filter(|s| !s.journaux.is_empty()) else { return Value::Null };
     let relances = relance::relances(id);
-    let taille = format!("{:?} {} {:?}", s.journaux.iter().map(|j| std::fs::metadata(&j.fichier).map_or(0, |m| m.len())).collect::<Vec<_>>(), relances.len(), relances.last().map(|e| e.t));
+    let taille = format!("{:?} {} {:?}", s.journaux.iter().map(|j| std::fs::metadata(socle::journal::reel(&j.fichier)).map_or(0, |m| m.len())).collect::<Vec<_>>(), relances.len(), relances.last().map(|e| e.t));
     let connu = crate::suivi::tenir(&BILANS).as_ref().and_then(|m| m.get(id)).filter(|v| v.0 == taille).map(|v| v.1.clone());
     let mut b = connu.unwrap_or_else(|| {
         let b = tours_de(id, &s).map_or(Value::Null, |(tours, racines)| bilan::composer(&tours, &racines, relance::relancable));
@@ -156,6 +170,11 @@ pub fn fil_de(id: &str) -> Value {
     if lu.is_none() && vif.is_none() && attente.is_none() { return Value::Null; }
     let mut r = lu.unwrap_or_else(|| json!({ "entrees": [], "avant": false }));
     crate::fil::completer(&mut r, &gestes);
+    let mut m = moteur();
+    let v = &m.s().v;
+    if v["criteres"][id].is_string() { r["critere"] = v["criteres"][id].clone(); }
+    if v["validations"][id].is_i64() { r["validation"] = v["validations"][id].clone(); }
+    drop(m);
     let dernier = |k: &str| r["entrees"].l().iter().rev().filter(|e| e["k"] == k).take(3).map(|e| e["texte"].texte()).collect::<Vec<_>>();
     let ecrit = vif.as_deref().map(socle::js::net).filter(|v| !v.is_empty() && !dernier("dit").iter().any(|d| d == v)).unwrap_or("").to_string();
     let attente = attente.filter(|a| dernier("moi").first().is_none_or(|d| d != socle::js::net(a)));

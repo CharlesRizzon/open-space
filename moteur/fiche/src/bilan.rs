@@ -712,9 +712,11 @@ pub fn composer(tours: &[Tour], racines: &[String], relancable: impl Fn(&[Essai]
     let plusieurs = groupes.iter().map(|g| g.dossier.to_lowercase()).collect::<HashSet<_>>().len() > 1;
     let essais: Vec<Value> = groupes.iter().map(|g| {
         let etat = [Etat::Echoue, Etat::Inconnu].into_iter().find(|s| g.restes.iter().any(|x| x.etat == *s)).unwrap_or(Etat::Reussi);
-        let avant = etat == Etat::Reussi && dernier_code > g.restes.iter().map(|x| x.t).max();
+        // Un test récent sur B ne couvre pas un test périmé sur A.
+        let avant = dernier_code.is_some_and(|t| g.restes.iter().any(|x| x.t > 0 && x.t < t));
+        let apres = dernier_code.is_some_and(|t| t > 0 && g.restes.iter().all(|x| x.t > t));
         let mut o = Map::from_iter([("genre".to_string(), g.genre.into()), ("nom".into(), g.nom.into()), ("etat".into(), etat.nom().into()), ("n".into(), g.n.into())]);
-        if avant { o.insert("avant".into(), true.into()); }
+        if avant { o.insert("avant".into(), true.into()); } else if apres { o.insert("apres".into(), true.into()); }
         if let Some(r) = g.restes.iter().rfind(|x| x.relance) { o.insert("relance".into(), r.t.into()); o.insert("sortie".into(), r.sortie.clone().into()); }
         o.insert("cle".into(), g.cle().into());
         if (etat != Etat::Reussi || avant) && relancable(&g.restes.iter().map(|e| (*e).clone()).collect::<Vec<_>>()) { o.insert("relancable".into(), true.into()); }

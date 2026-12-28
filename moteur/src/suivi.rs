@@ -19,6 +19,10 @@ pub fn habit(t: &str) -> String { if mode_de(t) == "serieux" { format!("data-the
 fn lire_theme(t: &str) -> &str { match t { "pro" => "office", "serieux" => "dark", t if THEMES.contains(&t) => t, _ => "geek" } } // « pro » et « serieux » : les noms d'avant les deux modes
 fn objet(v: &Value) -> Value { if v.is_object() { v.clone() } else { json!({}) } }
 
+/// Seule une fin ou une demande de relecture peut être validée après essai.
+pub fn rendu(q: &Value) -> bool {
+    q["type"] == "fini" && !["enCours", "poste", "accord", "verification", "panne", "geste"].iter().any(|k| q[*k].vrai())
+}
 /// Ce qu'il a dit en rendant la main ; `panne` et `attente` ne sont écrits que s'il y en a une.
 fn dite(e: &Extrait, t: i64) -> Value {
     let mut v = json!({ "type": if e.question { "question" } else { "fini" }, "t": t, "texte": e.texte });
@@ -56,6 +60,7 @@ impl Suivi {
             "accueilVu": !ecrit.is_empty() && j["accueilVu"] != false, "versionVue": if motif!(r"^\d+\.\d+\.\d+$").test(j["versionVue"].s()) { j["versionVue"].s() } else { version }, "debut": if debut != 0 { debut } else { now - 24 * 60 * MIN },
             "notif": j["notif"] != false, "panneau": j["panneau"] != false, "theme": lire_theme(j["theme"].s()), "themes": themes, "son": if SONS.contains(&j["son"].s()) { j["son"].s() } else { "windows" }, "nomSon": j["nomSon"].s(), "chat": if CHATS.contains(&j["chat"].s()) { j["chat"].s() } else { CHATS[0] },
             "gestes": objet(&j["gestes"]), "gardees": objet(&j["gardees"]), "actifs": objet(&j["actifs"]), "relais": relais, "messages": messages, "faites": objet(&j["faites"]),
+            "criteres": objet(&j["criteres"]), "validations": objet(&j["validations"]), "reprises": objet(&j["reprises"]),
         });
         Suivi { v, departs: j["departs"].l().iter().filter_map(depart::Depart::lire).filter(|d| d.equipe == "codex").map(|d| depart::Lien::new(d.into())).collect(), ecrit }
     }

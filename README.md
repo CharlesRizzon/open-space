@@ -65,7 +65,11 @@ Un agent qui attend la fin d'un travail n'a pas terminé : il reste à son burea
 
 ## Bilan de fin de tâche
 
-Sous une carte « À traiter », ou une tâche terminée que tu ouvres d'un clic : les tests, les fichiers changés, et ce que l'agent te laisse à essayer. Un clic sur les fichiers donne la liste, un clic sur l'un d'eux montre ce qui a changé dedans.
+Dès la fin, la ligne résume les contrôles repérés. Clique sur la tâche ou ouvre la fenêtre de l’agent pour lire le bilan. Tu y retrouves ton critère, la compilation, les tests, les fichiers changés et ce que l’agent te laisse à essayer. Clique sur les fichiers pour les voir, puis sur l’un d’eux pour lire les changements.
+
+- **Travail rendu** indique que l’agent a fini. **Valider après essai** enregistre ton propre avis pour cette réponse seulement. Tu peux l’annuler. Ni une lecture, ni un classement, ni la réussite des tests ne valent validation. Une attente de relecture reste visible. Une panne, un blocage ou une question à traiter restent prioritaires.
+- **Demander une correction** te laisse marquer la reprise, avec ou sans motif, puis préparer ta réponse ou ouvrir la conversation dans son app. C’est toi qui envoies. Le motif reste dans Open Space. Tu peux le modifier ou retirer la reprise ici ou dans « Semaine ».
+- Les contrôles en échec, inconnus ou à relancer passent en tête. Si le journal montre du code modifié sans trace de tests, la fiche le signale même si la compilation a réussi. Le journal peut être incomplet.
 
 - « Réussi » demande une preuve dans le journal : le bilan écrit par l'outil de test, ou un code de sortie que rien ne masque. Sinon, « résultat inconnu ». Un essai plus vieux que le dernier changement le dit.
 - « Fais le commit » ou « Réinstalle » ne change rien : la fiche montre alors le dernier message qui a changé des fichiers, et les essais faits depuis.
@@ -96,7 +100,9 @@ Les règles sont en haut de `moteur/fiche/src/relance.rs`.
 
 ## La tâche d'un agent
 
-Un clic sur un personnage, ou sur son nom dans « Où on en est », montre pourquoi il travaille : ta première demande dans cette conversation, et ses étapes s'il tient une liste. Rien d'autre : ses messages, ses commandes et ses fichiers se lisent dans son app. La liste de droite n'a pas de bouton pour ça ; en mode Sérieux, sans personnages, « Suivre » est dans le détail d'une conversation en cours.
+Clique sur le personnage, sur son nom dans « Où on en est » ou sur « Voir la mission » dans le bilan. En mode Sérieux, « Suivre » se trouve dans le détail d’une conversation en cours. La fenêtre garde ta demande de départ et les étapes. Elle montre aussi ta dernière précision distincte trouvée dans la fin du journal, en écartant les simples acquiescements et les commandes de réglage reconnues. Le fil complet reste dans l’app de l’agent.
+
+**Épingler un critère de réussite** garde ce que tu veux vérifier pour cette conversation. Tu peux le modifier ou le retirer. Il reste sur ce PC, dans les données d’Open Space, sans être envoyé à l’agent. À la fin, le bilan apparaît dans la même fenêtre.
 
 - **S'il attend quelque chose de toi**, ou si tu lui réponds, son dernier message s'ajoute dessous. De même pour une panne, une demande d'accord et des cartes de choix.
 - **Répondre à Codex** : « Répondre », en bas, ouvre le champ quand il a fini ou attend quelque chose de toi. Pendant qu'il travaille, la fenêtre ne propose pas de lui écrire. S'il a repris dans son app entre-temps, ta réponse attend qu'il ait fini, puis part toute seule, même si tu fermes Open Space : elle partira au retour. « Reprendre » la remet dans le champ. S'il te demande quelque chose dans son app, elle attend aussi.
@@ -132,7 +138,11 @@ Fenêtre affichée, Open Space demande à chaque dépôt distant ce qu'il a de n
 
 L'onglet « Semaine » : les totaux, le temps des agents jour par jour du lundi au dimanche, puis chaque projet avec ses demandes, ses pannes, ses conversations et tes commits. Au survol d'un jour, le détail par projet. Un clic sur un projet montre ses conversations et ses commits. Les flèches changent de semaine. « Copier » donne le même journal en texte.
 
-- Tout vient de l'index de recherche, sans les sous-agents. Le temps va de ton message à la dernière réponse, et s'additionne quand plusieurs agents travaillent ensemble. Un silence de plus d'une heure compte pour une heure. Il est rangé au jour de la réponse.
+Pendant la lecture des journaux, les chiffres sont provisoires. La vue se met à jour automatiquement, même pour quelques conversations. « Copier » devient disponible une fois la lecture terminée.
+
+- **Reprises** apparaît dans le détail de chaque projet. Une tâche correspond à une conversation du projet active cette semaine-là. Marque une reprise dans la liste ou au moment de demander une correction. Le bilan la rattache à la semaine du rendu examiné. Une même conversation compte au plus une fois dans cette semaine, même après plusieurs corrections. Un simple échange supplémentaire ne compte jamais.
+- Le graphique répartit les reprises marquées, y compris celles sans motif. Un motif précis en tête donne un conseil pour la prochaine tâche. « Voir les reprises » filtre les conversations. Ces annotations locales restent après redémarrage et ne sont pas incluses dans « Copier ».
+- Les conversations viennent de l'index de recherche, sans les sous-agents. Le temps va de ton message à la dernière réponse, et s'additionne quand plusieurs agents travaillent ensemble. Un silence de plus d'une heure compte pour une heure. Il est rangé au jour de la réponse.
 - Les commits sont ceux de ton adresse Git, sur toutes les branches locales.
 
 ## Notifications

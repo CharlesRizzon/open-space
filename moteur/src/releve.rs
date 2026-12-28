@@ -74,6 +74,10 @@ impl Moteur {
                 (q["type"], q["panne"], q["texte"]) = ("question".into(), true.into(), "Ton message n'est pas parti : le dossier de la conversation est introuvable.".into());
                 q["brouillon"] = self.s().v["messages"][&id]["texte"].clone();
             }
+            let v = &self.s().v;
+            if v["criteres"][&id].is_string() { q["critere"] = v["criteres"][&id].clone(); }
+            let cle = format!("{}|{id}", archives::semaine::bornes(0, q["t"].n()).de);
+            if v["reprises"][&cle].is_string() { q["motif"] = v["reprises"][&cle].clone(); }
             q["enCours"] = agents.iter().any(|a| a.etat != "pause" && a.parent.as_ref() == Some(&id)).into(); // ses sous-conversations travaillent encore
         }
         crate::fiches::signaler_blocages(&mut a_faire);
@@ -83,6 +87,7 @@ impl Moteur {
         for q in &mut a_faire {
             if q["type"] != "fini" || q["geste"].vrai() || q["enCours"].vrai() { continue; }
             if q["attente"].vrai() && !annonces::relecture(q["attente"].s()) { q["poste"] = true.into(); }
+            if crate::suivi::rendu(q) && self.s().v["validations"][q["id"].s()] == q["t"] { q["valide"] = true.into(); }
             if !q["parent"].vrai() {
                 q["reste"] = true.into();
                 restent.insert(q["id"].texte());

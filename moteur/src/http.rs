@@ -212,7 +212,18 @@ fn semaine_de(decalage: i64) -> Result<Value, String> {
     let mut m = moteur();
     let noms = a_colorer(m.a_l_ecran().into_iter(), l.iter().map(|p| p.nom.clone()));
     let couleurs = m.colorer(noms.iter().map(|p| p.as_str()), js::maintenant());
-    Ok(json!({ "de": b.de, "a": b.a, "etat": r.etat.json(), "projets": l.iter().map(|p| p.json()).collect::<Vec<_>>(), "couleurs": couleurs }))
+    // Même ensemble et mêmes bornes que les conversations du journal.
+    let mut projets: Vec<_> = l.iter().map(|p| p.json()).collect();
+    let reprises = &m.s().v["reprises"];
+    for p in &mut projets {
+        if let Some(l) = p["conversations"].as_array_mut() {
+            for c in l {
+                let motif = &reprises[format!("{}|{}", b.de, c["id"].s())];
+                if motif.is_string() { c["motif"] = motif.clone(); }
+            }
+        }
+    }
+    Ok(json!({ "de": b.de, "a": b.a, "etat": r.etat.json(), "projets": projets, "couleurs": couleurs }))
 }
 
 #[cfg(test)]
