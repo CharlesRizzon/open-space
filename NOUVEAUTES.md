@@ -2,6 +2,19 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
+## 1.4.0 · 28 décembre 2026
+
+Tu vois où en est chaque projet, et tu réponds aux choix de tes agents d'ici.
+
+- **Où on en est.** Un nouvel onglet donne une ligne par projet et un trait par tâche : finie, en cours, à toi, en panne ou en attente. Les projets où l'on t'attend sont en haut. Ce qui est fini y reste sept jours.
+- **Les étapes de Claude.** Sa carte dit à quelle étape il en est, et la liste entière quand tu la choisis.
+- **Choisir en cartes.** Quand un agent te propose des choix, ils s'affichent en cartes, avec leurs explications. Un agent lancé d'ici reçoit ta réponse directement. Sinon, Open Space la prépare, à coller dans son app.
+- **« En attente ».** Un agent qui s'arrête en écrivant qu'il attend ton retour, une relecture ou une autre conversation ne passe plus pour terminé.
+- **Le mode de ton app.** Un agent lancé d'ici prend le mode choisi dans Claude ou Codex. En automatique, il ne te demande plus chaque accord. **En accès complet, il n'a plus de limite ici non plus :** vérifie ce réglage dans tes apps. Ses droits s'affichent dans « Nouvelle tâche » et dans sa conversation.
+- **Vérification bloquée.** Si un agent n'a pas pu lancer un contrôle, sa tâche va dans « À traiter », avec la raison.
+- **Projet en retard.** Si la copie du projet n'a pas les derniers commits, tu choisis le dossier de départ avant de lancer l'agent.
+- **Corrections.** « Relancer » part du bon dossier. Les tests lancés en arrière-plan ont leur résultat. Une tâche finie ne se perd plus quand son agent se ferme aussitôt. « Arrêter » ne peut plus toucher un autre programme. Une action refusée s'affiche au lieu de « Traité ». Un clic sur une notification ouvre toujours quelque chose, et Entrée dans la recherche n'ouvre plus un ancien résultat.
+
 ## 1.3.0 · 27 décembre 2026
 
 Tes agents se parlent, et ça se voit.
