@@ -21,9 +21,22 @@ App Windows qui montre les agents Claude, Codex et Antigravity au travail. Un mo
 - Fermer l'app installée arrête les agents Codex lancés d'ici.
 - Plusieurs agents travaillent souvent ici en même temps, chacun dans `.claude/worktrees/`. Regarde `git status` et les derniers commits avant de modifier : `main` a pu bouger.
 
+## Commiter, fusionner, envoyer
+
+Charles autorise en permanence ce qui suit : fais-le sans demander, sauf s'il dit le contraire. Publier une version n'en fait pas partie.
+
+1. Avant de modifier un fichier, crée ta branche dans son dossier, depuis `main` : `git worktree add -b ma-tache .claude/worktrees/ma-tache main`. Ne modifie rien dans le dossier principal : il reste sur `main` et sert à fusionner et à publier.
+2. Quand le travail est fini, commite seulement tes fichiers.
+3. Fusionne `main` dans ta branche, puis lance les essais qui couvrent ton changement. Un changement de texte seul n'en demande pas.
+4. Depuis le dossier principal : `git merge --ff-only ma-tache`, puis `git push origin main`. Si `main` a bougé entre-temps, reprends à l'étape 3.
+5. Arrête ce que tu as lancé depuis ton dossier, puis supprime-le avec ta branche : `git worktree remove .claude/worktrees/ma-tache`, puis `git branch -d ma-tache`. Si Git refuse, ne force pas.
+6. Dis à Charles, en une ligne, ce qui est envoyé.
+
+Arrête-toi et explique si un essai échoue, si un conflit demande un choix, ou si des changements non commités du dossier principal bloquent la fusion. Ils sont à un autre agent : ne les commite pas, ne les range pas, ne les efface pas. Jamais de `push --force` sur `main`.
+
 ## Quand tu changes quelque chose
 
 - Noms, commentaires et textes en français. Ce que lit l'utilisateur reste court, sans jargon.
 - Mets à jour la section du `README.md` qui décrit ce que tu changes.
 - `NOUVEAUTES.md` retient aussi ce qui a été retiré exprès : regarde-le avant de proposer une fonction. Son premier titre donne le numéro de version, donc n'y ajoute une version que pour publier.
-- Publier : « Publier une version », dans le `README.md`, et seulement si l'utilisateur le demande.
+- Publier : seulement quand Charles le demande (« publie »). Suis « Publier une version », dans le `README.md`. Les notes regroupent tout ce qui a changé depuis la dernière version. Des corrections seules : 1.4.5 devient 1.4.6. Au moins une nouveauté : 1.5.0.
