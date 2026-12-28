@@ -58,6 +58,7 @@ test('le moteur distingue fin, interruption, erreur et arrêt brutal', { timeout
   for (const [id, s] of [['sans-boutons', 50], ['vieux-boutons', 50], ['bientot', 0]]) { ecrire(journal(id), [moi('Vas-y', 60), dit('Je publie ?', s, 'end_turn', { uuid: id })]); session(id, vivant(), 'idle'); } boite('vieux-boutons', 'Avant ?', 'autre');
   const cloture = (id, input, rendu = 'Shown in the next-step box.') => { const o = outil(55); o.message.content[0] = { type: 'tool_use', id: 'w', name: 'mcp__ccd_turn__wrap_up', input }; ecrire(journal(id), [moi('Vas-y', 60), o, { type: 'user', timestamp: h(54), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'w', content: [{ type: 'text', text: rendu }] }] } }, dit('Tout est prêt.', 50)]); session(id, vivant(), 'idle'); }, choix = [{ label: 'Oui' }];
   cloture('bilan-carte', { recap: 'Prêt.', ask: 'Je lance ?', actions: choix }); cloture('bilan-seul', { recap: 'Prêt.' }); cloture('bilan-archive', { recap: 'Prêt.', ask: "J'archive ?", actions: [{ action: 'archive' }] }); cloture('bilan-refuse', { recap: 'Prêt.', ask: 'Je lance ?', actions: choix }, 'Not shown: x');
+  ecrire(journal('relecture'), [moi('Vas-y', 60), dit("C'est poussé.\n\nLa PR est en attente de relecture.", 50)]); session('relecture', vivant(), 'idle');
   ecrire(journal('fini-vieux'), [moi('Vas-y', 1300), dit('Tout est fait.', 1200)]); session('fini-vieux', vivant(), 'idle');
   // arrêtés sur l'utilisateur : une question, un plan, et une commande qui attend son accord
   for (const [id, nom] of [['pose', 'AskUserQuestion'], ['planifie', 'ExitPlanMode'], ['demande', 'Bash']]) { const o = outil(30); o.message.content[0].name = nom; ecrire(journal(id), [moi('Vas-y', 60), o]); session(id, vivant(), 'waiting'); }
@@ -91,8 +92,10 @@ test('le moteur distingue fin, interruption, erreur et arrêt brutal', { timeout
   assert.ok(await jusque(async () => (await tache('bientot'))?.texte === 'Je publie donc ?', 10), 'ses boutons arrivent');
   // sans boutons, il attend quand même : « En attente », pas « C'est fait ». L'ouvrir ne le retire pas ; sa réponse suivante met le statut à jour
   assert.deepEqual([T('sans-boutons').attente, T('cx-fini').attente], ['Je publie ?', undefined]);
+  // bloqué sur autre chose qu'une relecture, il reste à son poste ; fini, ou en attente de relecture, il va en zone AFK
+  assert.deepEqual(['sans-boutons', 'relecture', 'fini-vieux', 'question'].map(n => [T(n).poste, T(n).reste]), [[true, true], [undefined, true], [undefined, true], [undefined, undefined]]);
   await geste('claude:sans-boutons', 'ouvrir'); assert.equal((await tache('sans-boutons'))?.attente, 'Je publie ?', 'ouvert, il attend toujours');
-  fs.appendFileSync(journal('sans-boutons'), [moi('Oui', 0), dit('Publié.', 0)].map(x => JSON.stringify(x) + '\n').join('')); assert.ok(await jusque(async () => { const q = await tache('sans-boutons'); return q?.texte === 'Publié.' && !q.attente; }, 10), 'il a répondu : fait');
+  fs.appendFileSync(journal('sans-boutons'), [moi('Oui', 0), dit('Publié.', 0)].map(x => JSON.stringify(x) + '\n').join('')); assert.ok(await jusque(async () => { const q = await tache('sans-boutons'); return q?.texte === 'Publié.' && !q.attente && !q.poste; }, 10), 'il a répondu : fait');
   for (const n of ['sans-boutons', 'vieux-boutons', 'bilan-seul', 'bilan-archive', 'bilan-refuse']) await geste('claude:' + n, 'vu'); r = await releve(); // la zone AFK n'a que neuf places
   assert.deepEqual(['pose', 'planifie', 'demande', 'refuse'].map(n => { const a = r.agents.find(x => x.nom === n); return [a.etat, a.demande, n === 'refuse' ? '' : a.action]; }), [['attend', 'question', 'Te pose une question'], ['attend', 'plan', 'Attend ta validation du plan'], ['attend', 'accord', 'Attend ton accord'], ['travail', undefined, '']]);
   assert.ok(codexVu, 'Codex lu'); assert.equal(T('cx-fini').type, 'fini'); assert.equal(T('cx-interrompu'), undefined); assert.equal(T('cx-coupe').coupe, true); assert.match(T('cx-muet').texte, /Aucun signe/);
@@ -105,7 +108,7 @@ test('le moteur distingue fin, interruption, erreur et arrêt brutal', { timeout
   const lire = async u => (await fetch(`http://localhost:${port}${u}`)).json(), bilan = await lire('/api/bilan?id=claude:duo-un'); assert.deepEqual([bilan.total, bilan.fichiers[0].sorte, bilan.nonLance], [1, 'modifie', true]); assert.equal(await lire('/api/bilan?id=claude:inconnu'), null); assert.ok(Array.isArray((await lire('/api/semaine')).projets));
   assert.deepEqual((({ demande, texte }) => [demande, texte])(await lire('/api/lire?id=claude:question')), ['Vas-y', 'Je publie ?']); assert.deepEqual((await lire('/api/lire?id=claude:question')).questions.map(q => [q.question, q.choix.map(c => c.nom)]), [['Je publie la version ?', ['Oui', 'Non']]], "les boutons dessinés par l'app"); assert.equal((await lire('/api/fil?id=claude:question')).questions.length, 1); assert.equal((await lire('/api/lire?id=codex:cx-fini')).texte, 'Je regarde les fichiers.'); for (const id of ['claude:inconnu', '', 'claude:../x']) assert.equal(await lire('/api/lire?id=' + id), null);
   // fini : il reste en zone AFK jusqu'au geste, même longtemps après ; une question n'y va pas
-  const la = r => r.agents.some(x => x.nom === 'fini-vieux'); assert.equal(T('fini-vieux').salon, true); assert.ok(la(r)); assert.equal(T('question').salon, undefined);
+  const la = r => r.agents.some(x => x.nom === 'fini-vieux'); assert.ok(la(r));
   assert.ok(!la(await geste('claude:fini-vieux', 'vu')), 'traité : il part'); assert.ok(la(await geste('claude:fini-vieux', 'annuler')), 'annulé : il revient');
   const lieu = id => r.agents.find(x => x.id === 'claude:' + id).projet; assert.equal(lieu('generale'), 'Hors projet');
   if (!/\\Temp\\/i.test(ici)) { assert.notEqual(lieu('ailleurs'), 'Hors projet'); assert.equal(lieu('aide'), lieu('ailleurs')); assert.equal(lieu('fille'), lieu('ailleurs')); } // le dossier temporaire n'est jamais un projet
@@ -119,7 +122,7 @@ test('le moteur distingue fin, interruption, erreur et arrêt brutal', { timeout
   ecrire(journal('ferme'), [moi('Vas-y', 60), outil(50), dit('Tout est fait.', 0)]); d.kill(); c.kill();
   const p = await jusque(() => tache('plante')); assert.equal(p.coupe, true); assert.ok(await jusque(() => annonce('plante'), 20)); assert.equal(await tache('ferme'), undefined);
   // « Plus tard » : retirée, puis de retour à l'heure, avec une notification
-  const id = 'claude:question', l = await geste(id, 'tard', Date.now() + 8000); const mise = l.taches.find(t => t.id === id); assert.equal(mise.geste, 'tard'); assert.ok(mise.rappel);
+  const id = 'claude:question', l = await geste(id, 'tard', Date.now() + 8000); const mise = l.taches.find(t => t.id === id); assert.equal(mise.geste, 'tard'); assert.ok(mise.rappel); assert.ok(!l.agents.some(a => a.id === id), 'mis de côté : il quitte le bureau');
   assert.match((await jusque(() => annonce('question'), 40)).texte, /mis de côté/); assert.equal((await tache('question')).geste, '');
   // PC redémarré : l'agent au travail au moment de la coupure est signalé à la réouverture
   const f = vivant(); ecrire(journal('coupure'), [moi('Vas-y', 60), outil(40)]); session('coupure', f, 'busy'); await jusque(async () => (await releve()).agents.some(x => x.nom === 'coupure')); await dormir(1500);

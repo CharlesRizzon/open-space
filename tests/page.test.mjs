@@ -31,6 +31,9 @@ test("chaque blocage a sa pose, et l'attente se voit après 10 puis 30 minutes",
   const agents = [{ id: 'a', etat: 'attend', demande: 'accord' }, { id: 'b', etat: 'attend' }, ...'cdef'.split('').map(id => ({ id, etat: 'pause' }))], q = (id, x) => ({ id, type: 'question', t: 1, ...x });
   const signal = Object.fromEntries(aLeurPoste(agents, [q('c', { panne: true }), q('d', { panne: true, coupe: true }), q('e', { accord: {} }), q('f'), q('partie', { panne: true })]).map(x => [x.id, x.signal]));
   assert.deepEqual(signal, { a: 'accord', b: 'question', c: 'panne', d: 'coupe', e: 'accord', f: 'question', partie: 'panne' });
+  // en zone AFK : ceux qui ont fini, et ceux dont le travail attend une relecture. Les autres gardent leur poste
+  const p = (id, x) => ({ id, type: 'fini', t: 1, ...x }), lieux = aLeurPoste([...['fini', 'relu', 'bloque', 'muet', 'chef'].map(id => ({ id, etat: 'pause', action: 'En pause' })), { id: 'aide', chef: 'chef', etat: 'travail', action: '' }, { id: 'relaye', etat: 'pause', relais: 'pret' }], [p('fini'), p('relu', { attente: 'En attente de relecture.' }), p('bloque', { attente: 'Je publie ?', poste: true }), p('chef', { enCours: true }), p('ferme', { reste: true }), p('ferme-bloque', { reste: true, poste: true, attente: 'Je publie ?' }), p('ancien', { attente: 'Je publie ?', poste: true })]);
+  assert.equal(lieux.filter(a => a.etat === 'pause').map(a => a.id).join(), 'fini,relu,relaye,ferme'); assert.equal(lieux.filter(a => a.genre === 'cafe').map(a => a.id + ' : ' + a.action).join(), 'bloque : En attente,muet : En pause,chef : Attend son équipe,ferme-bloque : En attente'); assert.ok(!lieux.some(a => a.id === 'ancien'));
 });
 
 // La mise en forme de la page, avec de faux éléments : ce qu'on teste est l'arbre produit.

@@ -38,6 +38,11 @@ fn sans_boutons_il_peut_quand_meme_attendre_quelque_chose() {
     assert_eq!(extrait("Fait.\n\nJe publie ?", false, Some("Je publie ?")).attente, None, "sa carte le dit déjà");
 }
 #[test]
+fn une_relecture_n_est_pas_une_autre_attente() {
+    for x in ["PR : en attente de relecture.", "J'attends la relecture de l'autre conversation avant de publier.", "J'attends ta review.", "La PR attend.", "Il reste ton essai.", "À toi de tester.", "Dis-moi si la vitesse te convient.", "Tu veux tester ?", "Peux-tu relire la PR ?", "I'm waiting for your review."] { assert!(relecture(x), "{x}"); }
+    for x in ["Je publie ?", "Je lance la relecture ?", "Veux-tu que j'envoie la branche et que je la fusionne dans main ?", "J’attends ton accord avant de supprimer.", "J'attends la réponse de l'autre session.", "La PR attend ton feu vert.", "Il me manque ton accord pour lancer la review.", "À toi de choisir.", "Regarde si elle attend encore ton choix.", "Dis-le-moi à ce moment-là : je réglerai les conflits."] { assert!(!relecture(x), "{x}"); }
+}
+#[test]
 fn une_reponse_qui_finit_par_une_question_attend_les_boutons_de_l_app() {
     for x in ["Fait.\n\nJe publie ?", "Fait. **Je publie ?**", "Tu gardes « A » ou « B » ?\n\n```\nx\n```"] { assert!(finit_par_question(x), "{x}"); }
     for x in ["Je publie ?\n\nSinon, tout est prêt.", "Fait.", ""] { assert!(!finit_par_question(x), "{x}"); }
