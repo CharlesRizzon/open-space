@@ -10,8 +10,8 @@
   function rassembler() { // une ligne par conversation ou par note, d'après ce que la page sait déjà
     const l = [], pris = new Set(), mettre = x => { l.push(x); pris.add(x.id); }, ilya = t => { const a = passe(heure() - t); return a === "à l'instant" ? a : `il y a ${a}`; };
     for (const q of lesTaches) {
-      const etat = q.geste === 'tard' ? 'attente' : q.type === 'question' ? q.panne ? 'panne' : 'question' : q.enCours ? 'cours' : 'fini';
-      mettre({ id: q.id, etat, nom: q.nom, projet: q.projet, t: q.t, texte: aToi({ etat }) ? (q.texte || '').replace(/\s+/g, ' ') : '', bouton: aToi({ etat }) ? gestesDe(q).find(([g]) => g === 'lire')[1] : '', quand: etat === 'attente' ? q.rappel ? 'Revient ' + retourA(q.rappel) : 'Plus tard' : etat === 'fini' ? ilya(q.t) : '', geste: 'lire' });
+      const etat = q.geste === 'tard' ? 'attente' : q.type === 'question' ? q.panne ? 'panne' : 'question' : q.enCours ? 'cours' : q.attente ? 'attente' : 'fini';
+      mettre({ id: q.id, etat, nom: q.nom, projet: q.projet, t: q.t, texte: aToi({ etat }) ? (q.texte || '').replace(/\s+/g, ' ') : '', bouton: aToi({ etat }) ? gestesDe(q).find(([g]) => g === 'lire')[1] : '', quand: etat === 'attente' ? q.geste !== 'tard' ? 'En attente' : q.rappel ? 'Revient ' + retourA(q.rappel) : 'Plus tard' : etat === 'fini' ? ilya(q.t) : '', geste: 'lire' });
     }
     const finies = new Set(faites.map(f => f.id));
     for (const a of derniers) {

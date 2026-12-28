@@ -110,7 +110,7 @@ impl Moteur {
 
     // ---------- Notifications ----------
     fn conseil(&mut self, q: &Value) -> String {
-        if q["type"] == "fini" { // la suite s'ouvre dans une conversation neuve : le conseil d'en changer est déjà suivi
+        if q["type"] == "fini" && !q["attente"].vrai() { // la suite s'ouvre dans une conversation neuve : le conseil d'en changer est déjà suivi
             let etats = self.dernier.etats();
             if let Some(n) = travail::suivante(&self.s().v, q["projet"].s(), &etats) { return format!("\nEnsuite : {}", court(n["texte"].s(), 80)); }
         }

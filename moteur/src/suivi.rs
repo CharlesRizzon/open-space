@@ -19,10 +19,11 @@ pub fn habit(t: &str) -> String { if mode_de(t) == "serieux" { format!("data-the
 fn lire_theme(t: &str) -> &str { match t { "pro" => "office", "serieux" => "dark", t if THEMES.contains(&t) => t, _ => "geek" } } // « pro » et « serieux » : les noms d'avant les deux modes
 fn objet(v: &Value) -> Value { if v.is_object() { v.clone() } else { json!({}) } }
 
-/// Ce qu'il a dit en rendant la main ; `panne` n'est écrit que s'il y en a une.
+/// Ce qu'il a dit en rendant la main ; `panne` et `attente` ne sont écrits que s'il y en a une.
 fn dite(e: &Extrait, t: i64) -> Value {
     let mut v = json!({ "type": if e.question { "question" } else { "fini" }, "t": t, "texte": e.texte });
     if e.panne { v["panne"] = true.into(); }
+    if let Some(a) = &e.attente { v["attente"] = a.as_str().into(); }
     v
 }
 /// Une tâche qui t'attend dit où elle en est. `milieu` : il s'est arrêté en plein tour. Sinon, sa dernière étape est finie : l'app ne la coche qu'après lui.

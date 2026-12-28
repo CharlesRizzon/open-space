@@ -14,10 +14,19 @@ pub fn court(s: &str, n: usize) -> String {
 // Un agent te demande quelque chose quand son app te montre une carte à boutons (`carte`, voir cartes.rs), et seulement là. Une question restée dans le texte ne compte pas : la tâche est finie.
 const PANNE: &str = r"^(?:API Error|You['’]ve (?:hit|reached) your|Claude (?:AI )?usage limit|Prompt is too long|Credit balance|Invalid API key|Please run \/login)";
 
+// Sans boutons, il peut quand même attendre : ton retour, une autre conversation, une relecture. Il ne passe pas dans « À traiter », mais il n'est pas « fait » non plus.
+// On regarde ses deux derniers paragraphes, phrase par phrase.
+const ATTENTE: &str = r"\bj['’]attend(?:s|rai)\b|\battend(?:ent)? (?:(?:toujours|encore|maintenant) )?(?:ton|ta|tes|que tu)\b|\b(?:l['’](?:installation|envoi|essai)|la (?:suite|fusion|publication|pr|pull request)|le (?:commit|déploiement)) attend\b|\ben attente (?:de|d['’]|du|des|que)\b|\b(?:dis|préviens)(?:-le)?[- ]moi\b|(?<!\p{L})à toi de\b|\bil reste (?:donc )?(?:ton|ta) (?:essai|test|réponse|avis|accord|validation)|\b(?:avant|donnes?|jusqu['’]à|besoin de|il me faut|il me manque|donne-moi|donner|demande) (?:ton|ta) (?:avis|accord|feu vert|réponse|décision|choix|validation|signal|retour|go|oui)\b|\b(?:ton|ta) (?:avis|accord|feu vert|réponse|décision|choix|validation)\b[^.]*\b(?:reste|manque|attend)|\bj['’]ai besoin (?:de toi|que tu)|\b(?:reste|restent) à (?:valider|confirmer|choisir) (?:avec|par) toi|^(?:choisis|confirme|valide|réponds)\b|\blet me know\b|\b(?:i['’]?m|i am|still|currently) waiting (?:for|on)\b|\bwaiting (?:for|on) (?:you|your)|\bneeds? your (?:approval|decision|input|review)";
+// « Sans ton accord » est le plus souvent une règle ou un rappel : « rien n'est installé sans ton accord ». Il n'attend quelque chose qu'en tête de phrase, ou dans « je ne publie pas sans ton accord ». « Avec ton accord, j'ai publié » : c'est fait.
+const ACCORD: &str = r"^sans (?:ton|ta) |^(?!.*\bai\b).*(?:\bje n(?:e |['’]).*\bsans|\b(?:avec|sur)) (?:ton|ta) (?:avis|accord|feu vert|réponse|décision|choix|validation|signal|go|oui)\b";
+const FACULTATIF: &str = r"^(?:si|s['’]ils?|quand|dès que|lorsque|if|when)\b|\b(?:aucune?|rien|plus|sans)\b.*\ben attente\b"; // « Si ça te plaît, dis-le-moi » n'oblige à rien
+const SUITE: &str = r"^(?:quand|dès que|lorsque|une fois)\b.*\b(?:dis|préviens)(?:-le)?[- ]moi\b.*\bje\b.*\p{L}rai\b"; // « Quand elle aura fini, dis-le-moi et je fusionnerai » : il lui reste du travail
+
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Extrait {
     pub question: bool,
     pub panne: bool,
+    pub attente: Option<String>, // terminé, mais il attend quelque chose : la phrase qui le dit
     pub texte: String,
 }
 fn paragraphes(texte: &str) -> Vec<String> {
@@ -34,7 +43,15 @@ pub fn extrait(texte: &str, panne: bool, carte: Option<&str>) -> Extrait {
     let premier = p.first().map_or("", |s| s);
     let panne = panne || motif!(PANNE, "i").test(premier);
     let texte = if panne && premier.is_empty() { "Claude a renvoyé une erreur." } else if panne { premier } else { carte.unwrap_or(premier) };
-    Extrait { question: panne || carte.is_some(), panne, texte: court(texte, 220) }
+    let question = panne || carte.is_some();
+    Extrait { question, panne, attente: if question { None } else { attente(&p) }, texte: court(texte, 220) }
+}
+fn attente(paragraphes: &[String]) -> Option<String> {
+    paragraphes.iter().rev().take(2).flat_map(|p| motif!(r"\n|(?<=[.!?…])\s+(?![\s»”])").coupe(p)).find(|s| {
+        let nu = motif!("«[^»]*»|\"[^\"]*\"|“[^”]*”").remplace(s, |_| String::new());
+        let nu = net(&nu);
+        nu.ends_with('?') || motif!(SUITE, "iu").test(nu) || (motif!(ATTENTE, "iu").test(nu) || motif!(ACCORD, "iu").test(nu)) && !motif!(FACULTATIF, "iu").test(nu)
+    }).map(|s| court(s, 220))
 }
 /// L'app Claude dessine ses boutons sous une réponse qui finit par une question, quelques secondes après elle.
 pub fn finit_par_question(texte: &str) -> bool { paragraphes(texte).last().is_some_and(|p| motif!(r"\?[\s»”\x22)]*$").test(p)) }
@@ -115,5 +132,6 @@ pub fn phrase(q: &Value, sorte: Sorte, now: i64) -> String {
     if sorte == Sorte::Rappel { return format!("T'attend depuis {} : {texte}", depuis(now - q["t"].n())); }
     if q["coupe"].vrai() { return texte.into(); }
     if q["verification"].vrai() { return format!("Vérification bloquée · {texte}"); }
+    if q["attente"].vrai() { return format!("En attente : {}", q["attente"].s()); }
     format!("{} : {texte}", if q["panne"].vrai() { "En panne" } else if q["type"] == "question" { "Te demande" } else { "C'est fait" })
 }

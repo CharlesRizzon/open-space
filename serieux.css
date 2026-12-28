@@ -84,7 +84,7 @@
 
 /* Une ligne : l'état, le nom, le projet, l'activité, les mesures, la durée. Ses boutons viennent au survol, par-dessus la fin de la ligne */
 .x-icone{--etat:var(--doux);display:grid;place-items:center;flex:none;width:18px;height:18px;color:var(--etat)}.x-icone svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.e-question{--etat:var(--alerte-texte)}.e-panne{--etat:var(--texte-n2)}.e-cours{--etat:var(--inter-on)}.e-fini{--etat:var(--fini)}.x-icone.e-cours svg{width:15px;height:15px;fill:currentColor}
+.e-question{--etat:var(--alerte-texte)}.e-panne{--etat:var(--texte-n2)}.e-cours{--etat:var(--inter-on)}.e-attente{--etat:var(--alerte-texte)}.e-fini{--etat:var(--fini)}.x-icone.e-cours svg{width:15px;height:15px;fill:currentColor}
 .x-conv{display:contents}.x-info{display:flex;align-items:center;min-width:0;font-size:12.5px;line-height:18px;color:var(--doux);white-space:nowrap}.x-info>span+span::before{content:"·";margin:0 6px}.x-info .proj{overflow:hidden;text-overflow:ellipsis}.x-info>:not(.proj){flex:none}
 .x-longue{color:var(--texte-n1)}.x-longue.n2{color:var(--texte-n2)}.x-panne,.x-rappel{margin-right:8px;font-weight:600}.x-panne{color:var(--texte-n2)}.x-log:not(:empty){color:var(--doux)}.act span:not(:empty)+.x-log:not(:empty)::before{content:" · "}
 .x-mesure{display:contents}.x-avance{grid-column:5;display:flex;align-items:center;gap:8px;color:var(--texte2);font-size:13px}.x-charge{grid-column:6;color:var(--doux);font-size:13px;white-space:nowrap}.x-charge.premier{color:var(--texte-n1)}

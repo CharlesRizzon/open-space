@@ -102,6 +102,7 @@ pub fn signaler_blocages(taches: &mut [Value]) {
         if bloque.unwrap_or_else(|| !bilan::verifications_bloquees(q["texte"].s()).is_empty()) {
             q["type"] = "question".into();
             q["verification"] = true.into();
+            if let Some(m) = q.as_object_mut() { m.shift_remove("attente"); } // elle est « À traiter », pas « En attente »
         }
     }
     controles.retain(|c, _| presents.contains(c));
@@ -176,4 +177,17 @@ pub fn medias_de(id: &str) -> Value { sources(id).map_or_else(|| json!({ "medias
 pub fn montrer_media(cle: &str) -> bool {
     let f = medias::chemin_de(cle);
     !f.is_empty() && !f.contains('"') && Path::new(&f).exists() && std::process::Command::new("explorer.exe").raw_arg(format!("/select,\"{f}\"")).spawn().is_ok()
+}
+
+#[cfg(test)]
+mod essais {
+    use super::*;
+    #[test]
+    fn une_verification_bloquee_n_est_plus_en_attente() {
+        let tache = |texte: &str| json!({ "id": "claude:essai-bloque-en-attente", "equipe": "claude", "type": "fini", "t": 1, "texte": texte, "attente": "J'attends ton accord." });
+        let mut l = [tache("Tests non exécutés"), json!({ "id": "claude:essai-libre-en-attente", "equipe": "claude", "type": "fini", "t": 1, "texte": "Tout passe.", "attente": "J'attends ton accord." })];
+        signaler_blocages(&mut l);
+        assert_eq!((&l[0]["type"], &l[0]["verification"], l[0].get("attente")), (&json!("question"), &json!(true), None));
+        assert_eq!((&l[1]["type"], &l[1]["attente"]), (&json!("fini"), &json!("J'attends ton accord.")));
+    }
 }

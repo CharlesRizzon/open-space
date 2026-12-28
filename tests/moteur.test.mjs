@@ -85,6 +85,10 @@ test('le moteur distingue fin, interruption, erreur et arrêt brutal', { timeout
   for (const [n, texte] of [['bilan-carte', 'Je lance ?'], ['cx-carte', 'Carte c1 ?'], ['cx-carte-fin', 'Carte c1 ?']]) assert.deepEqual([T(n).type, T(n).texte], ['question', texte], n);
   assert.equal(r.agents.find(x => x.nom === 'cx-carte').etat, 'attend'); assert.equal(T('bientot'), undefined, "on laisse à l'app le temps de dessiner ses boutons"); boite('bientot', 'Je publie donc ?');
   assert.ok(await jusque(async () => (await tache('bientot'))?.texte === 'Je publie donc ?', 10), 'ses boutons arrivent');
+  // sans boutons, il attend quand même : « En attente », pas « C'est fait ». L'ouvrir ne le retire pas ; sa réponse suivante met le statut à jour
+  assert.deepEqual([T('sans-boutons').attente, T('cx-fini').attente], ['Je publie ?', undefined]);
+  await geste('claude:sans-boutons', 'ouvrir'); assert.equal((await tache('sans-boutons'))?.attente, 'Je publie ?', 'ouvert, il attend toujours');
+  fs.appendFileSync(journal('sans-boutons'), [moi('Oui', 0), dit('Publié.', 0)].map(x => JSON.stringify(x) + '\n').join('')); assert.ok(await jusque(async () => { const q = await tache('sans-boutons'); return q?.texte === 'Publié.' && !q.attente; }, 10), 'il a répondu : fait');
   for (const n of ['sans-boutons', 'vieux-boutons', 'bilan-seul', 'bilan-archive', 'bilan-refuse']) await geste('claude:' + n, 'vu'); r = await releve(); // la zone AFK n'a que neuf places
   assert.deepEqual(['pose', 'planifie', 'demande', 'refuse'].map(n => { const a = r.agents.find(x => x.nom === n); return [a.etat, a.demande, n === 'refuse' ? '' : a.action]; }), [['attend', 'question', 'Te pose une question'], ['attend', 'plan', 'Attend ta validation du plan'], ['attend', 'accord', 'Attend ton accord'], ['travail', undefined, '']]);
   assert.ok(codexVu, 'Codex lu'); assert.equal(T('cx-fini').type, 'fini'); assert.equal(T('cx-interrompu'), undefined); assert.equal(T('cx-coupe').coupe, true); assert.match(T('cx-muet').texte, /Aucun signe/);

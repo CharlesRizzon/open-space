@@ -284,8 +284,8 @@ impl Moteur {
         if geste == "ouvrir" {
             if !q["lien"].vrai() { return false; }
             self.ouvrir_lien(q["lien"].s());
-            // une question reste là tant que tu n'as pas répondu, et une conversation tant que les siennes travaillent
-            if q["type"] == "fini" && !self.dernier.taches.iter().any(|x| x["id"] == id && x["enCours"].vrai()) { self.s().geste(id, now, "vu", None); }
+            // une question ou une attente reste là tant que tu n'as pas répondu, et une conversation tant que les siennes travaillent
+            if q["type"] == "fini" && !q["attente"].vrai() && !self.dernier.taches.iter().any(|x| x["id"] == id && x["enCours"].vrai()) { self.s().geste(id, now, "vu", None); }
         } else {
             // Ranger une conversation range aussi ce que ses sous-conversations avaient dit avant elle : elle en a déjà rendu compte.
             let gardees = self.s().table("gardees").clone();

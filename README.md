@@ -41,7 +41,9 @@ Dans **Nouvelle tâche**, déplie les droits pour voir les limites de chaque age
 
 Pour les nouveaux départs de Claude et Codex, le moteur compare le dépôt du projet à la branche principale connue localement, sans contacter Git. S’il manque des commits, choisis explicitement le dossier de départ. Le menu propose la copie courante et les copies Git imbriquées à la révision principale. Leurs éventuelles modifications locales sont conservées. Pour une copie externe, ajoute son dossier comme projet. Une réponse dans un fil existant reste dans son dossier d’origine.
 
-« À traiter », la pastille et « Rien ne t'attend » tiennent compte des cartes à boutons, des accords, des pannes et des vérifications bloquées. Les autres tâches vont dans « Terminé » et disparaissent au bout d’un jour. Un simple point d’interrogation en fin de message ne suffit pas à déclencher une alerte.
+« À traiter », la pastille et « Rien ne t'attend » tiennent compte des cartes à boutons, des accords, des pannes et des vérifications bloquées. Les autres tâches vont dans « Terminé » ou « En attente », et disparaissent au bout d’un jour. Un simple point d’interrogation en fin de message ne suffit pas à déclencher une alerte.
+
+« En attente » est entre les deux : l'agent s'est arrêté sans boutons, mais la fin de son message dit qu'il attend ton retour, une relecture ou une autre conversation (`ATTENTE`, dans `moteur/socle/src/annonces.rs`). En zone AFK, sa bulle dit « En attente » au lieu de « C'est fait ». Il ne sonne pas et n'est pas compté dans « À traiter ». Le statut suit son dernier message : il change dès que l'agent reprend, et « Ouvrir » ne le retire pas.
 
 Les cartes reconnues (`moteur/socle/src/cartes.rs`) :
 
@@ -50,7 +52,7 @@ Les cartes reconnues (`moteur/socle/src/cartes.rs`) :
 
 Un agent traité (« Fait », « Retirer », ou « Ouvrir » s'il a terminé) quitte le bureau tout de suite, sauf si ses sous-conversations travaillent encore ou si un relais est commencé. « Annuler » le fait revenir.
 
-La zone AFK est pour ceux qui ont fini. Un agent y attend ton geste, sur le canapé, un pouf ou un jeu, même si sa conversation est fermée, un jour au plus comme dans « Terminé ». Neuf au plus attendent ainsi, les derniers à avoir fini (`SALON`, dans `moteur/src/reglages.rs`) : quand tu en traites un, un plus ancien prend sa place. Une sous-conversation, ou une tâche finie mise dans « Plus tard », part 5 minutes après sa fin.
+La zone AFK est pour ceux qui ont fini, ou qui attendent sans boutons. Un agent y attend ton geste, sur le canapé, un pouf ou un jeu, même si sa conversation est fermée, un jour au plus comme dans « Terminé ». Neuf au plus attendent ainsi, les derniers à avoir fini (`SALON`, dans `moteur/src/reglages.rs`) : quand tu en traites un, un plus ancien prend sa place. Une sous-conversation, ou une tâche finie mise dans « Plus tard », part 5 minutes après sa fin.
 
 Un agent arrêté qui attend quelque chose reste à son poste, en jaune, même si sa conversation est fermée, jusqu'à ta réponse ou ton geste (`aLeurPoste`, dans `bureau.js`). « Plus tard » l'envoie en pause, et il part 15 minutes après son arrêt. Un agent dont l'équipe travaille encore reste aussi à son poste, et boit un café en l'attendant.
 
