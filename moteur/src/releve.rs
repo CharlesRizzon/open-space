@@ -71,6 +71,7 @@ impl Moteur {
             if let Some(t) = self.s().departs.iter().filter_map(|l| { let l = tenir(l); (l.id == id && l.etat == "fini").then(|| l.texte.clone()) }).next().flatten() { q["brouillon"] = t.into(); }
             q["enCours"] = agents.iter().any(|a| a.etat != "pause" && a.parent.as_ref() == Some(&id)).into(); // ses sous-conversations travaillent encore
         }
+        crate::fiches::signaler_blocages(&mut a_faire);
         // Fini, et tu ne t'en es pas encore occupé : il t'attend en zone AFK, même si sa conversation est fermée. Une sous-conversation n'est pas annoncée : elle n'attend rien.
         let mut l: Vec<(i64, String)> = a_faire.iter().filter(|q| q["type"] == "fini" && !q["geste"].vrai() && !q["parent"].vrai() && !q["enCours"].vrai()).map(|q| (-q["t"].n(), q["id"].texte())).collect();
         l.sort_by_key(|x| x.0);
@@ -124,7 +125,8 @@ impl Moteur {
         let l: Vec<Value> = m.taches.iter().map(|q| {
             let pret = q["relais"] == "pret";
             let conseil = if pret || q["coupe"].vrai() { String::new() } else { self.conseil(q) };
-            json!({ "id": if pret { "" } else { q["id"].s() }, "titre": format!("{} · {}", q["projet"].s(), q["nom"].s()), "texte": annonces::phrase(q, m.sorte, now) + &conseil })
+            let ici = pret || !q["lien"].vrai(); // le clic montre alors Open Space : c'est ici que cette tâche se traite
+            json!({ "id": if ici { "" } else { q["id"].s() }, "titre": format!("{} · {}", q["projet"].s(), q["nom"].s()), "texte": annonces::phrase(q, m.sorte, now) + &conseil })
         }).collect();
         let son = if m.son { self.s().v["son"].texte() } else { "aucun".into() };
         prevenir(&son, &annonces::titre(m.sorte, l.len()), l);

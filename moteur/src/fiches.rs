@@ -9,11 +9,12 @@ use machine::repondre;
 use serde_json::{Value, json};
 
 use socle::js::Lire;
+use socle::questions::questions;
 use socle::{antigravity, motif};
 use std::collections::HashMap;
 use std::os::windows::process::CommandExt;
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::{LazyLock, Mutex, mpsc};
 
 /// Les journaux d'une conversation et de ses sous-agents, même finis : ce qu'ils ont fabriqué compte pour elle.
 struct Sources { journaux: Vec<Source>, dossiers: Vec<String>, equipe: String, n: String, cwd: String }
@@ -68,6 +69,45 @@ fn tours_de(id: &str, s: &Sources) -> Option<(Vec<Tour>, Vec<String>)> {
     Some((std::iter::once(r).chain(autres).collect(), racines))
 }
 static BILANS: Mutex<Option<HashMap<String, (String, Value)>>> = Mutex::new(None); // relu seulement quand un journal a grandi
+
+// Les lignes repliées du bureau n'ouvrent pas la fiche. Une seule file lit les
+// bilans hors du verrou du moteur, une fois par fin de tour ou nouvel essai.
+type Cle = (String, i64, i64);
+static CONTROLES: LazyLock<Mutex<HashMap<Cle, Option<bool>>>> = LazyLock::new(Default::default);
+static A_LIRE: LazyLock<mpsc::Sender<Cle>> = LazyLock::new(|| {
+    let (envoi, lecture) = mpsc::channel::<Cle>();
+    std::thread::spawn(move || {
+        for cle in lecture {
+            let b = bilan_de(&cle.0);
+            if let Some(resultat) = crate::suivi::tenir(&CONTROLES).get_mut(&cle) {
+                *resultat = Some(!b["bloque"].l().is_empty());
+            }
+        }
+    });
+    envoi
+});
+pub fn signaler_blocages(taches: &mut [Value]) {
+    let mut controles = crate::suivi::tenir(&CONTROLES);
+    let mut presents = std::collections::HashSet::new();
+    for q in taches {
+        if q["type"] != "fini" || q["enCours"].vrai() || !matches!(q["equipe"].s(), "claude" | "codex") { continue; }
+        let id = q["id"].texte();
+        let dernier = relance::derniere(&id);
+        let cle = (id, q["t"].n(), dernier);
+        presents.insert(cle.clone());
+        let bloque = controles.entry(cle.clone()).or_insert_with(|| {
+            let _ = A_LIRE.send(cle);
+            None
+        });
+        if bloque.unwrap_or_else(|| !bilan::verifications_bloquees(q["texte"].s()).is_empty()) {
+            q["type"] = "question".into();
+            q["verification"] = true.into();
+            if let Some(m) = q.as_object_mut() { m.shift_remove("attente"); } // elle est « À traiter », pas « En attente »
+        }
+    }
+    controles.retain(|c, _| presents.contains(c));
+}
+
 pub fn bilan_de(id: &str) -> Value {
     let Some(s) = sources(id).filter(|s| !s.journaux.is_empty()) else { return Value::Null };
     let relances = relance::relances(id);
@@ -85,9 +125,16 @@ pub fn bilan_de(id: &str) -> Value {
     b
 }
 pub fn changements_de(id: &str) -> Value { sources(id).and_then(|s| tours_de(id, &s)).map_or(Value::Null, |(tours, racines)| bilan::changements(&tours, &racines)) }
+/// Les boutons que l'app a dessinés sous sa réponse : son journal ne les a pas.
+fn ajouter_boutons(id: &str, r: &mut Value) {
+    if !r["questions"].is_null() { return; }
+    let l = moteur().dernier.agents.iter().find(|a| a.id == id && a.carte.is_some()).and_then(|a| a.choix.as_ref()).map_or(vec![], questions);
+    if !l.is_empty() { r["questions"] = l.into(); }
+}
 /// Le journal de la conversation elle-même, pas ceux de ses sous-agents.
 pub fn lire_de(id: &str) -> Value {
-    let r = sources(id).and_then(|s| lire::derniere_reponse(&s.moi()?.fichier, &s.equipe));
+    let mut r = sources(id).and_then(|s| lire::derniere_reponse(&s.moi()?.fichier, &s.equipe));
+    if let Some(r) = &mut r { ajouter_boutons(id, r); }
     let Some(accord) = repondre::accord_de(id, true) else { return r.unwrap_or_default() };
     crate::suivi::avec(json!({ "demande": "", "texte": "" }), crate::suivi::avec(r.unwrap_or(json!({})), json!({ "accord": accord })))
 }
@@ -102,7 +149,8 @@ pub fn fil_de(id: &str) -> Value {
         let taille = std::fs::metadata(f).ok()?.len();
         let connu = crate::suivi::tenir(&FILS).as_ref().and_then(|m| m.get(f)).filter(|v| v.0 == taille).map(|v| v.1.clone());
         connu.or_else(|| {
-            let r = crate::fil::lire(f, &s.equipe)?;
+            let mut r = crate::fil::lire(f, &s.equipe)?;
+            if let Some(q) = lire::derniere_reponse(f, &s.equipe).and_then(|l| l.get("questions").cloned()) { r["questions"] = q; }
             let mut g = crate::suivi::tenir(&FILS);
             let m = g.get_or_insert_default();
             if m.len() > 20 { m.clear(); }
@@ -118,8 +166,10 @@ pub fn fil_de(id: &str) -> Value {
     let ecrit = vif.as_deref().map(socle::js::net).filter(|v| !v.is_empty() && !dernier("dit").iter().any(|d| d == v)).unwrap_or("").to_string();
     let attente = attente.filter(|a| dernier("moi").first().is_none_or(|d| d != socle::js::net(a)));
     (r["id"], r["ici"], r["ecoute"], r["vif"]) = (id.as_str().into(), vif.is_some().into(), repondre::ecoute(id).into(), ecrit.into());
+    if let Some(mode) = repondre::mode(id) { r["mode"] = mode.into(); }
     if let Some(a) = attente { r["attente"] = a.into(); }
     if let Some(a) = repondre::accord_de(id, true) { r["accord"] = a; }
+    if vif.is_none() { ajouter_boutons(id, &mut r); } else if let Some(o) = r.as_object_mut() { o.remove("questions"); } // ici, ses questions passent par un accord
     r
 }
 pub fn medias_de(id: &str) -> Value { sources(id).map_or_else(|| json!({ "medias": [], "total": 0 }), |s| medias::medias(&s.journaux, &s.dossiers)) }
@@ -127,4 +177,17 @@ pub fn medias_de(id: &str) -> Value { sources(id).map_or_else(|| json!({ "medias
 pub fn montrer_media(cle: &str) -> bool {
     let f = medias::chemin_de(cle);
     !f.is_empty() && !f.contains('"') && Path::new(&f).exists() && std::process::Command::new("explorer.exe").raw_arg(format!("/select,\"{f}\"")).spawn().is_ok()
+}
+
+#[cfg(test)]
+mod essais {
+    use super::*;
+    #[test]
+    fn une_verification_bloquee_n_est_plus_en_attente() {
+        let tache = |texte: &str| json!({ "id": "claude:essai-bloque-en-attente", "equipe": "claude", "type": "fini", "t": 1, "texte": texte, "attente": "J'attends ton accord." });
+        let mut l = [tache("Tests non exécutés"), json!({ "id": "claude:essai-libre-en-attente", "equipe": "claude", "type": "fini", "t": 1, "texte": "Tout passe.", "attente": "J'attends ton accord." })];
+        signaler_blocages(&mut l);
+        assert_eq!((&l[0]["type"], &l[0]["verification"], l[0].get("attente")), (&json!("question"), &json!(true), None));
+        assert_eq!((&l[1]["type"], &l[1]["attente"]), (&json!("fini"), &json!("J'attends ton accord.")));
+    }
 }

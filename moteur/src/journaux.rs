@@ -7,6 +7,7 @@ use socle::annonces::court;
 use socle::attente::{Fond, patiente};
 use socle::cartes;
 use socle::js::{self, Lire};
+use socle::questions::{questions, resume};
 use socle::{antigravity, journal, motif};
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
@@ -69,7 +70,7 @@ pub fn action_claude(nom: &str, i: &Value) -> Action {
         "TaskOutput" => ("cafe", "Attend la fin d'un travail".into()),
         "WebSearch" | "WebFetch" => ("web", "Cherche sur le web".into()),
         "Agent" | "Task" | "Workflow" => ("equipe", court(&format!("Délègue : {}", ou(quoi, "une tâche")))),
-        "AskUserQuestion" => ("attend", "Te pose une question".into()),
+        "AskUserQuestion" => ("attend", resume(&questions(i), 90)),
         "ExitPlanMode" => ("attend", PLAN.into()),
         n if n.ends_with("__start_session") && i["initiation"] == "offer" => ("attend", "Te propose une nouvelle session".into()),
         n if motif!("browser|chrome", "i").test(n) => ("web", "Pilote le navigateur".into()),
@@ -80,25 +81,30 @@ pub fn action_claude(nom: &str, i: &Value) -> Action {
 }
 /// L'app Claude fait tenir à l'agent une liste d'étapes. Un nouveau message de l'utilisateur la périme jusqu'à ce que l'agent y retouche.
 #[derive(Clone, Debug, PartialEq)]
-pub enum Plan { Inconnu, Aucun, Liste { etapes: Vec<String>, vieux: bool } } // Inconnu : le début de la liste est peut-être plus haut dans le journal
+pub struct Etape { titre: String, etat: String }
+#[derive(Clone, Debug, PartialEq)]
+pub enum Plan { Inconnu, Aucun, Liste { etapes: Vec<Etape>, vieux: bool } } // Inconnu : le début de la liste est peut-être plus haut dans le journal
 fn suivre_plan(plan: Plan, i: &Value) -> Plan {
-    if let Some(l) = i["items"].as_array() { return Plan::Liste { etapes: l.iter().map(|x| if x["status"].vrai() { x["status"].texte() } else { "pending".into() }).collect(), vieux: false }; }
+    if let Some(l) = i["items"].as_array() { return Plan::Liste { etapes: l.iter().map(|x| Etape { titre: court(x["content"].s(), 120), etat: if x["status"].vrai() { x["status"].texte() } else { "pending".into() } }).collect(), vieux: false }; }
     let Plan::Liste { etapes: mut e, .. } = plan else { return plan };
-    let ou = |e: &[String], s: &str| e.iter().position(|x| x == s);
-    let lancer = |e: &mut Vec<String>, n: Option<usize>| if let Some(n) = n.filter(|n| *n < e.len()) { if let Some(c) = ou(e, "in_progress") { e[c] = "pending".into(); } e[n] = "in_progress".into(); };
-    if i["advance"].vrai() { if let Some(c) = ou(&e, "in_progress") { e[c] = "completed".into(); } let n = ou(&e, "pending"); lancer(&mut e, n); }
-    for n in i["done"].l() { if let Some(x) = usize::try_from(n.n() - 1).ok().and_then(|n| e.get_mut(n)) { *x = "completed".into(); } }
+    let ou = |e: &[Etape], s: &str| e.iter().position(|x| x.etat == s);
+    let lancer = |e: &mut Vec<Etape>, n: Option<usize>| if let Some(n) = n.filter(|n| *n < e.len()) { if let Some(c) = ou(e, "in_progress") { e[c].etat = "pending".into(); } e[n].etat = "in_progress".into(); };
+    if i["advance"].vrai() { if let Some(c) = ou(&e, "in_progress") { e[c].etat = "completed".into(); } let n = ou(&e, "pending"); lancer(&mut e, n); }
+    for n in i["done"].l() { if let Some(x) = usize::try_from(n.n() - 1).ok().and_then(|n| e.get_mut(n)) { x.etat = "completed".into(); } }
     if i["start"].vrai() { lancer(&mut e, usize::try_from(i["start"].n() - 1).ok()); }
     Plan::Liste { etapes: e, vieux: false }
 }
 impl Plan {
+    /// Le compte des étapes, et chacune avec son titre : « fait », « cours » ou « reste ».
     pub fn avancement(&self) -> Value {
         let Plan::Liste { etapes, vieux: false } = self else { return Value::Null };
         if etapes.is_empty() { return Value::Null; }
-        let (total, fait) = (etapes.len(), etapes.iter().filter(|x| *x == "completed").count());
-        json!({ "fait": fait, "total": total, "pct": arrondi(fait as f64 / total as f64 * 100.) })
+        let (total, fait) = (etapes.len(), etapes.iter().filter(|x| x.etat == "completed").count());
+        let liste: Vec<Value> = etapes.iter().take(ETAPES).enumerate().map(|(i, x)| json!({ "titre": if x.titre.is_empty() { format!("Étape {}", i + 1) } else { x.titre.clone() }, "etat": match x.etat.as_str() { "completed" => "fait", "in_progress" => "cours", _ => "reste" } })).collect();
+        json!({ "fait": fait, "total": total, "pct": arrondi(fait as f64 / total as f64 * 100.), "etapes": liste })
     }
 }
+const ETAPES: usize = 40; // au-delà, la page ne montre que le compte
 /// `Math.round`
 pub fn arrondi(x: f64) -> i64 { (x + 0.5).floor() as i64 }
 /// Le texte d'un message, ou son premier bloc de texte.
@@ -213,7 +219,7 @@ pub struct FinCodex {
     pub action: Action,
     pub debut: i64,
     pub fin: i64,
-    appel: Option<Value>, // la question posée, pas encore rendue
+    appel: Option<(Value, String)>, // la question posée, pas encore rendue
     cartes: Vec<(String, Dit)>, // celles qui ne l'arrêtent pas, encore sans réponse : numéro de l'appel, question
     pub dit: Option<Dit>,
     pub ctx: i64,
@@ -225,7 +231,7 @@ pub struct FinCodex {
     pub mots: Vec<Mot>,
 }
 impl FinCodex {
-    pub fn question(&self) -> bool { self.appel.as_ref().is_some_and(|a| a.vrai()) || !self.cartes.is_empty() }
+    pub fn question(&self) -> Option<&str> { self.appel.as_ref().filter(|a| a.0.vrai()).map(|a| a.1.as_str()).or_else(|| self.carte().map(|c| c.texte.as_str())) }
     pub fn carte(&self) -> Option<&Dit> { self.cartes.last().map(|c| &c.1) }
 }
 impl Journal for FinCodex {
@@ -261,11 +267,9 @@ impl Journal for FinCodex {
                 }
                 "function_call" | "custom_tool_call" => { noter(&mut f.mots, p["name"].s(), &p["call_id"], &p["arguments"], t); match p["name"].s() {
                     n if cartes::sans_attendre(n) => {
-                        let v = js::json(p["arguments"].s().as_bytes()).unwrap_or_default();
-                        let texte = cartes::questions(&v).into_iter().next().map_or(String::new(), |q| q.0);
-                        f.cartes.push((p["call_id"].texte(), Dit { t, texte: if texte.is_empty() { "Te pose une question".into() } else { texte }, panne: false }));
+                        f.cartes.push((p["call_id"].texte(), Dit { t, texte: resume(&questions(&p["arguments"]), 220), panne: false }));
                     }
-                    n if n.contains("request_user_input") => f.appel = Some(p["call_id"].clone()),
+                    n if n.contains("request_user_input") => f.appel = Some((p["call_id"].clone(), resume(&questions(&p["arguments"]), 90))),
                     n if n.contains("spawn_agent") => pose(&mut f, "equipe", "Lance un sous-agent"),
                     n if n.contains("send_message") || n.contains("followup") => pose(&mut f, "equipe", "Parle à son équipe"),
                     "wait" | "sleep" => pose(&mut f, "cafe", "Attend la fin d'une commande"),
@@ -273,7 +277,7 @@ impl Journal for FinCodex {
                     _ => pose(&mut f, "terminal", "Lance des commandes"),
                 } }
                 s if s.ends_with("_call_output") => {
-                    if f.appel.as_ref() == Some(&p["call_id"]) { f.appel = None; }
+                    if f.appel.as_ref().is_some_and(|a| a.0 == p["call_id"]) { f.appel = None; }
                     if !f.cartes.is_empty() && !cartes::acceptee(p) { f.cartes.retain(|c| p["call_id"] != c.0.as_str()); }
                 }
                 s => match it["type"].s() {
@@ -296,5 +300,22 @@ impl Journal for FinCodex {
         f.action = f.action_vue.clone().unwrap_or(("pense", "Réfléchit".into()));
         f.action_vue = Some(f.action.clone());
         Some(f)
+    }
+}
+
+#[cfg(test)]
+mod essais {
+    use super::*;
+    #[test]
+    fn les_etapes_gardent_leur_titre_et_avancent() {
+        let p = suivre_plan(Plan::Aucun, &json!({ "items": [{ "content": "Lire", "status": "in_progress" }, { "content": "Écrire" }, { "status": "pending" }] }));
+        let vu = |p: &Plan| p.avancement()["etapes"].l().iter().map(|e| format!("{} {}", e["titre"].s(), e["etat"].s())).collect::<Vec<_>>();
+        assert_eq!(vu(&p), ["Lire cours", "Écrire reste", "Étape 3 reste"]);
+        let p = suivre_plan(p, &json!({ "advance": true }));
+        assert_eq!(vu(&p), ["Lire fait", "Écrire cours", "Étape 3 reste"]);
+        let p = suivre_plan(p, &json!({ "done": [2, 9], "start": 3 }));
+        assert_eq!((vu(&p), p.avancement()["fait"].n(), p.avancement()["pct"].n()), (vec!["Lire fait".into(), "Écrire fait".into(), "Étape 3 cours".into()], 2, 67));
+        let Plan::Liste { etapes, .. } = p else { panic!() };
+        assert!(Plan::Liste { etapes, vieux: true }.avancement().is_null()); // ton message l'a périmée
     }
 }

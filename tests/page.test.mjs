@@ -46,3 +46,26 @@ test('mise en forme', () => {
   assert.equal(rendre('<img src=x onerror=alert(1)>'), '<p><img src=x onerror=alert(1)></p>', 'du texte, jamais du HTML');
   for (const s of ['```\nsans fin', '- ', '-', '|', '**', '1.', '>', '#', '- a\n -b\n   - c\n1) d', '|a|\n|-|', '***x***', '_ _', '-\n-', '```', '* * *', '  - a\n- b']) assert.ok(Array.isArray([...miseEnForme(s)]), s); // ne se bloque jamais
 });
+
+const source = f => fs.readFileSync(path.join(import.meta.dirname, '..', f), 'utf8').replaceAll('\r\n', '\n');
+test('un geste refusé se dit, et reste lisible au relevé suivant', async () => {
+  const b = source('bureau.js'), bout = r => b.match(r)[0], horloge = { t: 1e6 }, etat = { erreurs: [], agents: [], taches: [{ id: 'a', nom: 'Essai', type: 'fini' }] };
+  const defaire = { hidden: true, dataset: {}, querySelector: () => ({}) }, info = { hidden: true, textContent: '' }, reponse = { ok: false };
+  const monde = { defaire, info, DEMO: false, lesTaches: etat.taches, minuteur: 0, Date: { now: () => horloge.t }, AbortSignal, setTimeout: () => 0, clearTimeout() {}, fetch: async () => ({ ok: reponse.ok, json: async () => etat }) };
+  const { geste, recevoir } = vm.runInNewContext(`let finSignal = 0; ${bout(/^function signaler.*$/m)}\nfunction recevoir(d) {${bout(/^  if \(Date\.now\(\) >= finSignal\).*$/m)}}\n${bout(/^async function geste[\s\S]*?^}/m)}\n({ geste, recevoir })`, monde);
+  await geste('a', 'ouvrir'); assert.equal(defaire.hidden, true, 'pas de « Traité »'); assert.deepEqual([info.hidden, info.textContent], [false, "La conversation n'a pas pu s'ouvrir."]);
+  horloge.t += 3000; recevoir(etat); assert.equal(info.hidden, false); horloge.t += 6000; recevoir(etat); assert.equal(info.hidden, true, 'puis il part');
+  await geste('a', 'vu'); assert.equal(info.hidden, false); reponse.ok = true; await geste('a', 'vu'); assert.deepEqual([info.hidden, defaire.hidden], [true, false], 'réussi : le refus est oublié');
+});
+
+test("Entrée n'ouvre jamais un résultat de la recherche d'avant", async () => {
+  const faux = () => { const e = {}, x = { textContent: '', value: '', open: false, enfants: [], style: { setProperty() {} }, dataset: {}, append() {}, addEventListener: (n, f) => { (e[n] ||= []).push(f); }, lancer: (n, v = {}) => Promise.all((e[n] || []).map(f => f({ preventDefault() {}, ...v }))), replaceChildren(...l) { x.enfants = l; }, querySelector: () => x.enfants[0]?.bouton, select() {}, showModal() { x.open = true; }, close() { x.open = false; } }; return x; };
+  const parts = {}, parId = id => parts[id] ||= faux(), ouverts = [], attentes = [];
+  const elt = (n, k, ...c) => { const x = faux(); if (n === 'li') x.bouton = c[0]; else if (n === 'button') x.click = () => ouverts.push(x.dataset.id); return x; };
+  const fetch = u => new Promise(r => attentes.push(() => { const q = decodeURIComponent(u.split('q=')[1]); r({ json: async () => ({ resultats: [{ id: q, nom: q, projet: 'P', equipe: 'claude', extrait: q, ouvrable: true }] }) }); }));
+  vm.runInNewContext(source('recherche.js'), { parId, elt, fetch, DEMO: false, GRIS: '', lanceur: { open: false }, passe: () => '', nomIA: () => '', nuance: () => '', teinte: () => '', AbortSignal, setTimeout: () => 0, clearTimeout() {}, addEventListener() {}, Date });
+  const pause = () => new Promise(r => setImmediate(r)), saisie = parId('r-saisie'), form = parId('r-form');
+  saisie.value = 'menu'; await parId('ouvrir-recherche').lancer('click'); attentes.shift()(); await pause(); await form.lancer('submit'); assert.deepEqual(ouverts, ['menu']);
+  saisie.value = 'son'; const envoi = form.lancer('submit'); await pause(); assert.deepEqual(ouverts, ['menu'], 'il attend les bons résultats'); attentes.shift()(); await envoi; assert.deepEqual(ouverts, ['menu', 'son']);
+  saisie.value = 'chat'; const autre = form.lancer('submit'); await pause(); saisie.value = 'chaton'; attentes.shift()(); await autre; assert.deepEqual(ouverts, ['menu', 'son'], 'la question a changé entre-temps');
+});

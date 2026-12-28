@@ -3,7 +3,7 @@ use crate::agents::COUPE;
 use crate::lieux::{self, HORS};
 use crate::moteur::*;
 use crate::reglages::*;
-use machine::{depart, repondre, travail};
+use machine::{depart, mesure, repondre, travail};
 use serde_json::{Map, Value, json};
 use socle::annonces::{Extrait, court, extrait};
 use socle::js::{self, Lire};
@@ -26,8 +26,13 @@ fn dite(e: &Extrait, t: i64) -> Value {
     if let Some(a) = &e.attente { v["attente"] = a.as_str().into(); }
     v
 }
+/// Une tâche qui t'attend dit où elle en est. `milieu` : il s'est arrêté en plein tour. Sinon, sa dernière étape est finie : l'app ne la coche qu'après lui.
+fn avec_etapes(mut q: Value, plan: &Value, milieu: bool) -> Value {
+    if q["type"] == "question" && plan["etapes"].l().iter().any(|e| e["etat"] == "reste" || milieu && e["etat"] == "cours") { q["avancement"] = plan.clone(); }
+    q
+}
 /// `v` : { file : notes à lancer, absence, quota : celui de Codex, quotaClaude, choix : projet -> équipe, ia : celles choisies ou écartées, accueilVu, versionVue : celle dont tu connais les nouveautés,
-/// debut, notif, gestes : id -> { t, geste }, gardees : id -> tâche, actifs : agents vus au travail, relais : id -> { t, equipe, dossier } }. Les projets ajoutés à la main sont dans `lieux`.
+/// debut, notif, gestes : id -> { t, geste }, gardees : id -> tâche, actifs : agents vus au travail, relais : id -> { t, equipe, dossier }, faites : id -> tâche finie, sept jours }. Les projets ajoutés à la main sont dans `lieux`.
 pub struct Suivi {
     pub v: Value,
     pub departs: Vec<depart::Lien>, // agents démarrés d'ici ou à qui on a répondu d'ici
@@ -47,7 +52,7 @@ impl Suivi {
             "choix": objet(&j["choix"]), "dernierProjet": j["dernierProjet"].texte(), "ia": objet(&j["ia"]), "ajoutes": [], "departs": [],
             "accueilVu": !ecrit.is_empty() && j["accueilVu"] != false, "versionVue": if motif!(r"^\d+\.\d+\.\d+$").test(j["versionVue"].s()) { j["versionVue"].s() } else { version }, "debut": if debut != 0 { debut } else { now - 24 * 60 * MIN },
             "notif": j["notif"] != false, "panneau": j["panneau"] != false, "theme": lire_theme(j["theme"].s()), "themes": themes, "son": if SONS.contains(&j["son"].s()) { j["son"].s() } else { "windows" }, "nomSon": j["nomSon"].s(), "chat": if CHATS.contains(&j["chat"].s()) { j["chat"].s() } else { CHATS[0] },
-            "gestes": objet(&j["gestes"]), "gardees": objet(&j["gardees"]), "actifs": objet(&j["actifs"]), "relais": objet(&j["relais"]),
+            "gestes": objet(&j["gestes"]), "gardees": objet(&j["gardees"]), "actifs": objet(&j["actifs"]), "relais": objet(&j["relais"]), "faites": objet(&j["faites"]),
         });
         Suivi { v, departs: j["departs"].l().iter().filter_map(depart::Depart::lire).map(|d| depart::Lien::new(d.into())).collect(), ecrit }
     }
@@ -123,10 +128,11 @@ impl Moteur {
             let equipe = a["equipe"].s();
             let fin = self.journaux.fin(equipe, a["journal"].s());
             if fin.as_ref().is_some_and(|f| now - f.ts < DISPARU) { continue; } // elle écrit encore
+            let plan = fin.as_ref().map_or(Value::Null, |f| f.plan.clone());
             let t = fin.map_or(0, |f| if f.arretee != 0 { f.arretee } else if f.fond.as_ref().is_some_and(|x| x.attendu(f.ts, a["lance"].n()).is_some()) { f.ts } else { 0 });
             let s = self.suivi(now);
             s.retirer("actifs", &id);
-            if t != 0 { s.garder(&id, json!({ "id": id, "nom": a["nom"], "projet": a["projet"], "equipe": equipe, "lien": a["lien"], "type": "question", "panne": true, "coupe": true, "t": t, "texte": COUPE })); }
+            if t != 0 { s.garder(&id, avec_etapes(json!({ "id": id, "nom": a["nom"], "projet": a["projet"], "equipe": equipe, "lien": a["lien"], "type": "question", "panne": true, "coupe": true, "t": t, "texte": COUPE }), &plan, true)); }
         }
     }
     pub fn taches(&mut self, agents: &[Agent], now: i64) -> Vec<Value> {
@@ -145,9 +151,10 @@ impl Moteur {
                 Some(j) => { let x = json!({ "nom": a.nom, "projet": a.projet, "equipe": a.equipe, "lien": a.lien, "journal": j, "lance": a.lance }); s.table("actifs").insert(a.id.clone(), x); }
                 None => { s.retirer("actifs", &a.id); }
             }
-            match q { Some(q) => s.garder(&a.id, q), None => { s.retirer("gardees", &a.id); if a.etat == "travail" { s.retirer("gestes", &a.id); } } }
+            match q { Some(q) => s.garder(&a.id, avec_etapes(q, &a.plan, a.etat == "attend" || a.coupe.is_some())), None => { s.retirer("gardees", &a.id); if a.etat == "travail" { s.retirer("gestes", &a.id); s.retirer("faites", &a.id); } } }
         }
         self.chercher_disparus(&presents, now);
+        self.retenir_faites(now);
         let gardees: Vec<(String, i64, bool)> = self.suivi(now).table("gardees").iter().map(|(id, q)| (id.clone(), q["t"].n(), q["type"] == "fini")).collect();
         for (id, t, fini) in gardees {
             let geste = self.s().v["gestes"][&id]["geste"].texte();
@@ -168,13 +175,30 @@ impl Moteur {
         }).collect()
     }
 
+    /// Ce qui est fini reste sept jours dans « Où on en est », même retiré de « Terminé ». Une question close par « Fait » compte aussi, pas une panne.
+    fn retenir_faites(&mut self, now: i64) {
+        let gardees: Vec<Value> = self.suivi(now).table("gardees").values().cloned().collect();
+        for q in gardees {
+            let (id, importe) = (q["id"].texte(), self.importe(q["id"].s()));
+            let s = self.s();
+            let g = &s.v["gestes"][&id];
+            let close = !q["panne"].vrai() && g["geste"] == "vu" && g["t"].n() >= q["t"].n();
+            if !importe && (q["type"] == "fini" || close) {
+                let f = json!({ "id": id, "nom": q["nom"], "projet": q["projet"], "equipe": q["equipe"], "lien": q["lien"], "t": q["t"], "texte": q["texte"] });
+                s.table("faites").insert(id, f);
+            } else { s.retirer("faites", &id); }
+        }
+        self.s().table("faites").retain(|_, q| now - q["t"].n() <= OUBLI);
+    }
+
     // ---------- Agents démarrés d'ici ----------
     // Leur programme se ferme dès qu'ils ont fini : c'est ici qu'on garde ce qu'ils ont dit. Tant qu'ils travaillent, leur app refuse de les ouvrir : on les suit ici.
     pub fn suivre_departs(&mut self, agents: &mut Vec<Agent>, now: i64) {
         let s = self.suivi(now);
         s.departs.retain(|l| now - tenir(l).t < OUBLI);
         for lien in s.departs.clone() {
-            if tenir(&lien).etat == "cours" && !repondre::en_vie(&lien) { depart::suivre(&lien, &|pid| self.tourne(pid)); }
+            let parti = tenir(&lien).t;
+            if tenir(&lien).etat == "cours" && !repondre::en_vie(&lien) { depart::suivre(&lien, &|pid| self.tourne(pid, parti)); }
             let mut l = tenir(&lien);
             let mut i = agents.iter().position(|a| a.id == l.id);
             if l.reponse && i.is_some_and(|i| agents[i].debut > l.t) { l.texte = None; } // Codex l'a lue
@@ -191,12 +215,17 @@ impl Moteur {
                 let dernier = agents.len() - 1;
                 let a = &mut agents[*i.get_or_insert(dernier)];
                 a.arretable = true;
+                a.provisoire = l.equipe == "codex" && !l.connu && !l.reponse;
                 a.lien = if a.etat == "pause" { lien_de(&l) } else { String::new() };
                 if let Some(d) = repondre::accord_de(&l.id, false) { a.mettre("attend", "attend", d["titre"].s()); (a.depuis, a.demande) = (d["t"].n(), Some("accord")); }
                 else if (l.reponse || l.direct) && a.etat == "attend" { a.mettre("travail", "pense", "Lit ton choix"); } // sa session dit encore qu'il attend
                 continue;
             }
             if l.fin == 0 {
+                if i.is_some_and(|i| agents[i].pid.is_some_and(|p| !mesure::en_vie(p))) { // il s'est fermé pendant ce relevé, juste après avoir été vu au travail
+                    agents.retain(|a| a.id != l.id && a.chef.as_ref() != Some(&l.id));
+                    i = None;
+                }
                 l.fin = now;
                 l.mot = Some(l.echec.clone().unwrap_or_else(|| if l.reponse || l.direct { COUPE.into() } else { depart::panne(&l) }));
                 self.suivi(now).retirer("actifs", &l.id);
@@ -225,8 +254,9 @@ impl Moteur {
             (_, Some((t, e))) => dite(&e, t),
             _ => rate(if coupe { COUPE.into() } else { court(l.mot.as_deref().unwrap_or(""), 220) }),
         };
+        let plan = fin.as_ref().map_or(Value::Null, |f| f.plan.clone());
         let q = avec(json!({ "id": l.id, "nom": l.nom, "projet": l.projet, "equipe": l.equipe, "lien": if journal.is_some() { lien_de(l) } else { String::new() } }), suite);
-        self.suivi(now).garder(&l.id, q);
+        self.suivi(now).garder(&l.id, avec_etapes(q, &plan, coupe || l.echec.is_some()));
     }
 
     // ---------- Relais ----------
@@ -276,3 +306,34 @@ impl Moteur {
 }
 pub const NUANCES: usize = 10; // nombre de couleurs de PALETTE, dans dessin.js
 pub fn avec(mut a: Value, b: Value) -> Value { if let (Value::Object(a), Value::Object(b)) = (&mut a, b) { a.extend(b); } a }
+
+#[cfg(test)]
+mod essais {
+    use super::*;
+    use machine::mesure::{EPOQUE, Programme};
+    #[test]
+    fn un_agent_qui_se_ferme_pendant_un_releve_laisse_sa_tache() {
+        let mut p = std::process::Command::new("cmd").args(["/c", "exit"]).spawn().unwrap();
+        p.wait().unwrap(); // gardé jusqu'au bout : son numéro ne passe à personne
+        let (id, now) = ("claude:essai-ferme-pendant-un-releve", js::maintenant());
+        let l: depart::Lien = depart::Lien::new(depart::Depart { id: id.into(), t: now - 5000, pid: p.id(), nom: "Essai".into(), equipe: "claude".into(), etat: "fini".into(), connu: true, direct: true, ..Default::default() }.into());
+        let mut m = moteur();
+        let avant = m.suivi.replace(Suivi { v: json!({ "gardees": {}, "actifs": {}, "gestes": {} }), departs: vec![l], ecrit: String::new() });
+        let mut agents = vec![Agent { id: id.into(), pid: Some(p.id()), equipe: "claude".into(), etat: "travail", ..Default::default() }, Agent { id: "aide".into(), chef: Some(id.into()), ..Default::default() }];
+        m.suivre_departs(&mut agents, now);
+        let garde = m.suivi.as_ref().unwrap().v["gardees"][id].clone();
+        m.suivi = avant;
+        assert!(agents.is_empty());
+        assert_eq!((garde["id"].s(), garde["type"].s()), (id, "question"));
+        drop(p);
+    }
+    #[test]
+    fn un_numero_repris_par_un_autre_node_n_est_pas_l_agent() {
+        let (moi, now) = (std::process::id(), js::maintenant());
+        let mut m = moteur();
+        let avant = m.processus.replace([(moi, Programme { pid: moi, pere: 0, depart: now + EPOQUE, nom: "node.exe".into() })].into());
+        let r = (m.tourne(moi, now), m.tourne(moi, now - 3_600_000));
+        m.processus = avant;
+        assert_eq!(r, (true, false));
+    }
+}

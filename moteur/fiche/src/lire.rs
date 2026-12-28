@@ -2,6 +2,7 @@
 use crate::bilan::PAS;
 use serde_json::{Value, json};
 use socle::js::{self, Lire, net};
+use socle::questions::questions;
 use socle::{antigravity, cartes, journal, motif};
 use std::fs::File;
 
@@ -12,20 +13,10 @@ pub fn demande_de(s: &str) -> String { // « /revue » : la commande, sans ce qu
         None => journal::sans_rappels(s),
     }
 }
-/// Une question posée par un outil n'est pas dans son message : on l'ajoute, avec ses choix. Un plan à valider aussi.
-fn question_de(i: &Value) -> String {
-    if let Some(s) = i.as_str() { return js::json(s.as_bytes()).filter(|v| !v.is_string()).map_or(String::new(), |v| question_de(&v)); }
-    if let Some(p) = i["plan"].as_str() { return p.into(); }
-    cartes::questions(i).iter().map(|(q, choix)| {
-        let mut l = vec![format!("**{q}**")];
-        l.extend(choix.iter().map(|o| format!("- {}{}", if o.is_string() { o.texte() } else { o["label"].texte() }, if o["description"].vrai() { format!(" : {}", o["description"].texte()) } else { String::new() })));
-        l.join("\n")
-    }).collect::<Vec<_>>().join("\n\n")
-}
 fn pose(outil: &Value) -> bool { motif!(r"^(?:AskUserQuestion|ExitPlanMode)$|request_user_input").test(outil.s()) }
 
 #[derive(Default)]
-struct Lecture { demande: String, texte: String, t: i64, question: Option<(String, String)>, suite: bool, trouve: bool }
+struct Lecture { demande: String, texte: String, t: i64, question: Option<(String, Value)>, suite: bool, trouve: bool }
 impl Lecture {
     fn neuve(&mut self, s: &str, c: &Value, t: i64) { // un message de l'app seule relance l'agent, mais ta demande reste la tienne
         let mut d = demande_de(s);
@@ -46,7 +37,7 @@ impl Lecture {
             } else if sorte == "message" && p["role"] == "assistant" {
                 let s = en_texte(&p["content"]);
                 if !net(&s).is_empty() { (self.texte, self.t) = (s, t); }
-            } else if sorte == "function_call" && pose(&p["name"]) { self.question = Some((p["call_id"].s().into(), question_de(&p["arguments"]))); }
+            } else if sorte == "function_call" && pose(&p["name"]) { self.question = Some((p["call_id"].s().into(), p["arguments"].clone())); }
             else if sorte.ends_with("_call_output") && !cartes::acceptee(p) { self.repondu(&p["call_id"]); }
             return;
         }
@@ -56,10 +47,8 @@ impl Lecture {
             for b in c.l() {
                 if b["type"] == "tool_use" {
                     self.suite = false;
-                    if pose(&b["name"]) { self.question = Some((b["id"].s().into(), question_de(&b["input"]))); }
-                    if cartes::est_boite(b["name"].s()) { // l'app pose la question à sa place : son message n'en dit rien
-                        self.question = cartes::boite(&b["input"]).map(|q| (String::new(), [format!("**{q}**")].into_iter().chain(b["input"]["actions"].l().iter().filter(|a| a["label"].vrai()).map(|a| format!("- {}", a["label"].texte()))).collect::<Vec<_>>().join("\n")));
-                    }
+                    if pose(&b["name"]) { self.question = Some((b["id"].s().into(), b["input"].clone())); }
+                    if cartes::est_boite(b["name"].s()) { self.question = cartes::choix(&b["input"]).map(|q| (String::new(), q)); } // l'app pose la question à sa place : son message n'en dit rien
                 } else if b["type"] == "text" && !net(b["text"].s()).is_empty() { // coupée en deux sans outil entre les deux : c'est la même réponse
                     if self.suite { self.texte += "\n\n"; } else { self.texte.clear(); }
                     self.texte += b["text"].s();
@@ -74,7 +63,7 @@ impl Lecture {
         }
     }
 }
-/// `{ demande, texte, t }`, ou rien si le journal n'est pas lisible. On remonte depuis la fin, jusqu'à la dernière demande.
+/// `{ demande, texte, t }`, et `questions` s'il attend tes choix, ou rien si le journal n'est pas lisible. On remonte depuis la fin, jusqu'à la dernière demande.
 pub fn derniere_reponse(fichier: &str, equipe: &str) -> Option<Value> {
     let f = File::open(fichier).ok()?;
     let (taille, mut r) = (f.metadata().ok()?.len(), Lecture::default());
@@ -88,6 +77,9 @@ pub fn derniere_reponse(fichier: &str, equipe: &str) -> Option<Value> {
         if r.trouve || de == 0 { break; }
     }
     let texte = journal::sans_collage(&r.texte);
-    let texte = [net(&texte), r.question.as_ref().map_or("", |q| &q.1)].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n\n");
-    Some(json!({ "demande": r.demande, "texte": texte, "t": r.t }))
+    let pose = r.question.map_or(Value::Null, |q| q.1); // ce qu'un outil demande n'est pas dans son message : un plan à valider s'ajoute, des choix se montrent en cartes
+    let texte = [net(&texte), pose["plan"].s()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n\n");
+    let (mut v, l) = (json!({ "demande": r.demande, "texte": texte, "t": r.t }), questions(&pose));
+    if !l.is_empty() { v["questions"] = l.into(); }
+    Some(v)
 }
