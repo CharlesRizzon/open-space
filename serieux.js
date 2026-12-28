@@ -49,7 +49,7 @@ function alleger() {
 const fermerDetail = () => { const id = detail.dataset.id; choisir(choisi); parId('listes').querySelector(`.corps[data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true }); }, fermerMenu = () => { tardVu = null; panneau(derniers, lesTaches); };
 detail.addEventListener('click', e => { if (e.target.closest('[data-x=fermer]')) { e.stopPropagation(); fermerDetail(); } });
 addEventListener('click', e => { if (SERIEUX && tardVu && !e.target.closest('.quand-tard, [data-geste=tardVu]')) fermerMenu(); });
-addEventListener('keydown', e => { if (e.key !== 'Escape' || !SERIEUX || document.querySelector('dialog[open]') || ongletActif !== 'bureau') return; if (tardVu) fermerMenu(); else if (!detail.hidden) fermerDetail(); });
+addEventListener('keydown', e => { if (e.key !== 'Escape' || !SERIEUX || document.querySelector('dialog:modal') || ongletActif !== 'bureau') return; if (tardVu) fermerMenu(); else if (!detail.hidden) fermerDetail(); });
 // Avancement, charge, logiciels et durée bougent sans cesse : on les écrit en place, sans redessiner la liste.
 function mesurer(agents) {
   const ecrire = (z, cle, l) => { if (z && z.dataset.vu !== cle) { z.dataset.vu = cle; z.replaceChildren(...l()); } };

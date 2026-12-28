@@ -63,10 +63,11 @@ function gestesFil(q) { // les boutons sous le fil
   if (filVu?.ici) return [arret]; if (q) return gestesDe(q).filter(([g]) => g !== 'lire'); return [a?.ouvrable ? ['ouvrir', motOuvrir(a.equipe)] : !a && filConnu?.ouvrable && ['ouvrirTrouve', motOuvrir(filConnu.equipe)], arret].filter(Boolean);
 }
 async function suivreAgent(id, connu = null) {
-  id = ligneDe(id, derniers); const a = derniers.find(a => a.id === id), q = lesTaches.find(q => q.id === id), n = ++filN; lectureN++;
+  id = ligneDe(id, derniers); if (lecture.open && filDe === id) { (zoneReponse.hidden ? lectureCorps : champReponse).focus({ preventScroll: true }); return; } // déjà à l'écran
+  const a = derniers.find(a => a.id === id), q = lesTaches.find(q => q.id === id), n = ++filN; lectureN++;
   Object.assign(lecture.dataset, { fil: '1' }); filDe = lue = id; filConnu = connu; filVu = null; filEchos = []; filGestes = filFinVue = ''; filDessine.length = 0; filListe.replaceChildren(); filFin.replaceChildren(); lectureTard = false; filTete.hidden = false; filTete.textContent = 'Lecture…'; parId('i-droits').hidden = true;
   lecture.style.setProperty('--projet', nuance(teinte((a || q || connu)?.projet || ''))); parId('i-titre').textContent = (a || q || connu)?.nom || 'Nouvel agent'; parId('i-info').textContent = ''; parId('i-demande').hidden = true; lectureCorps.replaceChildren(filTete, filListe, filFin); lectureGestes.hidden = true;
-  if (!lecture.open) lecture.showModal(); poserReponse(id); let premier = true, rates = 0;
+  montrerLecture(); poserReponse(id); let premier = true, rates = 0;
   while (n === filN && lecture.open) {
     let r; try { const x = DEMO ? null : await fetch('/api/fil?id=' + encodeURIComponent(filDe), { signal: AbortSignal.timeout(15000) }); r = DEMO ? filDemo(filDe) : x.ok ? await x.json() : null; } catch { r = null; }
     if (n !== filN || !lecture.open) return;
