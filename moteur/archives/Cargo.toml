@@ -13,4 +13,5 @@ chrono.workspace = true
 memchr = "2" # déjà là par regress ; parcourt les gigaoctets de journaux
 
 [dev-dependencies]
+zstd.workspace = true
 uuid.workspace = true

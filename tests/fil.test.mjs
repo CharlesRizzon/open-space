@@ -41,6 +41,11 @@ test('une vieille conversation de Codex, compressée, se lit aussi', { timeout: 
   assert.ok(await lire('bilan?id=codex:x3'), 'sa fiche aussi'); assert.deepEqual(fs.readdirSync(codex).filter(f => /x[23]/.test(f)), ['x2.jsonl.zst', 'x3.jsonl.zst'], 'rien n\'est écrit chez Codex');
 });
 
+test('la recherche garde une conversation de Codex après sa compression', { timeout: 60_000 }, async () => {
+  const chercher = async (q, pret) => { for (const fin = Date.now() + 50_000; Date.now() < fin; await dormir(200)) { const r = await lire('recherche?q=' + encodeURIComponent(q)); if (pret(r)) return r.resultats.map(x => x.id); } assert.fail('rien pour ' + q); }, fini = r => r.etat.pret && !r.etat.enCours;
+  assert.deepEqual(await chercher('Classe images', fini), ['codex:x2']); assert.deepEqual(await chercher('Refais moteur', fini), ['codex:x3']); assert.deepEqual(await chercher('Écrite doc', fini), ['codex:x3'], 'lue jusqu\'au bout');
+});
+
 test('une conversation de Claude se lit encore quand son journal change de dossier', { timeout: 30_000 }, async () => {
   assert.ok((await lire('agents')).agents.some(a => a.id === 'claude:c1')); assert.equal((await lire('fil?id=claude:c1'))?.tache, 'Corrige le menu');
   fs.renameSync(path.join(projets, 'avant', 'c1.jsonl'), path.join(projets, 'apres', 'c1.jsonl')); // ce que fait Claude Code quand il passe dans un worktree

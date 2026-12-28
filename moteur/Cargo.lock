@@ -21,6 +21,7 @@ dependencies = [
  "serde_json",
  "socle",
  "uuid",
+ "zstd",
 ]
 
 [[package]]
