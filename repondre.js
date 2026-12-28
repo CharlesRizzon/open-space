@@ -6,7 +6,7 @@ let reponseA = '', envoiReponse = false, filRelais = false;
 const tacheLue = () => lesTaches.find(q => q.id === reponseA);
 // « choix » : il attend tes choix ici même ; « ici » : il travaille ici, ton message le rejoint tout de suite ; « bientot » : il n'a pas encore lu le premier ; sinon, celui du moteur (`mode_reponse`).
 const modeReponse = () => { const f = filDe && filDe === reponseA ? filVu : null, q = tacheLue(); if (cartes?.cle) return (f || q)?.accord?.cle === cartes.cle ? 'choix' : ''; return f?.accord || q?.accord ? '' : f?.ici ? f.ecoute ? 'ici' : 'bientot' : f?.repondre || q?.repondre || ''; };
-// Le champ ne se montre que s'il sert : l'agent attend quelque chose de toi, ou tu as demandé à lui écrire.
+// Le champ ne se montre que s'il sert : l'agent attend quelque chose de toi, ou tu as demandé à lui répondre.
 const champVoulu = () => { const q = tacheLue(); return !!cartes || filEcrire || !!q && q.type !== 'fini'; };
 
 function poserReponse(id) { // à l'ouverture de la fenêtre

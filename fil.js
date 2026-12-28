@@ -1,7 +1,7 @@
 'use strict';
 // La fenêtre d'un agent (lire.js) : pourquoi il travaille, et ses étapes. S'il attend quelque chose de toi, ou si tu lui réponds, ce qu'il t'a dit s'y ajoute, avec le champ de repondre.js.
 // Claude et Antigravity se pilotent dans leur app ; Codex reçoit aussi ton message d'ici. Son moteur : moteur/src/fil.rs.
-let filConnu = null, filDe = '', filVu = null, filN = 0, filEchos = [], filGestes = '', filEcrire = false, filLa = false, suiteFil = ''; // filDe : la conversation montrée, ou rien ; filConnu : { nom, projet, t, ouvrable } si elle est finie et déjà rangée ; filEchos : tes messages pas encore dans son journal ; filEcrire : tu as demandé à lui écrire ; filLa : il a été vu dans la pièce depuis l'ouverture ; suiteFil : l'agent qui vient de partir
+let filConnu = null, filDe = '', filVu = null, filN = 0, filEchos = [], filGestes = '', filEcrire = false, filLa = false, suiteFil = ''; // filDe : la conversation montrée, ou rien ; filConnu : { nom, projet, t, ouvrable } si elle est finie et déjà rangée ; filEchos : tes messages pas encore dans son journal ; filEcrire : tu as demandé à lui répondre ; filLa : il a été vu dans la pièce depuis l'ouverture ; suiteFil : l'agent qui vient de partir
 const filNote = elt('p', 'i-note'), filTache = elt('div'), filEtapes = elt('div'), filFin = elt('div', 'f-fin');
 
 // Ce qui se lit dans la fenêtre. tache : la demande qui l'a mis au travail ; message : le sien, seulement quand tu as à y répondre. Si ses choix ne peuvent se faire que dans son app, il ne reste que ses questions.
@@ -38,9 +38,9 @@ function boutonReprendre() { // le message n'est pas encore parti : il revient d
 }
 function ecrireAuFil() { filEcrire = true; if (filVu) dessinerFil(); else { dessinerGestes(); suivreReponse(); } if (!zoneReponse.hidden) champReponse.focus({ preventScroll: true }); }
 function gestesFil(q) { // les boutons du bas
-  const a = derniers.find(a => a.id === filDe), arret = (filVu?.ici || a?.arretable) && ['arreter', 'Arrêter'], ecrire = !champVoulu() && !/^(|bientot)$/.test(modeReponse()) && ['repondre', q ? 'Répondre' : 'Lui écrire'];
+  const a = derniers.find(a => a.id === filDe), arret = (filVu?.ici || a?.arretable) && ['arreter', 'Arrêter'], ecrire = q && !champVoulu() && !/^(|bientot)$/.test(modeReponse()) && ['repondre', 'Répondre']; // sans rien à lui répondre, il se suit seulement
   if (filVu?.accord?.questions) return [arret].filter(Boolean); if (filVu?.accord) return [['accepter', 'Accepter', filVu.accord.cle], ['refuser', 'Refuser', filVu.accord.cle], arret].filter(Boolean);
-  if (filVu?.ici) return [ecrire, arret].filter(Boolean); if (q) return [...gestesDe(q).filter(([g]) => g !== 'repondre'), ecrire].filter(Boolean); return [a?.ouvrable ? ['ouvrir', motOuvrir(a.equipe)] : !a && filConnu?.ouvrable && ['ouvrirTrouve', motOuvrir(filConnu.equipe)], ecrire, arret].filter(Boolean);
+  if (filVu?.ici) return [ecrire, arret].filter(Boolean); if (q) return [...gestesDe(q).filter(([g]) => g !== 'repondre'), ecrire].filter(Boolean); return [a?.ouvrable ? ['ouvrir', motOuvrir(a.equipe)] : !a && filConnu?.ouvrable && ['ouvrirTrouve', motOuvrir(filConnu.equipe)], arret].filter(Boolean);
 }
 async function suivreAgent(id, connu = null, ecrire = false, relayer = false) {
   id = ligneDe(id, derniers); if (lecture.open && filDe === id && relayer === filRelais) { if (ecrire) ecrireAuFil(); else (zoneReponse.hidden ? lectureCorps : champReponse).focus({ preventScroll: true }); return; } // déjà à l'écran
@@ -67,7 +67,7 @@ function suivreSortie(piece) {
   lue = ''; lecture.close(); // sans numéro, le clavier reste où tu l'as laissé
 }
 const quitterFil = () => { filN++; filDe = ''; filVu = null; filRelais = false; };
-function envoyeDuFil(texte) { filEchos.push(texte); if (filVu) dessinerFil(); lectureCorps.scrollTop = lectureCorps.scrollHeight; }
+function envoyeDuFil(texte) { filEchos.push(texte); filEcrire = false; if (filVu) dessinerFil(); if (zoneReponse.hidden) lectureCorps.focus({ preventScroll: true }); lectureCorps.scrollTop = lectureCorps.scrollHeight; }
 // Après un départ d'ici, sa fenêtre s'ouvre. Vrai si un agent est bien parti.
 function suivreDepart() { const id = suiteFil; suiteFil = ''; if (id) suivreAgent(id); return !!id; }
 
