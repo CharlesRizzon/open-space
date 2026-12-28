@@ -29,28 +29,24 @@ const lanceur = parId('lanceur'), champ = parId('l-texte'), choixProjet = parId(
 let equipes = {}, iaActives = ['claude', 'codex'], demarrables = [], modesApps = {}, noteOuverte = null, parRaccourci = false, chezAntigravity = new Set(); // chezAntigravity : les projets qu'il connaît déjà ; modesApps : le mode choisi dans l'app de chacun
 const equipeChoisie = () => lanceur.querySelector('[data-equipe][aria-pressed=true]')?.dataset.equipe || 'claude';
 const projetChoisi = () => choixProjet.querySelector('input:checked')?.value ?? '';
-// Seulement si la branche du projet n'inclut pas la dernière révision principale connue.
-// On ne présélectionne jamais le dossier d'un autre agent.
+// Si la branche du projet est en retard, on le dit, et on propose ses copies à jour. Rien ne bloque : sans choix, l'agent part du projet tel qu'il est.
 const encartBase = parId('l-base');
-let bases = [], envoiEnCours = false;
-function oublierBase() { bases = []; encartBase.hidden = true; encartBase.replaceChildren(); }
-function choisirBase(alerte) {
-  oublierBase();
-  if (!alerte) { erreurLanceur.textContent = 'La copie a changé ou Git ne répond plus. Vérifie le projet avant de relancer.'; return; }
-  const { courant, copies, manque, reference } = alerte;
-  bases = [courant, ...copies];
-  const select = elt('select'); select.setAttribute('aria-label', 'Dossier de travail');
-  select.addEventListener('change', () => { erreurLanceur.textContent = ''; });
-  select.add(new Option('Choisir le dossier de travail…', ''));
-  bases.forEach(({ dossier, branche, revision }, i) => {
-    const nom = i ? dossier.slice(courant.dossier.length + 1) : 'Rester ici';
-    const option = new Option(`${nom} · ${branche} (${revision.slice(0, 7)})`, i); option.title = dossier; select.add(option);
-  });
-  const t = `Il manque ${manque} commit${manque > 1 ? 's' : ''} de ${reference} à ${courant.branche} selon les données locales.`;
-  encartBase.className = 'alerte'; encartBase.hidden = false;
-  encartBase.append(elt('span', '', t + (copies.length ? ' Vérifie que la copie choisie est libre.' : ' Pour utiliser une autre copie, ajoute son dossier comme projet.')), select);
-  erreurLanceur.textContent = ''; select.focus();
+let bases = [], baseN = 0, envoiEnCours = false;
+function oublierBase() { baseN++; bases = []; encartBase.hidden = true; encartBase.replaceChildren(); }
+async function chercherBase() {
+  oublierBase(); const n = baseN, projet = projetChoisi(); if (!projet || DEMO) return;
+  let r = null; try { r = await (await fetch('/api/base?projet=' + encodeURIComponent(projet), { signal: AbortSignal.timeout(15000) })).json(); } catch {}
+  if (n !== baseN || !r) return;
+  const { courant, copies, manque, reference } = r; bases = copies;
+  encartBase.append(elt('span', '', `Ce projet est sur « ${courant.branche} », en retard de ${manque} commit${manque > 1 ? 's' : ''} sur ${reference}. L'agent partira de là${copies.length ? ', sauf si tu choisis une copie à jour' : ''}.`));
+  if (copies.length) {
+    const select = elt('select'); select.setAttribute('aria-label', 'Dossier de départ'); select.add(new Option(`Rester sur ${courant.branche}`, ''));
+    copies.forEach(({ dossier, branche }, i) => { const o = new Option(`${dossier.slice(courant.dossier.length + 1)} · ${branche}`, i); o.title = dossier; select.add(o); });
+    encartBase.append(select);
+  }
+  montrerBase();
 }
+const montrerBase = () => { encartBase.hidden = !encartBase.firstChild || !['claude', 'codex'].includes(equipeChoisie()); };
 // Une pastille par projet, à sa couleur, du plus récent au plus ancien. Au-delà de huit, les autres attendent derrière un bouton.
 const PROJETS_VUS = 8;
 const avecApp = () => !!window.chrome?.webview; // le sélecteur de dossier est celui de Windows : l'app l'ouvre, un navigateur ne peut pas
@@ -95,7 +91,7 @@ function expliquer() {
     : e === 'antigravity' ? "Sans texte, Antigravity s'ouvre sur son accueil." : `Sans texte, la conversation s'ouvre vide : tu peux y dicter avec le micro de ${nomIA(e)}.`;
   parId('l-demarrer').textContent = `Démarrer ${nomIA(e)}`; parId('l-lancer').title = direct ? "Ton texte y est déjà écrit : à toi de l'envoyer" : 'Entrée';
   if (parId('l-aide').textContent !== aide) parId('l-aide').textContent = aide; // relu à voix haute seulement s'il change
-  encartBase.hidden = !bases.length || !['claude', 'codex'].includes(e);
+  montrerBase();
   if (typeof montrerCapacites === 'function') montrerCapacites(e, direct);
 }
 async function copierPourGemini(texte) { try { await navigator.clipboard.writeText(texte); return true; } catch { return false; } }
@@ -120,20 +116,19 @@ async function chargerProjets(voulu) {
   for (const [p, r] of d.couleurs || []) rangs.set(p, r);
   const noms = d.projets.map(p => p.nom);
   const ajoutes = new Set(d.projets.filter(p => p.ajoute).map(p => p.nom)), vise = [...derniers, ...lesTaches].find(a => a.id === choisi)?.projet; // l'agent choisi dans le bureau donne le projet
-  dessinerProjets(noms, (voulu !== null ? [voulu] : [vise, d.dernier, noms[0]]).find(n => noms.includes(n)) ?? '', ajoutes); choisirEquipe(equipeChoisie());
+  dessinerProjets(noms, (voulu !== null ? [voulu] : [vise, d.dernier, noms[0]]).find(n => noms.includes(n)) ?? '', ajoutes); choisirEquipe(equipeChoisie()); chercherBase();
 }
 async function valider(g) {
   if (envoiEnCours) return;
   const texte = champ.value.trim(); if (!texte && (g !== 'lancer' || noteOuverte)) { erreurLanceur.textContent = 'Écris d\'abord ta demande.'; champ.focus(); return; } // sans texte, une nouvelle conversation s'ouvre vide
   if (g === 'lancer' && texte && equipeChoisie() === 'gemini' && !await copierPourGemini(texte)) { erreurLanceur.textContent = "Le texte n'a pas pu être copié. Réessaie."; return; }
   const select = g !== 'noter' && !encartBase.hidden && encartBase.querySelector('select');
-  if (select && !select.value) { erreurLanceur.textContent = 'Choisis le dossier où travailler.'; select.focus(); return; }
-  const projet = projetChoisi(), equipe = equipeChoisie(), base = select ? bases[select.value] : undefined;
+  const projet = projetChoisi(), equipe = equipeChoisie(), base = select?.value ? bases[select.value] : undefined;
   let conflit = false;
   envoiEnCours = true;
-  const ok = await envoyer(g, '', { id: noteOuverte?.id, texte, projet, equipe, lourd: estLourd(), base }, a => { conflit = true; if (lanceur.open && projetChoisi() === projet) choisirBase(a); });
+  const ok = await envoyer(g, '', { id: noteOuverte?.id, texte, projet, equipe, lourd: estLourd(), base }, () => { conflit = true; });
   envoiEnCours = false;
-  if (conflit) return;
+  if (conflit) { chercherBase(); erreurLanceur.textContent = 'Cette copie a changé entre-temps. Choisis de nouveau, ou reste sur la branche du projet.'; return; }
   if (ok) { champ.value = ''; marquerLourd(false); noteOuverte = null; const ailleurs = parRaccourci; parRaccourci = g !== 'lancer' && parRaccourci; lanceur.close(); ailleurs ? suiteFil = '' : suivreDepart(); } // depuis une autre app, on te la rend : l'agent se suit au bureau
   else erreurLanceur.textContent = texte.length > 13000 ? 'Ce texte est trop long : 13 000 caractères au plus.' : g === 'demarrer' ? `${nomIA(equipeChoisie())} n'a pas pu démarrer. Vérifie que le dossier du projet existe encore.` : g === 'lancer' ? "La conversation n'a pas pu être ouverte. Vérifie que le dossier du projet existe encore." : "Ça n'a pas été enregistré. Réessaie.";
 }
@@ -143,7 +138,7 @@ parId('l-lancer').addEventListener('click', () => valider('lancer')); parId('l-g
 champ.addEventListener('keydown', e => { if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return; e.preventDefault(); valider(e.ctrlKey ? 'noter' : principal()); });
 champ.addEventListener('input', expliquer);
 parId('l-saisie').addEventListener('click', e => { if (e.target === e.currentTarget) champ.focus(); }); // le vide à côté de « Dicter » fait partie du champ
-choixProjet.addEventListener('change', () => { oublierBase(); const e = equipes[projetChoisi()]; iaActives.includes(e) ? choisirEquipe(e) : expliquer(); });
+choixProjet.addEventListener('change', () => { chercherBase(); const e = equipes[projetChoisi()]; iaActives.includes(e) ? choisirEquipe(e) : expliquer(); });
 for (const b of lanceur.querySelectorAll('[data-equipe]')) b.addEventListener('click', () => choisirEquipe(b.dataset.equipe));
 for (const d of document.querySelectorAll('dialog')) { d.addEventListener('keydown', e => e.stopPropagation()); d.addEventListener('mousedown', e => { if (e.target === d && d !== accueil) d.close(); }); } // les touches de la caméra ne réagissent pas à ce qu'on écrit
 lanceur.addEventListener('close', () => { if (parRaccourci) window.chrome?.webview?.postMessage('fini'); parRaccourci = false; }); // l'app rend la main à la fenêtre d'avant
@@ -180,8 +175,8 @@ zoneNotes.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return; e.stopPropagation(); const { note: id, fait } = b.dataset, n = travailVu.file.find(n => n.id === id);
   if (fait === 'plus') { notesToutes = !notesToutes; dessinerNotes(); zoneNotes.querySelector('.plus')?.focus({ preventScroll: true }); } else if (fait === 'voir') { noteVue = noteVue === id ? null : id; dessinerNotes(); zoneNotes.querySelector(`[data-note="${id}"][data-fait=voir]`)?.focus({ preventScroll: true }); } else if (fait === 'modifier') ouvrirLanceur(n);
   else if (n && fait === 'lancerNote' && n.equipe === 'gemini' && !await copierPourGemini(n.texte)) { signaler("Le texte n'a pas pu être copié. Réessaie."); }
-  else if (n && await envoyer(fait, id, undefined, async a => { await ouvrirLanceur(n); choisirBase(a); })) { if (suivreDepart()) return; defaire.hidden = false; defaire.dataset.id = id; defaire.dataset.note = '1'; defaire.querySelector('span').textContent = `${fait !== 'lancerNote' ? 'Retirée' : n.equipe === 'gemini' ? 'Copiée, à coller dans Gemini' : 'Ouverte'} : ${n.texte}`; clearTimeout(minuteur); minuteur = setTimeout(() => { defaire.hidden = true; }, 8000); }
-  else if (n && !lanceur.open) { signaler(fait === 'lancerNote' ? `${n.direct ? `${nomIA(n.equipe)} n'a pas pu démarrer` : "La conversation n'a pas pu s'ouvrir"}. Vérifie que le dossier de ${n.projet} existe encore.` : "Ça n'a pas été enregistré. Réessaie."); }
+  else if (n && await envoyer(fait, id)) { if (suivreDepart()) return; defaire.hidden = false; defaire.dataset.id = id; defaire.dataset.note = '1'; defaire.querySelector('span').textContent = `${fait !== 'lancerNote' ? 'Retirée' : n.equipe === 'gemini' ? 'Copiée, à coller dans Gemini' : 'Ouverte'} : ${n.texte}`; clearTimeout(minuteur); minuteur = setTimeout(() => { defaire.hidden = true; }, 8000); }
+  else if (n) { signaler(fait === 'lancerNote' ? `${n.direct ? `${nomIA(n.equipe)} n'a pas pu démarrer` : "La conversation n'a pas pu s'ouvrir"}. Vérifie que le dossier de ${n.projet} existe encore.` : "Ça n'a pas été enregistré. Réessaie."); }
 });
 function poserNotes(zone) { const u = zone.querySelector(':scope > .cours') || zone.querySelector(':scope > .urgent') || zone.querySelector(':scope > .en-tete'); u ? u.after(zoneNotes) : zone.prepend(zoneNotes); } // juste après ce qui est en cours
 

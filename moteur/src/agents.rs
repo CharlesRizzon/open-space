@@ -232,7 +232,7 @@ impl Moteur {
 
     // ---------- Conversations sans dossier ----------
     // Ouverte sans choisir de dossier, une conversation démarre « Hors projet ». On la rattache au projet dont elle touche les fichiers ; à défaut, à celui de la conversation qui l'a lancée.
-    fn projet_du_parti(&mut self, id: &str, now: i64) -> String {
+    pub fn projet_du_parti(&mut self, id: &str, now: i64) -> String {
         if let Some((t, p)) = self.partis.get(id) && now - t < MIN { return p.clone(); }
         let (mut p, mut f) = (HORS.to_string(), None);
         if let Some(n) = id.strip_prefix("codex:") {

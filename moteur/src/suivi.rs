@@ -32,7 +32,7 @@ fn avec_etapes(mut q: Value, plan: &Value, milieu: bool) -> Value {
     q
 }
 /// `v` : { file : notes à lancer, absence, quota : celui de Codex, quotaClaude, choix : projet -> équipe, ia : celles choisies ou écartées, accueilVu, versionVue : celle dont tu connais les nouveautés,
-/// debut, notif, gestes : id -> { t, geste }, gardees : id -> tâche, actifs : agents vus au travail, relais : id -> { t, equipe, dossier }, faites : id -> tâche finie, sept jours }. Les projets ajoutés à la main sont dans `lieux`.
+/// debut, notif, gestes : id -> { t, geste }, gardees : id -> tâche, actifs : agents vus au travail, relais : id -> { t, equipe, dossier }, messages : id -> { t, texte, rate }, à envoyer quand il aura fini, reprises : id -> { t, id : où elle continue }, faites : id -> tâche finie, sept jours }. Les projets ajoutés à la main sont dans `lieux`.
 pub struct Suivi {
     pub v: Value,
     pub departs: Vec<depart::Lien>, // agents démarrés d'ici ou à qui on a répondu d'ici
@@ -52,7 +52,7 @@ impl Suivi {
             "choix": objet(&j["choix"]), "dernierProjet": j["dernierProjet"].texte(), "ia": objet(&j["ia"]), "ajoutes": [], "departs": [],
             "accueilVu": !ecrit.is_empty() && j["accueilVu"] != false, "versionVue": if motif!(r"^\d+\.\d+\.\d+$").test(j["versionVue"].s()) { j["versionVue"].s() } else { version }, "debut": if debut != 0 { debut } else { now - 24 * 60 * MIN },
             "notif": j["notif"] != false, "panneau": j["panneau"] != false, "theme": lire_theme(j["theme"].s()), "themes": themes, "son": if SONS.contains(&j["son"].s()) { j["son"].s() } else { "windows" }, "nomSon": j["nomSon"].s(), "chat": if CHATS.contains(&j["chat"].s()) { j["chat"].s() } else { CHATS[0] },
-            "gestes": objet(&j["gestes"]), "gardees": objet(&j["gardees"]), "actifs": objet(&j["actifs"]), "relais": objet(&j["relais"]), "faites": objet(&j["faites"]),
+            "gestes": objet(&j["gestes"]), "gardees": objet(&j["gardees"]), "actifs": objet(&j["actifs"]), "relais": objet(&j["relais"]), "messages": objet(&j["messages"]), "reprises": objet(&j["reprises"]), "faites": objet(&j["faites"]),
         });
         Suivi { v, departs: j["departs"].l().iter().filter_map(depart::Depart::lire).map(|d| depart::Lien::new(d.into())).collect(), ecrit }
     }
@@ -162,7 +162,7 @@ impl Moteur {
             if vieux || !presents.contains(&id) && (geste == "vu" || self.importe(&id)) { self.s().retirer("gardees", &id); }
         }
         let s = self.s();
-        for m in ["gestes", "relais"] { s.table(m).retain(|_, g| now - g["t"].n() <= OUBLI); }
+        for m in ["gestes", "relais", "messages", "reprises"] { s.table(m).retain(|_, g| now - g["t"].n() <= OUBLI); }
         s.ecrire();
         s.v["gardees"].as_object().into_iter().flat_map(|m| m.values()).filter_map(|q| {
             let (g, mut q) = (&s.v["gestes"][q["id"].s()], q.clone());
@@ -227,16 +227,31 @@ impl Moteur {
                     i = None;
                 }
                 l.fin = now;
+                if !l.de.is_empty() && l.texte.is_some() && self.jamais_lue(&l) { // l'agent n'a pas pris la suite : tout revient à la conversation d'origine
+                    let (de, neuf) = (std::mem::take(&mut l.de), l.id.clone());
+                    agents.retain(|a| a.id != neuf);
+                    if l.etat == "fini" && l.echec.is_none() { l.echec = Some("Ta réponse n'est pas partie : Open Space s'est fermé trop tôt.".into()); }
+                    let s = self.suivi(now);
+                    for t in ["actifs", "gardees"] { s.retirer(t, &neuf); }
+                    for t in ["reprises", "gestes"] { s.retirer(t, &de); }
+                    s.table("reprises").insert(neuf, json!({ "t": now, "id": de }));
+                    i = agents.iter().position(|a| a.id == de);
+                    l.id = de;
+                }
                 l.mot = Some(l.echec.clone().unwrap_or_else(|| if l.reponse || l.direct { COUPE.into() } else { depart::panne(&l) }));
                 self.suivi(now).retirer("actifs", &l.id);
                 if i.is_none() && l.etat == "fini" { self.conclure(&mut l, now); }
                 let _ = std::fs::remove_file(&l.sortie); // sinon, effacé plus tard
             }
-            if let Some(a) = i.map(|i| &mut agents[i]).filter(|a| a.equipe == "codex" && a.debut <= l.fin && (a.etat != "pause" || a.dit.is_none() || l.echec.is_some())) { // son journal ne dit pas qu'il s'est arrêté ; repris dans l'app, il a un nouveau début
+            if let Some(a) = i.map(|i| &mut agents[i]).filter(|a| if a.equipe == "codex" { a.debut <= l.fin && (a.etat != "pause" || a.dit.is_none() || l.echec.is_some()) } else { l.echec.is_some() && l.texte.is_some() && a.etat != "travail" && a.dit.as_ref().filter(|_| a.etat == "pause").map_or(a.depuis, |d| d.t) <= l.t }) { // son journal ne dit pas qu'il s'est arrêté ; repris dans l'app, il a un nouveau début
                 a.mettre("pause", "pause", "En pause");
                 (a.depuis, a.dit, a.coupe) = (l.fin, None, (l.etat != "arrete").then(|| Coupe { t: l.fin, texte: l.mot.clone().unwrap_or_default(), muet: false }));
             }
         }
+    }
+    fn jamais_lue(&mut self, l: &depart::Depart) -> bool {
+        let journal = self.journal_claude(l.id.split_once(':').map_or("", |x| x.1));
+        !journal.and_then(|j| self.journaux.fin(&l.equipe, &j)).is_some_and(|f| f.demande > l.t - 2000)
     }
     fn conclure(&mut self, l: &mut depart::Depart, now: i64) {
         let claude = l.equipe == "claude";

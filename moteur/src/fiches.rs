@@ -140,9 +140,9 @@ pub fn lire_de(id: &str) -> Value {
 }
 static FILS: Mutex<Option<HashMap<String, (u64, Value)>>> = Mutex::new(None); // relu seulement quand le journal a grandi
 /// Le fil de la conversation, et ce que l'agent est en train d'écrire s'il travaille ici. id : le vrai, quand Codex vient de choisir le sien.
-/// ecoute : on peut lui écrire tout de suite. vif : son message en cours, pas encore dans le journal. attente : le tien, qu'il n'a pas encore lu.
+/// ecoute : on peut lui écrire tout de suite. repondre : sinon, comment lui répondre (`mode_reponse`). garde : ton message, qui partira quand il aura fini. vif : son message en cours, pas encore dans le journal. attente : le tien, qu'il n'a pas encore lu.
 pub fn fil_de(id: &str) -> Value {
-    let id = &repondre::vrai_id(id);
+    let id = &moteur().suite_de(id);
     let (vif, gestes) = (repondre::flux(id), repondre::gestes(id)); // avant le journal : ce qui finit entre les deux y sera
     let lu = sources(id).and_then(|s| {
         let f = &s.moi()?.fichier;
@@ -168,6 +168,12 @@ pub fn fil_de(id: &str) -> Value {
     (r["id"], r["ici"], r["ecoute"], r["vif"]) = (id.as_str().into(), vif.is_some().into(), repondre::ecoute(id).into(), ecrit.into());
     if let Some(mode) = repondre::mode(id) { r["mode"] = mode.into(); }
     if let Some(a) = attente { r["attente"] = a.into(); }
+    if vif.is_none() {
+        let mut m = moteur();
+        if let Some(mode) = m.mode_du_fil(id) { r["repondre"] = mode.into(); }
+        let garde = &m.s().v["messages"][id];
+        if garde.vrai() && !garde["rate"].vrai() { r["garde"] = garde["texte"].clone(); }
+    }
     if let Some(a) = repondre::accord_de(id, true) { r["accord"] = a; }
     if vif.is_none() { ajouter_boutons(id, &mut r); } else if let Some(o) = r.as_object_mut() { o.remove("questions"); } // ici, ses questions passent par un accord
     r
