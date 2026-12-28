@@ -10,7 +10,8 @@ function droitsAgent(equipe, mode, ici, ecoute) {
   const acces = { 'workspace-write': 'Écriture dans le projet', 'read-only': 'Lecture seule', auto: 'Autorisations automatiques', 'danger-full-access': 'Accès complet' };
   const titre = [acces[mode] || 'Mode inconnu', ecoute && 'Message possible'].filter(Boolean).join(' · ');
   const accords = { auto: ' Les autorisations se décident sans toi, comme dans son app.', 'danger-full-access': ' Rien ne t’est demandé.' };
-  return [titre, 'Commandes et fichiers selon les droits Windows. Serveurs MCP, extensions et pilotage du navigateur et du PC désactivés dans Open Space.' + (accords[mode] || ' Les demandes d’autorisation apparaissent ici.')];
+  const outils = ['auto', 'danger-full-access'].includes(mode) ? 'Serveurs MCP et extensions comme dans son app.' : 'Serveurs MCP, extensions et pilotage du navigateur et du PC désactivés dans Open Space.';
+  return [titre, `Commandes et fichiers selon les droits Windows. ${outils}` + (accords[mode] || ' Les demandes d’autorisation apparaissent ici.')];
 }
 function ligneFil(e) {
   if (e.k === 'moi') return e.texte.length > 320 || e.texte.split('\n').length > 5 ? elt('details', 'f-moi', elt('summary', '', elt('span', '', e.texte))) : elt('div', 'f-moi', e.texte); // longue : un clic la déplie

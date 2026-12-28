@@ -8,8 +8,12 @@ fn sans_mode_automatique_codex_est_limite_au_dossier_du_projet() {
     let x = arguments(&Envoi { neuf: true, config: "[mcp_servers.unreal]\ncommand = \"x\"\n[mcp_servers.unreal.env]\nA = \"1\"\n[mcp_servers.\"a b\"]\n", ..Envoi::default() });
     assert_eq!(x[..3], ["app-server", "-c", "tools.update_plan.enabled=true"], "il peut tenir sa liste d'étapes");
     for r in ["sandbox_workspace_write.writable_roots=[]", "sandbox_workspace_write.exclude_tmpdir_env_var=true", "mcp_servers={\"unreal\"={enabled=false},\"a b\"={enabled=false}}"] { assert_eq!(x.iter().filter(|y| *y == r).count(), 1, "{r}"); }
-    let x = arguments(&Envoi { neuf: true, mode: "auto", config: "[mcp_servers.a]\n", ..Envoi::default() });
-    assert!(!x.iter().any(|y| y.starts_with("sandbox_workspace_write")) && x.iter().any(|y| y == "mcp_servers={\"a\"={enabled=false}}"), "en automatique, les mêmes dossiers que dans son app : {x:?}");
+}
+#[test]
+fn en_automatique_et_en_acces_complet_codex_garde_ses_outils() {
+    let x = |mode| arguments(&Envoi { mode, config: "[mcp_servers.unreal]\ncommand = \"x\"\n", ..Envoi::default() });
+    for m in ["auto", "danger-full-access"] { assert_eq!(x(m), ["app-server", "-c", "tools.update_plan.enabled=true"], "{m}"); }
+    for m in ["read-only", "workspace-write"] { let x = x(m); assert!(x.iter().any(|y| y == "plugins") && x.iter().any(|y| y == "mcp_servers={\"unreal\"={enabled=false}}"), "{m} : {x:?}"); }
 }
 /// Codex accepte plusieurs écritures. Un serveur oublié resterait actif hors du bac à sable, un nom inconnu l'empêcherait de démarrer.
 #[test]
