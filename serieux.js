@@ -9,7 +9,7 @@ const ICONES_VUES = { '': 'M4 7h16M4 12h16M4 17h10', 'À traiter': 'M4 13.500L6.
 // L'état d'une ligne : son nom, et son dessin.
 const ETATS = { question: ['Te demande', 'M5 5.500h14v10.500h-7.500L8 19.500V16H5zM10.400 9.200a1.700 1.700 0 1 1 2.400 1.500c-.5.250-.8.550-.8 1.050M12 13.800v.1'], panne: ['En panne', 'M12 4.500L20.500 19h-17zM12 10v4M12 16.500v.1'], cours: ['En cours', 'M9 6.500v11l8.500-5.500z'], attente: ['En attente', 'M7 4h10M7 20h10M8 4c0 5 8 6 8 16M16 4c0 5-8 6-8 16'], fini: ['Terminé', 'M6 12.500l4 4 8-9'], tard: ['Plus tard', 'M12 7v5.500l3.500 2' + CERCLE], pause: ['En pause', 'M9 7v10M15 7v10'] };
 const etatLigne = x => / panne$/.test(x.k) ? 'panne' : x.gestes.some(([g]) => g === 'annuler') ? 'tard' : x.mode === 'appel' ? 'question' : /attente/.test(x.k) ? 'attente' : /fini|fait/.test(x.k) ? 'fini' : x.mode === 'ouverts' ? 'cours' : 'pause';
-const ICONES_GESTES = { lire: 'M5 6h14M5 10.500h14M5 15h9', repondre: 'M5 5.500h14v10.500h-7.500L8 19.500V16H5z', tardVu: ETATS.tard[1], vu: ETATS.fini[1], retirer: 'M7 7l10 10M17 7L7 17', annuler: 'M9 5L5 9l4 4M5 9h9a5 5 0 0 1 0 10h-3' };
+const ICONES_GESTES = { repondre: 'M5 5.500h14v10.500h-7.500L8 19.500V16H5z', tardVu: ETATS.tard[1], vu: ETATS.fini[1], retirer: 'M7 7l10 10M17 7L7 17', annuler: 'M9 5L5 9l4 4M5 9h9a5 5 0 0 1 0 10h-3' };
 const boutonChercher = elt('button', 'x-seul', dessinIcone('M11 5a6 6 0 1 0 0 12a6 6 0 0 0 0-12zM15.500 15.500L20 20'), elt('span', '', 'Chercher dans les conversations'), elt('kbd', '', 'Ctrl + K')); boutonChercher.id = 'x-chercher';
 boutonChercher.addEventListener('click', () => parId('ouvrir-recherche').click()); 
 const titreVue = elt('p', 'x-seul'); titreVue.id = 'x-titre'; titreVue.hidden = true; parId('bilan').after(titreVue); parId('panneau').querySelector('header').append(boutonChercher); // la vue choisie prend la place du titre
@@ -35,7 +35,7 @@ function detailler(listes) {
   detail.dataset.id = id; detail.dataset.tache = li.classList.contains('tache') || ''; detail.style.setProperty('--projet', li.style.getPropertyValue('--projet'));
   const gestes = copie('.gestes:not(.relais, .quand-tard)') || elt('div', 'gestes'), ouvrir = copie('.ouvres'); if (ouvrir) for (const b of [...ouvrir.children]) { b.className = ''; gestes.append(b); }
   const long = x.ctx?.niveau > 0 && elt('div', 'x-long n' + x.ctx.niveau, longueur(x.ctx, x.relais), /^(relais|neuve|pret)$/.test(x.relais) ? relais(x) : elt('p', '', longueur(x.ctx).title));
-  detailCorps.replaceChildren(...[activite({ ...x, quand: etat === 'panne' ? '' : x.quand }, etat === 'panne' ? '' : etat), elt('div', 'x-mesure'), x.av && etapes(x.av, true), long, copie('.sous')].filter(Boolean));
+  detailCorps.replaceChildren(...[activite({ ...x, quand: etat === 'panne' ? '' : x.quand }, etat === 'panne' ? '' : etat), elt('div', 'x-mesure'), x.av && etapes(x.av), long, copie('.sous')].filter(Boolean));
   detail.replaceChildren(elt('header', '', motIcone(etat, 'x-icone'), elt('p', 'x-etat e-' + etat, elt('span', '', etat === 'panne' || x.verification && etat === 'question' ? x.quand.split(' · ')[0] : ETATS[etat][0]), depuis(x, etat)), fermer), elt('h2', '', x.nom), elt('p', 'x-info', elt('span', 'proj', x.projet), elt('span', '', nomIA(x.equipe))), ...(gestes.children.length ? [gestes] : []), ...[copie('.quand-tard')].filter(Boolean), detailCorps);
   poserMedias(zone); poserBilans(zone); mesurer(derniers); detailCorps.scrollTop = haut;
   if (foyer) queueMicrotask(() => ((foyer.geste && detail.querySelector(`[data-geste="${foyer.geste}"]`)) || fermer).focus({ preventScroll: true })); // bureau.js rend d'abord le focus à la liste
@@ -43,7 +43,7 @@ function detailler(listes) {
 // Dans les lignes, « Plus tard » et « Fait » sont des icônes, avec leur nom au survol.
 function alleger() {
   for (const b of parId('listes').querySelectorAll('li:not(.note) > :is(.gestes:not(.relais, .quand-tard) button, .ouvres > .ouvre), li:not(.note) > .gestes:not(.relais, .quand-tard) > button')) {
-    const t = b.textContent, d = ICONES_GESTES[t === 'Retirer' ? 'retirer' : t === 'Répondre' ? 'repondre' : b.dataset.geste]; b.title = t; if (!d || t === 'Voir sa demande') { if (b.dataset.geste === 'lire') continue; if (!/^(arreter|suivre)$/.test(b.dataset.geste)) b.textContent = 'Ouvrir'; continue; } b.classList.add('x-geste'); b.setAttribute('aria-label', t); b.replaceChildren(dessinIcone(d));
+    const t = b.textContent, d = ICONES_GESTES[t === 'Retirer' ? 'retirer' : b.dataset.geste]; b.title = t; if (!d || t === 'Voir sa demande') { if (b.dataset.geste === 'repondre') continue; if (!/^(arreter|suivre)$/.test(b.dataset.geste)) b.textContent = 'Ouvrir'; continue; } b.classList.add('x-geste'); b.setAttribute('aria-label', t); b.replaceChildren(dessinIcone(d));
   }
 }
 const fermerDetail = () => { const id = detail.dataset.id; choisir(choisi); parId('listes').querySelector(`.corps[data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true }); }, fermerMenu = () => { tardVu = null; panneau(derniers, lesTaches); };

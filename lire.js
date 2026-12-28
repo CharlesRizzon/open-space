@@ -1,7 +1,7 @@
 'use strict';
-// « Lire » : la réponse entière de l'agent, avec ta demande au-dessus, sans ouvrir la conversation ni rien ranger.
-// Chargé avant bureau.js, qui appelle lireReponse au clic. Tout passe par du texte, jamais par du HTML.
-const lecture = parId('lire'), lectureCorps = parId('i-corps'), lectureGestes = parId('i-gestes'); let lue = '', lectureTard = false, lectureN = 0;
+// La fenêtre où se lit une conversation (fil.js) : sa mise en forme, sa place et ses boutons.
+// Chargé avant bureau.js. Tout passe par du texte, jamais par du HTML.
+const lecture = parId('lire'), lectureCorps = parId('i-corps'), lectureGestes = parId('i-gestes'); let lue = '', lectureTard = false;
 
 // ---------- Mise en forme ----------
 function enLigne(s) {
@@ -63,28 +63,14 @@ addEventListener('resize', () => { if (lecture.open && placeLecture) placerLectu
   tete.addEventListener('lostpointercapture', () => { prise = null; });
 }
 lecture.addEventListener('keydown', e => { if (e.key !== 'Escape' || e.isComposing) return; e.preventDefault(); lecture.close(); }); // le navigateur ne le fait que pour les fenêtres qui bloquent la page
-function dessinerGestes() { // les boutons de la carte, sans « Lire »
-  const q = lesTaches.find(q => q.id === lue), l = filDe === lue ? gestesFil(q) : q ? [...gestesDe(q).filter(([g]) => !/^(lire|accepter|refuser)$/.test(g)), ['suivre', 'Toute la conversation']] : [], bouton = ([g, t, a]) => { const b = elt('button', '', t); b.dataset.geste = g; if (a !== undefined) { b.dataset.valeur = a; if (a) b.title = 'Revient ' + retourA(a); } if (g === 'tardVu') b.setAttribute('aria-expanded', lectureTard); return b; };
+function dessinerGestes() { // ceux de la carte, sauf « Répondre » : le champ est là
+  const q = lesTaches.find(q => q.id === lue), l = gestesFil(q), bouton = ([g, t, a]) => { const b = elt('button', '', t); b.dataset.geste = g; if (a !== undefined) { b.dataset.valeur = a; if (a && g === 'tard') b.title = 'Revient ' + retourA(a); } if (g === 'tardVu') b.setAttribute('aria-expanded', lectureTard); return b; };
   lectureGestes.replaceChildren(...l.map(bouton), ...(q && lectureTard ? [elt('div', 'gestes quand-tard', ...echeances(heure()).map(([t, a]) => bouton(['tard', t, a])))] : [])); lectureGestes.hidden = !l.length;
-}
-async function lireReponse(id) {
-  const q = lesTaches.find(q => q.id === id), n = ++lectureN; if (!q) return; quitterFil(); lue = id; lectureTard = false; lecture.style.setProperty('--projet', nuance(teinte(q.projet)));
-  parId('i-titre').textContent = q.nom; parId('i-info').replaceChildren(elt('span', 'proj', q.projet), ` · ${nomIA(q.equipe)} · ${q.verification ? 'Vérification bloquée' : q.panne ? panneDe(q) : q.type === 'question' ? 'Te demande' : q.attente ? 'En attente' : 'Fini'} · ${passe(heure() - q.t)}`);
-  parId('i-demande').hidden = true; lectureCorps.replaceChildren(elt('p', 'i-note', 'Lecture…')); dessinerGestes(); montrerLecture(); poserReponse(id);
-  let r; try { const x = DEMO ? null : await fetch('/api/lire?id=' + encodeURIComponent(id), { signal: AbortSignal.timeout(15000) }); r = DEMO ? lectureDemo(q) : x.ok ? await x.json() : null; } catch { r = null; } if (n !== lectureN || !lecture.open) return;
-  const d = parId('i-demande'); d.hidden = !r?.demande; d.open = false; d.querySelector('summary span').textContent = (r?.demande || '').replace(/\s+/g, ' '); d.querySelector('p').textContent = r?.demande || '';
-  const questions = r?.accord ? r.accord.questions : r?.questions; if (r?.accord && !questions) { dessinerAccord(r.accord); rentrerLecture(); return; }
-  if (questions) { lectureCorps.replaceChildren(...miseEnForme(r.texte || ''), poserCartes(questions, r.accord?.cle)); montrerCarte(cartes.n); rentrerLecture(); if (document.activeElement !== champReponse) lectureCorps.focus({ preventScroll: true }); return; }
-  lectureCorps.replaceChildren(...(r?.texte ? miseEnForme(r.texte) : [r && q.panne && elt('p', '', q.texte), elt('p', 'i-note', r ? "Il n'a rien écrit depuis ta demande." : "Le message n'a pas pu être lu. Ouvre la conversation.")].filter(Boolean))); rentrerLecture(); lectureCorps.scrollTop = 0; if (document.activeElement !== champReponse) lectureCorps.focus({ preventScroll: true });
 }
 lectureGestes.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; if (b.dataset.geste === 'tardVu') { lectureTard = !lectureTard; dessinerGestes(); lectureGestes.querySelector('[data-geste=tardVu]')?.focus(); return; }
-  if (b.dataset.geste === 'suivre') { suivreAgent(lue); return; } if (filDe && /^(accepter|refuser|arreter)$/.test(b.dataset.geste)) { b.disabled = true; geste(lue, b.dataset.geste, Number(b.dataset.valeur) || undefined); return; } // le fil reste ouvert, et montre la suite
+  if (/^(accepter|refuser|arreter)$/.test(b.dataset.geste)) { b.disabled = true; geste(lue, b.dataset.geste, Number(b.dataset.valeur) || undefined); return; } // le fil reste ouvert, et montre la suite
   const id = lue; lecture.close(); geste(id, b.dataset.geste, Number(b.dataset.valeur) || undefined);
 });
 parId('i-fermer').addEventListener('click', () => lecture.close());
-lecture.addEventListener('close', () => { lectureN++; quitterFil(); document.querySelector(`#panneau [data-id="${CSS.escape(lue)}"]:is([data-geste=lire],[data-geste=suivre])`)?.focus({ preventScroll: true }); }); // la liste a pu être redessinée entre-temps
-
-// ---------- Démo ----------
-const questionsDemo = [{ titre: 'Version', question: 'Quelle version du menu je garde ?', plusieurs: false, choix: [{ nom: 'A, en plein écran', detail: 'Le jeu est caché. Plus lisible à la manette.' }, { nom: 'B, sur le côté', detail: 'Le jeu reste visible, assombri.', apercu: '┌──────┬───────────────┐\n│ Menu │      jeu      │\n└──────┴───────────────┘' }] }, { titre: 'Touches', question: 'Quelles touches ouvrent le menu ?', plusieurs: true, choix: [{ nom: 'Échap' }, { nom: 'P' }, { nom: 'Start', detail: 'Sur la manette.' }] }];
-const lectureDemo = q => q.texte === questionsDemo[0].question ? { demande: 'Ajoute un menu de pause.', texte: 'Les deux versions sont prêtes. Il me manque **deux choix** pour finir.', questions: questionsDemo } : ({ demande: 'Ajoute un menu de pause, avec la manette et le clavier. Garde la musique pendant la pause.', texte: `${q.texte}\n\n## Ce qui change\n\n1. **Menu de pause** : \`Échap\` ou *Start* l'ouvre.\n2. La musique continue, plus bas :\n   - volume à 40 %\n   - retour en 0,3 s\n\n| Essai | Résultat |\n|---|---|\n| Clavier | réussi |\n| Manette | à essayer |\n\n\`\`\`js\nfunction pause() {\n  musique.volume = 0.4;\n}\n\`\`\`\n\n> La manette n'a pas été branchée pendant les essais.\n\nLe code est dans [pause.js](src/pause.js:12).` });
+lecture.addEventListener('close', () => { quitterFil(); document.querySelector(`#panneau [data-id="${CSS.escape(lue)}"]:is([data-geste=repondre],[data-geste=suivre])`)?.focus({ preventScroll: true }); }); // la liste a pu être redessinée entre-temps

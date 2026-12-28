@@ -54,7 +54,7 @@ test("une conversation de Claude s'ouvre dans son app, et rien d'autre ne part d
 test('des cartes posées dans une autre app se montrent aussi', { timeout: 60_000 }, async () => {
   fs.appendFileSync(path.join(claude, 'projects', 'p', 'c3.jsonl'), [{ type: 'user', timestamp: quand(0), cwd: projet, message: { role: 'user', content: 'Va' } }, { type: 'assistant', timestamp: quand(5), cwd: projet, message: { model: 'claude-x', stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 'q', name: 'AskUserQuestion', input: CHOIX }] } }].map(x => JSON.stringify(x)).join('\n') + '\n');
   fs.writeFileSync(path.join(claude, 'sessions', 'c3.json'), JSON.stringify({ pid: occupe.pid, sessionId: 'c3', cwd: projet, name: 'c3', status: 'busy', startedAt: T0, entrypoint: 'claude-desktop', hostSessionId: 'local_c3' }));
-  const q = await jusque(r => tache(r, 'claude:c3')); assert.deepEqual([q.type, q.texte, q.repondre, q.accord], ['question', 'Quelle couleur ? (et une autre question)', undefined, undefined]); assert.equal((await lire('lire?id=claude:c3')).questions.length, 2); assert.equal((await lire('fil?id=claude:c3')).questions.length, 2, 'dans son fil aussi');
+  const q = await jusque(r => tache(r, 'claude:c3')); assert.deepEqual([q.type, q.texte, q.repondre, q.accord], ['question', 'Quelle couleur ? (et une autre question)', undefined, undefined]); assert.equal((await lire('fil?id=claude:c3')).questions.length, 2);
   fs.rmSync(path.join(claude, 'sessions', 'c3.json'));
 });
 
@@ -67,7 +67,7 @@ test('Codex : en direct avec ses limites, ou par sa file quand il est ouvert ail
   ligne({ type: 'task_started' }); assert.equal(await geste('codex:x1', 'accepter', q.accord.cle), 200); ligne(dit('Les tests passent.')); ligne({ type: 'task_complete' }); await jusque(r => tache(r, 'codex:x1')?.texte === 'Les tests passent.'); assert.deepEqual(recus().at(-1).resultat, { decision: 'accept' });
   // posée dans son app : une réponse mise dans la file attendrait derrière la question
   await jusque(r => tache(r, 'codex:x1')?.repondre === 'direct'); ligne({ type: 'task_started' }); ligne({ type: 'function_call', name: 'request_user_input', call_id: 'q', arguments: JSON.stringify({ questions: [{ id: 'a', header: 'Suite', question: 'On publie ?', options: [{ label: 'Oui', description: '' }] }] }) });
-  q = await jusque(r => tache(r, 'codex:x1')?.type === 'question' && tache(r, 'codex:x1')); assert.deepEqual([q.texte, q.repondre], ['On publie ?', 'copie']); assert.equal((await lire('lire?id=codex:x1')).questions[0].choix[0].nom, 'Oui'); assert.equal(await geste('codex:x1', 'repondre', 'Oui'), 400);
+  q = await jusque(r => tache(r, 'codex:x1')?.type === 'question' && tache(r, 'codex:x1')); assert.deepEqual([q.texte, q.repondre], ['On publie ?', 'copie']); assert.equal((await lire('fil?id=codex:x1')).questions[0].choix[0].nom, 'Oui'); assert.equal(await geste('codex:x1', 'repondre', 'Oui'), 400);
   for (const payload of [{ type: 'function_call_output', call_id: 'q', output: 'ok' }, dit('Publié.'), { type: 'task_complete' }]) ligne(payload);
 });
 

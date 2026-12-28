@@ -1,5 +1,5 @@
 'use strict';
-// « Répondre », sous le message entier de l'agent : écris ou dicte, et la réponse part dans sa conversation. Son moteur : repondre.rs.
+// « Répondre », sous la conversation : écris ou dicte, et la réponse part dans sa conversation. Son moteur : repondre.rs.
 // Seul Codex en reçoit d'ici. Pour Antigravity, la réponse est copiée, à toi de la coller. Une conversation de Claude s'ouvre dans son app : le champ n'est pas là.
 const zoneReponse = parId('i-reponse'), champReponse = parId('i-texte'), envoyerReponse = parId('i-envoyer'), erreurReponse = parId('i-erreur'), brouillons = new Map(); // brouillons : id -> { t, texte } pas encore parti, oublié quand l'agent a reparlé
 let reponseA = '', envoiReponse = false;
@@ -22,16 +22,16 @@ async function partirReponse() {
   if (c && !faite(c.reponses[c.n])) { erreurReponse.textContent = "Fais d'abord un choix, ou écris ta réponse."; return; } if (c && resteCarte() >= 0) { montrerCarte(resteCarte()); return; }
   const texte = c ? enMessage(c) : champReponse.value.trim(); if (!texte) { erreurReponse.textContent = "Écris d'abord ta réponse."; champReponse.focus(); return; }
   envoiReponse = true; erreurReponse.textContent = '';
-  const n = lectureN, la = () => n === lectureN || reponseA === id, rater = t => { if (la()) erreurReponse.textContent = t; }; // la fenêtre a pu passer à un autre agent pendant l'envoi
+  const n = filN, la = () => n === filN || reponseA === id, rater = t => { if (la()) erreurReponse.textContent = t; }; // la fenêtre a pu passer à un autre agent pendant l'envoi
   try {
     if (mode === 'choix') { // ils lui reviennent comme s'il les avait posés dans son app
-      if (await envoyer('choisir', id, { cle: c.cle, reponses: c.reponses })) { cartesGardees.delete(id); brouillons.delete(id); if (filDe !== id && reponseA === id) lecture.close(); } else rater("Ta réponse n'est pas partie. Il n'attend peut-être plus de réponse."); return;
+      if (await envoyer('choisir', id, { cle: c.cle, reponses: c.reponses })) { cartesGardees.delete(id); brouillons.delete(id); } else rater("Ta réponse n'est pas partie. Il n'attend peut-être plus de réponse."); return;
     }
     if (mode === 'copie') {
       try { await navigator.clipboard.writeText(texte); } catch { erreurReponse.textContent = "Ta réponse n'a pas pu être copiée. Réessaie."; return; }
       const range = filConnu && !tacheLue() && !derniers.some(a => a.id === id); lecture.close(); range ? envoyer('ouvrirTrouve', id) : geste(id, 'ouvrir'); return; // le brouillon reste, au cas où
     }
-    if (await envoyer('repondre', id, texte)) { if (la()) champReponse.value = ''; brouillons.delete(id); cartesGardees.delete(id); if (filDe === id) envoyeDuFil(texte); else if (reponseA === id) lecture.close(); }
+    if (await envoyer('repondre', id, texte)) { if (la()) champReponse.value = ''; brouillons.delete(id); cartesGardees.delete(id); if (filDe === id) envoyeDuFil(texte); }
     else if (mode === 'ici') rater("Il vient de finir. Renvoie ton message dans un instant.");
     else rater("Ta réponse n'est pas partie. Le dossier de la conversation n'existe peut-être plus.");
   } finally { envoiReponse = false; }
@@ -78,10 +78,3 @@ lectureCorps.addEventListener('click', e => {
   const q = cartes.questions[cartes.n], r = cartes.reponses[cartes.n], nom = q.choix[b.dataset.choix].nom, pris = r.choix.includes(nom);
   r.choix = q.plusieurs ? q.choix.map(x => x.nom).filter(x => x === nom ? !pris : r.choix.includes(x)) : pris ? [] : [nom]; erreurReponse.textContent = ''; suivreReponse();
 });
-
-// ---------- Accords ----------
-// La fenêtre montre tout ce qu'il veut faire. Tes boutons portent la clé de cette demande-là : si une autre l'a remplacée, rien n'est accepté.
-function dessinerAccord(a) {
-  const bouton = (g, t) => { const b = elt('button', '', t); b.dataset.geste = g; b.dataset.valeur = a.cle; return b; };
-  lectureCorps.replaceChildren(elt('p', 'i-accord', a.titre), elt('pre', '', a.detail)); lectureGestes.replaceChildren(bouton('accepter', 'Accepter'), bouton('refuser', 'Refuser')); lectureGestes.hidden = false;
-}
