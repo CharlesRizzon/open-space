@@ -101,6 +101,7 @@ Un clic sur un personnage, ou sur son nom dans « Où on en est », montre pourq
 - **S'il attend quelque chose de toi**, ou si tu lui réponds, son dernier message s'ajoute dessous. De même pour une panne, une demande d'accord et des cartes de choix.
 - **Écrire à Codex** : « Lui écrire » ou « Répondre », en bas, ouvre le champ. Lancé d'ici, il lit ton message entre deux gestes. Lancé ailleurs, ton message attend qu'il ait fini, puis part tout seul, même si tu fermes Open Space entre-temps : il partira au retour. « Reprendre » le remet dans le champ. S'il te demande quelque chose dans son app, le message attend aussi.
 - La fenêtre flotte : déplace-la par son titre, agrandis-la par le coin en bas à droite. Le bureau reste utilisable derrière. Il n'y en a qu'une : un clic sur un autre personnage y montre la sienne. Elle garde sa place jusqu'à la fermeture de l'app.
+- **Quand l'agent quitte la pièce**, sa fenêtre se ferme (`suivreSortie`, dans `fil.js`), sauf si une réponse que tu écris n'est pas encore partie.
 - La demande est lue au début du journal, dans ses 8 premiers Mo ; le reste à la fin, seulement quand il a grandi (`moteur/src/fil.rs`). La page n'en montre que l'utile (`fil.js`).
 
 ## Répondre sans ouvrir

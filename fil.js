@@ -1,7 +1,7 @@
 'use strict';
 // La fenêtre d'un agent (lire.js) : pourquoi il travaille, et ses étapes. S'il attend quelque chose de toi, ou si tu lui réponds, ce qu'il t'a dit s'y ajoute, avec le champ de repondre.js.
 // Claude et Antigravity se pilotent dans leur app ; Codex reçoit aussi ton message d'ici. Son moteur : moteur/src/fil.rs.
-let filConnu = null, filDe = '', filVu = null, filN = 0, filEchos = [], filGestes = '', filEcrire = false, suiteFil = ''; // filDe : la conversation montrée, ou rien ; filConnu : { nom, projet, t, ouvrable } si elle est finie et déjà rangée ; filEchos : tes messages pas encore dans son journal ; filEcrire : tu as demandé à lui écrire ; suiteFil : l'agent qui vient de partir
+let filConnu = null, filDe = '', filVu = null, filN = 0, filEchos = [], filGestes = '', filEcrire = false, filLa = false, suiteFil = ''; // filDe : la conversation montrée, ou rien ; filConnu : { nom, projet, t, ouvrable } si elle est finie et déjà rangée ; filEchos : tes messages pas encore dans son journal ; filEcrire : tu as demandé à lui écrire ; filLa : il a été vu dans la pièce depuis l'ouverture ; suiteFil : l'agent qui vient de partir
 const filNote = elt('p', 'i-note'), filTache = elt('div'), filEtapes = elt('div'), filFin = elt('div', 'f-fin');
 
 // Ce qui se lit dans la fenêtre. tache : la demande qui l'a mis au travail ; message : le sien, seulement quand tu as à y répondre. Si ses choix ne peuvent se faire que dans son app, il ne reste que ses questions.
@@ -46,19 +46,25 @@ async function suivreAgent(id, connu = null, ecrire = false, relayer = false) {
   id = ligneDe(id, derniers); if (lecture.open && filDe === id && relayer === filRelais) { if (ecrire) ecrireAuFil(); else (zoneReponse.hidden ? lectureCorps : champReponse).focus({ preventScroll: true }); return; } // déjà à l'écran
   filRelais = relayer;
   const a = derniers.find(a => a.id === id), q = lesTaches.find(q => q.id === id), n = ++filN;
-  filDe = lue = id; filConnu = connu; filVu = null; filEchos = []; filGestes = ''; filEcrire = ecrire; lectureTard = false; for (const z of [filTache, filEtapes, filFin]) { z.replaceChildren(); delete z.dataset.vu; } filNote.hidden = false; filNote.textContent = 'Lecture…';
+  filDe = lue = id; filConnu = connu; filVu = null; filEchos = []; filGestes = ''; filEcrire = ecrire; filLa = aLeurPoste(derniers, lesTaches).some(a => a.id === id); lectureTard = false; for (const z of [filTache, filEtapes, filFin]) { z.replaceChildren(); delete z.dataset.vu; } filNote.hidden = false; filNote.textContent = 'Lecture…';
   lecture.style.setProperty('--projet', nuance(teinte((a || q || connu)?.projet || ''))); parId('i-titre').textContent = (a || q || connu)?.nom || 'Nouvel agent'; parId('i-info').textContent = ''; lectureCorps.replaceChildren(filNote, filTache, filEtapes, filFin); lectureGestes.hidden = true;
   montrerLecture(); poserReponse(id); let premier = true, rates = 0;
   while (n === filN && lecture.open) {
     let r; try { const x = DEMO ? null : await fetch('/api/fil?id=' + encodeURIComponent(filDe), { signal: AbortSignal.timeout(15000) }); r = DEMO ? filDemo(filDe) : x.ok ? await x.json() : null; } catch { r = null; }
     if (n !== filN || !lecture.open) return;
     if (r) {
-      const finit = filVu?.ici && !r.ici; rates = 0; if (r.id !== filDe) filDe = lue = reponseA = r.id; // Codex vient de choisir son numéro
+      const finit = filVu?.ici && !r.ici; rates = 0; if (r.id !== filDe) { filDe = lue = reponseA = r.id; filLa = false; } // Codex vient de choisir son numéro
       filVu = r; dessinerFil(); if (premier) { rentrerLecture(); lectureCorps.scrollTop = 0; if (cartes) voirCartes(); if (document.activeElement !== champReponse) (zoneReponse.hidden ? lectureCorps : champReponse).focus({ preventScroll: true }); } premier = false;
       if (finit && !DEMO) fetch('/api/agents').then(r => r.json()).then(recevoir).catch(() => {}); // sa carte arrive sans attendre le prochain relevé
     } else if (premier && ++rates > 2) { filNote.textContent = "Cette conversation n'a pas pu être lue. Ouvre-la dans son app."; dessinerGestes(); }
     await new Promise(r => setTimeout(r, document.hidden ? 4000 : 1500));
   }
+}
+// À chaque relevé : quand l'agent quitte la pièce, sa fenêtre se ferme. Celle d'une conversation déjà rangée reste, et une réponse pas encore partie la retient.
+function suivreSortie(piece) {
+  if (!lecture.open || !filDe) return; if (piece.some(a => a.id === filDe)) { filLa = true; return; }
+  if (!filLa || envoiReponse || filEchos.length || !filRelais && !zoneReponse.hidden && champReponse.value.trim()) return;
+  lue = ''; lecture.close(); // sans numéro, le clavier reste où tu l'as laissé
 }
 const quitterFil = () => { filN++; filDe = ''; filVu = null; filRelais = false; };
 function envoyeDuFil(texte) { filEchos.push(texte); if (filVu) dessinerFil(); lectureCorps.scrollTop = lectureCorps.scrollHeight; }

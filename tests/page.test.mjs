@@ -92,3 +92,13 @@ test("la fenêtre d'un agent montre sa tâche, et son message seulement quand tu
   assert.equal(message(f, { type: 'question', panne: 'quota' }, false, false), ''); const pose = { ...f, questions: [{ question: 'A ou B ?' }, { question: 'Quand ?' }] }; assert.equal(message({ ...pose, repondre: 'copie' }, { type: 'question' }, false, false), '', 'ses cartes la disent déjà'); assert.equal(message(pose, { type: 'question', repondre: 'copie' }, true, false), '', 'de même');
   assert.equal(message(pose, { type: 'question' }, true, false), 'A ou B ?\n\nQuand ?', "sans réponse possible d'ici, la question seule, sans ses choix"); assert.equal(message(f, undefined, true, true), '', 'il travaille');
 });
+
+test("la fenêtre d'un agent se ferme quand il quitte la pièce", () => {
+  const essai = (pieces, x = {}) => {
+    const monde = { filDe: 'a', filLa: false, lue: 'a', filRelais: false, filEchos: [], envoiReponse: false, zoneReponse: { hidden: true }, champReponse: { value: '' }, ...x }; monde.lecture = { open: true, close() { this.open = false; } };
+    const suivre = vm.runInNewContext(source('fil.js').match(/^function suivreSortie[\s\S]*?^}/m)[0] + ';suivreSortie', monde); for (const p of pieces) suivre(p.map(id => ({ id }))); return monde.lecture.open;
+  };
+  assert.equal(essai([['a', 'b'], ['b']]), false, 'il part'); assert.equal(essai([['a', 'b'], ['a']]), true, 'un autre part'); assert.equal(essai([['b'], []]), true, "ouverte sur une conversation déjà rangée");
+  const ecrit = { zoneReponse: { hidden: false }, champReponse: { value: 'Oui' } }; assert.equal(essai([['a'], []], ecrit), true, 'ta réponse en cours'); assert.equal(essai([['a'], []], { ...ecrit, filRelais: true }), false, 'la demande de relais est écrite par la page');
+  assert.equal(essai([['a'], []], { filEchos: ['Oui'] }), true, 'ta réponse vient de partir');
+});
