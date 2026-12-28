@@ -5,7 +5,7 @@ use crate::moteur::*;
 use crate::reglages::*;
 use machine::{quota, repondre};
 use serde_json::{Value, json};
-use socle::annonces::{court, est_panne, finit_par_question};
+use socle::annonces::{court, est_panne, extrait, finit_par_question};
 use socle::attente::Travail;
 use socle::js::{self, Lire};
 use socle::{antigravity, journal, motif};
@@ -82,7 +82,7 @@ impl Moteur {
             let carte = fin.filter(|f| etat == "pause" && f.tour == 0).and_then(|f| f.carte().map(|c| (c, None)).or_else(|| self.boites.question(hote?, &f.dernier).map(|(q, c)| (q, Some(c)))));
             let (carte, choix) = carte.map_or((None, None), |(q, c)| (Some(q), c));
             let panne = dit.as_ref().is_some_and(|d| d.panne || est_panne(&d.texte));
-            let bientot = etat == "pause" && hote.is_some() && carte.is_none() && !panne && fin.is_some_and(|f| f.tour == 0) && dit.as_ref().is_some_and(|d| now - d.t < BOITE && finit_par_question(&d.texte)); // ni fini, ni en attente : on le saura quand l'app aura dessiné ses boutons
+            let bientot = etat == "pause" && hote.is_some() && carte.is_none() && !panne && fin.is_some_and(|f| f.tour == 0) && dit.as_ref().is_some_and(|d| now - d.t < BOITE && finit_par_question(&d.texte) && !extrait(&d.texte, false, None).question); // « Tu veux tester ? » : ni fini, ni en attente, on le saura quand l'app aura dessiné ses boutons. Une vraie question compte sans eux
             if attend.is_some() && carte.is_none() && !panne || bientot { etat = "travail"; }
             self.garder(fin.map_or(0, |f| f.refus), vec![format!("claude:{id}")], now);
             let action = match (etat, attend) {

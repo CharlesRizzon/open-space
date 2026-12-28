@@ -63,7 +63,8 @@ fn main() {
         thread::spawn(|| { // les notifications ne dépendent pas de la page, ralentie par Windows quand elle est cachée
             let mut battement = js::maintenant();
             loop {
-                thread::sleep(Duration::from_secs(5));
+                let presse = moteur().presse();
+                thread::sleep(Duration::from_secs(if presse { 1 } else { 5 }));
                 let t = js::maintenant();
                 let avant = std::mem::replace(&mut battement, t);
                 let _ = std::panic::catch_unwind(|| { // un relevé raté n'arrête pas les suivants

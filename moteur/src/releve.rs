@@ -128,6 +128,8 @@ impl Moteur {
         }
         if q["relais"] != "relais" { "" } else if q["contexte"]["niveau"] == 2 { "\nChange de conversation pour la suite." } else { "\nÇa commence à faire beaucoup : pense à une conversation neuve." }.into()
     }
+    /// Un agent travaille, ou une annonce attend : on regarde plus souvent, pour prévenir aussitôt.
+    pub fn presse(&self) -> bool { self.dernier.agents.iter().any(|a| a.etat == "travail") || self.annonceur.en_suspens() }
     pub fn annoncer(&mut self, now: i64) {
         let occupe = self.dernier.agents.iter().any(|a| a.etat == "travail");
         let Some(m) = self.annonceur.annoncer(&self.dernier.taches, now, occupe, self.absent) else { return };

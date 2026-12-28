@@ -80,12 +80,11 @@ pub fn est_panne(texte: &str) -> bool {
 }
 
 // ---------- Annonces ----------
-// Une question ou une panne part tout de suite, avec le son. Une fin attend les autres quand des agents travaillent encore, et arrive sans bruit ;
-// quand plus personne ne travaille, elle part tout de suite et sonne : c'est à l'utilisateur de relancer.
-pub const CALME: i64 = 6000; // certains agents repartent tout seuls
-pub const GROUPE: i64 = 2 * MIN; // le temps laissé aux autres fins pour se joindre à la première
+// Tout part dès que c'est sûr. Une question ou une panne sonne. Une fin arrive sans bruit quand des agents travaillent encore ;
+// quand plus personne ne travaille, elle sonne : c'est à l'utilisateur de relancer.
+pub const CALME: i64 = 2000; // certains agents repartent tout seuls, souvent aussitôt
 pub const RAPPEL: i64 = 30 * MIN; // un seul rappel par question, jamais pendant une absence
-pub const ECART: i64 = 15_000; // deux notifications de suite se recouvriraient ; seule une urgence passe devant
+pub const ECART: i64 = 15_000; // deux notifications de suite se recouvriraient : les fins suivantes attendent et se groupent ; seule une urgence passe devant
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Sorte { Urgent, Rappel, Fini }
@@ -100,30 +99,29 @@ struct Vue { vu: i64, dit: i64, rappele: bool }
 #[derive(Default)]
 pub struct Annonceur {
     vues: Option<HashMap<String, Vue>>, // id + heure -> ce qui en a été dit
-    fins: HashMap<String, i64>,         // pas encore annoncées -> depuis quand
     dernier: Option<i64>,
 }
 impl Annonceur {
+    /// Quelque chose reste à annoncer.
+    pub fn en_suspens(&self) -> bool { self.vues.as_ref().is_some_and(|v| v.values().any(|v| v.dit == 0)) }
     pub fn annoncer(&mut self, liste: &[Value], now: i64, occupe: bool, absent: bool) -> Option<Annonce> {
         let premier = self.vues.is_none();
         let vues = self.vues.get_or_insert_default();
-        let fins = &mut self.fins;
         let (mut cles, mut urgent, mut rappels, mut pretes) = (HashSet::new(), vec![], vec![], vec![]);
         for q in liste {
             let (cle, t) = (format!("{}@{}", q["id"].s(), q["t"].n()), q["t"].n());
             let (type_fini, question) = (q["type"] == "fini", q["type"] == "question");
             cles.insert(cle.clone());
-            if type_fini && q["enCours"].vrai() { fins.remove(&cle); vues.remove(&cle); continue; } // rien n'est fini tant que ses sous-conversations travaillent
-            if q["geste"].vrai() { fins.remove(&cle); vues.insert(cle, Vue { vu: 0, dit: now, rappele: true }); continue; }
+            if type_fini && q["enCours"].vrai() { vues.remove(&cle); continue; } // rien n'est fini tant que ses sous-conversations travaillent
+            if q["geste"].vrai() { vues.insert(cle, Vue { vu: 0, dit: now, rappele: true }); continue; }
             let v = vues.entry(cle.clone()).or_insert(if premier || type_fini && q["parent"].vrai() { Vue { vu: 0, dit: t, rappele: now - t >= RAPPEL } } else { Vue { vu: now, dit: 0, rappele: false } }); // au lancement, la liste suffit
             if q["revenu"].vrai() { if !absent { rappels.push((q, cle)); } }
             else if v.dit == 0 {
                 if now - v.vu < CALME { continue; }
-                if type_fini && q["relais"] != "pret" { fins.entry(cle.clone()).or_insert(now); pretes.push((q, cle)); } else { v.dit = now; urgent.push(q.clone()); }
+                if type_fini && q["relais"] != "pret" { pretes.push((q, cle)); } else { v.dit = now; urgent.push(q.clone()); }
             } else if question && !v.rappele && !absent && now - v.dit >= RAPPEL { rappels.push((q, cle)); }
         }
         vues.retain(|c, _| cles.contains(c));
-        fins.retain(|c, _| cles.contains(c));
         if !urgent.is_empty() { self.dernier = Some(now); return Some(Annonce { sorte: Sorte::Urgent, son: true, taches: urgent }); }
         if self.dernier.is_some_and(|d| now - d < ECART) { return None; }
         if !rappels.is_empty() {
@@ -131,8 +129,8 @@ impl Annonceur {
             self.dernier = Some(now);
             return Some(Annonce { sorte: Sorte::Rappel, son: true, taches: rappels.into_iter().map(|(q, _)| q.clone()).collect() });
         }
-        if pretes.is_empty() || occupe && now - fins.values().min().copied().unwrap_or(now) < GROUPE { return None; }
-        for (_, c) in &pretes { if let Some(v) = vues.get_mut(c) { v.dit = now; } fins.remove(c); }
+        if pretes.is_empty() { return None; }
+        for (_, c) in &pretes { if let Some(v) = vues.get_mut(c) { v.dit = now; } }
         self.dernier = Some(now);
         Some(Annonce { sorte: Sorte::Fini, son: !occupe, taches: pretes.into_iter().map(|(q, _)| q.clone()).collect() })
     }
