@@ -11,7 +11,7 @@ use socle::questions::{questions, resume};
 use socle::{antigravity, journal, motif};
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 pub type Action = (&'static str, String);
 #[derive(Clone, Debug, PartialEq)]
@@ -79,13 +79,13 @@ pub fn action_claude(nom: &str, i: &Value) -> Action {
         n => ("outil", format!("Utilise {n}")),
     }
 }
-/// L'app Claude fait tenir à l'agent une liste d'étapes. Un nouveau message de l'utilisateur la périme jusqu'à ce que l'agent y retouche.
+/// La liste d'étapes que tient l'agent : `update_plan` dans l'app Claude et chez Codex, `TaskCreate` ailleurs chez Claude. Un nouveau message de l'utilisateur la périme jusqu'à ce que l'agent y retouche.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Etape { titre: String, etat: String }
+pub struct Etape { titre: String, etat: String, cle: String } // cle : pour `TaskCreate`, le numéro de l'appel, puis celui de la tâche
 #[derive(Clone, Debug, PartialEq)]
 pub enum Plan { Inconnu, Aucun, Liste { etapes: Vec<Etape>, vieux: bool } } // Inconnu : le début de la liste est peut-être plus haut dans le journal
 fn suivre_plan(plan: Plan, i: &Value) -> Plan {
-    if let Some(l) = i["items"].as_array() { return Plan::Liste { etapes: l.iter().map(|x| Etape { titre: court(x["content"].s(), 120), etat: if x["status"].vrai() { x["status"].texte() } else { "pending".into() } }).collect(), vieux: false }; }
+    if let Some(l) = i["items"].as_array() { return Plan::Liste { etapes: l.iter().map(|x| Etape { titre: court(x["content"].s(), 120), etat: if x["status"].vrai() { x["status"].texte() } else { "pending".into() }, cle: String::new() }).collect(), vieux: false }; }
     let Plan::Liste { etapes: mut e, .. } = plan else { return plan };
     let ou = |e: &[Etape], s: &str| e.iter().position(|x| x.etat == s);
     let lancer = |e: &mut Vec<Etape>, n: Option<usize>| if let Some(n) = n.filter(|n| *n < e.len()) { if let Some(c) = ou(e, "in_progress") { e[c].etat = "pending".into(); } e[n].etat = "in_progress".into(); };
@@ -93,6 +93,51 @@ fn suivre_plan(plan: Plan, i: &Value) -> Plan {
     for n in i["done"].l() { if let Some(x) = usize::try_from(n.n() - 1).ok().and_then(|n| e.get_mut(n)) { x.etat = "completed".into(); } }
     if i["start"].vrai() { lancer(&mut e, usize::try_from(i["start"].n() - 1).ok()); }
     Plan::Liste { etapes: e, vieux: false }
+}
+/// `TaskCreate` ajoute une étape, `TaskUpdate` la change, `TodoWrite` redonne toute la liste. `Inconnu` le reste : des étapes d'avant manqueraient.
+fn suivre_taches(plan: Plan, nom: &str, appel: &str, i: &Value) -> Plan {
+    let titre = |v: &Value| court(v.s(), 120);
+    if nom == "TodoWrite" { return suivre_plan(plan, &json!({ "items": i["todos"] })); }
+    let (mut e, vieux) = match plan { Plan::Inconnu => return Plan::Inconnu, Plan::Aucun => (vec![], true), Plan::Liste { etapes, vieux } => (etapes, vieux) };
+    if nom == "TaskCreate" {
+        if e.iter().all(|x| x.etat == "completed") { e.clear(); } // tout était fini : une autre liste commence
+        e.push(Etape { titre: titre(&i["subject"]), etat: "pending".into(), cle: appel.into() });
+        return Plan::Liste { etapes: e, vieux: false };
+    }
+    let id = i["taskId"].texte();
+    let Some(n) = e.iter().position(|x| x.cle == id) else { return if e.is_empty() { Plan::Aucun } else { Plan::Liste { etapes: e, vieux } } };
+    if i["status"] == "deleted" { e.remove(n); } else {
+        if i["status"].vrai() { e[n].etat = i["status"].texte(); }
+        if i["subject"].vrai() { e[n].titre = titre(&i["subject"]); }
+    }
+    Plan::Liste { etapes: e, vieux: false }
+}
+/// Le numéro d'une tâche n'est donné que dans la réponse à `TaskCreate`.
+fn numeroter(plan: &mut Plan, b: &Value) {
+    let Plan::Liste { etapes, .. } = plan else { return };
+    let Some(n) = etapes.iter().position(|x| !x.cle.is_empty() && b["tool_use_id"] == x.cle.as_str()) else { return };
+    if b["is_error"].vrai() { etapes.remove(n); } else if let Some(m) = motif!(r"^Task #(\w+)").trouve(premier_texte(&b["content"])) { etapes[n].cle = m.t(1).into(); }
+}
+/// Les étapes de Codex, comme son serveur les annonce ou comme il les passe à `update_plan`.
+pub fn plan_codex(l: &Value) -> Plan {
+    Plan::Liste { etapes: l.l().iter().map(|x| Etape { titre: court(x["step"].s(), 120), etat: if x["status"] == "inProgress" { "in_progress".into() } else { x["status"].texte() }, cle: String::new() }).collect(), vieux: false }
+}
+/// Codex appelle ses outils depuis un script, et son journal ne garde que ce script. On n'y lit que des étapes écrites en toutes lettres ; calculées, elles restent inconnues, et rien ne s'affiche plutôt qu'une liste fausse.
+fn plan_du_script(s: &str) -> Option<Plan> {
+    let n = s.rfind("update_plan(")?;
+    if s.contains("store(") { return None; } // gardé pour être rappelé plus tard sans son nom : la suite ne se verrait pas, et la liste resterait figée
+    let s = if s.matches("update_plan(").count() > 1 { &s[n..] } else { s };
+    static ETAPE: LazyLock<js::Motif> = LazyLock::new(|| js::Motif::neuf(&TEXTE_ETAPE.replace('@', TEXTE), ""));
+    let l: Vec<Value> = ETAPE.toutes(s).map(|m| { let (a, b) = if m.g(1).is_some() { (m.t(1), m.t(2)) } else { (m.t(4), m.t(3)) }; json!({ "step": en_clair(a), "status": en_clair(b) }) }).collect();
+    let nommees = motif!(r#"\bstep["']?\s*[:,}]"#).toutes(s).count();
+    (!l.is_empty() && nommees == l.len() && l.iter().all(|x| matches!(x["status"].s(), "pending" | "in_progress" | "completed"))).then(|| plan_codex(&l.into()))
+}
+/// Un texte de JavaScript, guillemets compris.
+const TEXTE: &str = r#"("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\$]|\\.)*`)"#;
+const TEXTE_ETAPE: &str = r#"\bstep["']?\s*:\s*@\s*,\s*["']?status["']?\s*:\s*@|\bstatus["']?\s*:\s*@\s*,\s*["']?step["']?\s*:\s*@"#;
+fn en_clair(s: &str) -> String {
+    let dedans = &s[1..s.len() - 1];
+    serde_json::from_str(s).unwrap_or_else(|_| motif!(r"\\(.)").remplace(dedans, |m| if m.t(1) == "n" { " ".into() } else { m.t(1).into() }))
 }
 impl Plan {
     /// Le compte des étapes, et chacune avec son titre : « fait », « cours » ou « reste ».
@@ -166,7 +211,11 @@ impl Journal for FinClaude {
                             f.action = action_claude(b["name"].s(), &b["input"]);
                             f.en_cours.insert(b["id"].texte());
                             noter(&mut f.mots, b["name"].s(), &b["id"], &b["input"], t);
-                            if b["name"] == "mcp__ccd_turn__update_plan" { f.plan = suivre_plan(f.plan, &b["input"]); }
+                            match b["name"].s() {
+                                "mcp__ccd_turn__update_plan" => f.plan = suivre_plan(f.plan, &b["input"]),
+                                n @ ("TaskCreate" | "TaskUpdate" | "TodoWrite") => f.plan = suivre_taches(f.plan, n, b["id"].s(), &b["input"]),
+                                _ => {}
+                            }
                             if cartes::est_boite(b["name"].s()) { f.boite = cartes::boite(&b["input"]).map(|q| (b["id"].texte(), q)); }
                         }
                         "text" => {
@@ -185,6 +234,7 @@ impl Journal for FinClaude {
                 for b in c.l().iter().filter(|b| b["type"] == "tool_result") {
                     f.en_cours.remove(&b["tool_use_id"].texte());
                     resultat = true;
+                    numeroter(&mut f.plan, b);
                     if refuse(b) { f.refus = t; }
                     if f.boite.as_ref().is_some_and(|x| b["tool_use_id"] == x.0.as_str()) && cartes::pas_montree(b) { f.boite = None; }
                 }
@@ -226,6 +276,7 @@ pub struct FinCodex {
     pub limite: i64,
     pub quota: Option<Value>,
     pub arret: i64,
+    pub plan: Plan,
     complet: bool,
     pub en_tour: bool,
     pub mots: Vec<Mot>,
@@ -235,9 +286,9 @@ impl FinCodex {
     pub fn carte(&self) -> Option<&Dit> { self.cartes.last().map(|c| &c.1) }
 }
 impl Journal for FinCodex {
-    fn suffit(&self) -> bool { self.ctx != 0 }
+    fn suffit(&self) -> bool { self.ctx != 0 && (self.fin != 0 || self.plan != Plan::Inconnu) }
     fn analyser(evts: &[Value], complet: bool, prec: Option<&Self>) -> Option<Self> {
-        let mut f = prec.cloned().unwrap_or_else(|| FinCodex { ts: 0, action_vue: None, action: ("", String::new()), debut: 0, fin: 0, appel: None, cartes: vec![], dit: None, ctx: 0, limite: 0, quota: None, arret: 0, complet, en_tour: false, mots: vec![] });
+        let mut f = prec.cloned().unwrap_or_else(|| FinCodex { ts: 0, action_vue: None, action: ("", String::new()), debut: 0, fin: 0, appel: None, cartes: vec![], dit: None, ctx: 0, limite: 0, quota: None, arret: 0, plan: if complet { Plan::Aucun } else { Plan::Inconnu }, complet, en_tour: false, mots: vec![] });
         let pose = |f: &mut FinCodex, genre, s: &str| f.action_vue = Some((genre, s.to_string()));
         for e in evts {
             let t = journal::heure(e);
@@ -256,7 +307,7 @@ impl Journal for FinCodex {
                     let i = &p["info"];
                     if i["model_context_window"].vrai() && i["last_token_usage"]["total_tokens"].vrai() { (f.ctx, f.limite) = (i["last_token_usage"]["total_tokens"].n(), i["model_context_window"].n()); }
                 }
-                "task_started" => { (f.debut, f.fin, f.appel, f.dit, f.arret) = (t, 0, None, None, 0); f.cartes.clear(); pose(&mut f, "pense", "Lit ton message"); }
+                "task_started" => { (f.debut, f.fin, f.appel, f.dit, f.arret) = (t, 0, None, None, 0); f.cartes.clear(); f.plan = Plan::Aucun; pose(&mut f, "pense", "Lit ton message"); }
                 "task_complete" | "turn_aborted" | "turn_complete" => {
                     (f.fin, f.appel) = (t, None);
                     if sorte == "turn_aborted" { if p["reason"] == "interrupted" { f.dit = None; f.cartes.clear(); } else { f.arret = t } } // « interrupted » : arrêté par l'utilisateur, rien à lui apprendre
@@ -265,7 +316,10 @@ impl Journal for FinCodex {
                     let texte = p["content"].l().iter().map(|c| c["text"].s()).collect::<Vec<_>>().join("\n");
                     if !js::net(&texte).is_empty() { f.dit = Some(Dit { t, texte, panne: false }); }
                 }
-                "function_call" | "custom_tool_call" => { noter(&mut f.mots, p["name"].s(), &p["call_id"], &p["arguments"], t); match p["name"].s() {
+                "function_call" | "custom_tool_call" => {
+                    if p["name"] == "update_plan" { f.plan = js::json(p["arguments"].s().as_bytes()).map_or(Plan::Inconnu, |a| plan_codex(&a["plan"])); }
+                    else if p["input"].s().contains("update_plan(") { f.plan = plan_du_script(p["input"].s()).unwrap_or(Plan::Inconnu); }
+                    noter(&mut f.mots, p["name"].s(), &p["call_id"], &p["arguments"], t); match p["name"].s() {
                     n if cartes::sans_attendre(n) => {
                         f.cartes.push((p["call_id"].texte(), Dit { t, texte: resume(&questions(&p["arguments"]), 220), panne: false }));
                     }
@@ -317,5 +371,34 @@ mod essais {
         assert_eq!((vu(&p), p.avancement()["fait"].n(), p.avancement()["pct"].n()), (vec!["Lire fait".into(), "Écrire fait".into(), "Étape 3 cours".into()], 2, 67));
         let Plan::Liste { etapes, .. } = p else { panic!() };
         assert!(Plan::Liste { etapes, vieux: true }.avancement().is_null()); // ton message l'a périmée
+    }
+    fn vues(p: &Plan) -> Vec<String> { p.avancement()["etapes"].l().iter().map(|e| format!("{} {}", e["titre"].s(), e["etat"].s())).collect() }
+    #[test]
+    fn claude_sans_son_app_tient_aussi_sa_liste() {
+        let outil = |id: &str, nom: &str, i: Value| json!({ "type": "assistant", "message": { "content": [{ "type": "tool_use", "id": id, "name": nom, "input": i }] } });
+        let rendu = |id: &str, s: &str| json!({ "type": "user", "message": { "content": [{ "type": "tool_result", "tool_use_id": id, "content": s }] } });
+        let moi = || json!({ "type": "user", "message": { "content": "Vas-y" } });
+        let mut l = vec![moi(), outil("a", "TaskCreate", json!({ "subject": "Lire" })), outil("b", "TaskCreate", json!({ "subject": "Écrire" })), rendu("a", "Task #1 created successfully: Lire"), rendu("b", "Task #2 created successfully: Écrire"),
+            outil("c", "TaskUpdate", json!({ "taskId": "1", "status": "completed" })), outil("d", "TaskUpdate", json!({ "taskId": "2", "status": "in_progress" }))];
+        let lu = |l: &[Value]| FinClaude::analyser(l, true, None).unwrap().plan;
+        assert_eq!(vues(&lu(&l)), ["Lire fait", "Écrire cours"]);
+        l.extend([moi()]);
+        assert!(lu(&l).avancement().is_null(), "ton message la périme");
+        l.extend([outil("e", "TaskUpdate", json!({ "taskId": "2", "status": "completed" })), outil("f", "TaskCreate", json!({ "subject": "Autre" }))]);
+        assert_eq!(vues(&lu(&l)), ["Autre reste"], "tout était fini : une autre liste");
+        assert!(FinClaude::analyser(&l[5..7], false, None).unwrap().plan == Plan::Inconnu, "le début de la liste est plus haut");
+        assert_eq!(vues(&lu(&[outil("t", "TodoWrite", json!({ "todos": [{ "content": "Lire", "status": "in_progress" }] }))])), ["Lire cours"]);
+    }
+    #[test]
+    fn codex_tient_sa_liste_dans_un_script() {
+        let script = |s: &str| json!({ "type": "response_item", "payload": { "type": "custom_tool_call", "name": "exec", "call_id": "c", "input": s } });
+        let tour = json!({ "type": "event_msg", "payload": { "type": "task_started" } });
+        let lu = |s: &str| vues(&FinCodex::analyser(&[tour.clone(), script(s)], true, None).unwrap().plan);
+        let attendu = ["Lire l'heure fait", "Écrire cours"];
+        assert_eq!(lu(r#"await tools.update_plan({plan:[{step:"Lire l'heure",status:"completed"},{step:"Écrire",status:"in_progress"}]});"#), attendu);
+        assert_eq!(lu(r#"const plan = [{ "status": 'completed', "step": 'Lire l\'heure' }, { step: `Écrire`, status: "in_progress" }]; await tools.update_plan({ plan })"#), attendu);
+        assert_eq!(lu(r#"await tools.update_plan({plan:[{step:"A",status:"pending"}]}); await tools.update_plan({plan:[{step:"B",status:"completed"}]})"#), ["B fait"]);
+        for s in [r#"tools.update_plan({plan:l.map((step,j)=>({step,status:j<i?"completed":"pending"}))})"#, r#"tools.update_plan({plan:[{step:"A",status:"pending"},{step:nom,status:"pending"}]})"#, r#"store("p","tools.update_plan({plan:[{step:'A',status:'pending'}]})");await eval(load("p"))"#, "tools.exec_command({cmd:'dir'})"] { assert!(lu(s).is_empty(), "{s}"); }
+        assert!(FinCodex::analyser(&[script(r#"tools.update_plan({plan:[{step:"A",status:"pending"}]})"#), tour.clone()], true, None).unwrap().plan.avancement().is_null(), "une nouvelle demande la périme");
     }
 }

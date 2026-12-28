@@ -50,8 +50,8 @@ function bilanTravail({ moi, suite }, jusque, coupe) { // « 12 min · 3 fichier
   const l = [de && a - de >= 60000 && passe(a - de), compte(fichiers, 'fichier modifié', 'fichiers modifiés'), compte(commandes, 'commande', 'commandes'), !fichiers && !commandes && compte(faits.length, 'action', 'actions')].filter(Boolean);
   return { texte: (coupe && l.length ? 'plus de ' : '') + l.join(' · '), refus: compte(faits.filter(e => e.refus).length, 'refus', 'refus') };
 }
-function poserFil(zone, l) { // l : [clé, ce qui se voit, comment le dessiner]. Un élément inchangé reste en place, et un détail déplié le reste.
-  const xs = l.map(([cle, vu, faire]) => { const d = filNoeuds.get(cle); if (d?.vu === vu) return d.x; const x = faire(); if (d?.x.open) x.open = true; filNoeuds.set(cle, { vu, x }); return x; });
+function poserFil(zone, l) { // l : [clé, ce qui se voit, comment le dessiner]. Un élément inchangé reste en place, et un détail déplié ou replié le reste.
+  const xs = l.map(([cle, vu, faire]) => { const d = filNoeuds.get(cle); if (d?.vu === vu) return d.x; const x = faire(); if (d && 'open' in d.x) x.open = d.x.open; filNoeuds.set(cle, { vu, x }); return x; });
   xs.forEach((x, i) => { if (zone.children[i] !== x) zone.insertBefore(x, zone.children[i] || null); }); while (zone.children.length > xs.length) zone.lastChild.remove();
 }
 function poserTravail(cle, lignes, { texte, refus }) {
@@ -60,9 +60,9 @@ function poserTravail(cle, lignes, { texte, refus }) {
   const [, t, r] = d.firstChild.children; if (t.textContent !== texte) t.textContent = texte; if (r.textContent !== (refus || '')) r.textContent = refus || '';
   d.lignes = lignes; if (d.open) poserFil(d.lastChild, lignes); return [cle, '', () => d];
 }
-function poserEtapes(cle, av) { // l'étape en cours, et toute la liste d'un clic
+function poserEtapes(cle, av) { // la barre et toute la liste, qu'un clic replie
   const n = av.etapes.findIndex(e => e.etat === 'cours'), titre = av.etapes[n]?.titre;
-  return [cle, JSON.stringify(av), () => { const j = elt('i'); j.style.setProperty('--part', av.pct + '%'); return elt('details', 'f-etapes', elt('summary', '', elt('b', '', titre ? `Étape ${n + 1} sur ${av.total}` : `${av.fait} étapes sur ${av.total}`), elt('span', '', titre), j), etapes(av, true)); }];
+  return [cle, JSON.stringify(av), () => { const j = elt('i'); j.style.setProperty('--part', av.pct + '%'); const x = elt('details', 'f-etapes', elt('summary', '', elt('b', '', titre ? `Étape ${n + 1} sur ${av.total}` : `${av.fait} étapes sur ${av.total}`), elt('span', '', titre), j), etapes(av, true)); x.open = true; return x; }];
 }
 function dessinerEchanges(f, actif, av) {
   const l = echangesFil(f.entrees), montres = filTout ? l : l.slice(-1), vues = new Map(), n = l.length - 1;

@@ -75,6 +75,7 @@ fn moteur_lance() {
     assert_eq!((repondre::vrai_id(&provisoire).as_str(), vu.id.as_str(), depart::lien_de(&vu).as_str()), (id, id, "codex://threads/01234567-89ab-cdef-0123-456789abcdef"));
     let g = repondre::gestes(id);
     assert!(g.len() == 1 && g[0]["command"] == "npm test" && g[0]["t"].as_i64() > Some(0), "sa commande se voit dès son départ, pas celle d'un sous-agent : {g:?}");
+    assert_eq!(repondre::plan(id), Some(json!([{ "step": "Lire", "status": "inProgress" }])), "ses étapes, pas celles d'un sous-agent");
     jusque("il écoute", || repondre::ecoute(id).then_some(()));
     assert!(repondre::ecrire(id, "et ça"));
     jusque("commande finie", || (repondre::flux(id).is_some() && repondre::gestes(id).is_empty()).then_some(()));
@@ -83,9 +84,12 @@ fn moteur_lance() {
     assert_eq!((v["etat"].as_str(), v.get("echec")), (Some("fini"), None));
     let l = recus(&d);
     assert_eq!(l.iter().filter_map(|x| x["methode"].as_str()).collect::<Vec<_>>(), ["initialize", "initialized", "thread/start", "turn/start", "turn/steer"]);
-    assert_eq!((&l[2]["params"], &l[4]["params"]["expectedTurnId"]), (&json!({ "cwd": d.join("Clients\\Acmé"), "sandbox": "workspace-write", "approvalPolicy": "on-request", "approvalsReviewer": "user" }), &json!("t1")));
+    let (droits, consigne) = sans_consigne(&l[2]["params"]);
+    assert!(consigne.contains("update_plan"), "il sait que sa liste est montrée");
+    assert_eq!((&droits, &l[4]["params"]["expectedTurnId"]), (&json!({ "cwd": d.join("Clients\\Acmé"), "sandbox": "workspace-write", "approvalPolicy": "on-request", "approvalsReviewer": "user" }), &json!("t1")));
     println!("JUSQU'AU BOUT");
 }
+fn sans_consigne(v: &Value) -> (Value, String) { let mut v = v.clone(); let c = v.as_object_mut().unwrap().remove("developerInstructions"); (v, c.map_or(String::new(), |c| c.as_str().unwrap().into())) }
 #[test]
 fn arrete_avec_tout_ce_qu_il_a_lance_ou_en_panne_il_dit_pourquoi() { effacer(moteur("moteur_arrete")); }
 #[test]
@@ -116,7 +120,9 @@ fn moteur_claude() {
     let v = fini(&l);
     assert_eq!((v["etat"].as_str(), v.get("texte"), v.get("echec"), &v["lien"]), (Some("fini"), None, None, &json!("")));
     let r = &recus(&d)[0];
-    assert_eq!(r["args"], json!(["-p", "--resume", "c1", "--input-format", "stream-json", "--output-format", "stream-json", "--include-partial-messages", "--verbose", "--permission-mode", "auto", "--permission-prompts", "host", "--permission-prompt-tool", "stdio"]));
+    let mut args = r["args"].as_array().unwrap().clone();
+    assert!(args.pop().unwrap().as_str().unwrap().starts_with("--append-system-prompt=Open Space montre"));
+    assert_eq!(json!(args), json!(["-p", "--resume", "c1", "--input-format", "stream-json", "--output-format", "stream-json", "--include-partial-messages", "--verbose", "--permission-mode", "auto", "--permission-prompts", "host", "--permission-prompt-tool", "stdio", "--allowedTools=TaskCreate,TaskUpdate,TaskList,TaskGet"]));
     for (oui, reponse) in [(true, json!({ "behavior": "allow", "updatedInput": { "command": "npm test" } })), (false, json!({ "behavior": "deny", "message": "Refusé par l'utilisateur." }))] {
         let l = dire(&d, "claude:c1", "lance").unwrap();
         let a = jusque("accord", || accord_de("claude:c1", true));
@@ -176,7 +182,7 @@ fn moteur_codex() {
     assert_eq!(fini(&l)["etat"], "fini");
     let l = recus(&d);
     assert_eq!(methodes(&l), ["initialize", "initialized", "thread/resume", "turn/start"]);
-    assert_eq!(l[2]["params"], json!({ "threadId": "x1", "sandbox": "read-only", "approvalPolicy": "on-request", "approvalsReviewer": "user", "excludeTurns": true }));
+    assert_eq!(sans_consigne(&l[2]["params"]).0, json!({ "threadId": "x1", "sandbox": "read-only", "approvalPolicy": "on-request", "approvalsReviewer": "user", "excludeTurns": true }));
     assert_eq!((&l[4]["id"], &l[4]["erreur"]["code"], &l[5]["resultat"]), (&json!(88), &json!(-32601), &json!({ "decision": "accept" })));
     std::fs::remove_file(d.join("recu.jsonl")).unwrap();
     let l = dire(&d, "codex:x1", "choix").unwrap();

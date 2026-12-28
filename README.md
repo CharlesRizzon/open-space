@@ -174,7 +174,11 @@ Dans la liste, « Ouvrir » apparaît au survol d'un agent en cours ou en pause.
 
 ## Avancement
 
-La barre verte au-dessus d'un agent donne la part des étapes finies dans sa liste, lue dans son journal (`update_plan` de l'app Claude, `update_steps` d'Antigravity). C'est un compte d'étapes, pas une durée. Elle n'apparaît que si l'agent tient une liste : jamais pour Codex, qui n'en laisse pas de trace, ni pour les sous-agents. Un nouveau message la cache jusqu'à ce que l'agent reprenne sa liste.
+La barre verte au-dessus d'un agent donne la part des étapes finies dans sa liste, lue dans son journal (`update_plan` de l'app Claude, `TaskCreate` de Claude dans un terminal, `update_steps` d'Antigravity). C'est un compte d'étapes, pas une durée. Elle n'apparaît que si l'agent tient une liste, jamais pour les sous-agents. Un nouveau message la cache jusqu'à ce que l'agent reprenne sa liste.
+
+Claude et Codex lancés d'ici reçoivent l'outil de liste et la consigne de s'en servir dès trois étapes (`consigne_etapes`, dans `moteur/machine/src/repondre.rs`). Si `developer_instructions` est dans les réglages de Codex, la consigne n'est pas envoyée, pour ne pas la remplacer.
+
+**Codex dans son app** : son outil `update_plan` est coupé par défaut. Pour l'avoir, ajoute `[tools.update_plan]` puis `enabled = true` dans `~/.codex/config.toml`, et la consigne `EN_CLAIR` du même fichier dans `~/.codex/AGENTS.md`. Son journal ne garde que le script qui appelle l'outil : une liste calculée par ce script ne s'affiche pas.
 
 Sous le nom de l'agent, l'étape en cours. Choisis-le pour voir toute la liste : faites, en cours, restantes. En mode Sérieux, elle est dans le détail, à droite. Un agent arrêté sur une question ou une panne garde les siennes s'il lui en reste.
 
@@ -182,7 +186,7 @@ Sous le nom de l'agent, l'étape en cours. Choisis-le pour voir toute la liste :
 
 L'onglet donne une ligne par projet et un trait par tâche : finie, en cours, à toi, en panne ou en attente (à lancer, plus tard, en pause, ou arrêté en attendant autre chose). « À toi » marque les projets où un agent attend quelque chose, toujours en haut. Un clic déplie le projet : ce qu'on te demande, avec « Répondre », puis ce qui avance. Les tâches en attente et finies ne donnent que leur nombre, un clic les montre.
 
-- Un trait en cours se remplit avec les étapes de l'agent. Il reste uni si l'agent n'en tient pas, comme Codex.
+- Un trait en cours se remplit avec les étapes de l'agent. Il reste uni si l'agent n'en tient pas.
 - Les tâches finies restent sept jours, même retirées de « Terminé ». Une question close par « Fait » compte comme finie. Elles partent si l'agent reprend. Au-delà de trois, elles ne font qu'un trait, avec leur nombre.
 - Au-delà de six lignes, les projets où rien ne bouge sont repliés.
 
