@@ -3,7 +3,7 @@ use crate::js::{self, Lire};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::fs::File;
-use std::io::{self, Read};
+use std::io::{self, Read, Seek};
 use std::os::windows::fs::FileExt;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
@@ -58,6 +58,18 @@ pub fn entame(fichier: &str, n: usize) -> io::Result<Vec<u8>> {
     match File::open(fichier) {
         Ok(f) => morceau(&f, 0, n),
         Err(e) if e.kind() == io::ErrorKind::NotFound => { let mut b = vec![]; zstd::Decoder::new(File::open(format!("{fichier}.zst"))?)?.take(n as u64).read_to_end(&mut b)?; Ok(b) }
+        Err(e) => Err(e),
+    }
+}
+/// Tout un journal à partir de `de`, pour le lire d'une traite. `UnexpectedEof` : il est plus court que ça.
+pub fn suite(fichier: &str, de: u64) -> io::Result<Box<dyn Read>> {
+    match File::open(fichier) {
+        Ok(mut f) => { f.seek(io::SeekFrom::Start(de))?; Ok(Box::new(f)) }
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            let mut d = zstd::Decoder::new(File::open(format!("{fichier}.zst"))?)?;
+            if io::copy(&mut d.by_ref().take(de), &mut io::sink())? < de { return Err(io::ErrorKind::UnexpectedEof.into()); }
+            Ok(Box::new(d))
+        }
         Err(e) => Err(e),
     }
 }

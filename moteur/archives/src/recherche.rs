@@ -7,9 +7,10 @@ use rusqlite::{Connection, OpenFlags, OptionalExtension, Row, params};
 use serde_json::{Value, json};
 use socle::antigravity::{LIEN, conversations, traduire};
 use socle::js::{self, Lire};
-use socle::journal::{heure, morceau, sans_collage, sans_rappels};
+use socle::journal::{heure, reel, sans_collage, sans_rappels, suite};
 use socle::motif;
 use std::collections::{HashMap, HashSet};
+use std::io::Read;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Mutex, MutexGuard};
 use std::thread::JoinHandle;
@@ -120,9 +121,9 @@ const ARRET: &str = "la recherche s'est arrêtée";
 type Resultat<T> = Result<T, Box<dyn std::error::Error>>;
 struct Index { db: Connection, claude: String, codex: String, demandes: Receiver<Demande>, etat: Etat, encore: bool }
 #[derive(Default)]
-struct Journal { id: String, fichier: String, cwd: String, nom: String, taille: u64, maj: f64 }
+struct Journal { id: String, fichier: String, cwd: String, nom: String, taille: u64, maj: f64, compresse: bool }
 #[derive(Clone, Default)]
-struct Connu { lu: u64, cwd: String, nom: String, maj: i64 }
+struct Connu { fichier: String, lu: u64, cwd: String, nom: String, maj: i64 }
 
 fn ouvrir_base(fichier: &str) -> rusqlite::Result<Connection> {
     let db = Connection::open(fichier)?;
@@ -220,16 +221,18 @@ impl Index {
         let lus = |id: &str| match equipe_de(id) { "claude" => claude_lu, "codex" => codex_lu, "antigravity" => agy_lu, _ => false };
         let liste: Vec<Journal> = claude.into_iter().chain(codex.into_iter().flatten()).chain(agy.into_iter().flatten()).collect();
         let ici: HashSet<&str> = liste.iter().map(|x| x.id.as_str()).collect();
-        let vus: HashMap<String, Connu> = self.db.prepare("SELECT * FROM journaux")?.query_map([], |l| Ok((l.get("id")?, Connu { lu: l.get::<_, Option<i64>>("lu")?.unwrap_or(0).max(0) as u64, cwd: texte(l, "cwd"), nom: texte(l, "nom"), maj: l.get::<_, Option<f64>>("maj")?.unwrap_or(0.) as i64 })))?.collect::<Result<_, _>>()?;
+        let vus: HashMap<String, Connu> = self.db.prepare("SELECT * FROM journaux")?.query_map([], |l| Ok((l.get("id")?, Connu { fichier: texte(l, "fichier"), lu: l.get::<_, Option<i64>>("lu")?.unwrap_or(0).max(0) as u64, cwd: texte(l, "cwd"), nom: texte(l, "nom"), maj: l.get::<_, Option<f64>>("maj")?.unwrap_or(0.) as i64 })))?.collect::<Result<_, _>>()?;
         for id in vus.keys() { if !ici.contains(id.as_str()) && lus(id) { self.oublier(id)?; } }
         drop(ici);
         let mut a_lire = vec![];
         for mut x in liste {
             let v = vus.get(&x.id);
-            let Ok(m) = std::fs::metadata(&x.fichier) else { if v.is_some() { self.oublier(&x.id)?; } continue };
-            (x.taille, x.maj) = (m.len(), modifie(&m));
+            let vrai = reel(&x.fichier);
+            let Ok(m) = std::fs::metadata(&vrai) else { if v.is_some() { self.oublier(&x.id)?; } continue };
+            x.compresse = vrai != x.fichier;
+            (x.taille, x.maj) = (if x.compresse { u64::MAX } else { m.len() }, modifie(&m)); // compressé, sa taille ne se sait qu'une fois lu
             if v.is_some_and(|v| !x.nom.is_empty() && x.nom != v.nom) { self.db.prepare_cached("UPDATE journaux SET nom=? WHERE id=?")?.execute([&x.nom, &x.id])?; }
-            if v.is_none_or(|v| v.lu != x.taille) { let v = v.cloned(); a_lire.push((x, v)); }
+            if v.is_none_or(|v| if x.compresse { v.fichier != vrai } else { v.lu != x.taille }) { let v = v.cloned(); a_lire.push((x, v)); }
         }
         a_lire.sort_by(|p, q| q.0.maj.total_cmp(&p.0.maj)); // les plus récentes d'abord : on peut chercher avant la fin
         self.etat.total = a_lire.len();
@@ -247,13 +250,17 @@ impl Index {
     fn lire(&mut self, x: &Journal, mut v: Option<Connu>) -> Resultat<()> {
         if v.as_ref().is_some_and(|v| v.lu > x.taille) { self.oublier(&x.id)?; v = None; } // journal réécrit
         let v = v.unwrap_or_default();
+        let mut f = match suite(&x.fichier, v.lu) {
+            Err(e) if v.lu > 0 && e.kind() == std::io::ErrorKind::UnexpectedEof => { self.oublier(&x.id)?; return self.lire(x, None); } // réécrit, puis compressé
+            f => f?,
+        };
         let ou = |a: &str, b: &str| if a.is_empty() { b.to_string() } else { a.to_string() };
         let mut s = Suivi { cwd: ou(&x.cwd, &v.cwd), nom: ou(&x.nom, &v.nom), nom_sur: !v.nom.is_empty(), importe: false, suite: None };
         let analyser = match equipe_de(&x.id) { "claude" => lire_claude, "codex" => lire_codex, _ => lire_antigravity };
-        let f = std::fs::File::open(&x.fichier)?;
         let (mut pos, mut maj, mut reste, mut saute) = (v.lu, v.maj, vec![], false);
         while pos < x.taille {
-            let b = morceau(&f, pos, BLOC.min(x.taille - pos) as usize)?;
+            let mut b = vec![];
+            f.by_ref().take(BLOC.min(x.taille - pos)).read_to_end(&mut b)?;
             if b.is_empty() { break; }
             pos += b.len() as u64;
             let (mut bloc, mut d) = (b, 0);
@@ -281,6 +288,7 @@ impl Index {
             self.db.execute_batch("COMMIT")?;
             self.souffler();
         }
+        if x.compresse { self.db.prepare_cached("UPDATE journaux SET fichier=? WHERE id=?")?.execute([reel(&x.fichier), x.id.clone()])?; } // lu en entier : il ne changera plus
         Ok(())
     }
 
@@ -434,6 +442,30 @@ mod essais {
         assert_eq!((c.chercher("lampe").resultats.len(), c.chercher("autre").resultats.len(), c.chercher("éclairage").resultats[0].n), (1, 0, 2));
         assert_eq!(c.chercher("plafonnier").resultats.iter().map(|x| (x.id.as_str(), x.n)).collect::<Vec<_>>(), [("claude:trois", 1)]);
         std::thread::scope(|s| for _ in 0..4 { s.spawn(|| assert_eq!(c.chercher("lampe").resultats.len(), 1)); }); // depuis plusieurs fils
+        // une conversation de Codex déjà lue s'allonge, puis Codex la compresse : elle reste, sans doublon, et n'est pas relue à chaque passage
+        let codex = base.join("codex");
+        std::fs::create_dir_all(&codex).unwrap();
+        let (clair, serre) = (codex.join("x.jsonl"), codex.join("x.jsonl.zst"));
+        let dit = |n: i32, texte: &str| json!({ "timestamp": format!("2026-12-01T10:0{n}:00Z"), "type": "response_item", "payload": { "type": "message", "role": "user", "content": [{ "text": texte }] } }).to_string() + "\n";
+        Connection::open(codex.join("state_1.sqlite")).unwrap().execute_batch(&format!("CREATE TABLE threads(id TEXT, rollout_path TEXT, cwd TEXT, source TEXT, thread_source TEXT, name TEXT, title TEXT); INSERT INTO threads VALUES('x', '{}', 'C:\\Dev', 'vscode', 'user', 'Le port', '')", clair.display())).unwrap();
+        let passer = || { c.fil.lock().unwrap().indexe = 0; c.indexer(); attendre(&c); c.chercher("").etat.unwrap().total };
+        let trouve = |q: &str| c.chercher(q).resultats.iter().map(|x| (x.id.clone(), x.n)).collect::<Vec<_>>();
+        let x = |n| vec![("codex:x".to_string(), n)];
+        std::fs::write(&clair, dit(1, "Peins le bateau")).unwrap();
+        passer();
+        assert_eq!(trouve("bateau"), x(1));
+        let tout = dit(1, "Peins le bateau") + &dit(2, "Puis la voile");
+        std::fs::write(&serre, zstd::encode_all(tout.as_bytes(), 0).unwrap()).unwrap();
+        std::fs::remove_file(&clair).unwrap();
+        assert_eq!((passer(), trouve("bateau"), trouve("voile")), (1, x(1), x(1)));
+        assert_eq!((passer(), trouve("bateau")), (0, x(1)));
+        // reprise dans Codex : le journal redevient lisible et continue
+        std::fs::write(&clair, tout + &dit(3, "Et la barque")).unwrap();
+        std::fs::remove_file(&serre).unwrap();
+        assert_eq!((passer(), trouve("bateau"), trouve("voile"), trouve("barque")), (1, x(1), x(1), x(1)));
+        std::fs::remove_file(&clair).unwrap();
+        passer();
+        assert_eq!(trouve("bateau"), []);
         drop(c);
         std::thread::sleep(std::time::Duration::from_millis(200));
         let _ = std::fs::remove_dir_all(&base);
