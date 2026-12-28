@@ -16,3 +16,79 @@
 @media(max-width:1180px){:root[data-theme=jeu] body:not(.replie) #tableau{display:none}:root[data-theme=jeu] body:not(.replie) #j-haut{left:16px}[data-theme=jeu] .j-aide:not([hidden]){display:none}:root[data-theme=jeu] #j-dialogue:not([hidden]){left:16px;bottom:76px}}
 @media(max-width:800px){:root[data-theme=jeu] .replie #j-haut{left:16px;right:16px;top:auto;bottom:76px}:root[data-theme=jeu] #j-dialogue:not([hidden]),:root[data-theme=jeu] .replie #j-dialogue:not([hidden]){right:16px}}
 [data-theme=jeu] p.jeu-seul{grid-column:1/-1;margin:0;color:var(--doux)}
+
+/* Taverne. Les commandes de travail restent dans le panneau habituel. */
+.en-village #j-haut,.en-village .j-aide,.en-village #tableau{display:none!important}
+.v-barre,.v-conseil,.v-carte,.v-message,.v-construction{
+  color:#fff1cf;background:#241d29f7;border:1px solid #855b40;box-shadow:0 6px 20px #0e0a1a42;
+  font:600 14px "Segoe UI",sans-serif;border-radius:16px
+}
+.v-barre,.v-conseil,.v-message{position:absolute;left:calc(50% - 193px);transform:translateX(-50%)}
+.replie :is(.v-barre,.v-conseil,.v-message){left:50%}
+.v-barre{top:12px;display:flex;align-items:center;padding:8px;gap:14px;white-space:nowrap;max-width:calc(100% - 20px)}
+.v-nom{display:grid;padding-left:9px;min-width:100px}
+.v-nom small{font-size:12px;color:#edc388}
+.v-barre select,.v-construction select{color:#fff1cf;font:inherit;border:0;background:#29202b;cursor:pointer;max-width:174px;text-overflow:ellipsis}
+.v-stocks,.v-stocks span{display:flex;align-items:center;gap:9px}
+.v-stocks{border-left:1px solid #ffffff26;padding-left:10px}
+.v-stocks span{display:grid;grid-template-columns:32px auto;grid-template-rows:19px 16px;gap:0 3px;min-width:70px}
+.v-stocks canvas{width:32px;height:32px;grid-row:1/3}
+.v-stocks small{font-size:11px;color:#e5cbaa;font-weight:500}
+.v-or{font:600 14px "Segoe UI",sans-serif;background:#ffd17a;color:#362018;padding:11px 16px;border-radius:11px}
+.v-or.possible{box-shadow:0 0 0 2px #fff3b7 inset,0 0 13px #ffa92755}
+.v-or:hover:not(:disabled){background:#ffe5a1}
+.v-or:disabled{background:#463b43;color:#c0a99c;cursor:default}
+.v-carte{position:absolute;bottom:18px;left:110px;padding:12px 17px}
+.en-village #j-carte{touch-action:none;cursor:grab}
+body:has(#recentrer:not([hidden])) .v-carte{left:148px}
+.v-conseil{bottom:18px;padding:3px;white-space:nowrap}
+.v-conseil button{font:600 13px "Segoe UI";padding:8px 12px;border-radius:12px}
+.v-auto{color:#ffe1a3}
+.v-auto:hover{background:#443039}
+.v-auto::before{content:"";display:inline-block;width:28px;height:16px;border-radius:10px;vertical-align:-3px;margin-right:9px;background:radial-gradient(circle at 8px,#eee3d7 5px,transparent 6px),#766672}
+.v-auto[aria-checked=true]::before{background:radial-gradient(circle at 20px,#173932 5px,transparent 6px),#a4eba6}
+@media(max-width:750px){.replie .v-conseil{bottom:72px}}
+@media(max-width:1190px){body:not(.replie) .v-conseil{bottom:72px}}
+.v-stocks b{transform-origin:left center}
+.v-carte:hover{background:#443039}
+.v-message{bottom:74px;padding:10px 18px;pointer-events:none}
+.v-message:empty,#scene:has(#j-dialogue:not([hidden])) .v-conseil{display:none}
+.v-construction{margin:auto;padding:22px;width:min(575px,96vw);max-height:92vh;overflow-y:auto;text-align:left;background:#251d27}
+.v-construction::backdrop{background:#0e102069;backdrop-filter:blur(3px)}
+.v-construction :is(header,section,footer){display:flex;align-items:center;justify-content:space-between;gap:14px}
+.v-construction header{padding:0;border:0}
+.v-construction h2{color:#ffe7b8;font-size:21px;margin:0;text-overflow:ellipsis;overflow:hidden}
+.v-fermer{color:#ffe7b8;font-size:24px;padding:2px 8px}
+.v-construction section{border:1px solid #53414a;border-radius:12px;padding:13px;margin:10px 0;background:#302631}
+.v-construction section.v-selection{border-color:#edb559}
+.v-construction p{color:#ddc8b7;font-weight:400;font-size:13px;line-height:1.45;margin:5px 0}
+.v-construction .v-explication{margin-bottom:18px;max-width:450px}
+.v-construction .v-apres{color:#f9c573}
+.v-construction footer{margin-top:17px}
+.v-construction select{padding:8px;background:#42343e;border-radius:8px}
+.v-couts{display:flex;gap:9px;color:#9be0ba;font-size:12px}
+.v-couts .manque{color:#ffaf96}
+@media(max-width:1220px){body:not(.replie) .v-stocks small{display:none}body:not(.replie) .v-stocks span{display:flex;min-width:auto}body:not(.replie) .v-barre select{max-width:100px}}
+@media(max-width:990px){body:not(.replie) .v-barre{gap:6px;flex-wrap:wrap;width:350px;justify-content:space-between}body:not(.replie) .v-stocks{order:3;flex:0 0 100%;justify-content:space-around;border:0}body:not(.replie) .v-conseil{bottom:72px;white-space:nowrap}}
+@media(max-width:1070px){.replie .v-stocks small{display:none}.replie .v-stocks span{display:flex;min-width:auto}.replie .v-barre{left:12px;transform:none;gap:6px}.v-nom select{max-width:110px}}
+
+/* La quête se lit au-dessus du village. Son bilan reste dans le panneau de travail. */
+.v-quete{position:absolute;top:calc(100% + 6px);left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:12px;padding:9px 14px;max-width:100%;border-radius:11px;background:#241d29ed;color:#fff4db;font:500 13px "Segoe UI";overflow:hidden;box-shadow:0 3px 12px #100f231c}
+.v-quete b,.v-jour{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.v-quete span{color:#f4c77e;border-left:1px solid #fff3cc3b;padding-left:12px}
+.v-quete i{position:absolute;left:0;bottom:0;height:2px;background:#ffca69}
+.v-quete::after{content:"›";font-size:18px;line-height:14px}
+.v-quete:hover{background:#45313a}
+:root:not(.en-village) .v-jour{display:none}
+.v-jour{margin-top:5px}
+.v-avance{grid-column:2/-1;width:100%;height:4px;margin:6px 0 1px;appearance:none}
+.v-avance::-webkit-progress-bar{border-radius:6px;background:#372d2017}
+.v-avance::-webkit-progress-value{border-radius:6px;background:#719c55}
+.en-village #listes li>.etapes{margin:4px 12px 12px 66px}
+.en-village .a-tester .act,.en-village .v-prime{color:var(--fort);font-weight:600}
+.en-village .v-prime{margin:5px 0}
+.en-village .fiche [data-fiche=valider]{color:var(--fort);font-weight:650}
+.en-village .v-prime.offre+.f-actions [data-fiche=valider]{background:var(--fort);color:var(--fort-texte);border-radius:8px;text-decoration:none;padding:7px 10px}
+.en-village .v-prime.offre+.f-actions{align-items:center;margin-bottom:3px}
+@media(max-width:990px){body:not(.replie) .v-quete span{display:none}}
+@media(max-height:650px){.v-quete{padding-block:6px}}

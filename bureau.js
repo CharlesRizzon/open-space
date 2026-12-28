@@ -767,6 +767,9 @@ function etapes(av) {
   const l = av.etapes || []; return l.length ? elt('ol', 'etapes', ...l.map(e => { const x = elt('li', e.etat, e.titre); if (e.etat === 'cours') x.setAttribute('aria-current', 'step'); return x; })) : '';
 }
 function panneau(agents, taches) {
+  const village=document.documentElement.classList.contains('en-village');
+  const aTester=new Map(village?taches.filter(q=>quetePrincipale(q) && rendu(q) && !q.valide)
+    .map(q=>[q.id,q.estimationEnCours?'Estimation…':(q.prime||1)*100+' XP']):[]);
   const vise = ligneDe(choisi, agents), neufs = new Set(travailVu.absence?.lignes.map(l => l.id));
   const prises = new Set(taches.map(q => q.id)); aTraiter = new Set(taches.filter(q => q.geste !== 'tard' && q.type !== 'fini').map(q => q.id)); finis = new Set(taches.filter(q => q.geste !== 'tard' && q.type === 'fini' && !q.enCours).map(q => q.id)); attentes = new Set(taches.filter(q => q.type === 'fini' && q.attente && !q.enCours && !q.poste).map(q => q.id));
   const chefs = agents.filter(a => !a.chef && a.origine !== 'Sous-agent' && !prises.has(a.id)), aide = id => agents.filter(a => a.chef === id).length, tri = (a, b) => (a.projet < b.projet ? -1 : a.projet > b.projet ? 1 : 0) || (a.nom < b.nom ? -1 : 1), actif = a => a.etat !== 'pause' || aide(a.id) > 0;
@@ -786,15 +789,31 @@ function panneau(agents, taches) {
   });
   const haut = groupes.find(g => g.haut), prend = (s, f) => groupes.filter(g => g.etat === s && g !== haut).sort((a, b) => f(a.defaut, b.defaut)).map(g => g.ligne), parAge = (a, b) => (a.t || 0) - (b.t || 0), urgent = prend('question', parAge), nUrgent = urgent.length + (haut?.etat === 'question'), faits = prend('fini', (a, b) => parAge(b, a)), finiVus = toutFini ? faits.length : Math.min(faits.length, Math.max(3, faits.findIndex(x => x.id === vise) + 1)); // l'agent choisi est toujours visible
   const listes = [['À traiter', urgent, 'urgent'], ['En cours', prend('cours', tri), 'cours'], ['En attente', prend('attente', parAge), 'attentes'], ['Terminé', faits.slice(0, finiVus), 'faits', faits.length], ['Plus tard', prend('tard', parAge), ''], ['En pause', prend('pause', tri), '']];
-  const vu = JSON.stringify([vise, tardVu, haut?.ligne, listes, agents.length, toutFini]); if (vu === panneauVu) return; panneauVu = vu;
-  document.getElementById('bilan').textContent = nUrgent ? `${nUrgent} à traiter` : "Rien ne t'attend"; { const d = document.getElementById('deplier'); d.querySelector('span').textContent = nUrgent ? `${nUrgent} à traiter` : 'Tâches'; d.classList.toggle('appel', nUrgent > 0); } document.title = nUrgent ? `(${nUrgent}) Open Space` : 'Open Space';
+  if (village) {
+    const aVoir=faits.filter(x=>aTester.has(x.id));
+    const termines=faits.filter(x=>!aTester.has(x.id));
+    listes.splice(3,1,['Résultats',termines.slice(0,finiVus),'faits',termines.length]);
+    listes[1][0]='Quêtes en cours';
+    listes.splice(1,0,['À tester',aVoir,'a-tester']);
+  }
+  const vu = JSON.stringify([village, [...aTester], vise, tardVu, haut?.ligne, listes, agents.length, toutFini]); if (vu === panneauVu) return; panneauVu = vu;
+  const libelle=village?'Quêtes':'Tâches';
+  document.getElementById('panneau').setAttribute('aria-label',libelle);
+  document.getElementById('bilan').textContent = nUrgent ? `${nUrgent} à traiter` : village?'Quêtes':"Rien ne t'attend"; { const d = document.getElementById('deplier'); d.querySelector('span').textContent = nUrgent ? `${nUrgent} à traiter` : libelle; d.classList.toggle('appel', nUrgent > 0); } document.title = nUrgent ? `(${nUrgent}) Open Space` : 'Open Space';
   const e = (n, k, t) => { const x = document.createElement(n); x.className = k; if (t !== undefined) x.textContent = t; return x; }, nomme = (k, t, neuf) => { const x = e('span', k, t); if (neuf) x.prepend(e('span', 'neuf', 'Nouveau'), ' '); return x; }, foyer = document.activeElement?.dataset, zone = document.getElementById('listes'); // nouveau : arrivé pendant ton absence
   zone.replaceChildren(...[['Agent choisi', haut ? [haut.ligne] : [], 'en-tete'], ...listes].filter(([, l]) => l.length).map(([titre, l, k, n = l.length]) => {
     const sec = e('section', k), h2 = e('h2', '', titre), ul = e('ul', ''); h2.append(e('span', '', n || '')); sec.dataset.liste = titre; if (k === 'en-tete' || k === 'urgent' && !SERIEUX) sec.setAttribute('aria-label', titre); else sec.append(h2); // le nombre à traiter est déjà en titre
     ul.append(...l.map(x => {
       const li = e('li', x.k + (vise === x.id ? ' vise' : '') + (lache && (x.id === lache || x.sous.some(y => y.id === lache)) ? ' lache' : '')), b = e('button', 'corps'); li.style.setProperty('--projet', nuance(teinte(x.projet))); b.type = 'button'; b.dataset.id = x.id; b.setAttribute('aria-expanded', vise === x.id);
       const im = e('img', 'tete'), taf = x.gestes.length > 0, act = e('span', 'act', taf ? x.act : ''), pr = e('span', 'proj', taf ? `${x.projet} · ${nomIA(x.equipe)}` : x.projet); if (!SERIEUX) im.src = portrait(x); im.alt = '';
-      if (!taf) act.append(pr, ` ${x.act}`); b.append(...(SERIEUX ? cellules(x) : [im, ...(taf ? [pr] : []), nomme('nom', x.nom, x.neuf), e('span', 'quand', x.quand), act, ...(x.ctx?.niveau && (!x.relais || x.relais === 'attendre') ? [longueur(x.ctx, x.relais)] : [])])); li.append(b);
+      if (!taf) act.append(pr, aTester.has(x.id)?' · À tester · '+aTester.get(x.id):` ${x.act}`); b.append(...(SERIEUX ? cellules(x) : [im, ...(taf ? [pr] : []), nomme('nom', x.nom, x.neuf), e('span', 'quand', x.quand), act, ...(x.ctx?.niveau && (!x.relais || x.relais === 'attendre') ? [longueur(x.ctx, x.relais)] : [])])); li.append(b);
+      if (village && x.av?.total && !taf && x.k==='travail') {
+        const av=elt('progress','v-avance');
+        av.max=x.av.total; av.value=x.av.fait||0; av.setAttribute('aria-label',x.nom);
+        b.querySelector('.quand').textContent=av.value+'/'+av.max+' étapes';
+        b.append(av);
+        if (x.id===vise && x.av.etapes?.length) li.append(etapes(x.av));
+      }
       if (!SERIEUX && /^(relais|envoye|pret)$/.test(x.relais)) li.append(relais(x));
       if (x.gestes.length) { const d = e('div', 'gestes'); d.append(...x.gestes.map(([g, t, v]) => { const y = e('button', '', t); y.type = 'button'; y.dataset.id = x.id; y.dataset.geste = g; if (v) y.dataset.valeur = v; if (g === 'tardVu') y.setAttribute('aria-expanded', tardVu === x.id); return y; })); li.append(d); }
       if (tardVu === x.id && x.gestes.some(([g]) => g === 'tardVu')) { const d = e('div', 'gestes quand-tard'); d.append(...echeances(heure()).map(([t, a]) => { const y = e('button', '', t); y.type = 'button'; y.dataset.id = x.id; y.dataset.geste = 'tard'; y.dataset.valeur = a; if (a) y.title = 'Revient ' + retourA(a); return y; })); li.append(d); }
@@ -846,7 +865,7 @@ function habiller(t) {
 }
 for (const b of boutonsTheme) b.addEventListener('click', () => geste('', 'theme', b.dataset.themeChoix)); for (const b of boutonsMode) b.addEventListener('click', () => geste('', 'mode', b.dataset.modeChoix));
 function plier(v) { replie = v; document.body.classList.toggle('replie', v); document.getElementById('panneau').inert = v && !SERIEUX; document.getElementById('deplier').inert = !v; document.getElementById(document.body.dataset.onglet === 'avancement' ? 'avancement' : v && !SERIEUX ? 'scene' : 'panneau').append(defaire); reveiller(); } // barre cachée : « Annuler » s'affiche dans la pièce
-function ranger(v) { plier(v); if (!DEMO) fetch('/api/tache', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ geste: 'panneau' }) }).catch(() => {}); } // le serveur s'en souvient
+function ranger(v) { panneauInitialise = true; plier(v); if (!DEMO) fetch('/api/tache', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ geste: 'panneau' }) }).catch(() => {}); } // le serveur s'en souvient
 for (const [id, v] of [['replier', true], ['deplier', false]]) document.getElementById(id).addEventListener('click', () => { ranger(v); document.getElementById(v ? 'deplier' : 'replier').focus({ preventScroll: true }); });
 let derniers = [], lesTaches = [], notifs = true; const gestesDemo = new Map(), rappelsDemo = new Map(), relaisDemo = new Set();
 let lache = null; // l'agent qu'on vient de désélectionner dans la liste : son bouton « Ouvrir » reste caché tant que la souris n'a pas quitté sa ligne
@@ -890,7 +909,7 @@ addEventListener('keydown', e => { if (e.key !== 'F11') return; e.preventDefault
 
 // ---------- Données ----------
 function demo() {
-  const S = { neufs: { 'Projet A': 'cx', 'Projet B': 'cc', 'Projet C': 'x', 'Projet D': 'cx', 'Projet E': 'c', 'Projet F': 'x', 'Projet G': 'c', 'Projet H': 'x', 'Projet I': 'c', 'Projet J': 'x', _: ['Projet A', 'Projet B'] }, calme: { 'Projet A': 'xxc', 'Projet B': 'cc', 'Projet E': 'x', 'Projet C': 'C', _: ['Projet A', 'Projet B', 'Projet C'] }, charge: { 'Projet A': 'xxxcxc', 'Projet C': 'ccCcx', 'Projet B': 'cca', 'Projet E': 'cx', 'Projet D': 'xx', 'Projet F': 'x', 'Hors projet': 'c', _: ['Projet A', 'Projet B', 'Projet C', 'Projet D', 'Projet E', 'Projet A'] }, seul: { 'Projet A': 'xxc', _: ['Projet A', 'Projet A'] }, un: { 'Projet A': 'c', _: [] }, dodo: { _: ['Projet B'] }, reel: { 'Projet B': 'c', 'Hors projet': 'c', _: ['Projet B', 'Projet B', 'Projet A'] }, trois: { 'Projet B': 'c', 'Hors projet': 'c', _: ['Projet B'] }, deux: { 'Projet A': 'x', _: ['Projet A'] }, quatre: { 'Projet A': 'xc', _: ['Projet A', 'Projet B', 'Projet B'] }, cinq: { 'Projet A': 'xc', 'Projet B': 'cc', _: ['Projet C'] }, zero: { _: [] }, cafe: { 'Projet B': 'cc', _: ['Projet B'] }, feu: { 'Projet A': 'cxc', _: ['Projet B'] }, papier: { 'Projet A': 'cxc', 'Projet B': 'cc', _: ['Projet B'] }, signaux: { 'Projet A': 'CCC', 'Projet B': 'CCC', 'Projet C': 'CCC', 'Projet D': 'CCc', _: [] }, groupe: { 'Projet A': 'xc', 'Projet B': 'ccC', _: ['Projet B', 'Projet B', 'Projet C', 'Projet C'] } }[new URLSearchParams(location.search).get('demo') || 'charge'];
+  const S = { village: { 'Valbois': 'xcxcx', 'Clairière': 'cx', _: ['Valbois','Valbois','Valbois'] }, neufs: { 'Projet A': 'cx', 'Projet B': 'cc', 'Projet C': 'x', 'Projet D': 'cx', 'Projet E': 'c', 'Projet F': 'x', 'Projet G': 'c', 'Projet H': 'x', 'Projet I': 'c', 'Projet J': 'x', _: ['Projet A', 'Projet B'] }, calme: { 'Projet A': 'xxc', 'Projet B': 'cc', 'Projet E': 'x', 'Projet C': 'C', _: ['Projet A', 'Projet B', 'Projet C'] }, charge: { 'Projet A': 'xxxcxc', 'Projet C': 'ccCcx', 'Projet B': 'cca', 'Projet E': 'cx', 'Projet D': 'xx', 'Projet F': 'x', 'Hors projet': 'c', _: ['Projet A', 'Projet B', 'Projet C', 'Projet D', 'Projet E', 'Projet A'] }, seul: { 'Projet A': 'xxc', _: ['Projet A', 'Projet A'] }, un: { 'Projet A': 'c', _: [] }, dodo: { _: ['Projet B'] }, reel: { 'Projet B': 'c', 'Hors projet': 'c', _: ['Projet B', 'Projet B', 'Projet A'] }, trois: { 'Projet B': 'c', 'Hors projet': 'c', _: ['Projet B'] }, deux: { 'Projet A': 'x', _: ['Projet A'] }, quatre: { 'Projet A': 'xc', _: ['Projet A', 'Projet B', 'Projet B'] }, cinq: { 'Projet A': 'xc', 'Projet B': 'cc', _: ['Projet C'] }, zero: { _: [] }, cafe: { 'Projet B': 'cc', _: ['Projet B'] }, feu: { 'Projet A': 'cxc', _: ['Projet B'] }, papier: { 'Projet A': 'cxc', 'Projet B': 'cc', _: ['Projet B'] }, signaux: { 'Projet A': 'CCC', 'Projet B': 'CCC', 'Projet C': 'CCC', 'Projet D': 'CCc', _: [] }, groupe: { 'Projet A': 'xc', 'Projet B': 'ccC', _: ['Projet B', 'Projet B', 'Projet C', 'Projet C'] } }[new URLSearchParams(location.search).get('demo') || 'charge'];
   const T = [['code', 'Écrit personnage.cpp'], ['terminal', 'Lance les tests'], ['lit', 'Lit la documentation'], ['web', 'Cherche sur le web'], ['pense', 'Réfléchit'], ['equipe', 'Attend son équipe']], N = ['Animations', 'Combat', 'Relecture', 'Interface', 'Niveau 2', 'Corrections', 'Sons', 'Optimisation', 'Menu', 'Sauvegarde'], now = Date.now(), r = []; let i = 0;
   for (const p in S) if (p !== '_') for (const c of S[p]) { const w = c === 'C', t = T[i % 6]; r.push({ id: 'demo' + i, equipe: { c: 'claude', a: 'antigravity' }[c.toLowerCase()] || 'codex', nom: N[i % 10], etat: w ? 'attend' : 'travail', genre: w ? 'attend' : t[0], action: w ? 'Te pose une question' : t[1], projet: p, origine: 'Session', modele: '', depuis: now, ouvrable: true }); i++; }
   for (const p of S._) { r.push({ id: 'demo' + i, equipe: i % 2 ? 'claude' : 'codex', nom: N[i % 10], etat: 'pause', genre: 'pause', action: '', projet: p, origine: 'Session', modele: '', depuis: now - (new URLSearchParams(location.search).get('demo') === 'cafe' ? .5 : i * 7 % 13 + (S._.length === 1 ? 9 : 1)) * 60000 }); i++; }
@@ -899,7 +918,17 @@ function demo() {
   if (new URLSearchParams(location.search).get('demo') === 'signaux') r.slice(0, 11).forEach((a, i) => Object.assign(a, i < 9 ? { demande: ['question', 'accord', 'plan'][i / 3 | 0], action: ['Te pose une question', 'Attend ton accord', 'Attend ta validation du plan'][i / 3 | 0], depuis: now - [1, 14, 45][i % 3] * 60000 } : { demande: ['panne', 'coupe'][i - 9], action: ['En panne', 'Arrêté'][i - 9], depuis: now - 20 * 60000 })); // chaque attente, à 1, 14 et 45 minutes, puis les deux pannes
   const enFeu = new URLSearchParams(location.search).get('demo') === 'feu'; r.forEach((a, i) => { const c = (enFeu ? [{ cpu: 31, quoi: 'cl' }, { cpu: 9, gpu: 58, quoi: 'blender' }, { cpu: 52, gpu: 94, quoi: 'UnrealEditor' }] : [{ cpu: 34, quoi: 'cl' }, , { cpu: 3, quoi: 'node' }, { cpu: 12, gpu: 71, quoi: 'UnrealEditor' }, , { gpu: 8, quoi: 'python' }])[i]; if (c && a.etat !== 'pause') a.conso = { ...c, premier: i === (enFeu ? 2 : r.length > 3 ? 3 : 0) || undefined }; const o = [[['Unreal', 'Build']], , , [['Unreal', 'Tests'], ['Blender', 'Rendu']], [['Blender', '']], [['python', '']]][i]; if (o && a.etat !== 'pause') a.logiciels = o.map(([nom, quoi]) => ({ nom, quoi })); });
   if (new URLSearchParams(location.search).get('demo') === 'groupe') for (const a of r) { const c = r.find(b => b.projet === a.projet); if (c !== a) { a.parent = c.id; a.parentNom = c.nom; } }
+  if (new URLSearchParams(location.search).get('demo') === 'village') simulerVillage(r);
   const T2 = ['Le menu est terminé et installé. Tu peux le tester depuis le lanceur.', 'Je garde la version A, ou tu préfères la B ?', 'Tous les tests passent. Deux fichiers modifiés.'], q = r.filter(a => a.etat !== 'travail').map((a, i) => ({ id: a.id, nom: a.nom, projet: a.projet, equipe: a.equipe, parent: a.parent, parentNom: a.parentNom, contexte: a.contexte, relais: a.relais, lien: 'demo', repondre: { codex: 'direct', antigravity: 'copie' }[a.equipe], type: a.etat === 'attend' || i % 3 === 1 ? 'question' : 'fini', t: a.etat === 'attend' ? now - 120000 : a.depuis, texte: a.etat === 'attend' ? questionsDemo[0].question : T2[i % 3], ...(a.etat !== 'attend' && i % 3 === 2 ? i % 6 === 5 ? { attente: "J'attends que l'autre agent ait fini.", poste: true } : { attente: "J'attends la relecture de l'autre conversation avant de publier." } : {}), geste: gestesDemo.get(a.id) ?? (i === 3 ? 'tard' : ''), rappel: rappelsDemo.get(a.id), ...(i === 1 && a.etat !== 'attend' ? { panne: true, texte: "You've hit your limit" } : {}) })).filter(q => q.geste !== 'vu');
+  if (new URLSearchParams(location.search).get('demo') === 'village' && q.length) {
+    for (const x of q) {
+      const essai=essaiDeQuete(x.id);
+      if (!essai) continue;
+      Object.assign(x,{type:'fini',t:(simulerVillage.dateMission ?? Math.floor(performance.timeOrigin))-Number(x.id.slice(4)),
+        prime:essai.prime,etapesFaites:essai.etapesFaites,fichiersQuete:essai.fichiersQuete,controlesQuete:essai.controlesQuete,
+        texte:essai.texte,critere:essai.essai,panne:false,poste:false,attente:''});
+    }
+  }
   for (const x of q) if (x.type === 'fini' && !relaisDemo.has(x.id) && !r.some(b => b.parent === x.id && b.etat !== 'pause')) { const a = r.find(a => a.id === x.id); x.contexte = a.contexte = null; x.relais = a.relais = undefined; } // fini : rien à renouveler
   for (const x of q) Object.assign(x, missionsDemo.get(x.id), { motif: reprisesDemo.get(lundiDe(x.t) + '|' + x.id) });
   const cx = r.filter(a => a.equipe === 'codex' && a.etat === 'travail'), tour = Math.floor(now / 14000), cc = r.find(a => a.equipe === 'claude' && a.etat === 'travail'), garde = cx.length || cc ? { surveille: [...cx.slice(0, 2).map((a, i) => ({ id: a.id, verifie: tour % 4 === i })), ...(cc ? [{ id: cc.id, verifie: tour % 4 === 2, refus: true }] : [])] } : null; // en démo, il contrôle deux agents de Codex, va voir un refus chez Claude, puis fait sa ronde
@@ -908,11 +937,16 @@ function demo() {
 }
 const info = document.getElementById('info'); let finSignal = 0;
 function signaler(texte) { info.hidden = false; info.textContent = texte; finSignal = Date.now() + 8000; } // le prochain relevé, trois secondes plus tard au plus, ne l'efface pas
+// Le premier dessin des personnages peut se répéter ou ne pas avoir lieu en mode Jeu.
+let panneauInitialise = false;
 function recevoir(d) {
   suivreRelais(d);
   decalage = d.heure - Date.now(); derniers = d.agents; lesTaches = d.taches;
   for (const q of lesTaches) if (fiches.has(q.id) || ficheFil?.id === q.id) rafraichirBilans(q.id);
-  notifs = d.notif; for (const [p, r] of d.couleurs || []) rangs.set(p, r); habiller(d.theme); suivreTravail(d); veiller(d); if (d.ouvrir) d.ouvrir.startsWith('https:') ? window.open(d.ouvrir, '_blank', 'noopener') : location.href = d.ouvrir; if (d.suivre) suiteFil = d.suivre; if (premier && d.panneau === false) plier(true); const piece = aLeurPoste(d.agents, d.taches); if (JEU) jouer(piece, d); else if (!SERIEUX) { placer(piece); surveiller(d.vigile); discuter(d.paroles); } veilleVue = d.vigile?.surveille || []; panneau(d.agents, d.taches); if (SERIEUX) { mesurer(d.agents); dessinerVues(); } suivreReponse(); suivreSortie(piece); window.suivreAvancement?.();
+  notifs = d.notif; for (const [p, r] of d.couleurs || []) rangs.set(p, r); habiller(d.theme); suivreTravail(d); veiller(d); if (d.ouvrir) d.ouvrir.startsWith('https:') ? window.open(d.ouvrir, '_blank', 'noopener') : location.href = d.ouvrir; if (d.suivre) suiteFil = d.suivre;
+  if (!panneauInitialise) { panneauInitialise = true; if (d.panneau === false) plier(true); }
+  const piece = aLeurPoste(d.agents, d.taches); if (!JEU && !DEMO && (Object.keys(d.villages||{}).length || Object.keys(d.exploits||{}).length)) suivreVillages(piece,d);
+  if (JEU) jouer(piece, d); else if (!SERIEUX) { placer(piece); surveiller(d.vigile); discuter(d.paroles); } veilleVue = d.vigile?.surveille || []; panneau(d.agents, d.taches); if (SERIEUX) { mesurer(d.agents); dessinerVues(); } suivreReponse(); suivreSortie(piece); window.suivreAvancement?.();
   suivreMaj(d.maj); muet.hidden = d.notif; for (const b of document.querySelectorAll('.interrupteur:not([data-ia])')) b.setAttribute('aria-checked', d.notif); document.getElementById('g-sons').hidden = !d.notif; montrerSons(d.son, d.nomSon); montrerChats(d.chat);
   if (Date.now() >= finSignal) info.hidden = !d.erreurs.length, info.textContent = d.erreurs.length ? `Lecture impossible. ${d.erreurs.join(' ; ')}` : '';
 }

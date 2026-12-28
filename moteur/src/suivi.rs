@@ -22,7 +22,70 @@ pub fn lire_jeu(v: &Value) -> Value {
     let nombres = |v: &Value| v.as_object().map(|m| m.iter().filter(|(k, n)| k.len() <= 200 && n.as_u64().is_some_and(|n| n < 1_000_000)).take(500).map(|(k, n)| (k.clone(), n.clone())).collect::<Map<String, Value>>()).unwrap_or_default();
     json!({ "pierres": nombres(&v["pierres"]), "pris": nombres(&v["pris"]) })
 }
+const MAX_VILLAGES: usize = 100;
+/// Chaque projet garde ses récoltes à part. Une entrée abîmée sur disque ne fait pas perdre les autres projets.
+fn lire_villages(v: &Value) -> Map<String, Value> {
+    let cle = |k: &str| !k.is_empty() && !matches!(k, "__proto__" | "prototype" | "constructor");
+    let entier = |n: &Value| n.as_u64().is_some_and(|n| n <= 9_007_199_254_740_991); // entier exact en JavaScript
+    let ressources = |r: &Value| r.as_object().is_some_and(|m| m.len() == 5 && ["bois", "fer", "savoir", "vivres", "influence"].iter().all(|k| entier(&r[*k])));
+    let valide = |p: &Value| {
+        p.as_object().is_some_and(|m| m.keys().all(|k| matches!(k.as_str(), "stock" | "reserve" | "niveaux" | "pris")))
+            && ressources(&p["stock"])
+            && p.get("reserve").is_none_or(ressources) // la récolte automatique n'a pas de réserve
+            && p["niveaux"].as_object().is_some_and(|m| {
+                // Les anciens villages n'ont que les trois bâtiments de départ.
+                ["chateau", "auberge", "ateliers"].iter().all(|k| m.contains_key(*k))
+                    && m.iter().all(|(k, n)| match k.as_str() {
+                        "chateau" | "auberge" | "ateliers" => matches!(n.as_u64(), Some(0..=2)),
+                        "moulin" | "laboratoire" | "observatoire" => matches!(n.as_u64(), Some(0..=1_000_000)),
+                        _ => false,
+                    })
+            })
+            && p["pris"].as_object().is_some_and(|m| m.len() <= 500 && m.iter().all(|(k, n)| cle(k) && js::longueur(k) <= 240 && entier(n)))
+    };
+    let Some(projets) = v.as_object() else { return Map::new() };
+    projets.iter().filter(|(k, p)| cle(k) && valide(p)).take(MAX_VILLAGES).map(|(k, p)| (k.clone(), p.clone())).collect()
+}
 fn objet(v: &Value) -> Value { if v.is_object() { v.clone() } else { json!({}) } }
+
+fn jour_local(t: i64) -> String {
+    chrono::DateTime::from_timestamp_millis(t).unwrap_or_default().with_timezone(&chrono::Local).date_naive().to_string()
+}
+/// Un rendu sans prime enregistrée vaut un point, comme avant les primes.
+pub fn prime_resultat(r: &Value) -> i64 {
+    r["prime"].as_i64().filter(|n| (1..=3).contains(n)).unwrap_or(1)
+}
+/// Le registre démarre à la première utilisation. Une ancienne validation, même annulée
+/// puis rétablie, ne donne pas de coffre rétroactif. Seule sa clé est conservée.
+fn lire_registre(j: &Value) -> Value {
+    if j["registreValidations"].is_object() { return j["registreValidations"].clone(); }
+    let mut registre = Map::new();
+    if let Some(anciennes) = j["validations"].as_object() {
+        for (id, t) in anciennes {
+            if t.is_i64() && t.n() > 0 { registre.insert(format!("{id}|{t}"), Value::Null); }
+        }
+    }
+    Value::Object(registre)
+}
+/// Seuls les comptes par projet sont transmis à la page, jamais les clés des conversations.
+pub fn exploits(v: &Value, now: i64) -> Value {
+    let jour = jour_local(now);
+    let mut projets = Map::new();
+    if let Some(registre) = v["registreValidations"].as_object() {
+        for r in registre.values() {
+            let (Some(projet), Some(valide), Some(date)) = (r["projet"].as_str(), r["valide"].as_bool(), r["date"].as_str()) else { continue };
+            let prime = prime_resultat(r);
+            let p = projets.entry(projet).or_insert_with(|| json!({"valides":0, "aujourdhui":0, "coffres":0, "points":0}));
+            p["coffres"] = (p["coffres"].n() + prime).into();
+            if valide {
+                p["valides"] = (p["valides"].n() + 1).into();
+                p["points"] = (p["points"].n() + prime).into();
+                if date == jour { p["aujourdhui"] = (p["aujourdhui"].n() + 1).into(); }
+            }
+        }
+    }
+    Value::Object(projets)
+}
 
 /// Seule une fin ou une demande de relecture peut être validée après essai.
 pub fn rendu(q: &Value) -> bool {
@@ -38,10 +101,15 @@ fn dite(e: &Extrait, t: i64) -> Value {
 /// Une tâche qui t'attend dit où elle en est. `milieu` : il s'est arrêté en plein tour. Sinon, sa dernière étape est finie : l'app ne la coche qu'après lui.
 fn avec_etapes(mut q: Value, plan: &Value, milieu: bool) -> Value {
     if q["type"] == "question" && plan["etapes"].l().iter().any(|e| e["etat"] == "reste" || milieu && e["etat"] == "cours") { q["avancement"] = plan.clone(); }
+    if q["type"] == "fini" && let Some(etapes) = plan["etapes"].as_array() {
+        let titres: HashSet<_> = etapes.iter().filter(|e| e["etat"] == "fait")
+            .map(|e| js::serrer(e["titre"].s()).to_lowercase()).filter(|s| !s.is_empty()).collect();
+        q["etapesFaites"] = titres.len().into();
+    }
     q
 }
 /// `v` : { file : notes à lancer, absence, quota : celui de Codex, quotaClaude, choix : projet -> équipe, ia : celles choisies ou écartées, accueilVu, versionVue : celle dont tu connais les nouveautés,
-/// debut, notif, gestes : id -> { t, geste }, gardees : id -> tâche, actifs : agents vus au travail, relais : id -> { t, equipe, dossier, direct, resume }, messages : id -> { t, texte, rate }, à envoyer quand il aura fini, faites : id -> tâche finie, sept jours, jeu : la partie du mode Jeu }. Les projets ajoutés à la main sont dans `lieux`.
+/// debut, notif, gestes : id -> { t, geste }, gardees : id -> tâche, actifs : agents vus au travail, relais : id -> { t, equipe, dossier, direct, resume }, messages : id -> { t, texte, rate }, à envoyer quand il aura fini, faites : id -> tâche finie, sept jours, jeu : la partie du mode Jeu, villages : projet -> { stock, niveaux, pris } }. Les projets ajoutés à la main sont dans `lieux`.
 pub struct Suivi {
     pub v: Value,
     pub departs: Vec<depart::Lien>, // agents démarrés d'ici ou à qui on a répondu d'ici
@@ -65,7 +133,8 @@ impl Suivi {
             "accueilVu": !ecrit.is_empty() && j["accueilVu"] != false, "versionVue": if motif!(r"^\d+\.\d+\.\d+$").test(j["versionVue"].s()) { j["versionVue"].s() } else { version }, "debut": if debut != 0 { debut } else { now - 24 * 60 * MIN },
             "notif": j["notif"] != false, "panneau": j["panneau"] != false, "theme": lire_theme(j["theme"].s()), "themes": themes, "son": if SONS.contains(&j["son"].s()) { j["son"].s() } else { "windows" }, "nomSon": j["nomSon"].s(), "chat": if CHATS.contains(&j["chat"].s()) { j["chat"].s() } else { CHATS[0] },
             "gestes": objet(&j["gestes"]), "gardees": objet(&j["gardees"]), "actifs": objet(&j["actifs"]), "relais": relais, "messages": messages, "faites": objet(&j["faites"]), "jeu": lire_jeu(&j["jeu"]),
-            "criteres": objet(&j["criteres"]), "validations": objet(&j["validations"]), "reprises": objet(&j["reprises"]),
+            "criteres": objet(&j["criteres"]), "validations": objet(&j["validations"]), "reprises": objet(&j["reprises"]), "villages": lire_villages(&j["villages"]),
+            "registreValidations": lire_registre(&j),
         });
         Suivi { v, departs: j["departs"].l().iter().filter_map(depart::Depart::lire).filter(|d| d.equipe == "codex").map(|d| depart::Lien::new(d.into())).collect(), ecrit }
     }
@@ -84,6 +153,29 @@ impl Suivi {
         self.v[nom].as_object_mut().unwrap()
     }
     pub fn garder(&mut self, id: &str, q: Value) { self.table("gardees").insert(id.into(), q); }
+    /// La première validation fixe le projet, le jour et la prime. Une annulation (sans accord)
+    /// ne change que le statut de ce rendu, sans toucher aux autres réponses de l'agent.
+    pub fn noter_exploit(&mut self, id: &str, t: i64, accord: Option<(&str, i64)>, now: i64) {
+        let cle = format!("{id}|{t}");
+        let registre = self.table("registreValidations");
+        if let Some(r) = registre.get_mut(&cle) {
+            if r.is_object() { r["valide"] = accord.is_some().into(); }
+        } else if let Some((nom, prime)) = accord {
+            let nom = if nom.is_empty() { HORS } else { nom };
+            registre.insert(cle, json!({"projet":nom, "date":jour_local(now), "valide":true, "prime":prime}));
+        }
+    }
+    /// La page envoie seulement les villages qui changent. Refuser tout le geste si une entrée serait perdue.
+    pub fn garder_villages(&mut self, valeur: &Value) -> bool {
+        let Some(projets) = valeur.as_object() else { return false };
+        let recus = lire_villages(valeur);
+        if recus.len() != projets.len() { return false; }
+        let villages = self.table("villages");
+        let nouveaux = recus.keys().filter(|k| !villages.contains_key(*k)).count();
+        if villages.len() + nouveaux > MAX_VILLAGES { return false; }
+        villages.extend(recus);
+        true
+    }
     pub fn retirer(&mut self, table: &str, id: &str) -> bool { self.table(table).shift_remove(id).is_some() }
     pub fn geste(&mut self, id: &str, t: i64, geste: &str, a: Option<i64>) {
         let mut g = json!({ "t": t, "geste": geste });
@@ -344,6 +436,72 @@ pub fn avec(mut a: Value, b: Value) -> Value { if let (Value::Object(a), Value::
 mod essais {
     use super::*;
     use machine::mesure::{EPOQUE, Programme};
+    #[test]
+    fn exploits_du_jour_local_et_prime_figee() {
+        let mut s = Suivi { v: json!({}), departs: vec![], ecrit: String::new() };
+        let hier = js::date("2026-03-15T23:59:59");
+        let ce_jour = js::date("2026-03-16T00:00:01");
+        s.noter_exploit("codex:a", 1, Some(("A", 2)), hier);
+        assert_eq!(exploits(&s.v, hier)["A"], json!({"valides":1,"aujourdhui":1,"coffres":2,"points":2}));
+        s.noter_exploit("codex:a", 1, Some(("B", 3)), ce_jour);
+        assert_eq!(exploits(&s.v, ce_jour), json!({"A":{"valides":1,"aujourdhui":0,"coffres":2,"points":2}}));
+        s.noter_exploit("codex:a", 1, None, ce_jour);
+        assert_eq!(exploits(&s.v, ce_jour)["A"], json!({"valides":0,"aujourdhui":0,"coffres":2,"points":0}));
+        s.noter_exploit("codex:a", 1, Some(("A", 1)), ce_jour);
+        s.noter_exploit("codex:a", 2, Some(("A", 3)), ce_jour);
+        assert_eq!(exploits(&s.v, ce_jour)["A"], json!({"valides":2,"aujourdhui":1,"coffres":5,"points":5}));
+    }
+    #[test]
+    fn anciennes_primes_et_primes_invalides() {
+        let mut r = json!({"projet":"A","date":"2001-01-01","valide":true});
+        assert_eq!(prime_resultat(&r), 1);
+        for prime in [Value::Null, json!(0), json!(-1), json!(4), json!(2.5), json!("3"), json!(true)] {
+            r["prime"] = prime;
+            assert_eq!(prime_resultat(&r), 1);
+        }
+    }
+    #[test]
+    fn etapes_finies_distinctes_sans_changer_avancement() {
+        let plan = json!({"etapes":[
+            {"etat":"fait","titre":"  Écrire  le code "}, {"etat":"fait","titre":"ÉCRIRE le\tcode"},
+            {"etat":"fait","titre":" "}, {"etat":"fait"}, {"etat":"fait","titre":"Tester"},
+            {"etat":"cours","titre":"Relire"}, {"etat":"reste","titre":"Publier"}
+        ]});
+        assert_eq!(avec_etapes(json!({"type":"fini"}), &plan, false), json!({"type":"fini","etapesFaites":2}));
+        assert_eq!(avec_etapes(json!({"type":"fini"}), &Value::Null, false), json!({"type":"fini"}));
+        assert_eq!(avec_etapes(json!({"type":"question"}), &plan, false), json!({"type":"question","avancement":plan}));
+    }
+    #[test]
+    fn villages_limites_et_refus_sans_perte() {
+        let mut s = Suivi { v: json!({ "villages": {} }), departs: vec![], ecrit: String::new() };
+        let mut p = json!({ "stock": {"bois":0,"fer":4,"savoir":1,"vivres":5,"influence":0}, "niveaux": {"chateau":2,"auberge":1,"ateliers":0}, "pris": {} });
+        for i in 0..499 { p["pris"][i.to_string()] = i.into(); }
+        p["pris"]["é".repeat(240)] = 0.into();
+        assert!(s.garder_villages(&json!({"Village":p})));
+        let avant = s.v.clone();
+        p["pris"]["de trop"] = 1.into();
+        assert!(!s.garder_villages(&json!({"Village":p})));
+        p["pris"] = json!({});
+        for cle in ["__proto__", "constructor", "prototype", ""] {
+            assert!(!s.garder_villages(&json!({(cle): p})));
+            let mut invalide = p.clone();
+            invalide["pris"][cle] = 0.into();
+            assert!(!s.garder_villages(&json!({"Village":invalide})));
+        }
+        for (table, cle, n) in [("stock","bois",json!(-1)), ("stock","fer",json!(0.5)), ("niveaux","chateau",json!(3)), ("pris","agent",json!("1")), ("pris",&"é".repeat(241),json!(1))] {
+            let mut invalide = p.clone();
+            invalide[table][cle] = n;
+            assert!(!s.garder_villages(&json!({"Village":p, "Autre":invalide})));
+            assert_eq!(lire_villages(&json!({"Village":p, "Autre":invalide})).len(), 1);
+        }
+        assert_eq!(s.v, avant);
+        let mut autres = json!({});
+        for i in 1..100 { autres[i.to_string()] = p.clone(); }
+        assert!(s.garder_villages(&autres));
+        assert!(!s.garder_villages(&json!({"Village":p, "Autre":p})));
+        assert_eq!(s.v["villages"]["Village"], avant["villages"]["Village"]);
+        assert!(s.garder_villages(&json!({"Village":p})));
+    }
     #[test]
     fn un_agent_qui_se_ferme_pendant_un_releve_laisse_sa_tache() {
         let mut p = std::process::Command::new("cmd").args(["/c", "exit"]).spawn().unwrap();

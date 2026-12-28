@@ -74,7 +74,21 @@ static BILANS: Mutex<Option<HashMap<String, (String, Value)>>> = Mutex::new(None
 // bilans hors du verrou du moteur, une fois par fin de tour ou nouvel essai.
 type Cle = (String, i64, i64);
 #[derive(Default)]
-struct Controle { bloque: bool, resume: String }
+struct Controle { bloque: bool, resume: String, fichiers: i64, verifie: bool, debut: i64 }
+impl Controle {
+    fn estimer(&self, q: &mut Value) {
+        // Un bilan plus récent appartient déjà à une autre demande.
+        let courant = self.debut <= q["t"].n();
+        let fichiers = if courant { self.fichiers } else { 0 };
+        let verifie = courant && self.verifie && !self.bloque;
+        let etapes = q["etapesFaites"].n();
+        // Chaque indice est plafonné. Répéter une commande ou retoucher le même fichier ne paie pas plus.
+        let ampleur = (etapes / 3).clamp(0, 2) + (fichiers / 3).clamp(0, 2);
+        q["prime"] = (if ampleur >= 2 && verifie { 3 } else if ampleur > 0 { 2 } else { 1 }).into();
+        q["fichiersQuete"] = fichiers.into();
+        q["controlesQuete"] = verifie.into();
+    }
+}
 fn controle(b: &Value) -> Controle {
     let essais = b["essais"].l();
     let mut mots = vec![];
@@ -84,7 +98,11 @@ fn controle(b: &Value) -> Controle {
     if essais.iter().any(|e| e["etat"] == "inconnu") { mots.push("Résultat inconnu"); }
     if mots.is_empty() && !essais.is_empty() { mots.push("Contrôles réussis"); }
     if !b["reste"].l().is_empty() { mots.push("À essayer"); }
-    Controle { bloque: !b["bloque"].l().is_empty(), resume: mots.join(" · ") }
+    // Un simple « merci » peut afficher le bilan précédent dans la fiche. Il ne rapporte aucun bonus.
+    let actuel = !b["ancien"].vrai();
+    let fichiers = if actuel { b["total"].n().max(0) } else { 0 };
+    let verifie = actuel && !essais.is_empty() && essais.iter().all(|e| e["etat"] == "reussi" && !e["avant"].vrai());
+    Controle { bloque: !b["bloque"].l().is_empty(), resume: mots.join(" · "), fichiers, verifie, debut: b["tour"].n() }
 }
 static CONTROLES: LazyLock<Mutex<HashMap<Cle, Option<Controle>>>> = LazyLock::new(Default::default);
 static A_LIRE: LazyLock<mpsc::Sender<Cle>> = LazyLock::new(|| {
@@ -112,7 +130,10 @@ pub fn signaler_blocages(taches: &mut [Value]) {
             let _ = A_LIRE.send(cle);
             None
         });
-        if let Some(c) = bloque.as_ref().filter(|c| !c.resume.is_empty()) { q["controles"] = c.resume.as_str().into(); }
+        if let Some(c) = bloque.as_ref() {
+            if !c.resume.is_empty() { q["controles"] = c.resume.as_str().into(); }
+            c.estimer(q);
+        } else { q["estimationEnCours"] = true.into(); }
         if matches!(q["equipe"].s(), "claude" | "codex") && bloque.as_ref().map(|c| c.bloque).unwrap_or_else(|| !bilan::verifications_bloquees(q["texte"].s()).is_empty()) {
             q["type"] = "question".into();
             q["verification"] = true.into();
@@ -120,6 +141,19 @@ pub fn signaler_blocages(taches: &mut [Value]) {
         }
     }
     controles.retain(|c, _| presents.contains(c));
+}
+
+/// Si l'utilisateur valide dès l'ouverture, la file n'a pas toujours fini de lire son bilan.
+/// Lire hors verrou, puis s'assurer que le résultat affiché est toujours le même.
+pub fn completer_estimation(id: &str, t: i64) {
+    let attendu = |q: &Value| q["id"] == id && q["t"].n() == t && q["estimationEnCours"].vrai() && crate::suivi::rendu(q);
+    if !moteur().dernier.taches.iter().any(attendu) { return; }
+    let c = controle(&bilan_de(id));
+    if let Some(q) = moteur().dernier.taches.iter_mut().find(|q| attendu(q)) {
+        if c.bloque { q["verification"] = true.into(); }
+        c.estimer(q);
+        if let Some(m) = q.as_object_mut() { m.shift_remove("estimationEnCours"); }
+    }
 }
 
 pub fn bilan_de(id: &str) -> Value {
@@ -201,6 +235,28 @@ pub fn montrer_media(cle: &str) -> bool {
 #[cfg(test)]
 mod essais {
     use super::*;
+    #[test]
+    fn primes_limitees_au_travail_du_rendu() {
+        let prime = |etapes: i64, bilan: Value| {
+            let mut q = json!({"t": 200, "etapesFaites": etapes});
+            controle(&bilan).estimer(&mut q);
+            q["prime"].n()
+        };
+        let ok = json!({"etat":"reussi", "n":99});
+        assert_eq!(prime(0, Value::Null), 1);
+        assert_eq!(prime(1, json!({"total":2, "essais":[ok]})), 1);
+        assert_eq!(prime(3, Value::Null), 2);
+        assert_eq!(prime(0, json!({"total":3})), 2);
+        assert_eq!(prime(3, json!({"total":3, "essais":[ok]})), 3);
+        assert_eq!(prime(6, json!({"essais":[ok]})), 3);
+        assert_eq!(prime(0, json!({"total":6, "essais":[ok]})), 3);
+        for autre in [json!({"avant":true,"etat":"reussi"}),json!({"etat":"echoue"}),json!({"etat":"inconnu"})] {
+            assert_eq!(prime(9, json!({"total":14, "essais":[ok,autre]})), 2);
+        }
+        assert_eq!(prime(1, json!({"total":8, "ancien":true, "essais":[ok]})), 1);
+        assert_eq!(prime(1, json!({"total":8, "tour":201, "essais":[ok]})), 1);
+        assert_eq!(prime(9, json!({"bloque":["test"], "essais":[ok]})), 2);
+    }
     #[test]
     fn une_verification_bloquee_n_est_plus_en_attente() {
         let tache = |texte: &str| json!({ "id": "claude:essai-bloque-en-attente", "equipe": "claude", "type": "fini", "t": 1, "texte": texte, "attente": "J'attends ton accord." });

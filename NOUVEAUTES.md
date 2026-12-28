@@ -2,6 +2,13 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
+## 1.8.0 · 29 décembre 2026
+
+- **Tes tâches deviennent des quêtes.** Dans Réglages, ouvre « Apparence » et choisis « Jeu ». Tu arrives à la Taverne, un village en vue isométrique pour chaque projet. Fais glisser la carte pour te déplacer et zoome à la molette. « La Vallée » reste accessible en bas à gauche.
+- **Ton travail validé fait grandir le village.** Ouvre une quête dans « À tester », vérifie le résultat puis clique sur « Valider après essai ». La fiche annonce le gain de 100, 200 ou 300 XP, avec un à trois coffres et autant de chantiers. L’estimation tient compte des étapes terminées, des fichiers modifiés et des contrôles réussis. Tu peux annuler ta validation.
+- **Les villageois récoltent pendant que tu travailles.** À chaque étape terminée, les métiers alimentent tes réserves. Tu peux désactiver « Récolte auto ». Utilise « Construire » pour améliorer le château, l’auberge et les ateliers, puis débloquer de nouveaux métiers au moulin, au laboratoire et à l’observatoire.
+- **Un bilan pour chaque mission.** Épingle un critère de réussite et retrouve ta demande, tes dernières précisions et les contrôles à revoir. Tu peux valider le résultat ou demander une correction dans tous les modes. « Semaine » récapitule les reprises que tu as signalées pour chaque projet.
+
 ## 1.7.1 · 28 décembre 2026
 
 - **Correction.** Les images et vidéos des anciennes conversations de Codex, qu'il compresse au bout d'une semaine environ, s'affichent aussi. Pour une très longue conversation, elles peuvent mettre quelques secondes à apparaître la première fois.

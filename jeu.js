@@ -1,10 +1,10 @@
 'use strict';
-// ---------- Mode Jeu : la Vallée ----------
-// Une carte où tu te promènes. Chaque projet y a son château, chaque agent au travail affronte un monstre dont les cœurs sont ses vraies étapes.
+// ---------- Mode Jeu : Taverne et la Vallée ----------
+// La Vallée. Chaque projet y a son château, chaque agent au travail affronte un monstre dont les cœurs sont ses vraies étapes.
 // Une étape finie laisse une pierre : tu la ramasses, le château monte. Il te demande quelque chose : il lève la main, tu vas l'aider. Il a fini : un coffre attend que tu relises son travail.
 // Marcher ne fait que ramasser des pierres. Tout ce qui touche un vrai agent passe par un bouton de la carte de dialogue, et par les mêmes gestes que la liste de droite.
 // Chargé avant bureau.js, qui garde la main : `jouer` à chaque relevé, `imageJeu` à chaque image, `entrerJeu` au changement de mode.
-let JEU = false, jouer, imageJeu, entrerJeu, zoomerJeu;
+let JEU = false, jouer, imageJeu, entrerJeu, zoomerJeu, suivreVillages;
 {
 const HERBE = ['#a9d177', '#8dbb5f', '#bfe08d'], CHEMIN = ['#ead39c', '#cfb277'], ROCHE = ['#ddd6ca', '#b4ab9d', '#958b80'], BOIS = ['#b57c4c', '#7a4a2b', '#613922'], MER = ['#2b4f8a', '#d99a86', '#58bfd0'], OR_ = ['#ffd257', '#c98f2f'], ENCRE = '#2c2a22';
 const PALIERS = [0, 3, 8, 16, 28, 45], TITRES = ['Voyageur', 'Éclaireur', 'Compagnon', 'Capitaine', 'Seigneur', 'Légende']; // le nombre de pierres de chaque niveau, pour un château ; dix fois moins vite pour toi
@@ -74,6 +74,14 @@ const moi = { x: -130, y: 112, dos: false, miroir: false, pas: 0, marche: false,
 const total = () => Object.values(sauve.pierres).reduce((a, b) => a + b, 0), hasard = (a, b) => hash(a + '§' + b) % 10000 / 10000;
 function garder() { if (DEMO) return; clearTimeout(minuteurSauve); minuteurSauve = setTimeout(() => { const pris = Object.fromEntries(Object.entries(sauve.pris).slice(-300)); fetch('/api/tache', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ geste: 'jeu', valeur: { pierres: sauve.pierres, pris } }) }).catch(() => {}); }, 800); }
 
+const bourg = typeof creerVillage === 'function' && creerVillage({
+  toile: toile_, carte, fermer, parler: id => montrerCarte({type:'agent',id}),
+  coffre, changer: () => { fermer(); touches.clear(); solCle = ''; dimensionnerVallee(); panneau(derniers,lesTaches); reveiller(); }
+});
+
+// Une fois un village fondé, il continue à produire dans les autres modes de travail.
+suivreVillages = (agents,d) => bourg.relever(agents.map(a=>({a,projet:a.projet || 'Hors projet'})),d,true);
+
 // Où va chaque projet : à côté du village s'ils sont un ou deux, sinon devant et derrière lui. Un agent garde sa place jusqu'à son départ.
 const LARGE = 370, LONG = 300;
 function amenagerVallee() {
@@ -113,6 +121,7 @@ jouer = (agents, d) => {
   feu.forEach((e, i) => { const a = Math.PI * (.06 + .88 * (i % 6) / Math.max(1, Math.min(5, feu.length - 1))) * (feu.length < 2 ? .5 : 1) + Math.PI; e.vx = 130 + Math.cos(a) * (150 + (i / 6 | 0) * 90); e.vy = 60 + Math.sin(a) * (92 + (i / 6 | 0) * 50); if (!e.pose) { e.x = e.vx; e.y = e.vy; e.pose = true; } });
   for (const e of quetes.values()) { const av = e.a.avancement; if (!av || !e.terre) continue; let pris = sauve.pris[e.id] || 0; if (pris > av.fait) pris = sauve.pris[e.id] = av.fait; const la = pierres.filter(p => p.id === e.id && !p.vol).length; for (let i = la; i < Math.min(4, av.fait - pris); i++) pierres.push({ id: e.id, projet: e.projet, x: e.vx - 215 + i * 62 + hasard(e.id, i) * 16, y: e.vy + 46 + hasard(e.id, 'y' + i) * 22, t: performance.now() }); }
   pierres = pierres.filter(p => p.vol || quetes.has(p.id));
+  if (bourg) bourg.relever([...quetes.values()], d);
   score(); if (ouverte?.id) montrerCarte(ouverte, true); reveiller();
 };
 function gagner(projet, x, y, retard = 0) { pierres.push({ projet, x, y, vol: performance.now() + retard, dx: x, dy: y }); sauve.pierres[projet] = (sauve.pierres[projet] || 0) + 1; garder(); }
@@ -160,22 +169,28 @@ const visible = () => (document.body.dataset.onglet || 'bureau') === 'bureau'; /
 const SENS = { ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1], ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0] }, joue = () => JEU && visible() && !document.querySelector('dialog:modal'); // touches physiques : ZQSD ici, WASD ailleurs
 addEventListener('keydown', e => {
   if (!joue() || e.ctrlKey || e.altKey || e.metaKey || e.target.closest?.('input, textarea, select, [contenteditable], [role=tablist], dialog')) return; const libre = !e.target.closest?.('button, a');
+  if (bourg?.actif) return bourg.touche(e, libre);
   if (SENS[e.code]) { e.preventDefault(); touches.add(e.code); moi.vers = null; bougee = 1; aide.hidden = true; reveiller(); } else if (e.code === 'KeyE' || e.code === 'Space' && libre && carte.hidden) { if (e.repeat) return; e.preventDefault(); const c = proche(); if (!carte.hidden) fermer(); else if (c) montrerCarte(c); } else if (e.key === 'Escape' && !carte.hidden) fermer();
 });
 addEventListener('keyup', e => touches.delete(e.code)); addEventListener('blur', () => touches.clear());
 const versMonde = e => { const r = toile_.getBoundingClientRect(), k = K; return [(e.clientX - r.left - centre()[0]) / k + cx, (e.clientY - r.top - centre()[1]) / k + cy]; };
 function touche_(X, Y) { let m = null, d = 1; for (const c of cibles()) { const h = c.type === 'chateau' ? 250 : c.type === 'panneau' ? 210 : 230, w = c.type === 'chateau' ? 215 : c.type === 'panneau' ? 110 : 85, dx = Math.abs(X - c.x), dy = c.y + 25 - Y; if (dx < w && dy > 0 && dy < h && dx / w < d) { d = dx / w; m = c; } } return m; }
-toile_.addEventListener('click', e => { const r = toile_.getBoundingClientRect(), fl = fleches.find(f => Math.hypot(e.clientX - r.left - f.x, e.clientY - r.top - f.y) < 34); if (fl) return aller_(cibleDe(fl.e)); const [X, Y] = versMonde(e); aide.hidden = true; aller_(touche_(X, Y) || { x: X, y: Y }); });
-toile_.addEventListener('mousemove', e => { toile_.style.cursor = touche_(...versMonde(e)) ? 'pointer' : 'default'; });
-toile_.addEventListener('wheel', e => { e.preventDefault(); zoomerJeu(Math.exp(-Math.max(-240, Math.min(240, e.deltaY)) * .0012)); }, { passive: false });
-zoomerJeu = f => { zoom = f ? Math.max(.55, Math.min(1.9, zoom * f)) : 1; dimensionnerVallee(); };
+toile_.addEventListener('click', e => { if (bourg?.actif) return bourg.clic(e); const r = toile_.getBoundingClientRect(), fl = fleches.find(f => Math.hypot(e.clientX - r.left - f.x, e.clientY - r.top - f.y) < 34); if (fl) return aller_(cibleDe(fl.e)); const [X, Y] = versMonde(e); aide.hidden = true; aller_(touche_(X, Y) || { x: X, y: Y }); });
+toile_.addEventListener('mousemove', e => { if (bourg?.actif) return bourg.survol(e); toile_.style.cursor = touche_(...versMonde(e)) ? 'pointer' : 'default'; });
+toile_.addEventListener('wheel', e => {
+  e.preventDefault();
+  if (!bourg?.actif) return zoomerJeu(Math.exp(-Math.max(-240, Math.min(240, e.deltaY)) * .0012));
+  const r = toile_.getBoundingClientRect();
+  bourg.zoom(Math.exp(-Math.max(-240, Math.min(240, e.deltaY * (e.deltaMode ? 32 : 1))) * .0016), e.clientX-r.left, e.clientY-r.top);
+}, { passive: false });
+zoomerJeu = f => { if (bourg?.actif) return bourg.zoom(f); zoom = f ? Math.max(.55, Math.min(1.9, zoom * f)) : 1; dimensionnerVallee(); };
 const centre = () => { const d = replie || innerWidth < 900 ? 0 : 396, g_ = scene.clientWidth - d > 760 && parId('tableau').offsetWidth ? 316 : 0; return [(scene.clientWidth - d + g_) / 2, scene.clientHeight / 2 + 50, (scene.clientWidth - d - g_) / 2]; }; // le milieu de ce que les cartes laissent voir, et la moitié de sa largeur
 function dimensionnerVallee() {
-  if (!JEU) return; const w = scene.clientWidth, h = scene.clientHeight; if (!w || !h) return; const q = devicePixelRatio || 1, k = Math.round(Math.max(.36, Math.min(.62, h / 1900)) * zoom * 1000) / 1000;
+  if (!JEU) return; if (bourg?.actif) return bourg.cadrer(); const w = scene.clientWidth, h = scene.clientHeight; if (!w || !h) return; const q = devicePixelRatio || 1, k = Math.round(Math.max(.36, Math.min(.62, h / 1900)) * zoom * 1000) / 1000;
   if (toile_.width !== Math.round(w * q) || toile_.height !== Math.round(h * q)) { toile_.width = Math.round(w * q); toile_.height = Math.round(h * q); } if (k !== K || q !== DPR) { K = k; DPR = q; images.clear(); solCle = ''; } reveiller();
 }
 new ResizeObserver(dimensionnerVallee).observe(parId('scene'));
-entrerJeu = v => { JEU = v; touches.clear(); fermer(); if (v) { solCle = ''; dimensionnerVallee(); } };
+entrerJeu = v => { JEU = v; if (bourg) bourg.entrer(v); touches.clear(); fermer(); if (v) { solCle = ''; dimensionnerVallee(); } };
 
 // ---------- Le sol ---------- une grande image, refaite quand la carte, la lumière ou le zoom changent
 function contour(e) { const X = (monde.x0 + monde.x1) / 2, Y = (monde.y0 + monde.y1) / 2, A = (monde.x1 - monde.x0) / 2 + e, B = (monde.y1 - monde.y0) / 2 + e, n = 44, pts = []; for (let i = 0; i < n; i++) { const a = i / n * 6.2832, c = Math.cos(a), s = Math.sin(a), b = 1 + (hasard('co', i) - .5) * .07; pts.push([X + Math.sign(c) * Math.abs(c) ** .6 * A * b, Y + Math.sign(s) * Math.abs(s) ** .6 * B * b]); } return chemin(pts, 1e4); }
@@ -209,6 +224,7 @@ function bougerMoi(dt) {
   const fait = Math.hypot(moi.x - a0, moi.y - b0); moi.pas += fait; moi.bloque = moi.vers && fait < v * .35 ? (moi.bloque || 0) + dt : 0;
 }
 imageJeu = t => { // rend l'attente avant la prochaine image, en ms, ou 0
+  if (bourg?.actif) return visible() ? bourg.image(t) : 400;
   if (!toile_.width || !toile_.height) return 200; const now = performance.now(), dt = Math.min(.06, (t - avant) / 1000 || 0); avant = t; if (LUM.cle !== lumVue) { lumVue = LUM.cle; images.clear(); solCle = ''; } const cle = K + '|' + DPR + '|' + cleTerres; if (cle !== solCle) { solCle = cle; peindreSol(); }
   bougerMoi(dt); for (const e of quetes.values()) marcheVers(e, dt);
   for (const p of pierres) if (!p.vol && Math.hypot(p.x - moi.x, (p.y - moi.y) * 1.5) < 72) { p.vol = now; p.dx = p.x; p.dy = p.y; sauve.pris[p.id] = (sauve.pris[p.id] || 0) + 1; sauve.pierres[p.projet] = (sauve.pierres[p.projet] || 0) + 1; effets.push({ genre: 'mot', texte: '+1 pierre', x: p.x, y: p.y - 60, t: now }); garder(); score(); }

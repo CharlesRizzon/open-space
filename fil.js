@@ -116,6 +116,8 @@ function suivreDepart() { const id = suiteFil; suiteFil = ''; if (id) suivreAgen
 // ---------- Démo ----------
 const questionsDemo = [{ titre: 'Version', question: 'Quelle version du menu je garde ?', plusieurs: false, choix: [{ nom: 'A, en plein écran', detail: 'Le jeu est caché. Plus lisible à la manette.' }, { nom: 'B, sur le côté', detail: 'Le jeu reste visible, assombri.', apercu: '┌──────┬───────────────┐\n│ Menu │      jeu      │\n└──────┴───────────────┘' }] }, { titre: 'Touches', question: 'Quelles touches ouvrent le menu ?', plusieurs: true, choix: [{ nom: 'Échap' }, { nom: 'P' }, { nom: 'Start', detail: 'Sur la manette.' }] }];
 function filDemo(id) {
+  const essai = essaiDeQuete(id);
+  if (essai) return {id,...missionsDemo.get(id), tache:essai.nom, precision:essai.essai, ici:false, ecoute:false, entrees:[{k:'dit',texte:essai.texte}]};
   const a = derniers.find(a => a.id === id), pose = lesTaches.some(q => q.id === id && q.texte === questionsDemo[0].question), ici = !pose && !!a && a.etat !== 'pause' && a.equipe === 'codex';
   return { id, ...missionsDemo.get(id), precision: 'La touche Échap et le bouton Start doivent ouvrir le même menu.', tache: 'Ajoute un menu de pause, avec la manette et le clavier. Garde la musique pendant la pause.', ...(pose && { questions: questionsDemo }), ici, ecoute: ici, ...(!ici && !pose && a?.equipe !== 'claude' && { repondre: a?.equipe === 'codex' ? 'direct' : 'copie' }), entrees: [{ k: 'dit', texte: 'Le menu de pause est prêt. `Échap` et *Start* l\'ouvrent, et la musique continue plus bas.\n\nÀ essayer : la manette, qui n\'était pas branchée.' }] };
 }

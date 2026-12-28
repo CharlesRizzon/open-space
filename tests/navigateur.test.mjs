@@ -53,6 +53,12 @@ test('chaque rubrique des réglages, les nouveautés, la recherche et la fenêtr
   await bien('fenêtres');
 });
 
+test('Jeu : construire, et passer de la Taverne à la Vallée', { timeout: 60_000 }, async () => {
+  await visiter('jeu');
+  await p.cliquer('.v-barre > .v-or'); await p.voir(`document.querySelector('.v-construction').open && document.querySelector('.v-construction').innerText.trim().length > 20`, 'Construire'); await p.cliquer('.v-construction .v-fermer'); await p.voir(`!document.querySelector('.v-construction').open`, 'Construire se ferme');
+  for (const la of [false, true]) { await p.cliquer('.v-carte'); await p.voir(`document.documentElement.classList.contains('en-village') === ${la}`, la ? 'Taverne' : 'La Vallée'); await dormir(300); await bien(la ? 'Taverne' : 'La Vallée'); }
+});
+
 test("l'accueil se suit jusqu'au bout, et les choix restent après une réouverture", { timeout: 60_000 }, async () => {
   const url = `http://localhost:${port}/`; await p.aller(url); await p.voir(ouverte('accueil'), "l'accueil");
   await p.cliquer('#b-x'); await p.voir(fermee('accueil'), "l'accueil se ferme");
