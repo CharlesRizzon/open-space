@@ -132,7 +132,7 @@ function look(a) {
   const h = hash(a.id), n = (m, d) => Math.floor(h / d) % m, coiffe = HABIT.coiffes[n(HABIT.coiffes.length, 311)];
   const k = teinte(a.projet), coque = [melange(k, '#ffffff', .45), melange(k, '#2a1a60', .32)]; // tout le robot est à la couleur du projet : tête claire, pull vif, pantalon sombre
   const l = { id: cle, coque, peau: [melange(coque[0], '#ffffff', .1), coque[1]], pull: [melange(k, '#2a1a60', .12), melange(k, '#2a1a60', .58), melange(k, '#ffffff', .12)], jean: [melange(k, '#1d1850', .68), melange(k, '#120e36', .84)], accent: melange(k, '#ffffff', .3), coiffe, haut: CHAPEAUX[coiffe]?.haut ?? HAUTEUR[coiffe], casque: coiffe === 'casque' || ['antenne', 'chat'].includes(coiffe) && n(10, 20011) < 4, carre: n(2, 40009) === 1, yeux: n(9, 2003), bouche: n(5, 100003) };
-  Object.assign(l, HABIT.tenue?.(k, n)); // les vêtements de cet habit
+  Object.assign(l, HABIT.tenue?.(k, n, coiffe)); // les vêtements de cet habit
   looks.set(cle, l); return l;
 }
 function coiffeDerriere(l, dos) { // ce qui dépasse derrière le crâne

@@ -1,7 +1,7 @@
 'use strict';
 // ---------- Des gens, et leur métier ----------
 // Dans Taverne, Station, Jardin, Île et Usine, les agents ont un visage et travaillent debout, sans PC : l'établi montre ce qu'ils font.
-// Un habit prend GENS, donne à `tenue` les traits de chacun (`traits`), et ses établis : `etabli` (ce qui est posé, voir `etablisDe`) et `manie` (les bras et l'outil, voir `gestesDe`).
+// Un habit prend GENS, donne à `tenue` les traits de chacun (`traits`), et ses établis : `etabli` (ce qui est posé, voir `etablisDe`) et `manie` (les bras et l'outil, voir `manieDe`).
 // Genres : code, terminal, outil, lit, web, pense, equipe, parle, cafe, attend, et panne, vide. Un établi reçoit la couleur du projet (k), l'image (f, de 0 à 3) et l'avancement (av, de 0 à 1).
 const TEINTS = [['#ffd3ad', '#dd9a78'], ['#f2b98c', '#c98560'], ['#c98a5c', '#96593a'], ['#8f5a3c', '#643824'], ['#ffdcc0', '#e0a488']], TIFS = [['#6b3a26', '#43201a'], ['#33232a', '#1c1420'], ['#f2bd52', '#c4822f'], ['#d9612f', '#9c3a24'], ['#a5704a', '#6f4430'], ['#d8d4d0', '#a09ba6']];
 const MECHES = { // [devant, derrière]
@@ -11,7 +11,8 @@ const MECHES = { // [devant, derrière]
   chignon: ['M-62 -10 C-70 -64 -30 -76 8 -74 C54 -72 72 -44 64 0 L54 2 C52 -18 44 -30 30 -38 C0 -46 -36 -38 -54 -6Z', rond(26, -72, 22, 18)],
   tresses: ['M-62 -10 C-70 -64 -30 -76 8 -74 C54 -72 72 -44 64 0 L54 2 C52 -20 40 -34 4 -46 C-30 -36 -46 -26 -54 -4Z', 'M-60 -4 C-84 14 -82 34 -72 46 C-80 60 -70 78 -58 84 C-46 74 -44 60 -50 46 C-42 30 -48 10 -60 -4Z M64 -4 C88 14 86 34 76 46 C84 60 74 78 62 84 C50 74 48 60 54 46 C46 30 52 10 64 -4Z'],
 };
-const traits = (n, meches = Object.keys(MECHES)) => ({ teint: TEINTS[n(5, 100003)], tifs: TIFS[n(6, 7919)], meche: meches[n(meches.length, 2003)], barbe: n(3, 9001) === 0 });
+const traits = (n, meches = Object.keys(MECHES)) => { const t = n(5, 100003), c = n(6, 7919); return { teint: TEINTS[t], tifs: TIFS[(t === 2 || t === 3) && c % 4 === 0 ? 1 : c], meche: meches[n(meches.length, 2003)], barbe: n(3, 9001) === 0 }; }; // des cheveux qui se détachent de la peau
+CHAPEAUX.nu = { haut: 82 };
 function regard(yeux, miroir) { // les yeux et la bouche ; les mêmes noms que pour les robots
   const N = '#2a1a2e', oeil = (x, h = 10.5) => { plein(rond(x, 0, 7, h), N); plein(rond(x - 2.4, -4, 2.6, 3.4), '#ffffff'); };
   if (yeux === 'croix') { ligne('M-41 -9 l16 16 M-25 -9 l-16 16 M9 -9 l16 16 M25 -9 l-16 16', 5.5, N); ligne('M-19 24 q6 -7 11 0 q5 7 11 0', 4.5, N); return; }
@@ -41,7 +42,7 @@ const GARDIEN = { ...GARDE, id: 'gardien', peau: TEINTS[0], teint: TEINTS[0], ti
 // ---------- Les établis ----------
 const etablisDe = (nom, socle, POSTES, autres) => (genre, k, f, m, av) => { const n = POSTES[genre] ? genre : autres[genre] || 'code'; return image(`etabli${nom}|${n}|${k}|${f}|${m}|${av}`, 540, 520, 280, 340, () => { socle(k, n !== 'vide' && n !== 'panne', n); POSTES[n](k, f, av, m); }); };
 // Les bras de celui qui travaille, et ce qu'il tient. Un geste (f, l) donne ses deux mains, l'outil dessous et l'outil dessus. Sans geste, il a les mains posées (`brasClavier`).
-const gestesDe = (GESTES, autres) => (genre, l, f) => { const G = GESTES[genre] || GESTES[autres[genre]]; return G && image(`manie|${l.id}|${genre}|${f}`, 330, 330, 220, 280, () => {
+const manieDe = (GESTES, autres) => (genre, l, f) => { const G = GESTES[genre] || GESTES[autres[genre]]; return G && image(`manie|${l.id}|${genre}|${f}`, 330, 330, 220, 280, () => {
   const { a, b, sous, sur } = G(f, l); sous?.(); if (b) membre(`M38 -110 Q${b[0] + 52} ${b[1] + 4} ${b[0]} ${b[1]}`, 27, l.pull); if (a) membre(`M-46 -114 Q${(a[0] - 46) / 2 - 8} ${Math.max(a[1], -114) - 6} ${a[0]} ${a[1]}`, 27, l.pull); sur?.(); for (const q of [b, a]) if (q) forme(rond(q[0], q[1], 14, 12, -.1), ...l.peau, -4, -3);
 }); };
 const tube = (x, y, z0, z1, r, [c, o, q]) => { const [a, b] = P(x, y, z0), [, h] = P(x, y, z1), R = r * AX * 1.414, S = r * AY * 1.414; forme(`M${a - R} ${h} V${b} A${R} ${S} 0 0 0 ${a + R} ${b} V${h}Z`, o, q, -R * .5, 0); forme(rond(a, h, R, S), c, melange(c, o, .5), -2, -2); };
