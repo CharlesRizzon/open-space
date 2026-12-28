@@ -27,6 +27,7 @@ li:is(:hover:not(.lache),:has(:focus-visible),.vise)>.ouvres>.ouvre{opacity:1}li
 #l-base,#l-droits{margin:10px 20px 0}
 #lanceur{overflow-y:auto;scrollbar-width:thin}
 @media(max-height:800px){#lanceur:has(#l-base:not([hidden])) #l-texte{min-height:70px;max-height:18vh}}
+#l-base button{display:block;margin-top:7px;padding:6px 12px;border-radius:9px;background:var(--bouton);color:var(--bouton-texte);font:inherit;font-weight:600}#l-base button:hover{background:var(--bouton-survol)}#l-base button:disabled{opacity:.6}
 #l-base select{display:block;width:100%;margin-top:7px;padding:7px;border:1px solid var(--trait);border-radius:7px;background:var(--carte);color:var(--texte);font:inherit}
 .droits summary{cursor:pointer;font-weight:600}.droits p{margin:5px 0;color:var(--doux)}
 #lire:not([data-fil]) #i-droits{display:none}
