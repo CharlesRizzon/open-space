@@ -149,6 +149,9 @@ pub fn detail_claude(outil: &str, i: &Value) -> String {
     };
     montrer(ouvrir("", d)).detail
 }
+const MCP: &str = "mcpServer/elicitation/request";
+/// Un serveur MCP demande juste oui ou non : son formulaire est vide. Un vrai formulaire ou un lien ne se remplit pas d'ici.
+pub fn oui_ou_non(p: &Value) -> bool { matches!(p["mode"].s(), "form" | "openai/form" | "openaiForm") && p["requestedSchema"]["type"] == "object" && p["requestedSchema"]["properties"].as_object().is_some_and(|o| o.is_empty()) && p["requestedSchema"]["required"].l().is_empty() }
 fn lire_codex(methode: &str, p: &Value, objet: &Value) -> Demande {
     let (raison, reseau) = (p["reason"].texte(), &p["networkApprovalContext"]);
     if methode == "item/fileChange/requestApproval" {
@@ -159,6 +162,12 @@ fn lire_codex(methode: &str, p: &Value, objet: &Value) -> Demande {
         return ouvrir(&titre, assembler(d));
     }
     if methode == "item/permissions/requestApproval" { return ouvrir("Ton accord pour dépasser ses limites", assembler(vec![raison, p.get("permissions").map_or(String::new(), joli)])); }
+    if methode == MCP {
+        let (m, serveur) = (&p["_meta"], p["serverName"].texte());
+        let outil = m["codex_approval_kind"] == "mcp_tool_call" && m["tool_name"].vrai();
+        let titre = if outil { format!("Ton accord pour utiliser {} ({serveur})", m["tool_name"].texte()) } else { format!("{serveur} demande ton accord : {}", net(&p["message"].texte())) };
+        return ouvrir(&titre, assembler(vec![format!("Serveur MCP : {serveur}"), p["message"].texte(), si(outil, || m["tool_description"].texte()), si(m["tool_params"].vrai(), || format!("Ce qu'il reçoit : {}", joli(&m["tool_params"])))]));
+    }
     if !p["command"].vrai() { return ouvrir(&format!("Ton accord pour se connecter à {}", if reseau["host"].vrai() { reseau["host"].texte() } else { "Internet".into() }), assembler(vec![raison, if reseau.vrai() { joli(reseau) } else { "{}".into() }])); }
     let commande = p["command"].texte();
     let nue = nue(&commande);
@@ -254,8 +263,11 @@ fn pas_partie(reponse: bool, pourquoi: &str) -> String { format!("{} : {}", if r
 const ETAPES: &str = "Open Space montre à l'utilisateur ta liste d'étapes. Dès qu'une demande compte au moins trois étapes, tiens-la avec update_plan : écris toutes les étapes avant de commencer, avec des titres courts dans la langue de l'utilisateur, garde une seule étape en cours, et mets la liste à jour dès qu'une étape est finie. Pour une demande plus simple, n'en fais pas.";
 /// Codex aime calculer sa liste dans un script gardé de côté : son journal ne dirait plus où il en est.
 const EN_CLAIR: &str = "À chaque appel, écris la liste complète en toutes lettres : tools.update_plan({plan:[{step:\"…\",status:\"completed\"},…]}). Jamais de store, load, map ni eval pour cette liste : Open Space la lit dans le script.";
-/// Ce que son mode ne permet pas passe par un accord, et ses questions à choix aussi.
-pub fn arguments(e: &Envoi) -> Vec<String> { ["app-server", "-c", "tools.update_plan.enabled=true"].map(String::from).into_iter().chain(sans_outils(e.config, !matches!(e.mode, "auto" | "danger-full-access"))).collect() }
+/// Ce que son mode ne permet pas passe par un accord, et ses questions à choix aussi. En automatique et en accès complet, il garde tous ses outils, comme dans son app : son relecteur juge leurs appels, ou rien ne les limite.
+pub fn arguments(e: &Envoi) -> Vec<String> {
+    let limites = if matches!(e.mode, "auto" | "danger-full-access") { vec![] } else { sans_outils(e.config) };
+    ["app-server", "-c", "tools.update_plan.enabled=true"].map(String::from).into_iter().chain(limites).collect()
+}
 pub fn id_neuf() -> String { format!("codex:{}", uuid::Uuid::new_v4()) }
 /// Peut-on lui écrire ? Pas avant qu'il ait lu le premier message, ni quand il se ferme.
 fn a_l_ecoute(id: &str) -> Option<Arc<Conversation>> { let c = verrou(&EN_COURS).get(id).cloned()?; let ok = verrou(&c.l).texte.is_none() && verrou(&c.vers).is_some(); ok.then_some(c) }
@@ -405,7 +417,8 @@ fn parler_codex(c: Arc<Conversation>, fil: String, e: &Envoi) -> Recu {
                     let ids: Vec<String> = l.iter().map(|q| q["id"].texte()).collect();
                     c.faire_choisir(l, id, move |choix| json!({ "id": i, "result": { "answers": ids.into_iter().zip(choix).map(|(q, c)| (q, json!({ "answers": c }))).collect::<serde_json::Map<_, _>>() } }));
                 }
-                "mcpServer/elicitation/request" => c.dire(json!({ "id": i, "result": { "action": "decline", "content": null, "_meta": null } })),
+                MCP if oui_ou_non(p) => c.demander(demande_codex(methode, p, &Value::Null), id, move |oui| json!({ "id": i, "result": { "action": if oui { "accept" } else { "decline" }, "content": if oui { json!({}) } else { Value::Null }, "_meta": null } })), // sans « persist » : l'accord ne vaut que cette fois
+                MCP => c.dire(json!({ "id": i, "result": { "action": "decline", "content": null, "_meta": null } })),
                 _ => c.dire(json!({ "id": i, "error": { "code": -32601, "message": "Impossible depuis Open Space." } })),
             }
             return;

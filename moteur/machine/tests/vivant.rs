@@ -151,6 +151,20 @@ fn moteur_codex() {
     let r = recus(&d);
     let rendu = |n: i64| r.iter().find(|x| x["id"] == n && x["methode"].is_null()).unwrap();
     assert_eq!((&rendu(89)["erreur"]["code"], &rendu(90)["resultat"]), (&json!(-32601), &json!({ "answers": { "c": { "answers": ["Rouge", "mais foncé"] }, "f": { "answers": ["Kiwi"] } } })), "un secret ne se tape pas ici");
+    // un outil MCP : oui ou non passe par toi, un formulaire ou un lien est refusé
+    for oui in [true, false] {
+        std::fs::remove_file(d.join("recu.jsonl")).unwrap();
+        let l = dire(&d, "mcp").unwrap();
+        let a = jusque("outil MCP", || accord_de("codex:x1", true));
+        assert_eq!((&a["titre"], &a["entier"]), (&json!("Ton accord pour utiliser effacer (essai)"), &json!(false)));
+        assert!(a["detail"].as_str().unwrap().contains("\"nom\": \"a\""), "{a}");
+        assert!(trancher("codex:x1", &a["cle"], oui));
+        fini(&l);
+        let r = recus(&d);
+        let rendu = |n: i64| r.iter().find(|x| x["id"] == n && x["methode"].is_null()).unwrap()["resultat"].clone();
+        let non = json!({ "action": "decline", "content": null, "_meta": null });
+        assert_eq!((rendu(86), rendu(87), rendu(90)), (non.clone(), non.clone(), if oui { json!({ "action": "accept", "content": {}, "_meta": null }) } else { non }));
+    }
     for (texte, echec) in [("panne", "Ta réponse n'est pas partie : Error: quota épuisé"), ("limite", "Ta réponse n'est pas partie : Limite atteinte")] {
         let v = fini(&dire(&d, texte).unwrap());
         assert_eq!((v["echec"].as_str(), v["texte"].as_str(), v["etat"].as_str()), (Some(echec), Some(texte), Some("fini")));
