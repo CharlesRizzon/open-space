@@ -2,18 +2,30 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
+## 1.4.1 · 28 décembre 2026
+
+Claude s'ouvre dans son app, Codex se pilote d'ici, et tu vois où en sont tes dépôts.
+
+- **Claude s'ouvre dans son app.** Open Space ne le lance plus, ne lui répond plus et ne donne plus ses accords. « Ouvrir » mène à sa conversation, et « Nouvelle tâche » ouvre son app avec ta demande déjà écrite. Tu peux toujours le suivre et lire ses réponses d'ici. Un message qui attendait encore pour lui est effacé.
+- **Répondre à Codex depuis « Suivre ».** Tu peux lui écrire même s'il a été lancé dans son app. S'il travaille, ton message part tout seul dès qu'il a fini.
+- **Modèle et effort de Codex.** Ils se choisissent dans « Nouvelle tâche » et sous ta réponse. Sans choix, rien ne change.
+- **Les étapes de Codex.** Lancé d'ici, il tient sa liste, et sa barre avance avec elle. Les listes de Claude dans un terminal s'affichent aussi.
+- **« Suivre » plus clair.** Ta demande, où il en est et son dernier message. Le reste est replié. La fenêtre se déplace et s'agrandit, sans bloquer le bureau derrière.
+- **État de Git.** En haut à gauche, par projet : les commits à envoyer, ceux à récupérer et les fichiers à commiter. « Mettre à jour » récupère les commits sans rien écraser.
+- **Projet en retard.** « Nouvelle tâche » te le dit, sans t'empêcher de lancer l'agent.
+- **Corrections.** Une autorisation demandée dans l'app de Codex ne passe plus pour une panne. Après une dictée, la mémoire de la carte graphique est bien rendue, et une dictée en cours n'est plus coupée.
+
 ## 1.4.0 · 28 décembre 2026
 
-Tu vois où en est chaque projet, et tu réponds à tes agents d'ici, même lancés ailleurs.
+Tu vois où en est chaque projet, et tu réponds aux choix de tes agents d'ici.
 
 - **Où on en est.** Un nouvel onglet donne une ligne par projet et un trait par tâche : finie, en cours, à toi, en panne ou en attente. Les projets où l'on t'attend sont en haut. Ce qui est fini y reste sept jours.
 - **Les étapes de Claude.** Sa carte dit à quelle étape il en est, et la liste entière quand tu la choisis.
-- **Répondre depuis « Suivre ».** Tu peux écrire à un agent lancé dans l'app de Claude ou de Codex. S'il travaille, ton message part tout seul dès qu'il a fini. Si l'app de Claude garde la conversation ouverte, elle continue ici avec tout son contexte, sans changer celle de l'app.
-- **Choisir en cartes.** Quand un agent te propose des choix, ils s'affichent en cartes, avec leurs explications. Ta réponse part d'ici. Seule une question posée dans l'app de Codex se colle encore là-bas.
+- **Choisir en cartes.** Quand un agent te propose des choix, ils s'affichent en cartes, avec leurs explications. Un agent lancé d'ici reçoit ta réponse directement. Sinon, Open Space la prépare, à coller dans son app.
 - **« En attente ».** Un agent qui s'arrête en écrivant qu'il attend ton retour, une relecture ou une autre conversation ne passe plus pour terminé.
 - **Le mode de ton app.** Un agent lancé d'ici prend le mode choisi dans Claude ou Codex. En automatique, il ne te demande plus chaque accord. **En accès complet, il n'a plus de limite ici non plus :** vérifie ce réglage dans tes apps. Ses droits s'affichent dans « Nouvelle tâche » et dans sa conversation.
 - **Vérification bloquée.** Si un agent n'a pas pu lancer un contrôle, sa tâche va dans « À traiter », avec la raison.
-- **Projet en retard.** Si la branche du projet n'a pas les derniers commits, « Nouvelle tâche » te le dit et propose les copies à jour. Sans choix, l'agent part de la branche actuelle.
+- **Projet en retard.** Si la copie du projet n'a pas les derniers commits, tu choisis le dossier de départ avant de lancer l'agent.
 - **Corrections.** « Relancer » part du bon dossier. Les tests lancés en arrière-plan ont leur résultat. Une tâche finie ne se perd plus quand son agent se ferme aussitôt. « Arrêter » ne peut plus toucher un autre programme. Une action refusée s'affiche au lieu de « Traité ». Un clic sur une notification ouvre toujours quelque chose, et Entrée dans la recherche n'ouvre plus un ancien résultat.
 
 ## 1.3.0 · 27 décembre 2026
