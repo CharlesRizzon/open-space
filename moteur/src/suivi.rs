@@ -144,7 +144,10 @@ impl Moteur {
             presents.insert(a.id.clone());
             let s = self.suivi(now);
             let frais = |t: i64| t > s.debut() && now - t < OUBLI;
-            let base = || json!({ "id": a.id, "nom": a.nom, "projet": a.projet, "equipe": a.equipe, "lien": a.lien });
+            let base = || {
+                let q = json!({ "id": a.id, "nom": a.nom, "projet": a.projet, "equipe": a.equipe, "lien": a.lien });
+                if crate::lieux::jetable(&a.dossier) { avec(q, json!({ "essai": true })) } else { q }
+            };
             let q = if a.etat == "attend" { Some(avec(base(), json!({ "type": "question", "t": if a.depuis != 0 { a.depuis } else { now }, "texte": a.carte.as_ref().map_or(a.action.clone(), |c| court(c, 220)) }))) }
                 else if a.etat != "pause" || chefs.contains(a.id.as_str()) { None }
                 else if let Some(c) = &a.coupe { frais(c.t).then(|| avec(base(), json!({ "type": "question", "panne": true, "coupe": true, "t": c.t, "texte": c.texte }))) }
@@ -186,7 +189,8 @@ impl Moteur {
             let g = &s.v["gestes"][&id];
             let close = !q["panne"].vrai() && g["geste"] == "vu" && g["t"].n() >= q["t"].n();
             if !importe && (q["type"] == "fini" || close) {
-                let f = json!({ "id": id, "nom": q["nom"], "projet": q["projet"], "equipe": q["equipe"], "lien": q["lien"], "t": q["t"], "texte": q["texte"] });
+                let mut f = json!({ "id": id, "nom": q["nom"], "projet": q["projet"], "equipe": q["equipe"], "lien": q["lien"], "t": q["t"], "texte": q["texte"] });
+                if q["essai"].vrai() { f["essai"] = true.into(); }
                 s.table("faites").insert(id, f);
             } else { s.retirer("faites", &id); }
         }

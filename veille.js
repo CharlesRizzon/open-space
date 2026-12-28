@@ -1,7 +1,7 @@
 'use strict';
 // En haut à gauche : où en est Git dans chaque projet. À envoyer, à récupérer, pas encore commité.
 // Chargé avant bureau.js, qui appelle veiller à chaque relevé.
-let veilleDessinee = '';
+let veilleDessinee = '', gitVu = []; // gitVu : l'état de chaque projet, aussi pour « Où on en est »
 const avances = new Set(); // les projets en train de se mettre à jour
 // Rend rien si le projet est à jour, sinon la raison. Aussi pour « Nouvelle tâche ».
 async function avancerProjet(projet) {
@@ -14,7 +14,8 @@ async function avancerProjet(projet) {
 // Ce qu'il y a à dire d'un projet ou d'un dépôt, en mots.
 const motsGit = g => [g.commits && `${g.commits} à envoyer`, g.retard && `${g.retard} à récupérer`, g.modifs && `${pluriel(g.modifs, 'fichier')} à commiter`].filter(Boolean).join(' · ');
 function veiller(d) {
-  const git = [...(d.git || [])].sort((a, b) => (b.commits + b.retard > 0) - (a.commits + a.retard > 0) || b.commits + b.retard - a.commits - a.retard || a.projet.localeCompare(b.projet, 'fr'));
+  gitVu = d.git || [];
+  const git = [...gitVu].sort((a, b) => (b.commits + b.retard > 0) - (a.commits + a.retard > 0) || b.commits + b.retard - a.commits - a.retard || a.projet.localeCompare(b.projet, 'fr'));
   const cle = JSON.stringify([git, CLAIR, [...avances]]); if (cle === veilleDessinee) return; veilleDessinee = cle;
   const z = parId('git'); z.hidden = !git.length;
   z.replaceChildren(elt('h2', '', 'Git'), ...git.flatMap(g => {

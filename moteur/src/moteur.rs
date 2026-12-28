@@ -75,6 +75,7 @@ impl Agent {
         for (c, v) in textes { if let Some(v) = v { poser(c, v.as_str().into()); } }
         for (c, v) in [("avancement", &self.avancement), ("contexte", &self.contexte), ("conso", &self.conso), ("logiciels", &self.logiciels)] { if let Some(v) = v { poser(c, v.clone()); } }
         if self.arretable { poser("arretable", true.into()); }
+        if crate::lieux::jetable(&self.dossier) { poser("essai", true.into()); }
         if self.provisoire { poser("provisoire", true.into()); }
         if let Some(d) = self.demande { poser("demande", d.into()); }
         if let Some(r) = self.relais { poser("relais", r.into()); }

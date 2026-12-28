@@ -171,11 +171,13 @@ La liste des tâches ne montre pas les étapes. La fenêtre de l'agent les donne
 
 ## Où on en est
 
-L'onglet donne une ligne par projet et un trait par tâche : finie, en cours, à toi, en panne ou en attente (à lancer, plus tard, en pause, ou arrêté en attendant autre chose). « À toi » marque les projets où un agent attend quelque chose, toujours en haut. Un clic déplie le projet : ce qu'on te demande, avec « Répondre », puis ce qui avance. Les tâches en attente et finies ne donnent que leur nombre, un clic les montre.
+L'onglet donne une ligne par projet et un trait par tâche : finie, en cours, à toi, en panne ou en attente (à lancer, plus tard, en pause, ou arrêté en attendant autre chose). Dessous, où tu l'as laissé : sa dernière tâche finie, ce qu'il te reste à essayer, et ce qu'il y a à envoyer, à récupérer ou à commiter. « À toi » marque les projets où un agent attend quelque chose, toujours en haut. Un clic déplie le projet : ce qu'on te demande, avec « Répondre », puis ce qui avance. Les tâches en attente et finies ne donnent que leur nombre, un clic les montre.
 
 - Un trait en cours se remplit avec les étapes de l'agent. Il reste uni si l'agent n'en tient pas.
 - Les tâches finies restent sept jours, même retirées de « Terminé ». Une question close par « Fait » compte comme finie. Elles partent si l'agent reprend. Au-delà de trois, elles ne font qu'un trait, avec leur nombre.
 - Au-delà de six lignes, les projets où rien ne bouge sont repliés.
+- « À essayer » reprend le bilan de la plus récente des cinq dernières tâches finies qui laisse quelque chose. Au survol, son nom. Open Space ne sait pas si tu l'as essayé depuis.
+- Un essai lancé dans le dossier temporaire de Windows (`AppData\Local\Temp`), souvent par un autre agent, n'y est pas, sauf s'il t'attend. « Semaine » ne le compte jamais (`jetable`, dans `moteur/src/lieux.rs`). Un dossier ajouté comme projet compte toujours.
 
 ## CPU et GPU
 
