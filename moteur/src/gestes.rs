@@ -41,16 +41,7 @@ impl Moteur {
         }
         Some(p)
     }
-    pub fn depart_git(&mut self, d: &Value) -> Option<Projet> {
-        let v = match d["geste"].s() {
-            "lancer" | "demarrer" => &d["valeur"],
-            "lancerNote" => self.s().v["file"].l().iter().find(|n| n["id"] == d["id"])?,
-            _ => return None,
-        };
-        if !matches!(v["equipe"].s(), "claude" | "codex") || !v["projet"].vrai() { return None; }
-        let nom = v["projet"].texte();
-        self.projet_nomme(&nom)
-    }
+    pub fn dossier_de(&mut self, nom: &str) -> Option<String> { self.projet_nomme(nom).map(|p| p.dossier) }
     // Projets ajoutés à la main : le chemin vient du sélecteur de dossier de Windows, ouvert par l'app, jamais de la page.
     fn changer_ajouts(&mut self, f: impl FnOnce(&mut Vec<Ajout>)) { // un dossier peut changer de projet : les tâches gardées le suivent, et ce qu'on avait déduit des chemins est oublié
         let avant = self.liste_projets();
@@ -137,7 +128,7 @@ impl Moteur {
         if !Path::new(&p.dossier).exists() { return false; }
         let (x, codex, id) = (depart::programmes(&CLAUDE, &CODEX), n.equipe == "codex", repondre::id_neuf(&n.equipe));
         let config = if codex { std::fs::read_to_string(CODEX.join("config.toml")).unwrap_or_default() } else { String::new() };
-        let e = repondre::Envoi { neuf: true, id: &id, nom: &court(&n.texte, 60), projet: &p.nom, equipe: &n.equipe, dossier: &p.dossier, lien: "", texte: &n.texte, mode: if codex { modes::codex(&config) } else { modes::claude() }, config: &config };
+        let e = repondre::Envoi { neuf: true, de: "", id: &id, nom: &court(&n.texte, 60), projet: &p.nom, equipe: &n.equipe, dossier: &p.dossier, lien: "", texte: &n.texte, mode: if codex { modes::codex(&config) } else { modes::claude() }, config: &config };
         let Some(l) = repondre::envoyer(&e, x.de(&n.equipe), &DONNEES) else { return false };
         self.choisir(&n);
         self.a_suivre = id;
@@ -146,30 +137,73 @@ impl Moteur {
     }
 
     // ---------- Répondre ----------
-    /// « direct » : la réponse part seule. « copie » : la page la copie et ouvre l'app, quand Claude y tient déjà la conversation, ou pour Antigravity.
+    /// « direct » : la réponse part dans la conversation. « suite » : l'app de Claude la tient, elle continue ici à part, avec tout son contexte. « apres » : il travaille ailleurs, le message attend sa fin.
+    /// « copie » : la page la copie et ouvre l'app, pour Antigravity, ou si Codex attend sa réponse chez lui.
     pub fn mode_reponse(&mut self, q: &Value, agents: Option<&[Agent]>) -> Option<&'static str> { // sans agents, juste avant l'envoi : on relit le disque
         let (id, equipe) = (q["id"].s(), q["equipe"].s());
         if self.s().depart(id).is_some_and(|l| matches!(tenir(l).etat.as_str(), "cours" | "file")) { return None; }
         let n = id.split_once(':').map_or(id, |x| x.1);
         let p = depart::programmes(&CLAUDE, &CODEX);
-        let direct = match equipe {
-            "codex" => !p.codex.is_empty() && !agents.unwrap_or(&self.dernier.agents).iter().any(|a| a.id == id && a.etat == "attend"), // sa question attend dans son app : une réponse mise dans la file ne partirait qu'après
-            "claude" => !p.claude.is_empty() && self.journal_claude(n).is_some() && !agents.map_or_else(|| self.claude_ouvert(n), |l| l.iter().any(|a| a.id == id)),
-            _ => false,
-        };
-        if direct { Some("direct") } else if q["lien"].vrai() { Some("copie") } else { None }
+        let etat = agents.unwrap_or(&self.dernier.agents).iter().find(|a| a.id == id).map(|a| a.etat);
+        match equipe {
+            "codex" if !p.codex.is_empty() && etat != Some("attend") => return Some(if etat == Some("travail") { "apres" } else { "direct" }), // sa question attend dans son app : une réponse mise dans la file ne partirait qu'après
+            "claude" if !p.claude.is_empty() && self.journal_claude(n).is_some() => {
+                let ouvert = if agents.is_some() { etat } else { self.claude_ouvert(n).map(|occupe| if occupe && etat != Some("attend") { "travail" } else { etat.unwrap_or("pause") }) };
+                return Some(match ouvert { None => "direct", Some("travail") => "apres", _ => "suite" });
+            }
+            _ => {}
+        }
+        q["lien"].vrai().then_some("copie")
     }
-    fn claude_ouvert(&mut self, n: &str) -> bool { // relu sur le disque : deux programmes dans la même conversation la couperaient en deux
+    /// Relu sur le disque : deux programmes dans la même conversation la couperaient en deux. Vrai s'il y travaille.
+    fn claude_ouvert(&mut self, n: &str) -> Option<bool> {
         self.relever_programmes();
         let dir = CLAUDE.join("sessions");
-        noms(&dir).iter().filter(|f| f.ends_with(".json")).filter_map(|f| lire_json(&dir.join(f))).any(|s| s["sessionId"] == n && self.pid_vivant(&s))
+        noms(&dir).iter().filter(|f| f.ends_with(".json")).filter_map(|f| lire_json(&dir.join(f))).find(|s| s["sessionId"] == n && self.pid_vivant(s)).map(|s| !motif!("^$|^idle$|wait|perm|input|block", "i").test(s["status"].s()))
+    }
+    /// Une conversation à qui écrire, même rangée ou seulement retrouvée. Pas un sous-agent.
+    fn joignable(&mut self, id: &str, agents: Option<&[Agent]>) -> Option<Value> {
+        let q = self.s().v["gardees"][id].clone();
+        if q.vrai() { return Some(q); }
+        if let Some(a) = agents.unwrap_or(&self.dernier.agents).iter().find(|a| a.id == id) { return (!a.sous_agent()).then(|| json!({ "id": id, "nom": a.nom, "projet": a.projet, "equipe": a.equipe, "lien": a.lien })); }
+        let q = self.s().v["faites"][id].clone();
+        if q.vrai() { return Some(q); }
+        let lien = self.trouves.get(id)?.clone();
+        Some(json!({ "id": id, "nom": "Conversation", "projet": self.projet_du_parti(id, js::maintenant()), "equipe": id.split(':').next(), "lien": lien }))
+    }
+    /// Comment répondre à la conversation qu'on suit.
+    pub fn mode_du_fil(&mut self, id: &str) -> Option<&'static str> {
+        let agents = std::mem::take(&mut self.dernier.agents);
+        let r = self.joignable(id, Some(&agents)).and_then(|q| self.mode_reponse(&q, Some(&agents)));
+        self.dernier.agents = agents;
+        r
+    }
+    /// Où continue une conversation reprise ici. Si tu l'as fait repartir dans son app depuis, c'est de nouveau elle.
+    pub fn suite_de(&mut self, id: &str) -> String {
+        let mut id = repondre::vrai_id(id);
+        for _ in 0..20 {
+            let r = self.s().v["reprises"][&id].clone();
+            if !r["id"].vrai() || self.dernier.agents.iter().any(|a| a.id == id && (a.etat == "travail" || a.depuis > r["t"].n())) { break; }
+            id = r["id"].texte();
+        }
+        id
     }
     fn repondre(&mut self, id: &str, v: &Value) -> bool {
-        let (q, texte) = (self.s().v["gardees"][id].clone(), v.texte());
+        let (id, texte) = (&self.suite_de(id), v.texte());
         let texte = js::net(&texte);
-        if repondre::ecoute(id) { return !texte.is_empty() && js::longueur(texte) <= 13000 && repondre::ecrire(id, texte); } // il travaille ici : le message le rejoint
-        if !q.vrai() || texte.is_empty() || js::longueur(texte) > 13000 || self.mode_reponse(&q, None) != Some("direct") { return false; }
-        let (n, equipe) = (id.split_once(':').map_or("", |x| x.1), q["equipe"].s());
+        if texte.is_empty() || js::longueur(texte) > 13000 { return false; }
+        if repondre::ecoute(id) { return repondre::ecrire(id, texte); } // il travaille ici : le message le rejoint
+        let Some(q) = self.joignable(id, None) else { return false };
+        let Some(mode) = self.mode_reponse(&q, None).filter(|m| *m != "copie") else { return false };
+        let garde = self.s().v["messages"][id].clone(); // celui qui n'est pas parti est déjà revenu dans le champ
+        let texte = if garde.vrai() && !garde["rate"].vrai() { format!("{}\n\n{texte}", garde["texte"].s()) } else { texte.into() };
+        if js::longueur(&texte) > 13000 { return false; }
+        if mode == "apres" { self.s().table("messages").insert(id.into(), json!({ "t": js::maintenant(), "texte": texte })); self.s().ecrire(); return true; }
+        self.envoyer_reponse(&q, &texte, mode == "suite")
+    }
+    fn envoyer_reponse(&mut self, q: &Value, texte: &str, suite: bool) -> bool {
+        let (id, equipe) = (q["id"].s(), q["equipe"].s());
+        let n = id.split_once(':').map_or("", |x| x.1);
         let (dossier, mode, config) = if equipe == "claude" {
             let e = repondre::en_tete_claude(&self.journal_claude(n).unwrap_or_default());
             (e.cwd, if e.ici && e.mode == "acceptEdits" { modes::claude() } else { e.mode }, String::new()) // les départs d'avant étaient tous en acceptEdits, sans que tu l'aies choisi
@@ -180,16 +214,31 @@ impl Moteur {
             (net(&cwd), repondre::reprise_codex(&bac, modes::codex(&config)), config)
         };
         if dossier.is_empty() || !Path::new(&dossier).exists() { return false; }
-        let p = depart::programmes(&CLAUDE, &CODEX);
-        let e = repondre::Envoi { neuf: false, id, nom: q["nom"].s(), projet: q["projet"].s(), equipe, dossier: &dossier, lien: q["lien"].s(), texte, mode, config: &config };
+        let (p, neuf) = (depart::programmes(&CLAUDE, &CODEX), if suite { repondre::id_neuf(equipe) } else { id.into() });
+        let e = repondre::Envoi { neuf: false, de: if suite { id } else { "" }, id: &neuf, nom: q["nom"].s(), projet: q["projet"].s(), equipe, dossier: &dossier, lien: if suite { "" } else { q["lien"].s() }, texte, mode, config: &config };
         let Some(l) = repondre::envoyer(&e, if equipe == "claude" { &p.claude } else { &p.codex }, &DONNEES) else { return false };
-        let s = self.s();
+        let (s, now) = (self.s(), js::maintenant());
         s.departs.retain(|x| tenir(x).id != id);
         s.departs.push(l);
-        s.retirer("gardees", id);
-        s.retirer("gestes", id);
+        s.retirer("messages", id);
+        if suite { // celle de l'app est traitée : la suite est ici
+            s.geste(id, now, "vu", None);
+            s.table("reprises").insert(id.into(), json!({ "t": now, "id": neuf }));
+        } else {
+            s.retirer("gardees", id);
+            s.retirer("gestes", id);
+        }
         s.ecrire();
         true
+    }
+    /// Les messages gardés pour ceux qui travaillaient ailleurs partent dès qu'ils ont fini. Avant leur carte : ils n'ont pas l'air d'attendre.
+    pub fn partir_messages(&mut self, agents: &[Agent]) {
+        for (id, m) in self.s().table("messages").clone() {
+            if m["rate"].vrai() || agents.iter().any(|a| a.id == id && a.etat == "attend") { continue; } // il te demande quelque chose là-bas : à toi de voir
+            let Some(q) = self.joignable(&id, Some(agents)) else { continue };
+            let Some(mode) = self.mode_reponse(&q, Some(agents)).filter(|m| matches!(*m, "direct" | "suite")) else { continue };
+            if !self.envoyer_reponse(&q, m["texte"].s(), mode == "suite") { let s = self.s(); s.table("messages")[&id]["rate"] = true.into(); s.ecrire(); }
+        }
     }
 
     // ---------- Organiser ----------
@@ -265,6 +314,7 @@ impl Moteur {
             }
             "montrerMedia" => fiches::montrer_media(id),
             "repondre" => !app && self.repondre(id, valeur),
+            "reprendreMessage" => { let ok = !app && self.s().retirer("messages", id); garder(self, ok) }
             "choisir" => !app && repondre::choisir(id, &valeur["cle"], &valeur["reponses"]),
             "accepter" | "refuser" => !app && repondre::trancher(id, valeur, geste == "accepter"),
             "relancerEssai" => !app && self.relancer_essai(id, &valeur.texte()),
@@ -290,6 +340,7 @@ impl Moteur {
             // Ranger une conversation range aussi ce que ses sous-conversations avaient dit avant elle : elle en a déjà rendu compte.
             let gardees = self.s().table("gardees").clone();
             let siennes: Vec<&String> = gardees.iter().filter(|(i, s)| *i != id && s["t"].n() <= q["t"].n() && self.tete(i, |x| gardees.contains_key(x)).as_deref() == Some(id)).map(|x| x.0).collect();
+            self.s().retirer("messages", id);
             for i in siennes.into_iter().map(|i| i.as_str()).chain([id]) { if geste == "annuler" { self.s().retirer("gestes", i); } else { self.s().geste(i, now, geste, a); } }
         }
         self.s().ecrire();

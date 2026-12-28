@@ -30,6 +30,6 @@ if (avecApp()) { const b = elt('button', 'g-bouton', '+ Ajouter un projet'); b.t
 
 // Le raccourci de Windows n'existe que dans l'app, et seulement si aucun autre logiciel ne l'a pris.
 function raccourciRegle() { const k = parId('nouvelle').querySelector('kbd'), r = parId('g-raccourci'); r.hidden = k.hidden; r.querySelector('dd').replaceChildren(...k.textContent.split(' + ').flatMap((t, i) => i ? [' ', elt('kbd', '', t)] : [elt('kbd', '', t)])); }
-function ouvrirReglages() { if (reglages.open || document.querySelector('dialog[open]')) return; raccourciRegle(); rubrique('g-o-apparence'); reglages.showModal(); parId('g-o-apparence').focus(); }
+function ouvrirReglages() { if (reglages.open || document.querySelector('dialog:modal')) return; raccourciRegle(); rubrique('g-o-apparence'); reglages.showModal(); parId('g-o-apparence').focus(); }
 regler.addEventListener('click', ouvrirReglages); parId('g-fermer').addEventListener('click', () => reglages.close());
 addEventListener('keydown', e => { if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key === ',') { e.preventDefault(); ouvrirReglages(); } });

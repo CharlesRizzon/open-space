@@ -17,7 +17,7 @@ function suivreMaj(m) {
 // depuis : la version d'avant, pour ne montrer que ce qui est nouveau. Sans elle : la version prête s'il y en a une, puis toutes les autres.
 async function ouvrirNouveautes(depuis = '') {
   let r; try { if (DEMO) r = notesDemo(); else { const x = await fetch('/api/nouveautes', { signal: AbortSignal.timeout(8000) }); if (!x.ok) throw 0; r = await x.json(); } } catch { r = null; }
-  if (document.querySelector('dialog[open]')) return; const plus = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); return (x[0] - y[0] || x[1] - y[1] || x[2] - y[2]) > 0; };
+  if (document.querySelector('dialog:modal')) return; const plus = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); return (x[0] - y[0] || x[1] - y[1] || x[2] - y[2]) > 0; };
   const neuve = !depuis && r?.neuve, l = (r?.notes || []).filter(n => !depuis || plus(n.version, depuis)), bloc = n => elt('section', '', elt('h3', '', `Version ${n.version}`, n.date && elt('small', '', n.date)), ...miseEnForme(n.texte || 'Corrections et améliorations.'));
   parId('n-titre').textContent = depuis ? 'Open Space est à jour' : neuve ? 'Une mise à jour est prête' : 'Nouveautés';
   parId('n-corps').replaceChildren(...(neuve ? [bloc(neuve)] : l.length ? l.map(bloc) : [elt('p', '', "Les nouveautés n'ont pas pu être lues.")]));

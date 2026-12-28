@@ -39,6 +39,7 @@ impl Moteur {
         agents.extend(self.agents_claude(now));
         match self.agents_codex(now) { Ok(l) => agents.extend(l), Err(e) => erreurs.push(format!("Codex : {e}")) }
         match self.agents_antigravity(now) { Ok(l) => agents.extend(l), Err(e) => erreurs.push(format!("Antigravity : {e}")) }
+        self.partir_messages(&agents);
         self.suivre_departs(&mut agents, now);
         self.rattacher(&mut agents, now);
 
@@ -69,6 +70,10 @@ impl Moteur {
             if let Some(p) = self.tete(&id, |x| noms.contains_key(x)) { q["parentNom"] = noms[&p].as_str().into(); q["parent"] = p.into(); }
             if let Some(d) = repondre::accord_de(&id, false) { q["accord"] = d; } else if let Some(m) = self.mode_reponse(q, Some(&agents)) { q["repondre"] = m.into(); }
             if let Some(t) = self.s().departs.iter().filter_map(|l| { let l = tenir(l); (l.id == id && l.etat == "fini").then(|| l.texte.clone()) }).next().flatten() { q["brouillon"] = t.into(); }
+            if self.s().v["messages"][&id]["rate"].vrai() { // gardé pour après, il n'a pas pu partir
+                (q["type"], q["panne"], q["texte"]) = ("question".into(), true.into(), "Ton message n'est pas parti : le dossier de la conversation est introuvable.".into());
+                q["brouillon"] = self.s().v["messages"][&id]["texte"].clone();
+            }
             q["enCours"] = agents.iter().any(|a| a.etat != "pause" && a.parent.as_ref() == Some(&id)).into(); // ses sous-conversations travaillent encore
         }
         crate::fiches::signaler_blocages(&mut a_faire);
@@ -85,7 +90,8 @@ impl Moteur {
 
         let chefs: HashSet<&str> = agents.iter().filter_map(|a| a.chef.as_deref().or(a.parent.as_deref().filter(|_| a.etat != "pause"))).collect(); // un chef dont l'équipe travaille encore reste là
         let s = self.suivi(now);
-        let reste: Vec<Agent> = agents.iter().filter(|a| { // traité : il part tout de suite ; fini : il attend ton geste au salon, sinon le délai compte depuis sa fin, que rouvrir la conversation ne change pas
+        let reste: Vec<Agent> = agents.iter().filter(|a| !(a.etat == "attend" && s.v["reprises"][&a.id]["t"].n() >= a.depuis.max(1))).filter(|a| { // repris ici : sa question reste dans l'app, sans rien demander
+            // traité : il part tout de suite ; fini : il attend ton geste au salon, sinon le délai compte depuis sa fin, que rouvrir la conversation ne change pas
             a.etat != "pause" || chefs.contains(a.id.as_str()) || salon.contains(&a.id) || !s.traite(&a.id) && !finis.get(&a.id).map_or(now - a.depuis > DEPART, |t| now - t > DEPART_FINI)
         }).cloned().collect();
         let absence = travail::absence(&mut s.v, &a_faire, now);

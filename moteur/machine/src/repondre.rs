@@ -1,5 +1,5 @@
 //! « Lancer » et « Répondre » : ta demande part à l'agent sans ouvrir son app, et tu peux lui écrire pendant qu'il travaille. Il garde le mode choisi dans son app : en automatique, il ne te demande rien.
-//! L'agent vit avec Open Space, qui lui transmet tes accords : fermer l'app l'arrête. Codex déjà ouvert ailleurs reçoit la réponse par sa file ; Claude, jamais, car les deux copies divergeraient (le serveur le vérifie).
+//! L'agent vit avec Open Space, qui lui transmet tes accords : fermer l'app l'arrête. Codex déjà ouvert ailleurs reçoit la réponse par sa file. Une conversation que l'app de Claude tient déjà continue ici à part, sous un autre numéro : à deux dans la même, ils la couperaient.
 use crate::depart::{self, Depart, Lien, sans_outils};
 use crate::{mesure, verrou};
 use serde_json::{Value, json};
@@ -228,10 +228,11 @@ pub fn choisir(id: &str, cle: &Value, reponses: &Value) -> bool {
 }
 
 // ---------- Envoi ----------
-/// neuf : une conversation qui commence, au lieu d'une réponse. lien : celui de la conversation ; mode : celui de Claude, ou de Codex (`reglage_codex`) ; config : le config.toml de Codex.
+/// neuf : une conversation qui commence, au lieu d'une réponse. de : celle de Claude à continuer à part, sous le numéro `id` ; vide sinon. lien : celui de la conversation ; mode : celui de Claude, ou de Codex (`reglage_codex`) ; config : le config.toml de Codex.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Envoi<'a> {
     pub neuf: bool,
+    pub de: &'a str,
     pub id: &'a str,
     pub nom: &'a str,
     pub projet: &'a str,
@@ -284,8 +285,9 @@ fn pas_partie(reponse: bool, pourquoi: &str) -> String { format!("{} : {}", if r
 /// Ce que son mode ne permet pas passe par un accord, et ses questions à choix aussi.
 pub fn arguments(e: &Envoi, n: &str) -> Vec<String> {
     if e.equipe != "claude" { return std::iter::once("app-server".into()).chain(sans_outils(e.config, !matches!(e.mode, "auto" | "danger-full-access"))).collect(); }
-    let mut r = vec!["-p".to_string(), if e.neuf { "--session-id" } else { "--resume" }.into(), n.into()];
-    if e.neuf { r.push(format!("--name={}", e.nom)); }
+    let mut r = vec!["-p".to_string(), if e.neuf || !e.de.is_empty() { "--session-id" } else { "--resume" }.into(), n.into()];
+    if let Some((_, de)) = e.de.split_once(':') { r.extend(["--resume", de, "--fork-session"].map(String::from)); }
+    if e.neuf || !e.de.is_empty() { r.push(format!("--name={}", e.nom)); }
     r.extend(["--input-format", "stream-json", "--output-format", "stream-json", "--include-partial-messages", "--verbose", "--permission-mode", e.mode, "--permission-prompts", "host", "--permission-prompt-tool", "stdio"].map(String::from));
     r
 }
@@ -307,7 +309,7 @@ pub fn envoyer(e: &Envoi, exe: &str, donnees: &Path) -> Option<Lien> {
     let ici = donnees.join("departs");
     if exe.is_empty() || std::fs::create_dir_all(&ici).is_err() { return None; }
     let sortie = ici.join(format!("{}.log", uuid::Uuid::new_v4())).to_string_lossy().into();
-    let l: Lien = Arc::new(Mutex::new(Depart { id: e.id.into(), t: maintenant(), pid: 0, nom: e.nom.into(), projet: e.projet.into(), equipe: e.equipe.into(), dossier: e.dossier.into(), lien: e.lien.into(), sortie, etat: "cours".into(), connu: !e.neuf || e.equipe == "claude", reponse: !e.neuf, direct: e.neuf, texte: Some(e.texte.into()), ..Depart::default() }));
+    let l: Lien = Arc::new(Mutex::new(Depart { id: e.id.into(), t: maintenant(), pid: 0, nom: e.nom.into(), projet: e.projet.into(), equipe: e.equipe.into(), dossier: e.dossier.into(), lien: e.lien.into(), sortie, etat: "cours".into(), connu: !e.neuf || e.equipe == "claude", reponse: !e.neuf, de: e.de.into(), direct: e.neuf, texte: Some(e.texte.into()), ..Depart::default() }));
     let (vers, a_dire) = channel::<Value>();
     let c = Arc::new(Conversation { mode: e.mode.into(), l: l.clone(), accords: Mutex::default(), vers: Mutex::new(Some(vers)), enfant: Mutex::default(), flux: Mutex::default(), gestes: Mutex::default(), codex: OnceLock::new(), ajoute: AtomicBool::new(false), pas: AtomicU32::new(0) });
     { let mut m = verrou(&EN_COURS); if m.contains_key(e.id) { return None; } m.insert(e.id.into(), c.clone()); }

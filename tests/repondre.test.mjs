@@ -18,7 +18,8 @@ fs.writeFileSync(faux, `import fs from 'node:fs'; import path from 'node:path'; 
 const [equipe, ...args] = process.argv.slice(2), C = process.env.CLAUDE_CONFIG_DIR, D = path.dirname(C), dire = o => console.log(JSON.stringify(o)), noter = o => fs.appendFileSync(path.join(D, 'recu.jsonl'), JSON.stringify({ equipe, cwd: process.cwd(), ...o }) + '\\n');
 const lignes = readline.createInterface({ input: process.stdin }); lignes.on('close', () => process.exit(0));
 if (equipe === 'claude') {
-  const id = args[args.indexOf('--resume') + 1], j = path.join(C, 'projects', 'p', id + '.jsonl'), ligne = x => fs.appendFileSync(j, JSON.stringify({ timestamp: new Date().toISOString(), cwd: process.cwd(), ...x }) + '\\n');
+  const suivant = x => args[args.indexOf(x) + 1], de = suivant('--resume'), id = args.includes('--fork-session') ? suivant('--session-id') : de, j = path.join(C, 'projects', 'p', id + '.jsonl'), ligne = x => fs.appendFileSync(j, JSON.stringify({ timestamp: new Date().toISOString(), cwd: process.cwd(), ...x }) + '\\n');
+  if (id !== de) fs.writeFileSync(j, JSON.stringify({ type: 'derived-from', via: 'fork' }) + '\\n' + fs.readFileSync(path.join(C, 'projects', 'p', de + '.jsonl'), 'utf8')); // comme --fork-session : une copie, puis la suite
   const finir = text => { const message = { model: 'claude-x', stop_reason: 'end_turn', content: [{ type: 'text', text }] }; ligne({ type: 'assistant', message }); dire({ type: 'assistant', message }); dire({ type: 'result', subtype: 'success', result: text }); };
   lignes.on('line', l => { const m = JSON.parse(l);
     if (m.type === 'user') { const t = m.message.content; if (t === 'panne') { console.error('Error: quota épuisé'); process.exit(1); } noter({ args, texte: t }); ligne({ type: 'user', message: m.message });
@@ -51,7 +52,7 @@ test.after(async () => { for (const p of procs) p.kill(); await dormir(800); fs.
 
 test('Claude fermé : la réponse part, puis un accord se donne ou se refuse', { timeout: 180_000 }, async () => {
   conversation('c1', 'Je garde la version A ?'); session('c1', occupe.pid); await demarrer();
-  let q = await jusque(r => tache(r, 'claude:c1')); assert.equal(q.type, 'fini', 'une question dans le texte, sans carte'); assert.equal(q.repondre, undefined, 'ouverte ailleurs, et sans lien : rien à proposer'); assert.equal(await geste('claude:c1', 'repondre', 'oui'), 400); assert.equal(recus().length, 0);
+  let q = await jusque(r => tache(r, 'claude:c1')); assert.equal(q.type, 'fini', 'une question dans le texte, sans carte'); assert.equal(q.repondre, 'suite', 'ouverte ailleurs : elle continuera ici');
   fs.rmSync(path.join(claude, 'sessions', 'c1.json')); await jusque(r => tache(r, 'claude:c1')?.repondre === 'direct');
   for (const v of ['', '   ', 'x'.repeat(13001), undefined]) assert.equal(await geste('claude:c1', 'repondre', v), 400); assert.equal(await geste('claude:absent', 'repondre', 'oui'), 400);
   assert.equal(await geste('claude:c1', 'repondre', 'La A'), 200); q = await jusque(r => tache(r, 'claude:c1')?.texte === 'Reçu : La A.' && tache(r, 'claude:c1')); assert.equal(q.type, 'fini');
@@ -76,8 +77,31 @@ test('des cartes de choix se montrent, et tes choix reviennent à Claude', { tim
 test('des cartes posées dans une autre app se montrent aussi', { timeout: 60_000 }, async () => {
   fs.appendFileSync(path.join(claude, 'projects', 'p', 'c3.jsonl'), [{ type: 'user', timestamp: quand(0), cwd: projet, message: { role: 'user', content: 'Va' } }, { type: 'assistant', timestamp: quand(5), cwd: projet, message: { model: 'claude-x', stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 'q', name: 'AskUserQuestion', input: CHOIX }] } }].map(x => JSON.stringify(x)).join('\n') + '\n');
   fs.writeFileSync(path.join(claude, 'sessions', 'c3.json'), JSON.stringify({ pid: occupe.pid, sessionId: 'c3', cwd: projet, name: 'c3', status: 'busy', startedAt: T0, entrypoint: 'claude-desktop', hostSessionId: 'local_c3' }));
-  const q = await jusque(r => tache(r, 'claude:c3')); assert.deepEqual([q.type, q.texte, q.repondre, q.accord], ['question', 'Quelle couleur ? (et une autre question)', 'copie', undefined]); assert.equal((await lire('lire?id=claude:c3')).questions.length, 2); assert.equal((await lire('fil?id=claude:c3')).questions.length, 2, 'dans son fil aussi');
+  const q = await jusque(r => tache(r, 'claude:c3')); assert.deepEqual([q.type, q.texte, q.repondre, q.accord], ['question', 'Quelle couleur ? (et une autre question)', 'suite', undefined]); assert.equal((await lire('lire?id=claude:c3')).questions.length, 2); assert.equal((await lire('fil?id=claude:c3')).questions.length, 2, 'dans son fil aussi');
   fs.rmSync(path.join(claude, 'sessions', 'c3.json'));
+});
+
+test("une conversation tenue par l'app de Claude continue ici, sans toucher à l'originale", { timeout: 120_000 }, async () => {
+  conversation('c5', 'Voilà le menu.'); session('c5', occupe.pid); const original = path.join(claude, 'projects', 'p', 'c5.jsonl'), avant = fs.readFileSync(original, 'utf8');
+  await jusque(r => tache(r, 'claude:c5')?.repondre === 'suite'); assert.equal((await lire('fil?id=claude:c5')).repondre, 'suite');
+  // l'agent ne démarre pas : tout revient sur l'originale, avec ton texte
+  assert.equal(await geste('claude:c5', 'repondre', 'panne'), 200); let q = await jusque(r => tache(r, 'claude:c5')?.panne && tache(r, 'claude:c5')); assert.deepEqual([q.texte, q.brouillon, q.repondre], ["Ta réponse n'est pas partie : Error: quota épuisé", 'panne', 'suite']);
+  assert.equal(await geste('claude:c5', 'repondre', 'Ajoute la manette'), 200); const { id } = await lire('fil?id=claude:c5'); assert.notEqual(id, 'claude:c5', 'la fenêtre ouverte passe à la suite');
+  q = await jusque(r => tache(r, id)?.texte === 'Reçu : Ajoute la manette.' && tache(r, id)); assert.equal(q.nom, 'c5'); const { args } = recus().at(-1); assert.deepEqual([args[args.indexOf('--resume') + 1], 'claude:' + args[args.indexOf('--session-id') + 1], args.includes('--fork-session')], ['c5', id, true]);
+  const r = await lire('agents'); assert.equal(tache(r, 'claude:c5'), undefined, "l'originale ne demande plus rien"); assert.equal(fs.readFileSync(original, 'utf8'), avant);
+  const f = await lire('fil?id=claude:c5'); assert.equal(f.id, id); assert.deepEqual(f.entrees.map(e => e.texte), ['Fais-le', 'Voilà le menu.', 'Ajoute la manette', 'Reçu : Ajoute la manette.']);
+  fs.rmSync(path.join(claude, 'sessions', 'c5.json'));
+});
+
+test('un message à un agent qui travaille ailleurs part quand il a fini', { timeout: 120_000 }, async () => {
+  const j = path.join(claude, 'projects', 'p', 'c6.jsonl'), s = path.join(claude, 'sessions', 'c6.json'), ecrire = x => fs.appendFileSync(j, JSON.stringify({ timestamp: new Date().toISOString(), cwd: projet, ...x }) + '\n');
+  conversation('c6', 'Prêt.'); ecrire({ type: 'user', message: { role: 'user', content: 'Construis tout' } }); session('c6', occupe.pid); const etat = status => fs.writeFileSync(s, JSON.stringify({ ...JSON.parse(fs.readFileSync(s, 'utf8')), status })); etat('busy');
+  await jusque(r => agent(r, 'claude:c6')?.etat === 'travail'); assert.equal((await lire('fil?id=claude:c6')).repondre, 'apres'); const n = recus().length;
+  assert.equal(await geste('claude:c6', 'repondre', 'Une'), 200); assert.equal((await lire('fil?id=claude:c6')).garde, 'Une'); assert.equal(await geste('claude:c6', 'reprendreMessage'), 200); assert.equal((await lire('fil?id=claude:c6')).garde, undefined); assert.equal(await geste('claude:c6', 'reprendreMessage'), 400);
+  for (const t of ['Une', 'Deux']) assert.equal(await geste('claude:c6', 'repondre', t), 200); assert.equal((await lire('fil?id=claude:c6')).garde, 'Une\n\nDeux');
+  moteur.stdin.end(); await new Promise(r => moteur.on('exit', r)); await demarrer(); await jusque(r => agent(r, 'claude:c6')?.etat === 'travail'); assert.equal((await lire('fil?id=claude:c6')).garde, 'Une\n\nDeux', 'gardé même app fermée'); assert.equal(recus().length, n, 'rien tant qu\'il travaille');
+  ecrire({ type: 'assistant', message: { model: 'claude-x', stop_reason: 'end_turn', content: [{ type: 'text', text: 'Construit.' }] } }); etat('idle');
+  await jusque(r => r.taches.some(t => t.texte === 'Reçu : Une\n\nDeux.' || /^Reçu : Une/.test(t.texte))); assert.equal(recus().length, n + 1); assert.equal(recus().at(-1).texte, 'Une\n\nDeux'); assert.equal((await lire('fil?id=claude:c6')).garde, undefined); fs.rmSync(s);
 });
 
 test('une réponse qui ne part pas revient avec son texte', { timeout: 60_000 }, async () => {
