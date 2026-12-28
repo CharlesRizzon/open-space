@@ -2,6 +2,10 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
+## 1.4.2 · 28 décembre 2026
+
+- **Plus de choix du modèle ni de l'effort.** Arrivé avec la 1.4.1, il est retiré de « Nouvelle tâche » et de la réponse à Codex. Lancé d'ici, Codex prend ceux de son app. Quand tu lui réponds, il garde ceux de la conversation.
+
 ## 1.4.1 · 28 décembre 2026
 
 Claude s'ouvre dans son app, Codex se pilote d'ici, et tu vois où en sont tes dépôts.

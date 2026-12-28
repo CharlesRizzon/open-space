@@ -127,7 +127,6 @@ Pour Codex. « Répondre », sur une carte « À traiter », ouvre la même fen�
 - **Cartes de choix** : quand l'agent propose des choix, ses cartes sont dans la fenêtre, avec leurs explications, une question à la fois. Le champ sert à répondre autre chose, ou à préciser. Codex ne propose des choix qu'en mode plan. Lecture : `moteur/socle/src/questions.rs`.
 - **Limites** : la conversation garde son mode, « plan », lecture seule et « sans limites » compris. Si Codex est en approbation automatique dans son app, son relecteur (`approvalsReviewer`) donne aussi ses accords ici ; sinon, ils passent par toi. Il n'a ni ses serveurs MCP ni ses extensions : pour eux, passe par « Ouvrir ».
 - **Une réponse qui ne part pas** revient sur la carte, avec la raison. Ton texte est toujours dans le champ.
-- **Modèle et effort** : sous le champ, « Comme avant » garde ceux de la conversation. Un autre choix vaut pour la suite aussi. Un agent qui travaille ici garde les siens jusqu'à la fin. Si Codex tient la conversation ouverte dans son app, un autre modèle y est refusé et ton texte revient : il se choisit là-bas.
 - **Fermer Open Space arrête l'agent** à qui tu viens de répondre, car il lui transmet tes accords. L'app te prévient avant de se fermer, et sa carte le dit au retour.
 
 ## État de Git
@@ -247,7 +246,6 @@ Ces liens n'envoient rien : seul « Démarrer », pour Codex, lance l'agent. Lie
 Avec un projet et Codex, l'agent part sans ouvrir son app, et sa conversation s'affiche (« Suivre en direct »). Depuis une autre app, par `Ctrl + Alt + N`, il part et tu y restes. Une tâche gardée part de la même façon avec « Lancer avec… ».
 
 - **Autorisations** : il part avec le mode choisi dans son app, relu à chaque départ (`moteur/src/modes.rs`). En automatique, rien ne t'est demandé d'habitude ; en accès complet, il n'a pas de limites ici non plus. C'est le mode de son app, sinon celui de `config.toml`. Sans choix, il modifie le dossier du projet et demande ton accord pour le reste. Il n'a ni ses serveurs MCP ni ses extensions.
-- **Modèle et effort** : les mêmes choix que dans son app (`modeles.js`, `moteur/machine/src/modeles.rs`). La liste vient de `~/.codex/models_cache.json`. « Comme dans l'app » prend ceux de `config.toml`. Une tâche gardée garde son choix. Avec « Ouvrir dans… », ils se choisissent dans l'app.
 - **Pendant qu'il travaille** : « Arrêter » remplace « Ouvrir ». Ce qu'il a déjà modifié reste.
 - **Fermer Open Space l'arrête**, mise à jour comprise : l'app le dit avant, et tu peux annuler. Sa conversation reste, et peut reprendre.
 - **À la fin** : « Ouvrir » reprend la conversation dans son app, par `codex://threads/…`. S'il n'a pas pu démarrer, la carte dit pourquoi, avec ton texte.
