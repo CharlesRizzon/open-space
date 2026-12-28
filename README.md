@@ -228,6 +228,12 @@ Ces liens n'envoient rien. Liens utilisés : `claude://code/new?q=…&folder=…
 
 « Nouvelle tâche », en bas à droite même quand la barre est cachée, ou `Ctrl + Alt + N` depuis n'importe quelle app, demande deux choses : le projet, et l'IA avec qui travailler. « Ouvrir dans… », ou Entrée, ouvre une conversation vide dans son app, dans ce projet : la demande s'écrit là-bas. « Garder pour plus tard », ou `Ctrl + Entrée`, la met dans « À lancer ». La première de chaque projet passe à « Projet libre » quand plus aucun agent n'y travaille, et la notification de fin la rappelle. « À lancer » vient après « En cours » : une carte pour les tâches prêtes, une ligne pour les autres, qui se déplie d'un clic.
 
+**Sans projet** reste sélectionné à la prochaine ouverture, même si un agent du projet précédent est encore sélectionné. Une tâche gardée sans projet reste sans dossier quand tu l'ouvres depuis « À lancer ». Tu peux ensuite choisir un projet en cliquant sur sa pastille.
+
+Dans l'app Windows, Open Space choisit « Partir de zéro » dans le menu du dossier de la nouvelle session Claude et vérifie le résultat. Si la fenêtre ou le menu n’est pas reconnu, un message indique le choix à faire.
+
+Dans l'app Windows, une nouvelle tâche vide sans projet utilise la commande de conversation indépendante de Codex (`Ctrl + Alt + O`). Le lien ordinaire peut reprendre le dernier dossier. Si Open Space ne reconnaît pas la fenêtre de Codex au premier plan, il t'indique le raccourci à utiliser. Depuis un navigateur, fais ce raccourci toi-même dans Codex.
+
 ### Les tâches gardées avant la 1.4.3
 
 Elles ont encore leur texte. Il est déjà écrit dans la conversation qui s'ouvre. Avec un projet et Codex, « Lancer avec Codex » fait partir l'agent sans ouvrir son app, et sa fenêtre s'ouvre (« La tâche d'un agent »). Une « tâche lourde » attend toujours qu'Unreal ait fini, quel que soit le projet : elle passe alors à « PC libre », et la notification « Machine libre » la rappelle.

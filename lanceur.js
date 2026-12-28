@@ -94,6 +94,8 @@ function expliquer() {
   parId('l-lancer').textContent = e === 'gemini' && texte ? 'Copier et ouvrir Gemini' : `Ouvrir dans ${nomIA(e)}`;
   const aide = e === 'gemini' ? `${texte ? 'Colle ton texte dans Gemini avec Ctrl + V. ' : ''}Cette conversation n'apparaîtra pas ici.`
     : e === 'antigravity' && p && !chezAntigravity.has(p) ? `Antigravity ne connaît pas encore ${p} : choisis son dossier là-bas.`
+    : !p && e === 'claude' && avecApp() && !texte ? 'Claude s’ouvre sur « Partir de zéro », sans dossier.'
+    : !p && e === 'codex' && !texte ? avecApp() ? 'Une conversation indépendante s’ouvre sans dossier.' : 'Dans Codex, fais Ctrl + Alt + O pour ouvrir une conversation sans dossier.'
     : texte ? "Son texte sera déjà écrit : il ne restera qu'à l'envoyer."
     : e === 'antigravity' ? "Antigravity s'ouvre sur son accueil." : `Une conversation vide s'ouvre${p ? ` dans ${p}` : ''} : tu écris ta demande dans ${nomIA(e)}.`;
   if (parId('l-aide').textContent !== aide) parId('l-aide').textContent = aide; // relu à voix haute seulement s'il change
@@ -104,24 +106,34 @@ async function ouvrirLanceur(note = null) {
   if (lanceur.open && !note) return;
   noteOuverte = note; erreurLanceur.textContent = ''; parId('l-titre').textContent = note ? 'Modifier la tâche' : 'Nouvelle tâche'; parId('l-garder').textContent = note ? 'Enregistrer' : 'Garder pour plus tard';
   if (!lanceur.open) lanceur.showModal();
-  await chargerProjets(note ? note.projet : null); choisirEquipe(note?.equipe || iaDuProjet(projetChoisi()));
+  if (!await chargerProjets(note ? note.projet : null)) return;
+  choisirEquipe(note?.equipe || iaDuProjet(projetChoisi()));
   choixProjet.querySelector('input:checked')?.focus(); // les flèches changent de projet, Entrée ouvre
 }
 const lireProjets = async () => DEMO ? { dernier: 'Projet A', ia: iaDemo, projets: [...new Set(derniers.map(a => a.projet))].filter(p => p !== 'Hors projet').map((nom, i) => ({ nom, equipe: '', antigravity: !(i % 2) })) } : (await fetch('/api/projets', { signal: AbortSignal.timeout(8000) })).json();
-// voulu : le projet à choisir ; null pour celui de l'agent choisi dans le bureau, ou le dernier utilisé
+function projetInitial(voulu, vise, d, noms) {
+  if (voulu !== null) return noms.includes(voulu) ? voulu : '';
+  if (vise === 'Hors projet' || vise === '' || (d.dernier === '' && d.iaSansProjet)) return '';
+  return [vise, d.dernier, noms[0]].find(n => noms.includes(n)) ?? '';
+}
+let lectureProjets = 0;
 async function chargerProjets(voulu) {
-  oublierBase();
-  let d = { dernier: '', projets: [] };
-  try { d = await lireProjets(); } catch { erreurLanceur.textContent = "Les projets n'ont pas pu être lus. Ferme et réessaie."; }
-  equipes = Object.fromEntries(d.projets.map(p => [p.nom, p.equipe])); chezAntigravity = new Set(d.projets.filter(p => p.antigravity).map(p => p.nom));
+  const lecture = ++lectureProjets;
+  oublierBase(); choixProjet.replaceChildren();
+  parId('l-lancer').disabled = parId('l-garder').disabled = true;
+  let d;
+  try { d = await lireProjets(); } catch { if (lecture === lectureProjets) erreurLanceur.textContent = "Les projets n'ont pas pu être lus. Ferme et réessaie."; return; }
+  if (lecture !== lectureProjets || !lanceur.open) return;
+  parId('l-lancer').disabled = parId('l-garder').disabled = false;
+  equipes = Object.fromEntries(d.projets.map(p => [p.nom, p.equipe])); equipes[''] = d.iaSansProjet; chezAntigravity = new Set(d.projets.filter(p => p.antigravity).map(p => p.nom));
   if (d.ia) iaActives = d.ia.filter(x => x.active).map(x => x.id);
   for (const [p, r] of d.couleurs || []) rangs.set(p, r);
   const noms = d.projets.map(p => p.nom);
   const ajoutes = new Set(d.projets.filter(p => p.ajoute).map(p => p.nom)), vise = [...derniers, ...lesTaches].find(a => a.id === choisi)?.projet; // l'agent choisi dans le bureau donne le projet
-  dessinerProjets(noms, (voulu !== null ? [voulu] : [vise, d.dernier, noms[0]]).find(n => noms.includes(n)) ?? '', ajoutes); choisirEquipe(equipeChoisie()); chercherBase();
+  dessinerProjets(noms, projetInitial(voulu, vise, d, noms), ajoutes); choisirEquipe(equipeChoisie()); chercherBase(); return true;
 }
 async function valider(g) {
-  if (envoiEnCours) return;
+  if (envoiEnCours || parId('l-lancer').disabled) return;
   const texte = noteOuverte?.texte || '';
   if (g === 'lancer' && texte && equipeChoisie() === 'gemini' && !await copierPourGemini(texte)) { erreurLanceur.textContent = "Le texte n'a pas pu être copié. Réessaie."; return; }
   const select = g !== 'noter' && !encartBase.hidden && encartBase.querySelector('select');

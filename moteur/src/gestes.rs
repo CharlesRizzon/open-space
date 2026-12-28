@@ -113,7 +113,7 @@ impl Moteur {
     fn lancer(&mut self, v: &Value) -> bool {
         let Some(n) = travail::propre(v) else { return false };
         let p = self.destination(&n.projet, v);
-        if !n.projet.is_empty() && p.is_none() { return false; } // projet disparu : on ne lance pas ailleurs sans le dire
+        if !n.projet.is_empty() && !p.as_ref().is_some_and(|p| Path::new(&p.dossier).is_dir()) { return false; } // projet disparu : on ne lance pas ailleurs sans le dire
         self.choisir(&n);
         let numero = p.as_ref().filter(|_| n.equipe == "antigravity").and_then(|p| numero_antigravity(p, &antigravity::projets())).unwrap_or_default();
         self.ouvrir_lien(&travail::lien_neuf(Neuf { equipe: &n.equipe, dossier: p.as_ref().map_or("", |p| &p.dossier), texte: &n.texte, numero: &numero }));

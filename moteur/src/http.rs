@@ -178,7 +178,7 @@ impl Moteur {
         let (agy, ajouts, v) = (antigravity::projets(), crate::lieux::ajouts(), &self.s().v);
         let projets: Vec<Value> = l.iter().map(|p| json!({ "nom": p.nom, "dossier": p.dossier, "equipe": v["choix"][&p.nom].s(), "antigravity": numero_antigravity(p, &agy).is_some(), "ajoute": ajouts.iter().any(|a| a.nom == p.nom) })).collect();
         let modes = json!({ "codex": crate::modes::codex(&std::fs::read_to_string(CODEX.join("config.toml")).unwrap_or_default()) }); // celui avec lequel Codex partirait d'ici
-        json!({ "dernier": v["dernierProjet"], "couleurs": couleurs, "ia": ia, "modes": modes, "projets": projets })
+        json!({ "dernier": v["dernierProjet"], "iaSansProjet": v["choix"][""], "couleurs": couleurs, "ia": ia, "modes": modes, "projets": projets })
     }
     /// Ce qui a été fini ces sept derniers jours, le plus récent d'abord.
     fn faites_json(&mut self) -> Value {

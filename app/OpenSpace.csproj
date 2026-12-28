@@ -20,6 +20,7 @@
     <SatelliteResourceLanguages>fr</SatelliteResourceLanguages>
   </PropertyGroup>
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WPF" />
     <EmbeddedResource Include="icone.ico" LogicalName="icone.ico" />
     <Reference Include="lib\Microsoft.Web.WebView2.Core.dll" />
     <Reference Include="lib\Microsoft.Web.WebView2.WinForms.dll" />

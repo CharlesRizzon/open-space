@@ -11,6 +11,18 @@ test("l'app emporte tous les fichiers de la page, et le moteur fabriqué", () =>
   assert.ok(projet.includes('bin\\fabrique\\**'));
 });
 
+test('« Sans projet » est un choix, même avec un agent du projet précédent sélectionné', () => {
+  const source = fs.readFileSync(path.join(import.meta.dirname, '..', 'lanceur.js'), 'utf8');
+  const choisir = vm.runInNewContext(source.match(/^function projetInitial[\s\S]*?^}/m)[0] + ';projetInitial');
+  const noms = ['Acme', 'Autre'], avant = { dernier: 'Acme' }, sans = { dernier: '', iaSansProjet: 'codex' };
+  assert.equal(choisir('', 'Acme', avant, noms), '', 'note sans projet');
+  assert.equal(choisir(null, 'Acme', sans, noms), '', 'dernier choix explicite');
+  assert.equal(choisir(null, 'Hors projet', avant, noms), '', 'agent sans dossier');
+  assert.equal(choisir('Autre', 'Acme', sans, noms), 'Autre', 'projet choisi explicitement');
+  assert.equal(choisir(null, 'Autre', avant, noms), 'Autre');
+  assert.equal(choisir(null, undefined, { dernier: '', iaSansProjet: null }, noms), 'Acme', 'premier lancement');
+});
+
 test('le jour et la nuit suivent le soleil, été comme hiver', () => {
   const avant = process.env.TZ; process.env.TZ = 'Europe/Paris';
   try {
