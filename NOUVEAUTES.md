@@ -2,6 +2,16 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
+## 1.7.0 · 28 décembre 2026
+
+- **Ce qui dépend de toi est toujours dans « À traiter ».** Un agent qui écrit « J'attends ton retour » ou « Dis-moi quand c'est fait » y passe, avec le son, même sans point d'interrogation. Avant, il restait « En attente » sans te prévenir. « En attente » ne garde que ceux qui attendent un travail, une relecture ou un autre agent.
+- **Une question n'est plus cachée** quand une commande ou un sous-agent de l'agent tourne encore.
+- **Un nouveau mode : Jeu.** Une carte à explorer, la Vallée, où tu diriges un héros. Chaque projet a son château, et chaque agent au travail affronte un monstre dont les cœurs sont les étapes qu'il lui reste. Les étapes finies donnent des pierres, qui font grandir le château. Un « ! » marque un agent qui t'attend. Pour l'essayer : Réglages, « Apparence », « Jeu ». C'est un premier essai.
+- **Des gens au travail dans cinq thèmes.** Dans Taverne, Station, Jardin, Île et Usine, les agents ont un visage et un métier au lieu d'un PC : bois à fendre, coupole à monter, bonsaï, château de sable ou mécanisme quand ils écrivent du code. Souvent, l'ouvrage grandit avec l'avancement. Geek et Office gardent leurs PC.
+- **Taverne retrouve sa pièce d'origine.** Le village vu de face de la 1.6.0 est retiré.
+- **« Lui écrire » est retiré.** Pendant que Codex travaille, sa fenêtre ne propose plus de lui écrire. « Répondre » reste quand il a fini ou attend quelque chose de toi.
+- **Corrections.** Un agent qui te conseille d'attendre avant de fermer l'app n'est plus pris pour un agent en attente. Un agent n'affiche plus « Attend son équipe » jusqu'à 30 minutes après la fin d'un workflow.
+
 ## 1.6.0 · 28 décembre 2026
 
 - **Taverne devient un village du Moyen Âge.** Plus de robots derrière un PC : chaque agent est un villageois, avec un métier selon ce qu'il fait. Il coupe du bois quand il écrit du code, forge quand il lance une commande, copie un livre quand il lit, pêche quand il cherche sur le web. Tu es le roi : quand un agent a besoin de toi, il vient devant ton château avec une bannière jaune. En panne, sa charrette a perdu une roue. Au repos, il est devant la taverne, puis dort dans le foin.
