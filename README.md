@@ -98,7 +98,7 @@ Les règles sont en haut de `moteur/fiche/src/relance.rs`.
 
 « Lire », sur une carte « À traiter », « Plus tard » ou une tâche terminée ouverte d'un clic, montre le dernier message entier de l'agent, mis en forme, avec ta demande au-dessus (un clic la déplie). Lire ne range rien. Les autres boutons de la carte sont en bas de la fenêtre.
 
-- Une question posée avec des choix, ou un plan à valider, s'affiche à la suite du message.
+- Un plan à valider s'affiche à la suite du message. Une question posée avec des choix devient des cartes, à choisir là (voir « Répondre sans ouvrir »).
 - L'adresse d'un lien se lit au survol.
 - Le message est lu dans le journal au moment du clic (`moteur/fiche/src/lire.rs`), et mis en forme par la page (`lire.js`).
 
@@ -118,6 +118,7 @@ Un clic sur un personnage, ou « Suivre » sur une ligne « En cours », montre 
 - **Codex** : si la conversation est ouverte dans son app, la réponse passe par sa file et part en dix secondes environ. Au bout d'une minute et demie sans départ, la carte revient et le dit.
 - **Claude** : si la conversation est ouverte ailleurs, le bouton devient « Copier et ouvrir », à coller avec `Ctrl + V`. Deux programmes dans la même conversation la couperaient en deux. L'app Claude garde ses conversations ouvertes longtemps après leur fin : ce cas est fréquent.
 - **Accords** : si l'agent veut dépasser ses limites, sa carte le demande, avec « Accepter » et « Refuser ». Une demande trop longue pour la carte s'accepte dans la fenêtre, où elle est entière. Un accord ne vaut que pour cette demande.
+- **Cartes de choix** : quand l'agent propose des choix, ses cartes sont dans la fenêtre, avec leurs explications, une question à la fois. Le champ sert à répondre autre chose, ou à préciser. À un agent lancé d'ici, tes choix reviennent directement. Si la question est posée dans une autre app, ils deviennent un message, à coller là-bas. Codex ne propose des choix qu'en mode plan. Un agent Claude en mode « sans demande d'accord » n'en a pas : il écrit ses questions dans son message. Lecture : `moteur/socle/src/questions.rs`.
 - **Limites** : la conversation garde son mode, « plan », lecture seule et « sans limites » compris. Si Codex est en approbation automatique dans son app, son relecteur (`approvalsReviewer`) donne aussi ses accords ici ; sinon, ils passent par toi. Il n'a ni ses serveurs MCP ni ses extensions : pour eux, passe par « Ouvrir ».
 - **Une réponse qui ne part pas** revient sur la carte, avec la raison. Ton texte est toujours dans le champ.
 - **Fermer Open Space arrête l'agent** à qui tu viens de répondre, car il lui transmet tes accords. L'app te prévient avant de se fermer, et sa carte le dit au retour.
@@ -371,7 +372,7 @@ Les fichiers en `.rs` sont ceux du moteur, dans `moteur/`. Les autres sont ceux 
 - `moteur/machine/src/conso.rs`, `mesure.rs` : la part de CPU et de GPU de chaque agent.
 - `moteur/socle/src/attente.rs` : le travail qu'un agent attend après avoir rendu la main.
 - `moteur/socle/src/annonces.rs` : ce que dit un message, et quand le notifier.
-- `moteur/socle/src/cartes.rs`, `moteur/src/boites.rs` : les cartes à boutons de Claude et de Codex.
+- `moteur/socle/src/cartes.rs`, `moteur/src/boites.rs` : les cartes à boutons de Claude et de Codex ; `moteur/socle/src/questions.rs` : leurs choix.
 - `moteur/archives/src/recherche.rs`, `recherche.js` : l'index des conversations et la recherche.
 - `moteur/archives/src/memoire.rs`, `memoire.js` : la vue mémoire, par projet. Lecture seule.
 - `index.html`, `bureau.js`, `dessin.js` : la page et ses dessins.

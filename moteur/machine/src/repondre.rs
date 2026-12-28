@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use socle::annonces::court;
 use socle::js::{self, Lire, debut, longueur, maintenant, milliers, net, nom_de};
 use socle::motif;
+use socle::questions::{self, questions};
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::Path;
@@ -19,7 +20,9 @@ const DELAI: Duration = Duration::from_secs(60);
 const TITRE: usize = 110;
 const DETAIL: usize = 60_000;
 
-struct Accord { cle: i64, t: i64, demande: Demande, rendre: Box<dyn FnOnce(bool) -> Value + Send>, reference: Value }
+struct Accord { cle: i64, t: i64, demande: Demande, rendre: Rendre, reference: Value }
+/// Ce qu'on lui répond : oui ou non, ou tes choix, question par question.
+enum Rendre { Accord(Box<dyn FnOnce(bool) -> Value + Send>), Choix(Vec<Value>, Box<dyn FnOnce(Vec<Vec<String>>) -> Value + Send>) }
 struct Conversation {
     mode: String,
     l: Lien,
@@ -194,20 +197,33 @@ fn lire_codex(methode: &str, p: &Value, objet: &Value) -> Demande {
     let notes = vec![si(!raison.is_empty(), || format!("Raison : {raison}")), si(reseau.vrai(), || format!("Réseau : {}", reseau["host"].texte())), droits];
     pour_lancer(&commande, &nue, complet, notes)
 }
-/// { cle, t, titre, entier, detail si demandé }
+/// { cle, t, titre, entier, questions s'il fait choisir, detail si demandé }
 pub fn accord_de(id: &str, detail: bool) -> Option<Value> {
     let c = verrou(&EN_COURS).get(id).cloned()?;
     let l = verrou(&c.accords);
     let a = l.first()?;
     let mut v = json!({ "cle": a.cle, "t": a.t, "titre": a.demande.titre, "entier": a.demande.entier });
+    if let Rendre::Choix(l, _) = &a.rendre { v["questions"] = json!(l); }
     if detail { v["detail"] = json!(a.demande.detail); }
     Some(v)
 }
 /// La clé est celle que tu as vue : une autre demande a pu prendre sa place.
 pub fn trancher(id: &str, cle: &Value, oui: bool) -> bool {
     let Some(c) = verrou(&EN_COURS).get(id).cloned() else { return false };
-    let a = { let mut l = verrou(&c.accords); if l.first().is_none_or(|a| *cle != a.cle) { return false; } l.remove(0) };
-    c.dire((a.rendre)(oui));
+    let a = { let mut l = verrou(&c.accords); if l.first().is_none_or(|a| *cle != a.cle || !matches!(a.rendre, Rendre::Accord(_))) { return false; } l.remove(0) };
+    if let Rendre::Accord(rendre) = a.rendre { c.dire(rendre(oui)); }
+    true
+}
+/// Tes réponses à ses cartes de choix : `[{ choix, texte }]`, une par question.
+pub fn choisir(id: &str, cle: &Value, reponses: &Value) -> bool {
+    let Some(c) = verrou(&EN_COURS).get(id).cloned() else { return false };
+    let (a, r) = {
+        let mut l = verrou(&c.accords);
+        let Some(Accord { rendre: Rendre::Choix(q, _), .. }) = l.first().filter(|a| *cle == a.cle) else { return false };
+        let Some(r) = questions::reponses(q, reponses) else { return false };
+        (l.remove(0), r)
+    };
+    if let Rendre::Choix(_, rendre) = a.rendre { c.dire(rendre(r)); }
     true
 }
 
@@ -228,7 +244,9 @@ pub struct Envoi<'a> {
 }
 impl Conversation {
     fn dire(&self, v: Value) { if let Some(s) = &*verrou(&self.vers) { let _ = s.send(v); } }
-    fn demander(&self, demande: Demande, reference: Value, rendre: impl FnOnce(bool) -> Value + Send + 'static) { verrou(&self.accords).push(Accord { cle: NUMERO.fetch_add(1, SeqCst) + 1, t: maintenant(), demande, rendre: Box::new(rendre), reference }); }
+    fn garder(&self, demande: Demande, reference: Value, rendre: Rendre) { verrou(&self.accords).push(Accord { cle: NUMERO.fetch_add(1, SeqCst) + 1, t: maintenant(), demande, rendre, reference }); }
+    fn demander(&self, demande: Demande, reference: Value, rendre: impl FnOnce(bool) -> Value + Send + 'static) { self.garder(demande, reference, Rendre::Accord(Box::new(rendre))); }
+    fn faire_choisir(&self, l: Vec<Value>, reference: Value, rendre: impl FnOnce(Vec<Vec<String>>) -> Value + Send + 'static) { self.garder(montrer(ouvrir(&questions::resume(&l, TITRE), String::new())), reference, Rendre::Choix(l, Box::new(rendre))); }
     fn oublier(&self, reference: &Value) { verrou(&self.accords).retain(|a| a.reference != *reference); }
     fn lue(&self) { verrou(&self.l).texte = None; }
     fn rater(&self, pourquoi: &str) { let mut l = verrou(&self.l); l.echec = Some(pas_partie(l.reponse, pourquoi)); }
@@ -263,12 +281,12 @@ impl Conversation {
     }
 }
 fn pas_partie(reponse: bool, pourquoi: &str) -> String { format!("{} : {}", if reponse { "Ta réponse n'est pas partie" } else { "L'agent n'a pas démarré" }, court(pourquoi, 180)) }
-/// Ce que son mode ne permet pas passe par un accord. Il pose ses questions dans son message, où « Répondre » les attend.
+/// Ce que son mode ne permet pas passe par un accord, et ses questions à choix aussi.
 pub fn arguments(e: &Envoi, n: &str) -> Vec<String> {
     if e.equipe != "claude" { return std::iter::once("app-server".into()).chain(sans_outils(e.config, !matches!(e.mode, "auto" | "danger-full-access"))).collect(); }
     let mut r = vec!["-p".to_string(), if e.neuf { "--session-id" } else { "--resume" }.into(), n.into()];
     if e.neuf { r.push(format!("--name={}", e.nom)); }
-    r.extend(["--input-format", "stream-json", "--output-format", "stream-json", "--include-partial-messages", "--verbose", "--permission-mode", e.mode, "--permission-prompts", "host", "--permission-prompt-tool", "stdio", "--disallowedTools", "AskUserQuestion"].map(String::from));
+    r.extend(["--input-format", "stream-json", "--output-format", "stream-json", "--include-partial-messages", "--verbose", "--permission-mode", e.mode, "--permission-prompts", "host", "--permission-prompt-tool", "stdio"].map(String::from));
     r
 }
 pub fn id_neuf(equipe: &str) -> String { format!("{equipe}:{}", uuid::Uuid::new_v4()) }
@@ -342,6 +360,14 @@ fn parler_claude(c: Arc<Conversation>, texte: &str) -> Recu {
             "assistant" => c.lue(),
             "control_request" if m["request"]["subtype"] == "can_use_tool" => {
                 let (r, i) = (m["request_id"].clone(), m["request"].get("input").cloned());
+                let l = if m["request"]["tool_name"] == "AskUserQuestion" { questions(&m["request"]["input"]) } else { vec![] };
+                if let (false, Some(mut i)) = (l.is_empty(), i.clone()) { // ses cartes de choix passent par la même demande : la réponse revient dans ce que reçoit l'outil
+                    let noms: Vec<String> = l.iter().map(|q| q["question"].texte()).collect();
+                    return c.faire_choisir(l, r.clone(), move |choix| {
+                        i["answers"] = noms.into_iter().zip(choix).map(|(q, c)| (q, json!(c.join(", ")))).collect::<serde_json::Map<_, _>>().into();
+                        json!({ "type": "control_response", "response": { "subtype": "success", "request_id": r, "response": { "behavior": "allow", "updatedInput": i } } })
+                    });
+                }
                 c.demander(demande_claude(m["request"]["tool_name"].s(), &m["request"]["input"]), r.clone(), move |oui| {
                     let mut reponse = if oui { json!({ "behavior": "allow" }) } else { json!({ "behavior": "deny", "message": "Refusé par l'utilisateur." }) };
                     if let (true, Some(i)) = (oui, i) { reponse["updatedInput"] = i; }
@@ -456,6 +482,11 @@ fn parler_codex(c: Arc<Conversation>, fil: String, e: &Envoi) -> Recu {
                 }
                 "item/commandExecution/requestApproval" | "item/fileChange/requestApproval" => c.demander(demande_codex(methode, p, objets.get(p["itemId"].s()).unwrap_or(&Value::Null)), id, move |oui| json!({ "id": i, "result": { "decision": if oui { "accept" } else { "decline" } } })),
                 "item/permissions/requestApproval" => { let droits = p["permissions"].clone(); c.demander(demande_codex(methode, p, &Value::Null), id, move |oui| json!({ "id": i, "result": { "permissions": if oui { droits } else { json!({}) }, "scope": "turn" } })) }
+                "item/tool/requestUserInput" if !questions(p).is_empty() && !p["questions"].l().iter().any(|q| q["isSecret"].vrai()) => { // un secret ne se tape pas ici
+                    let l = questions(p);
+                    let ids: Vec<String> = l.iter().map(|q| q["id"].texte()).collect();
+                    c.faire_choisir(l, id, move |choix| json!({ "id": i, "result": { "answers": ids.into_iter().zip(choix).map(|(q, c)| (q, json!({ "answers": c }))).collect::<serde_json::Map<_, _>>() } }));
+                }
                 "mcpServer/elicitation/request" => c.dire(json!({ "id": i, "result": { "action": "decline", "content": null, "_meta": null } })),
                 _ => c.dire(json!({ "id": i, "error": { "code": -32601, "message": "Impossible depuis Open Space." } })),
             }

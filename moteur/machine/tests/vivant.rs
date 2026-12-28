@@ -3,7 +3,7 @@
 use machine::depart::{self, Lien};
 use machine::mesure::en_vie;
 use machine::{quota, repondre};
-use repondre::{Envoi, accord_de, envoyer, trancher};
+use repondre::{Envoi, accord_de, choisir, envoyer, trancher};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -116,7 +116,7 @@ fn moteur_claude() {
     let v = fini(&l);
     assert_eq!((v["etat"].as_str(), v.get("texte"), v.get("echec"), &v["lien"]), (Some("fini"), None, None, &json!("")));
     let r = &recus(&d)[0];
-    assert_eq!(r["args"], json!(["-p", "--resume", "c1", "--input-format", "stream-json", "--output-format", "stream-json", "--include-partial-messages", "--verbose", "--permission-mode", "auto", "--permission-prompts", "host", "--permission-prompt-tool", "stdio", "--disallowedTools", "AskUserQuestion"]));
+    assert_eq!(r["args"], json!(["-p", "--resume", "c1", "--input-format", "stream-json", "--output-format", "stream-json", "--include-partial-messages", "--verbose", "--permission-mode", "auto", "--permission-prompts", "host", "--permission-prompt-tool", "stdio"]));
     for (oui, reponse) in [(true, json!({ "behavior": "allow", "updatedInput": { "command": "npm test" } })), (false, json!({ "behavior": "deny", "message": "Refusé par l'utilisateur." }))] {
         let l = dire(&d, "claude:c1", "lance").unwrap();
         let a = jusque("accord", || accord_de("claude:c1", true));
@@ -126,6 +126,18 @@ fn moteur_claude() {
         fini(&l);
         assert_eq!(recus(&d).last().unwrap()["accord"], json!({ "subtype": "success", "request_id": "r1", "response": reponse }));
     }
+    // ses cartes de choix : rien ne part sans une réponse à chaque question, et « Accepter » n'y répond pas
+    let l = dire(&d, "claude:c1", "choix").unwrap();
+    let a = jusque("choix", || accord_de("claude:c1", false));
+    assert_eq!((&a["titre"], &a["entier"], &a["questions"][0]["choix"][0], &a["questions"][1]["plusieurs"]), (&json!("Quelle couleur ? (et une autre question)"), &json!(false), &json!({ "nom": "Rouge", "detail": "vif" }), &json!(true)));
+    let bon = json!([{ "choix": [], "texte": "Turquoise" }, { "choix": ["Pomme", "Kiwi"], "texte": "" }]);
+    assert!(!trancher("claude:c1", &a["cle"], true) && !trancher("claude:c1", &a["cle"], false));
+    assert!(!choisir("claude:c1", &json!(1), &bon) && !choisir("claude:c1", &a["cle"], &json!([bon[0]])) && !choisir("claude:c1", &a["cle"], &json!([{ "choix": ["Vert"] }, bon[1]])));
+    assert!(choisir("claude:c1", &a["cle"], &bon) && !choisir("claude:c1", &a["cle"], &bon), "une seule fois");
+    fini(&l);
+    let r = recus(&d).pop().unwrap()["accord"].take();
+    assert_eq!((&r["request_id"], &r["response"]["behavior"], &r["response"]["updatedInput"]["answers"]), (&json!("r2"), &json!("allow"), &json!({ "Quelle couleur ?": "Turquoise", "Quels fruits ?": "Pomme, Kiwi" })));
+    assert_eq!(r["response"]["updatedInput"]["questions"][0]["options"][0]["label"], "Rouge", "les questions repartent telles quelles");
     for (texte, echec) in [("panne", "Ta réponse n'est pas partie : Error: quota épuisé"), ("limite", "Ta réponse n'est pas partie : No conversation found")] {
         let v = fini(&dire(&d, "claude:c1", texte).unwrap());
         assert_eq!((v["echec"].as_str(), v["texte"].as_str(), v["etat"].as_str()), (Some(echec), Some(texte), Some("fini")));
@@ -166,6 +178,15 @@ fn moteur_codex() {
     assert_eq!(methodes(&l), ["initialize", "initialized", "thread/resume", "turn/start"]);
     assert_eq!(l[2]["params"], json!({ "threadId": "x1", "sandbox": "read-only", "approvalPolicy": "on-request", "approvalsReviewer": "user", "excludeTurns": true }));
     assert_eq!((&l[4]["id"], &l[4]["erreur"]["code"], &l[5]["resultat"]), (&json!(88), &json!(-32601), &json!({ "decision": "accept" })));
+    std::fs::remove_file(d.join("recu.jsonl")).unwrap();
+    let l = dire(&d, "codex:x1", "choix").unwrap();
+    let a = jusque("choix", || accord_de("codex:x1", false));
+    assert_eq!((&a["titre"], &a["questions"][0]["id"]), (&json!("Quelle couleur ?"), &json!("c")));
+    assert!(choisir("codex:x1", &a["cle"], &json!([{ "choix": ["Rouge"], "texte": "mais foncé" }])));
+    fini(&l);
+    let r = recus(&d);
+    let rendu = |n: i64| r.iter().find(|x| x["id"] == n && x["methode"].is_null()).unwrap();
+    assert_eq!((&rendu(89)["erreur"]["code"], &rendu(90)["resultat"]), (&json!(-32601), &json!({ "answers": { "c": { "answers": ["Rouge", "mais foncé"] } } })), "un secret ne se tape pas ici");
     println!("JUSQU'AU BOUT");
 }
 

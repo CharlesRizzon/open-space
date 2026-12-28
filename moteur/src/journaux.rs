@@ -7,6 +7,7 @@ use socle::annonces::court;
 use socle::attente::{Fond, patiente};
 use socle::cartes;
 use socle::js::{self, Lire};
+use socle::questions::{questions, resume};
 use socle::{antigravity, journal, motif};
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
@@ -69,7 +70,7 @@ pub fn action_claude(nom: &str, i: &Value) -> Action {
         "TaskOutput" => ("cafe", "Attend la fin d'un travail".into()),
         "WebSearch" | "WebFetch" => ("web", "Cherche sur le web".into()),
         "Agent" | "Task" | "Workflow" => ("equipe", court(&format!("Délègue : {}", ou(quoi, "une tâche")))),
-        "AskUserQuestion" => ("attend", "Te pose une question".into()),
+        "AskUserQuestion" => ("attend", resume(&questions(i), 90)),
         "ExitPlanMode" => ("attend", PLAN.into()),
         n if n.ends_with("__start_session") && i["initiation"] == "offer" => ("attend", "Te propose une nouvelle session".into()),
         n if motif!("browser|chrome", "i").test(n) => ("web", "Pilote le navigateur".into()),
@@ -213,7 +214,7 @@ pub struct FinCodex {
     pub action: Action,
     pub debut: i64,
     pub fin: i64,
-    appel: Option<Value>, // la question posée, pas encore rendue
+    appel: Option<(Value, String)>, // la question posée, pas encore rendue
     cartes: Vec<(String, Dit)>, // celles qui ne l'arrêtent pas, encore sans réponse : numéro de l'appel, question
     pub dit: Option<Dit>,
     pub ctx: i64,
@@ -225,7 +226,7 @@ pub struct FinCodex {
     pub mots: Vec<Mot>,
 }
 impl FinCodex {
-    pub fn question(&self) -> bool { self.appel.as_ref().is_some_and(|a| a.vrai()) || !self.cartes.is_empty() }
+    pub fn question(&self) -> Option<&str> { self.appel.as_ref().filter(|a| a.0.vrai()).map(|a| a.1.as_str()).or_else(|| self.carte().map(|c| c.texte.as_str())) }
     pub fn carte(&self) -> Option<&Dit> { self.cartes.last().map(|c| &c.1) }
 }
 impl Journal for FinCodex {
@@ -261,11 +262,9 @@ impl Journal for FinCodex {
                 }
                 "function_call" | "custom_tool_call" => { noter(&mut f.mots, p["name"].s(), &p["call_id"], &p["arguments"], t); match p["name"].s() {
                     n if cartes::sans_attendre(n) => {
-                        let v = js::json(p["arguments"].s().as_bytes()).unwrap_or_default();
-                        let texte = cartes::questions(&v).into_iter().next().map_or(String::new(), |q| q.0);
-                        f.cartes.push((p["call_id"].texte(), Dit { t, texte: if texte.is_empty() { "Te pose une question".into() } else { texte }, panne: false }));
+                        f.cartes.push((p["call_id"].texte(), Dit { t, texte: resume(&questions(&p["arguments"]), 220), panne: false }));
                     }
-                    n if n.contains("request_user_input") => f.appel = Some(p["call_id"].clone()),
+                    n if n.contains("request_user_input") => f.appel = Some((p["call_id"].clone(), resume(&questions(&p["arguments"]), 90))),
                     n if n.contains("spawn_agent") => pose(&mut f, "equipe", "Lance un sous-agent"),
                     n if n.contains("send_message") || n.contains("followup") => pose(&mut f, "equipe", "Parle à son équipe"),
                     "wait" | "sleep" => pose(&mut f, "cafe", "Attend la fin d'une commande"),
@@ -273,7 +272,7 @@ impl Journal for FinCodex {
                     _ => pose(&mut f, "terminal", "Lance des commandes"),
                 } }
                 s if s.ends_with("_call_output") => {
-                    if f.appel.as_ref() == Some(&p["call_id"]) { f.appel = None; }
+                    if f.appel.as_ref().is_some_and(|a| a.0 == p["call_id"]) { f.appel = None; }
                     if !f.cartes.is_empty() && !cartes::acceptee(p) { f.cartes.retain(|c| p["call_id"] != c.0.as_str()); }
                 }
                 s => match it["type"].s() {

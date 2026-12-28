@@ -12,7 +12,7 @@ import { MOTEUR } from './lancer.mjs';
 
 const D = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'open-space-direct-'))), claude = path.join(D, 'claude'), codex = path.join(D, 'codex'), donnees = path.join(D, 'donnees'), projet = path.join(D, 'Clients', 'Acme'), faux = path.join(D, 'faux.mjs'), procs = [];
 for (const d of [path.join(claude, 'sessions'), path.join(claude, 'projects', 'p'), codex, donnees, projet]) fs.mkdirSync(d, { recursive: true });
-// Il parle et tient son journal comme claude -p : il lance une commande, attend le message suivant, puis finit. « accord » en demande un, « panne » se ferme sans lire.
+// Il parle et tient son journal comme claude -p : il lance une commande, attend le message suivant, puis finit. « accord » en demande un, « choix » pose une question, « panne » se ferme sans lire.
 fs.writeFileSync(faux, `import fs from 'node:fs'; import path from 'node:path'; import readline from 'node:readline';
 const [equipe, ...args] = process.argv.slice(2), C = process.env.CLAUDE_CONFIG_DIR, D = path.dirname(C), dire = o => console.log(JSON.stringify(o));
 if (equipe === 'codex') {
@@ -39,11 +39,12 @@ const assistant = (stop_reason, ...content) => { const message = { model: 'claud
 const finir = text => { assistant('end_turn', { type: 'text', text }); dire({ type: 'result', subtype: 'success', result: text }); }, lignes = readline.createInterface({ input: process.stdin }); let n = 0;
 lignes.on('close', () => { fs.rmSync(session, { force: true }); process.exit(0); });
 lignes.on('line', l => { const m = JSON.parse(l);
-  if (m.type === 'control_response') { finir(m.response.response.behavior === 'allow' ? 'Lancé.' : 'Pas lancé.'); return; }
+  if (m.type === 'control_response') { const { behavior, updatedInput } = m.response.response; finir(updatedInput?.answers ? 'Choisi : ' + Object.values(updatedInput.answers) : behavior === 'allow' ? 'Lancé.' : 'Pas lancé.'); return; }
   const t = m.message.content; fs.appendFileSync(path.join(D, 'recu.jsonl'), JSON.stringify({ args, texte: t, cwd: process.cwd() }) + '\\n'); if (t === 'panne') { console.error('Error: quota épuisé'); process.exit(1); }
   ligne({ type: 'user', message: m.message }); if (n++) { finir('Reçu : ' + t); return; }
   fs.writeFileSync(session, JSON.stringify({ pid: process.pid, sessionId: id, cwd: process.cwd(), name: id, status: 'busy', startedAt: Date.now(), entrypoint: 'sdk-cli' }));
   if (t === 'accord') { dire({ type: 'control_request', request_id: 'r1', request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'npm test' } } }); return; }
+  if (t === 'choix') { dire({ type: 'control_request', request_id: 'r2', request: { subtype: 'can_use_tool', tool_name: 'AskUserQuestion', input: { questions: [{ question: 'Quelle couleur ?', options: [{ label: 'Rouge' }, { label: 'Bleu' }] }] } } }); return; }
   if (t === 'refus') {
     assistant('tool_use', { type: 'tool_use', id: 'test', name: 'Bash', input: { command: 'npm test' } });
     ligne({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'test', is_error: true, content: 'Permission for this tool use was denied. This session has no approval surface.' }] } });
@@ -96,6 +97,11 @@ test('ses accords se donnent depuis son fil', { timeout: 60_000 }, async () => {
     const id = await partir({ texte: 'accord' }), f = await jusque('fil?id=' + id, f => f?.accord && f); assert.deepEqual([f.accord.titre, f.accord.detail, f.ecoute], ['Ton accord pour lancer : npm test', 'npm test', false]);
     assert.equal(await geste(id, g, f.accord.cle), 200); assert.equal((await jusque('fil?id=' + id, f => !f.ici && f)).entrees.at(-1).texte, fin);
   }
+});
+
+test('ses questions à choix se répondent depuis son fil', { timeout: 60_000 }, async () => {
+  const id = await partir({ texte: 'choix' }), f = await jusque('fil?id=' + id, f => f?.accord && f); assert.ok(!recus().at(-1).args.includes('AskUserQuestion')); assert.deepEqual([f.accord.titre, f.accord.questions[0].choix.map(c => c.nom)], ['Quelle couleur ?', ['Rouge', 'Bleu']]);
+  assert.equal(await geste(id, 'choisir', { cle: f.accord.cle, reponses: [{ choix: ['Bleu'], texte: '' }] }), 200); assert.equal((await jusque('fil?id=' + id, f => !f.ici && f)).entrees.at(-1).texte, 'Choisi : Bleu');
 });
 
 test('arrêté, il ne dit rien ; en panne, il dit pourquoi et rend le texte', { timeout: 60_000 }, async () => {

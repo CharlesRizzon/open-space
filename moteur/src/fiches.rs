@@ -9,6 +9,7 @@ use machine::repondre;
 use serde_json::{Value, json};
 
 use socle::js::Lire;
+use socle::questions::questions;
 use socle::{antigravity, motif};
 use std::collections::HashMap;
 use std::os::windows::process::CommandExt;
@@ -123,9 +124,16 @@ pub fn bilan_de(id: &str) -> Value {
     b
 }
 pub fn changements_de(id: &str) -> Value { sources(id).and_then(|s| tours_de(id, &s)).map_or(Value::Null, |(tours, racines)| bilan::changements(&tours, &racines)) }
+/// Les boutons que l'app a dessinés sous sa réponse : son journal ne les a pas.
+fn ajouter_boutons(id: &str, r: &mut Value) {
+    if !r["questions"].is_null() { return; }
+    let l = moteur().dernier.agents.iter().find(|a| a.id == id && a.carte.is_some()).and_then(|a| a.choix.as_ref()).map_or(vec![], questions);
+    if !l.is_empty() { r["questions"] = l.into(); }
+}
 /// Le journal de la conversation elle-même, pas ceux de ses sous-agents.
 pub fn lire_de(id: &str) -> Value {
-    let r = sources(id).and_then(|s| lire::derniere_reponse(&s.moi()?.fichier, &s.equipe));
+    let mut r = sources(id).and_then(|s| lire::derniere_reponse(&s.moi()?.fichier, &s.equipe));
+    if let Some(r) = &mut r { ajouter_boutons(id, r); }
     let Some(accord) = repondre::accord_de(id, true) else { return r.unwrap_or_default() };
     crate::suivi::avec(json!({ "demande": "", "texte": "" }), crate::suivi::avec(r.unwrap_or(json!({})), json!({ "accord": accord })))
 }
@@ -140,7 +148,8 @@ pub fn fil_de(id: &str) -> Value {
         let taille = std::fs::metadata(f).ok()?.len();
         let connu = crate::suivi::tenir(&FILS).as_ref().and_then(|m| m.get(f)).filter(|v| v.0 == taille).map(|v| v.1.clone());
         connu.or_else(|| {
-            let r = crate::fil::lire(f, &s.equipe)?;
+            let mut r = crate::fil::lire(f, &s.equipe)?;
+            if let Some(q) = lire::derniere_reponse(f, &s.equipe).and_then(|l| l.get("questions").cloned()) { r["questions"] = q; }
             let mut g = crate::suivi::tenir(&FILS);
             let m = g.get_or_insert_default();
             if m.len() > 20 { m.clear(); }
@@ -159,6 +168,7 @@ pub fn fil_de(id: &str) -> Value {
     if let Some(mode) = repondre::mode(id) { r["mode"] = mode.into(); }
     if let Some(a) = attente { r["attente"] = a.into(); }
     if let Some(a) = repondre::accord_de(id, true) { r["accord"] = a; }
+    if vif.is_none() { ajouter_boutons(id, &mut r); } else if let Some(o) = r.as_object_mut() { o.remove("questions"); } // ici, ses questions passent par un accord
     r
 }
 pub fn medias_de(id: &str) -> Value { sources(id).map_or_else(|| json!({ "medias": [], "total": 0 }), |s| medias::medias(&s.journaux, &s.dossiers)) }

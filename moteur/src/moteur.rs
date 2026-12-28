@@ -32,6 +32,7 @@ pub struct Agent {
     pub debut: i64,
     pub dit: Option<Dit>,
     pub carte: Option<String>, // la question de la carte à boutons que son app te montre
+    pub choix: Option<Value>, // ses boutons, quand son journal ne les a pas
     pub coupe: Option<Coupe>,
     pub journal: Option<String>,
     pub lien: String,
