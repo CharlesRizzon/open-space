@@ -301,6 +301,8 @@ Dans Geek, la pièce vit un peu : les néons ont de brefs faux contacts, la guir
 
 Dans tous les thèmes du mode Fun, il fait jour ou nuit comme dehors : le ciel et le paysage aux fenêtres, la lumière dans la pièce et le fond autour suivent le soleil, à l'heure du PC. `lumiere` (`dessin.js`) calcule sa hauteur pour la date, vue du milieu de la France : la nuit tombe vers 17 h 30 en décembre et vers 22 h 15 en juin. `selon` donne une couleur de nuit, d'aube ou de crépuscule, et de jour. La pièce n'est redessinée que lorsque la lumière change d'un cran (`suivreSoleil`, dans `bureau.js`). Pour voir une heure précise : `?demo&heure=21.5`.
 
+Dans les sept thèmes animés, Open Space réutilise la largeur des textes et la place des bulles d’une image à l’autre. Si une bulle change de taille ou de position, les suivantes se replacent dans l’ordre de priorité. Pour essayer avec 26 agents, ouvre `?demo=charge` et redimensionne la fenêtre.
+
 ## Gros logiciels
 
 Au-dessus du CPU et du GPU, la bulle nomme les gros logiciels que l'agent fait tourner, et ce qu'ils font : « Unreal : build », « Blender : rendu ». Deux au plus, le dernier lancé d'abord, puis « +1 ». Un logiciel ouvert reste affiché même s'il ne consomme rien.

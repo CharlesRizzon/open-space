@@ -63,6 +63,43 @@ test('mise en forme', () => {
 });
 
 const source = f => fs.readFileSync(path.join(import.meta.dirname, '..', f), 'utf8').replaceAll('\r\n', '\n');
+function bulles() {
+  const page = source('bureau.js'), code = page.slice(page.indexOf('const POLICE ='), page.indexOf('function etiquetteIA('));
+  const ctx = { mesures: 0, measureText(s) { this.mesures++; return { width: s.length * 10 }; } };
+  return vm.runInNewContext(code + `\n({ ctx, mesurerLigne, mesurerIA, image(...blocs) {
+    indicePlace = 0;
+    return blocs.map(b => caser({}, b));
+  } })`, { ctx, K: .5, DPR: 1, cv: { width: 400 }, marge: () => 0, bouge: () => false, nomIA: x => x });
+}
+
+test('les bulles remesurent le texte si sa place, sa police ou les données changent', () => {
+  const { ctx, mesurerLigne, mesurerIA } = bulles();
+  const ligne = mesurerLigne('Projet A', 600, 12, 70), agent = { equipe: 'Codex', conso: { cpu: 8 } };
+  assert.equal(ligne.texte, 'Projet…');
+  assert.equal(ligne.largeur, 70);
+  const ia = mesurerIA(agent, 12), avant = ctx.mesures;
+  assert.equal(mesurerLigne('Projet A', 600, 12, 70), ligne);
+  assert.equal(mesurerIA(agent, 12), ia);
+  assert.equal(ctx.mesures, avant);
+  assert.equal(mesurerLigne('Projet A', 600, 12, 80).texte, 'Projet A');
+  assert.notEqual(mesurerLigne('Projet A', 400, 12, 70), ligne);
+  assert.notEqual(mesurerLigne('Projet A', 600, 14, 70), ligne);
+  assert.notEqual(mesurerIA(agent, 14).w, ia.w);
+  assert.notEqual(mesurerIA({ ...agent, conso: { gpu: 62 } }, 12).cle, ia.cle);
+});
+
+test('une bulle déplacée libère sa place et décale les suivantes sans toucher aux précédentes', () => {
+  const { image } = bulles(), a = [[10, 100, 40, 120]], b = [[100, 100, 150, 120]], c = [[220, 100, 250, 120]];
+  const initiale = image(a, b, b), stable = image(a, b, b);
+  assert.notEqual(initiale[2].join(), '0,0');
+  assert.equal(stable[2], initiale[2], 'même calcul réutilisé');
+  const apres = image(a, c, b);
+  assert.equal(apres[0], initiale[0]);
+  assert.equal(apres[2].join(), '0,0');
+  assert.equal(image(b, b)[1].join(), initiale[2].join());
+  assert.equal(image(b)[0].join(), '0,0');
+});
+
 test('un geste refusé se dit, et reste lisible au relevé suivant', async () => {
   const b = source('bureau.js'), bout = r => b.match(r)[0], horloge = { t: 1e6 }, etat = { erreurs: [], agents: [], taches: [{ id: 'a', nom: 'Essai', type: 'fini' }] };
   const defaire = { hidden: true, dataset: {}, querySelector: () => ({}) }, info = { hidden: true, textContent: '' }, reponse = { ok: false };
