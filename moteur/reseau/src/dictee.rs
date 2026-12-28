@@ -444,22 +444,27 @@ mod essais {
         let mut attendus = ["Release", "modele.bin", "pid.txt", "pret.txt", "silence.bin"].map(String::from);
         attendus.sort();
         assert_eq!(noms(t.0.join("dictee")), attendus);
-        // le faux Whisper rend le prompt, la taille du son et ses propres réglages
+        // Whisper est suivi par son programme, jamais par tasklist ou taskkill : à eux deux, ils durent autant que le repos
+        let ouvert = || d.0.etat().ouvert.clone().unwrap();
+        let pid = || fs::read_to_string(t.0.join("dictee").join("pid.txt")).unwrap();
+        let s_arrete = |m: &Moteur| { let debut = Instant::now(); while !m.arrete() && debut.elapsed() < Duration::from_secs(10) { std::thread::sleep(Duration::from_millis(20)); } m.arrete() };
+        // le faux Whisper rend le prompt, la taille du son, ses propres réglages et son numéro
         let r = d.transcrire(&[1; 100], &["PetitRobot".into(), "PetitRobot".into()]).unwrap();
-        assert_eq!(r, "prompt=PetitRobot, Mon Mot, GrandNom. wav=144 vad= options=-m modele.bin -l fr -nt --vad -vm silence.bin --host 127.0.0.1 -t 8 un PetitRobot");
-        let premier = fs::read_to_string(t.0.join("dictee").join("pid.txt")).unwrap();
-        let vit = |pid: &str| lancer(Command::new(systeme("tasklist.exe")).args(["/NH", "/FI", &format!("PID eq {pid}")]), None).unwrap().contains("whisper-server");
-        assert!(vit(&premier));
-        std::thread::sleep(Duration::from_millis(1500));
-        assert!(!vit(&premier), "au repos, il rend la mémoire");
+        let (premier, un) = (ouvert(), pid());
+        assert_eq!(r, format!("prompt=PetitRobot, Mon Mot, GrandNom. wav=144 vad= options=-m modele.bin -l fr -nt --vad -vm silence.bin --host 127.0.0.1 -t 8 pid={un} un PetitRobot"));
+        assert!(!premier.arrete());
+        assert!(s_arrete(&premier), "au repos, il rend la mémoire");
         let ensemble: Vec<_> = (0..3).map(|_| { let d = d.clone(); std::thread::spawn(move || d.transcrire(&[0; 4], &[])) }).collect(); // un seul Whisper pour trois demandes
-        assert!(ensemble.into_iter().all(|f| f.join().unwrap().is_ok()));
-        let second = fs::read_to_string(t.0.join("dictee").join("pid.txt")).unwrap();
-        assert!(second != premier && vit(&second));
-        lancer(Command::new(systeme("taskkill.exe")).args(["/F", "/PID", &second]), None).unwrap(); // une panne : il repart
-        assert!(d.transcrire(&[0; 4], &[]).is_ok());
+        let textes: Vec<_> = ensemble.into_iter().map(|f| f.join().unwrap().unwrap()).collect();
+        let (second, deux) = (ouvert(), pid());
+        assert!(deux != un && textes.iter().all(|r| r.contains(&format!("pid={deux} "))), "{textes:?}");
+        assert!(!second.arrete());
+        second.tuer(); // une panne : il repart
+        assert!(s_arrete(&second));
+        let r = d.transcrire(&[0; 4], &[]).unwrap();
+        assert!(pid() != deux && r.contains(&format!("pid={} ", pid())), "{r}");
+        let dernier = ouvert();
         d.fermer();
-        std::thread::sleep(Duration::from_millis(300));
-        assert!(!vit(&fs::read_to_string(t.0.join("dictee").join("pid.txt")).unwrap()));
+        assert!(s_arrete(&dernier));
     }
 }
