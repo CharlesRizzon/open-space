@@ -13,7 +13,7 @@ function poserReponse(id) { // à l'ouverture de la fenêtre
   reponseA = id; cartes = null; const q = tacheLue(); erreurReponse.textContent = ''; const b = brouillons.get(id); champReponse.value = (b?.t === q?.t ? b?.texte : null) ?? q?.brouillon ?? ''; if (champReponse.value) filEcrire = true; suivreReponse(); if (!zoneReponse.hidden && (q?.type === 'question' || champReponse.value)) champReponse.focus({ preventScroll: true });
 }
 function suivreReponse() { // à chaque relevé : la conversation a pu s'ouvrir ou se fermer ailleurs
-  if (!lecture.open) return; const q = tacheLue(), mode = modeReponse(), copie = mode === 'copie', equipe = reponseA.split(':')[0]; zoneReponse.hidden = !mode || !champVoulu(); if (cartes) suivreCartes(q); if (zoneReponse.hidden) return;
+  if (!lecture.open) return; const q = tacheLue(), mode = modeReponse(), copie = mode === 'copie', equipe = reponseA.split(':')[0]; zoneReponse.hidden = !mode || !champVoulu(); if (cartes) suivreCartes(); if (zoneReponse.hidden) return;
   const vide = cartes ? cartes.questions[cartes.n].choix.length ? 'Autre réponse, ou une précision' : 'Ta réponse' : /^(ici|bientot|apres)$/.test(mode) ? "Écris-lui pendant qu'il travaille" : 'Ta réponse'; if (champReponse.placeholder !== vide) champReponse.placeholder = vide; envoyerReponse.disabled = mode === 'bientot';
   const t = cartes && resteCarte() >= 0 ? 'Suivante' : copie ? `Copier et ${motOuvrir(equipe).replace('Ouvrir', 'ouvrir')}` : 'Envoyer', aide = mode === 'bientot' ? 'Il démarre : tu pourras lui écrire dans un instant.' : mode === 'apres' ? `Il travaille dans ${nomIA(equipe)}. Ton message partira dès qu'il aura fini.` : !copie ? '' : equipe === 'antigravity' ? 'Antigravity ne reçoit pas de texte d\'ici : colle ta réponse avec Ctrl + V.' : equipe === 'codex' && !cartes ? 'Le programme de Codex est introuvable : colle ta réponse dans son app avec Ctrl + V.' : `Cette conversation est ouverte dans ${nomIA(equipe)} : colle ta réponse là-bas avec Ctrl + V.`;
   if (envoyerReponse.textContent !== t) envoyerReponse.textContent = t; if (parId('i-aide').textContent !== aide) parId('i-aide').textContent = aide;
@@ -66,11 +66,11 @@ function montrerCarte(n) {
   champReponse.value = r.texte; erreurReponse.textContent = ''; suivreReponse(); voirCartes();
 }
 const voirCartes = () => { const z = parId('i-cartes'); z.scrollIntoView({ block: z.offsetHeight > lectureCorps.clientHeight ? 'start' : 'nearest' }); }; // trop longues, elles se lisent depuis la question
-function suivreCartes(q) { // à chaque relevé, et après chaque choix : sans rien redessiner, le clavier reste où il est
+function suivreCartes() { // à chaque relevé, et après chaque choix : sans rien redessiner, le clavier reste où il est
   const zone = parId('i-cartes'), { questions, reponses, n } = cartes; if (!zone) return;
   for (const b of zone.querySelectorAll('[data-choix]')) { b.setAttribute('aria-pressed', reponses[n].choix.includes(questions[n].choix[b.dataset.choix].nom)); b.disabled = zoneReponse.hidden; }
   for (const b of zone.querySelectorAll('[data-question]')) b.classList.toggle('faite', faite(reponses[b.dataset.question]));
-  const t = !zoneReponse.hidden ? '' : cartes.cle || !q ? "Cette question n'attend plus de réponse." : 'Réponds là où cette conversation est ouverte.', p = zone.querySelector('.i-ailleurs'); if (p.textContent !== t) p.textContent = t;
+  const t = zoneReponse.hidden ? "Cette question n'attend plus de réponse." : '', p = zone.querySelector('.i-ailleurs'); if (p.textContent !== t) p.textContent = t;
 }
 lectureCorps.addEventListener('click', e => {
   const b = e.target.closest('#i-cartes button'); if (!b || !cartes) return;
