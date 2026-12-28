@@ -34,6 +34,16 @@ Charles autorise en permanence ce qui suit : fais-le sans demander, sauf s'il di
 
 Arrête-toi et explique si un essai échoue, si un conflit demande un choix, ou si des changements non commités du dossier principal bloquent la fusion. Ils sont à un autre agent : ne les commite pas, ne les range pas, ne les efface pas. Jamais de `push --force` sur `main`.
 
+## Ne rien casser chez l'utilisateur
+
+Une mise à jour s'installe toute seule chez tout le monde. Elle n'a pas le droit de faire bugger une fonction ni de la rendre inaccessible.
+
+- Ne retire, ne cache et ne déplace aucune fonction sans l'accord explicite de Charles. Note le retrait dans `NOUVEAUTES.md`.
+- Une nouvelle fonction arrive avec un essai qui échoue si elle casse. Une nouvelle vue, fenêtre, rubrique ou un nouveau thème s'ajoute à `tests/navigateur.test.mjs`. Une correction arrive avec l'essai du bug.
+- Les réglages et tâches écrits par les versions d'avant se lisent toujours. Un nouveau champ a une valeur par défaut.
+- N'affaiblis et ne retire pas un essai pour faire passer un changement. S'il gêne, dis-le à Charles.
+- On ne publie que par `app/publier.mjs`, sans contourner un échec. Une mauvaise version se retire tout de suite : voir « Publier une version ».
+
 ## Quand tu changes quelque chose
 
 - Noms, commentaires et textes en français. Ce que lit l'utilisateur reste court, sans jargon.

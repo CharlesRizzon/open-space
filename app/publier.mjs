@@ -1,6 +1,7 @@
 // Publie une version : « node app/publier.mjs » fabrique et vérifie tout sans rien envoyer, « node app/publier.mjs --publier » l'envoie ensuite sur GitHub.
 // Part du dernier commit, dans un dossier à part : ce qui n'est pas commité n'est pas publié. Le numéro et les notes viennent de NOUVEAUTES.md.
 import { execFileSync, spawn } from 'node:child_process'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
+import { essayerPassage } from './passage.mjs';
 process.env.PATH += ';' + path.join(process.env.CARGO_HOME || path.join(os.homedir(), '.cargo'), 'bin'); // Rust n'y est pas toujours
 const racine = path.join(import.meta.dirname, '..'), envoyer = process.argv.includes('--publier'), dire = t => console.log('\n' + t), arreter = t => { console.error('\nARRÊT : ' + t); process.exit(1); };
 const lire = (...a) => execFileSync(a[0], a.slice(1), { cwd: racine, encoding: 'utf8' }).trim(), faire = (cwd, ...a) => execFileSync(a[0], a.slice(1), { cwd, stdio: 'inherit' });
@@ -30,6 +31,10 @@ try {
   const u = x => fetch(`http://localhost:${port}${x}`), page = await (await u('/')).text(); for (const [, f] of page.matchAll(/(?:src|href)="(\/[^"]+)"/g)) { const r = await u(f); if (!r.ok) throw new Error(`${f} manque dans l'app (${r.status})`); }
   if ((await (await u('/api/nouveautes')).json()).version !== note.version) throw new Error('les notes manquent dans l\'app'); moteur.kill(); moteur = null;
   fs.mkdirSync(path.dirname(zip), { recursive: true }); fs.rmSync(zip, { force: true }); faire(source, path.join(process.env.SystemRoot, 'System32', 'tar.exe'), '-a', '-cf', zip, 'Open Space');
+  // La mise à jour telle que chacun la vivra, depuis la version que GitHub donne aujourd'hui. Sans elle, rien ne part.
+  const derniere = lire('gh', 'release', 'view', '--json', 'tagName', '--jq', '.tagName'); dire(`Essai de la mise à jour depuis ${derniere} : des fenêtres vont s'ouvrir, laisse-les faire`);
+  const avant = path.join(tmp, 'avant'); lire('gh', 'release', 'download', derniere, '--pattern', 'Open-Space.zip', '--dir', avant); lire(path.join(process.env.SystemRoot, 'System32', 'tar.exe'), '-xf', path.join(avant, 'Open-Space.zip'), '-C', avant);
+  await essayerPassage(path.join(avant, 'Open Space'), zip);
   dire(`Prête : ${zip} (${Math.round(fs.statSync(zip).size / 1e6)} Mo)`);
   if (envoyer) { const notes = path.join(tmp, 'notes.md'); fs.writeFileSync(notes, note.texte); faire(racine, 'gh', 'release', 'create', etiquette, zip, '--target', commit, '--title', `Open Space ${note.version}`, '--notes-file', notes); dire('Publiée. Les apps ouvertes la prendront dans les quatre heures.'); }
   else dire('Rien n\'a été envoyé. « node app/publier.mjs --publier » la publie.');

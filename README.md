@@ -19,7 +19,7 @@ Télécharger `Open-Space.zip` sur la [page des versions](https://github.com/Cha
 
 L'app regarde la dernière version publiée sur GitHub 30 secondes après son ouverture, puis toutes les quatre heures. Une nouvelle version est téléchargée en silence et vérifiée avec l'empreinte donnée par GitHub (`moteur/reseau/src/maj.rs`). « Mettre à jour » apparaît alors dans la barre du haut : il montre les nouveautés et redémarre l'app. Sinon, la version se pose à la prochaine ouverture. Ensuite, une fenêtre dit ce qui a changé. Tout se retrouve dans Réglages, « Aide ».
 
-- La nouvelle version se pose elle-même (`MiseAJour`, dans `app/Programme.cs`). Si un fichier refuse, l'ancienne revient entière et l'app ne réessaie que sur un clic.
+- La nouvelle version se pose elle-même (`MiseAJour`, dans `app/Programme.cs`). Si un fichier refuse, ou si la nouvelle s'arrête avant d'avoir affiché sa page ou ne l'affiche pas en une minute, l'ancienne revient entière, seule, et l'app ne réessaie que sur un clic.
 - Les réglages et les autres fichiers du dossier ne sont pas touchés. Un nouveau dessin d'icône n'arrive sur le raccourci du Bureau qu'avec `installer.ps1`.
 - Rien n'est envoyé, à part la demande à GitHub. Pour tes projets, voir « État de Git ». Une copie d'essai (`BUREAU_DONNEES`) ne se met pas à jour, sauf avec un faux GitHub dans `BUREAU_MAJ`.
 
@@ -27,7 +27,11 @@ L'app regarde la dernière version publiée sur GitHub 30 secondes après son ou
 
 1. Ajouter la version en haut de `NOUVEAUTES.md` : `## 1.1.0 · 3 janvier 2027`, puis ce qui change, écrit pour ceux qui s'en servent. C'est le seul endroit où le numéro s'écrit : l'app et la page GitHub le lisent là.
 2. Commiter sur `main` et envoyer.
-3. `node app/publier.mjs` lance les essais, fabrique l'app depuis ce commit et vérifie qu'elle démarre, sans rien envoyer. Compter cinq à dix minutes. Avec `--publier`, il l'envoie ensuite sur GitHub, avec les notes. Il faut `gh` connecté.
+3. `node app/publier.mjs` lance les essais, fabrique l'app depuis ce commit, vérifie qu'elle démarre, puis essaie la vraie mise à jour, sans rien envoyer. Compter cinq à dix minutes. Au premier échec, rien ne part. Avec `--publier`, il l'envoie ensuite sur GitHub, avec les notes. Il faut `gh` connecté.
+
+L'essai de la mise à jour (`app/passage.mjs`) part de la dernière version publiée. Elle télécharge la nouvelle, la pose sur un clic, et la nouvelle doit s'ouvrir avec les mêmes réglages et les mêmes tâches gardées. Il recommence avec une version en panne : l'ancienne doit revenir. Des fenêtres d'essai s'ouvrent, sans toucher à ton app ni à tes réglages.
+
+Une version publiée pose problème : `gh release edit v1.8.0 --prerelease`. GitHub redonne alors la précédente. Ceux qui n'ont pas encore la mauvaise ne la reçoivent plus, et une app ouverte qui l'avait seulement téléchargée l'oublie à sa prochaine vérification. Ceux qui l'ont déjà la gardent jusqu'à la suivante : publie vite une correction, avec un numéro plus haut.
 
 La 1.0.0 n'accepte une version que si elle contient `moteur/node.exe` et `moteur/serveur.mjs`. `app/moteur.mjs` les y met donc, vides. Les retirer couperait les mises à jour de ceux qui l'ont encore.
 
@@ -166,6 +170,8 @@ Les délais sont en haut de la partie « Annonces » d'`moteur/socle/src/annonce
 Les règles : `cargo test --workspace`, dans `moteur/`.
 
 Le vrai moteur et la page : `cargo build --release` dans `moteur/`, puis `node --test tests/` à la racine. Le moteur tourne sur de faux journaux, dans un dossier jetable, premier lancement et projets ajoutés compris. Compter deux minutes.
+
+`tests/navigateur.test.mjs` ouvre la vraie page dans Edge, sans fenêtre : chaque thème s'affiche, et chaque vue, rubrique et fenêtre principale s'ouvre à la souris. Une erreur dans la page, un fichier absent ou un bouton recouvert le fait échouer.
 ## Ouvrir une conversation
 
 Dans la pièce, un double-clic sur un personnage ouvre sa conversation. Un clic montre sa tâche, le met en haut de la liste, avec ses boutons, et ouvre la barre si elle est cachée (`actions.js`). Un clic à côté le remet à sa place. Un sous-agent mène à la conversation de son chef.

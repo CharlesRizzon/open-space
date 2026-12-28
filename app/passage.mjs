@@ -1,0 +1,52 @@
+// Essaie la mise à jour comme chez toi, avec les vraies apps, avant de publier : l'ancienne télécharge la nouvelle, la pose sur ton clic, et la nouvelle s'ouvre avec tes réglages.
+// Puis avec une nouvelle version en panne : l'ancienne doit revenir seule. Appelé par publier.mjs ; à la main : node app/passage.mjs <dossier de l'ancienne> <zip de la nouvelle>.
+// Deux fenêtres d'essai s'ouvrent. Tout reste dans un dossier jetable : ni tes réglages ni ton app installée ne sont touchés.
+import assert from 'node:assert/strict'; import crypto from 'node:crypto'; import fs from 'node:fs'; import http from 'node:http'; import os from 'node:os'; import path from 'node:path'; import { execFileSync, spawn } from 'node:child_process';
+import { attendre, rejoindre } from '../tests/navigateur.mjs';
+const tar = path.join(process.env.SystemRoot, 'System32', 'tar.exe'), versionDe = app => fs.readFileSync(path.join(app, 'moteur', 'NOUVEAUTES.md'), 'utf8').match(/^## (\d+\.\d+\.\d+)/m)[1];
+const fichiers = d => fs.readdirSync(d, { recursive: true, withFileTypes: true }).filter(f => f.isFile()).map(f => path.relative(d, path.join(f.parentPath, f.name))).sort();
+const empreinte = f => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
+
+export async function essayerPassage(ancienne, zip, dire = console.log) {
+  const D = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'open-space-passage-')));
+  try {
+    execFileSync(tar, ['-xf', zip, '-C', D]); const neuve = path.join(D, 'Open Space');
+    await passer(path.join(D, 'bonne'), ancienne, neuve, zip, true); dire(`${versionDe(ancienne)} devient ${versionDe(neuve)}, réglages gardés`);
+    const casse = path.join(D, 'casse'), app = path.join(casse, 'Open Space'); fs.cpSync(neuve, app, { recursive: true }); fs.copyFileSync(path.join(process.env.SystemRoot, 'System32', 'where.exe'), path.join(app, 'moteur', 'moteur.exe')); // un moteur qui s'arrête aussitôt
+    execFileSync(tar, ['-a', '-cf', path.join(casse, 'casse.zip'), 'Open Space'], { cwd: casse });
+    await passer(path.join(D, 'mauvaise'), ancienne, app, path.join(casse, 'casse.zip'), false); dire(`une version en panne laisse sa place à la ${versionDe(ancienne)}`);
+  } finally { arreter(D); fs.rmSync(D, { recursive: true, force: true, maxRetries: 20, retryDelay: 300 }); }
+}
+
+// Les programmes lancés depuis ce dossier, et eux seuls. « doucement » demande à la fenêtre de se fermer, comme la croix.
+const programmes = d => JSON.parse(execFileSync('powershell.exe', ['-NoProfile', '-Command', "ConvertTo-Json @(Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($env:ESSAI, 'OrdinalIgnoreCase') } | ForEach-Object { @{ id = $_.Id; nom = $_.Path } })"], { env: { ...process.env, ESSAI: d + path.sep }, encoding: 'utf8' }) || '[]');
+function arreter(d, doucement) { for (const p of programmes(d)) if (!doucement || p.nom.endsWith('Open Space.exe')) try { execFileSync('taskkill.exe', ['/PID', String(p.id), ...(doucement ? [] : ['/T', '/F'])], { stdio: 'ignore' }); } catch { /* déjà fermé */ } }
+
+async function passer(D, ancienne, neuve, zip, bonne) {
+  const app = path.join(D, 'app'), donnees = path.join(D, 'donnees'), vue = path.join(donnees, 'WebView2', 'EBWebView'), [avant, apres] = [versionDe(ancienne), versionDe(neuve)], corps = fs.readFileSync(zip);
+  fs.cpSync(ancienne, app, { recursive: true }); const origine = new Map(fichiers(app).map(f => [f, empreinte(path.join(app, f))]));
+  const site = http.createServer((q, r) => q.url === '/api' ? r.end(JSON.stringify({ tag_name: 'v' + apres, body: 'Essai', assets: [{ name: 'Open-Space.zip', size: corps.length, digest: 'sha256:' + empreinte(zip), browser_download_url: `http://127.0.0.1:${site.address().port}/zip` }] })) : r.end(corps));
+  await new Promise(r => site.listen(0, '127.0.0.1', r));
+  const env = { ...process.env, BUREAU_DONNEES: donnees, BUREAU_MAJ: `http://127.0.0.1:${site.address().port}/api`, CLAUDE_CONFIG_DIR: path.join(D, 'claude'), CODEX_HOME: path.join(D, 'codex'), BUREAU_ANTIGRAVITY: path.join(D, 'antigravity'), WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=0' }; delete env.BUREAU_MOTEUR;
+  const etat = p => p.evaluer("fetch('/api/agents').then(r => r.json())"), geste = (p, g, valeur) => p.evaluer(`fetch('/api/tache', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: '', geste: ${JSON.stringify(g)}, valeur: ${JSON.stringify(valeur)} }) }).then(r => r.status)`);
+  const joindre = async quoi => { const p = await rejoindre(vue, 60_000); await p.voir("document.readyState === 'complete' && location.hostname === 'localhost' && !!document.getElementById('info')?.hidden && document.documentElement.dataset.theme", quoi, 30_000); return p; };
+  const gardes = r => ({ theme: r.theme, notif: r.notif, son: r.son, chat: r.chat, accueil: r.accueil, file: r.file.map(x => x.texte) });
+  try {
+    spawn(path.join(app, 'Open Space.exe'), [], { cwd: app, env, stdio: 'ignore' }); let p = await joindre(`la ${avant} s'ouvre`);
+    await p.cliquer('#b-x');
+    for (const [g, v] of [['theme', 'station'], ['son', 'harpe'], ['chat', 'noir'], ['noter', { texte: 'une tâche gardée', projet: '', equipe: 'claude' }], ['majVerifier']]) assert.equal(await geste(p, g, v), 200, g);
+    await attendre(async () => (await etat(p)).maj.etat === 'prete', `la ${avant} télécharge la ${apres}`, 90_000); const choix = gardes(await etat(p)); assert.deepEqual([choix.theme, choix.son, choix.file], ['station', 'harpe', ['une tâche gardée']]);
+    await p.cliquer('#maj'); await p.voir("document.getElementById('nouveautes').open", 'les nouveautés');
+    await p.cliquer('#n-redemarrer');
+    await attendre(() => fs.existsSync(path.join(donnees, 'maj', bonne ? 'prete.txt' : 'echec.txt')) !== bonne, `la ${apres} ${bonne ? 'se pose' : 'est refusée'}`, 120_000);
+    p = await joindre(`la ${bonne ? apres : avant} s'ouvre après la mise à jour`); const r = await etat(p);
+    assert.deepEqual([r.maj.version, r.maj.etat], bonne ? [apres, ''] : [avant, 'echec']); assert.deepEqual(gardes(r), choix, 'les réglages et les tâches gardées'); p.sain("la page après la mise à jour");
+    await attendre(() => !fs.existsSync(path.join(app, '.maj')), "l'ancienne version est rangée", 30_000);
+    if (bonne) for (const f of fichiers(neuve)) assert.equal(empreinte(path.join(app, f)), empreinte(path.join(neuve, f)), f); else assert.deepEqual(new Map(fichiers(app).map(f => [f, empreinte(path.join(app, f))])), origine, "l'ancienne version revient entière");
+    p.quitter(); arreter(D, true); await attendre(() => !programmes(D).length, "l'app se ferme", 20_000);
+  } catch (e) { // où elle en était, pour comprendre sans tout relancer
+    const voir = d => { try { return fs.readdirSync(d).join(', '); } catch { return 'absent'; } }; e.message += `\nmaj : ${voir(path.join(donnees, 'maj'))}\n.maj : ${voir(path.join(app, '.maj'))}\nouverts : ${programmes(D).map(p => path.relative(D, p.nom)).join(', ')}`; throw e;
+  } finally { arreter(D); site.close(); site.closeAllConnections(); }
+}
+
+if (process.argv[1] === import.meta.filename) await essayerPassage(path.resolve(process.argv[2]), path.resolve(process.argv[3]));
