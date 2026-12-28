@@ -113,7 +113,7 @@ impl Moteur {
     fn lancer(&mut self, v: &Value) -> bool {
         let Some(n) = travail::propre(v) else { return false };
         let p = self.destination(&n.projet, v);
-        if !n.projet.is_empty() && p.is_none() { return false; } // projet disparu : on ne lance pas ailleurs sans le dire
+        if !n.projet.is_empty() && !p.as_ref().is_some_and(|p| Path::new(&p.dossier).is_dir()) { return false; } // projet disparu : on ne lance pas ailleurs sans le dire
         self.choisir(&n);
         let numero = p.as_ref().filter(|_| n.equipe == "antigravity").and_then(|p| numero_antigravity(p, &antigravity::projets())).unwrap_or_default();
         self.ouvrir_lien(&travail::lien_neuf(Neuf { equipe: &n.equipe, dossier: p.as_ref().map_or("", |p| &p.dossier), texte: &n.texte, numero: &numero }));
@@ -168,7 +168,7 @@ impl Moteur {
         self.dernier.agents = agents;
         r
     }
-    fn repondre(&mut self, id: &str, v: &Value) -> bool {
+    pub(crate) fn repondre(&mut self, id: &str, v: &Value) -> bool {
         let (id, texte) = (&repondre::vrai_id(id), v.texte());
         let texte = js::net(&texte);
         if texte.is_empty() || js::longueur(texte) > 13000 { return false; }
@@ -227,7 +227,7 @@ impl Moteur {
         if ok { self.s().ecrire(); }
         ok
     }
-    /// geste : ceux d'organiser ; ouvrir, vu, tard (valeur : l'heure du rappel, ou rien), annuler ; absent, envoyé par l'app ; fraiche, relais, neuve, sansRelais ; ou notif et panneau, pour couper ou remettre les notifications et la barre de droite.
+    /// geste : ceux d'organiser ; ouvrir, vu, tard (valeur : l'heure du rappel, ou rien), annuler ; absent, envoyé par l'app ; relais, relaisDirect, neuve, sansRelais ; ou notif et panneau, pour couper ou remettre les notifications et la barre de droite.
     /// app : le geste vient de l'app, pas de la page.
     pub fn traiter(&mut self, demande: &Value, now: i64, app: bool) -> bool {
         let (cle, geste, valeur) = (&demande["id"], demande["geste"].s(), &demande["valeur"]);
@@ -283,7 +283,8 @@ impl Moteur {
             "choisir" => !app && repondre::choisir(id, &valeur["cle"], &valeur["reponses"]),
             "accepter" | "refuser" => !app && repondre::trancher(id, valeur, geste == "accepter"),
             "relancerEssai" => !app && self.relancer_essai(id, &valeur.texte()),
-            "fraiche" | "relais" | "neuve" | "sansRelais" => self.relayer(id, geste, now),
+            "relaisDirect" if !app => self.relayer(id, geste, valeur, now),
+            "relais" | "neuve" | "sansRelais" => self.relayer(id, geste, valeur, now),
             "ouvrir" | "vu" | "tard" | "annuler" => self.ranger(id, geste, valeur, now),
             _ => false,
         }

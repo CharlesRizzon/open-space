@@ -52,7 +52,7 @@ static class Identite
     }
 }
 
-sealed class Fenetre : Form
+sealed partial class Fenetre : Form
 {
     static readonly Color Fond = Color.FromArgb(7, 6, 15);
     internal static readonly string Donnees = Environment.GetEnvironmentVariable("BUREAU_DONNEES") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LeBureau"); // ancien nom de l'app, gardé pour ne pas perdre les réglages
@@ -368,6 +368,11 @@ sealed class Fenetre : Form
             return;
         }
         if (!Regex.IsMatch(lien, @"^(claude://claude\.ai/epitaxy/local_[\w-]+|claude://resume\?session=[0-9a-f-]{36}|codex://threads/[0-9a-fA-F-]{36}|claude://code/new(\?(q|folder)=[\w%.~!'()*-]+(&folder=[\w%.~!'()*-]+)?)?|codex://threads/new(\?(prompt|path)=[\w%.~!'()*-]+(&path=[\w%.~!'()*-]+)?)?|antigravity://focus|antigravity://open(\?(prompt|project)=[\w%.~!'()*-]+(&project=[\w-]+)?)?)$")) return;
+        if (lien == "codex://threads/new" || lien == "claude://code/new" || lien.StartsWith("claude://code/new?q=") && !lien.Contains("&folder="))
+        {
+            _ = SansProjet(lien);
+            return;
+        }
         try { Process.Start(new ProcessStartInfo(lien) { UseShellExecute = true })?.Dispose(); } catch { Montrer(); }
     }
 

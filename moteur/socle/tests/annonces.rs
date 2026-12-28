@@ -42,9 +42,18 @@ fn sans_boutons_il_peut_quand_meme_attendre_quelque_chose() {
     assert_eq!(extrait("Fait.\n\nJe publie ?", false, Some("Je publie ?")).attente, None, "sa carte le dit déjà");
 }
 #[test]
+fn celui_qui_attend_la_tache_d_un_autre_n_a_pas_fini() {
+    for x in [
+        "Avant de fusionner dans `main`, mieux vaut attendre que l'autre agent ait commité ses modifications dans le dossier principal. Il restera ensuite deux étapes.",
+        "Le plus simple est d'attendre qu'elle ait terminé, puis de tout installer.", "Mieux vaut attendre la fin de ce travail pour réinstaller l'app.", "Il faudra la réinstaller une fois ce travail terminé.",
+        "Une fois l'autre session finie, il faudra refabriquer l'app.", "Je relis son résultat dès qu'elle a fini.", "Je reprends quand la session a fini ses essais.", "Il vaut mieux le faire quand l'autre session aura terminé.", "I'll merge once the other agent is done.",
+    ] { let a = extrait(&format!("C'est commité.\n\n{x}"), false, None).attente; assert!(a.as_deref().is_some_and(|a| !relecture(a)), "{x} : {a:?}"); }
+    for x in ["Quand l'agent a fini, sa bulle dit « C'est fait ».", "Une fois la tâche terminée, l'agent part.", "Une fois ces sessions terminées, j'ai fusionné.", "Tout est poussé, je ne serai pas prévenu quand elle aura fini.", "Quand la 1.2.0 sera publiée, elle se mettra à jour seule.", "Les fichiers des autres agents sont intacts."] { assert_eq!(extrait(&format!("C'est corrigé.\n\n{x}"), false, None).attente, None, "{x}"); }
+}
+#[test]
 fn une_relecture_n_est_pas_une_autre_attente() {
     for x in ["PR : en attente de relecture.", "J'attends la relecture de l'autre conversation avant de publier.", "J'attends ta review.", "La PR attend.", "Il reste ton essai.", "À toi de tester.", "Dis-moi si la vitesse te convient.", "Tu veux tester ?", "Peux-tu relire la PR ?", "I'm waiting for your review."] { assert!(relecture(x), "{x}"); }
-    for x in ["Je publie ?", "Je lance la relecture ?", "Veux-tu que j'envoie la branche et que je la fusionne dans main ?", "J’attends ton accord avant de supprimer.", "J'attends la réponse de l'autre session.", "La PR attend ton feu vert.", "Il me manque ton accord pour lancer la review.", "À toi de choisir.", "Regarde si elle attend encore ton choix.", "Dis-le-moi à ce moment-là : je réglerai les conflits."] { assert!(!relecture(x), "{x}"); }
+    for x in ["Je publie ?", "Je lance la relecture ?", "Veux-tu que j'envoie la branche et que je la fusionne dans main ?", "J’attends ton accord avant de supprimer.", "J'attends la réponse de l'autre session.", "J'attends le test de l'autre session.", "La PR attend ton feu vert.", "Il me manque ton accord pour lancer la review.", "À toi de choisir.", "Regarde si elle attend encore ton choix.", "Dis-le-moi à ce moment-là : je réglerai les conflits."] { assert!(!relecture(x), "{x}"); }
 }
 #[test]
 fn une_reponse_qui_finit_par_une_question_attend_les_boutons_de_l_app() {

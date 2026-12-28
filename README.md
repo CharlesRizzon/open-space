@@ -41,7 +41,7 @@ Pour une nouvelle tâche de Claude ou de Codex, le moteur compare le dépôt du 
 
 « À traiter », la pastille et « Rien ne t'attend » tiennent compte des questions, des cartes à boutons, des accords, des pannes et des vérifications bloquées. Les autres tâches vont dans « Terminé » ou « En attente », et disparaissent au bout d’un jour. Un message qui finit par une question compte, même sans boutons, chez tous les agents (`question_finale`, dans `moteur/socle/src/annonces.rs`). Une question posée plus haut, ou citée entre guillemets, ne compte pas.
 
-« En attente » est entre les deux : l'agent s'est arrêté sans finir par une question, mais la fin de son message dit qu'il attend ton retour, une relecture ou une autre conversation (`ATTENTE`, dans `moteur/socle/src/annonces.rs`). S'il attend une relecture ou ton essai (`RELECTURE`, au même endroit), même demandé par une question comme « Tu veux tester ? », il va en zone AFK, où sa bulle dit « À relire ». S'il attend autre chose, il reste à son poste avec un café. Il ne sonne pas et n'est pas compté dans « À traiter ». Le statut suit son dernier message : il change dès que l'agent reprend, et « Ouvrir » ne le retire pas.
+« En attente » est entre les deux : l'agent s'est arrêté sans finir par une question, mais la fin de son message dit qu'il attend ton retour, une relecture ou une autre conversation (`ATTENTE`, dans `moteur/socle/src/annonces.rs`), ou qu'un autre agent ait fini sa tâche (`AUTRE`, au même endroit : « mieux vaut attendre que l'autre agent ait commité »). S'il attend une relecture ou ton essai (`RELECTURE`, au même endroit), même demandé par une question comme « Tu veux tester ? », il va en zone AFK, où sa bulle dit « À relire ». S'il attend autre chose, il reste à son poste avec un café. Il ne sonne pas et n'est pas compté dans « À traiter ». Le statut suit son dernier message : il change dès que l'agent reprend, et « Ouvrir » ne le retire pas.
 
 Les cartes reconnues (`moteur/socle/src/cartes.rs`) :
 
@@ -211,14 +211,12 @@ La limite est celle du résumé automatique : 367 000 tokens pour Claude, celle 
 
 Une tâche finie n'affiche rien de tout cela : il n'y a rien à renouveler. Si tu relances la conversation, le conseil revient.
 
-Quand l'agent s'arrête en attendant quelque chose de toi, sous-agents compris, un clic sur cette ligne montre deux boutons. Un relais commencé reste déplié. La notification le rappelle aussi.
+Quand l’agent et ses sous-agents se sont arrêtés et qu’une réponse est attendue, **Passer le relais** apparaît directement sur la carte, au-dessus des actions habituelles. En mode Sérieux, il se trouve dans le détail de la conversation.
 
-« Conversation neuve » en ouvre une vide dans le même dossier, pour un nouveau sujet.
+- Si Codex peut recevoir une réponse d’ici, sa fenêtre s’ouvre avec la demande de résumé préremplie. Tu peux la modifier avant de cliquer sur « Demander le résumé ». Fermer la fenêtre sans envoyer préserve ton brouillon ordinaire.
+- Pour Claude ou si Codex ne reçoit pas de réponse d’ici, la demande est copiée. Colle-la dans la conversation avec Ctrl + V et envoie-la. Open Space ouvre cette conversation quand il dispose de son lien.
 
-« Passer le relais » garde le même sujet, en deux gestes :
-
-1. « Passer le relais » copie une demande de résumé et ouvre l'ancienne conversation, où la coller et l'envoyer.
-2. Open Space lit le résumé dans la réponse et prévient. « Continuer dans une neuve » ouvre une conversation dans le même dossier, déjà remplie avec lui. L'app Claude demande de confirmer le dossier.
+Dès qu’il reconnaît le résumé, Open Space ouvre une nouvelle conversation dans le même dossier avec le résumé prêt à relire et à envoyer. Claude peut demander de confirmer le dossier. « Annuler » arrête la reprise automatique, sans interrompre le travail de l’agent. Si tu as relancé Open Space entre-temps, clique sur « Reprendre avec le résumé » quand il est prêt.
 
 Le résumé est reconnu à sa première phrase, « Relais d'une conversation précédente » (`resume_de`, dans `moteur/machine/src/travail.rs`). La demande est dans `DEMANDE` (`bureau.js`) : les deux vont ensemble.
 
@@ -227,6 +225,12 @@ Ces liens n'envoient rien. Liens utilisés : `claude://code/new?q=…&folder=…
 ## Nouvelle tâche et file d'attente
 
 « Nouvelle tâche », en bas à droite même quand la barre est cachée, ou `Ctrl + Alt + N` depuis n'importe quelle app, demande deux choses : le projet, et l'IA avec qui travailler. « Ouvrir dans… », ou Entrée, ouvre une conversation vide dans son app, dans ce projet : la demande s'écrit là-bas. « Garder pour plus tard », ou `Ctrl + Entrée`, la met dans « À lancer ». La première de chaque projet passe à « Projet libre » quand plus aucun agent n'y travaille, et la notification de fin la rappelle. « À lancer » vient après « En cours » : une carte pour les tâches prêtes, une ligne pour les autres, qui se déplie d'un clic.
+
+**Sans projet** reste sélectionné à la prochaine ouverture, même si un agent du projet précédent est encore sélectionné. Une tâche gardée sans projet reste sans dossier quand tu l'ouvres depuis « À lancer ». Tu peux ensuite choisir un projet en cliquant sur sa pastille.
+
+Dans l'app Windows, Open Space choisit « Partir de zéro » dans le menu du dossier de la nouvelle session Claude et vérifie le résultat. Si la fenêtre ou le menu n’est pas reconnu, un message indique le choix à faire.
+
+Dans l'app Windows, une nouvelle tâche vide sans projet utilise la commande de conversation indépendante de Codex (`Ctrl + Alt + O`). Le lien ordinaire peut reprendre le dernier dossier. Si Open Space ne reconnaît pas la fenêtre de Codex au premier plan, il t'indique le raccourci à utiliser. Depuis un navigateur, fais ce raccourci toi-même dans Codex.
 
 ### Les tâches gardées avant la 1.4.3
 

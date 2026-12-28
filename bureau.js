@@ -265,7 +265,7 @@ function aLeurPoste(agents, taches) {
   agents = agents.filter(a => !a.provisoire);
   const demandes = new Map(taches.filter(q => q.type === 'question' && !q.geste).map(q => [q.id, q])), appel = q => ({ etat: 'attend', genre: 'attend', signal: q.coupe ? 'coupe' : q.panne ? 'panne' : q.accord ? 'accord' : 'question', action: q.verification ? 'Vérification bloquée' : q.coupe ? 'Arrêté' : q.panne ? 'En panne' : 'Attend ta réponse', depuis: q.t });
   const cafe = (a, action) => ({ ...a, etat: 'travail', genre: 'cafe', action }), attentes = new Set(taches.filter(q => q.poste).map(q => q.id)), finis = new Set(taches.filter(q => q.type === 'fini' && !q.poste).map(q => q.id));
-  const equipe = a => agents.some(b => (b.chef === a.id || b.parent === a.id) && b.etat !== 'pause'), l = agents.map(a => { if (a.etat === 'attend') return { ...a, signal: a.demande || 'question' }; if (a.etat !== 'pause') return a.genre === 'equipe' && (a.action === 'Attend son équipe' || a.action.startsWith('Délègue') && equipe(a)) ? { ...a, genre: 'cafe' } : a; const q = demandes.get(a.id); return q ? { ...a, ...appel(q) } : equipe(a) ? cafe(a, 'Attend son équipe') : finis.has(a.id) || /^(neuve|pret)$/.test(a.relais) ? a : cafe(a, attentes.has(a.id) ? 'En attente' : a.action || 'En pause'); }), la = new Set(agents.map(a => a.id));
+  const equipe = a => agents.some(b => (b.chef === a.id || b.parent === a.id) && b.etat !== 'pause'), l = agents.map(a => { if (a.etat === 'attend') return { ...a, signal: a.demande || 'question' }; if (a.etat !== 'pause') return a.genre === 'equipe' && (a.action === 'Attend son équipe' || a.action.startsWith('Délègue') && equipe(a)) ? { ...a, genre: 'cafe' } : a; const q = demandes.get(a.id); return q ? { ...a, ...appel(q) } : equipe(a) ? cafe(a, 'Attend son équipe') : finis.has(a.id) || /^(neuve|envoye|pret)$/.test(a.relais) ? a : cafe(a, attentes.has(a.id) ? 'En attente' : a.action || 'En pause'); }), la = new Set(agents.map(a => a.id));
   for (const q of demandes.values()) if (!la.has(q.id)) l.push({ id: q.id, equipe: q.equipe, nom: q.nom, projet: q.projet, parent: q.parent, contexte: q.contexte, ...appel(q) });
   for (const q of taches) if (q.reste && !la.has(q.id)) { const a = { id: q.id, equipe: q.equipe, nom: q.nom, projet: q.projet, contexte: q.contexte, etat: 'pause', genre: 'pause', action: 'En pause', depuis: q.t }; l.push(q.poste ? cafe(a, 'En attente') : a); }
   return l;
@@ -648,8 +648,8 @@ let panneauVu = '', aTraiter = new Set(), finis = new Set(), attentes = new Set(
 const passe = ms => { const m = Math.max(0, Math.floor(ms / 60000)); return m < 1 ? "à l'instant" : m < 60 ? `${m} min` : m < 1440 ? `${Math.floor(m / 60)} h` : `${Math.floor(m / 1440)} j`; };
 // Conversation longue : on le dit en clair, sans chiffre, et seulement quand il est temps d'en changer.
 const CHARGES = ['', '#ff9d4a', '#ff6374'], LONGUE = ['', 'Ça commence à faire beaucoup', 'Change de conversation'];
-function longueur(c, etape, balise = 'span') {
-  const s = document.createElement(balise); s.className = 'ctx n' + c.niveau; s.textContent = LONGUE[c.niveau] + (etape === 'attendre' ? " dès qu'il a fini" : ''); // en plein travail, on attend
+function longueur(c, etape) {
+  const s = document.createElement('span'); s.className = 'ctx n' + c.niveau; s.textContent = LONGUE[c.niveau] + (etape === 'attendre' ? " dès qu'il a fini" : ''); // en plein travail, on attend
   s.title = `${c.resumes ? 'Cette conversation a déjà été résumée : des détails sont perdus. ' : ''}Plus une conversation est longue, plus l'agent oublie et consomme.`; return s;
 }
 const portraits = new Map(); // la tête du robot, la même que dans la pièce
@@ -657,8 +657,8 @@ function portrait({ id, projet, mode }) {
   const l = look({ id, projet }), cle = l.id + '|' + mode; let u = portraits.get(cle); if (u) return u;
   const c = document.createElement('canvas'), av = g; c.width = 112; c.height = 104; g = c.getContext('2d'); g.scale(.55, .55); g.translate(108, 124); HABIT.portrait ? HABIT.portrait(l, mode) : tete(l, mode); g = av; u = c.toDataURL(); if (portraits.size > 200) portraits.clear(); portraits.set(cle, u); return u;
 }
-// La demande à coller dans une conversation surchargée. Sa réponse se colle telle quelle dans une conversation neuve.
-const DEMANDE = `Cette conversation devient trop longue. Je vais continuer dans une conversation neuve du même projet : prépare le relais.
+// Open Space ouvre la suite à partir du bloc reconnu par resume_de dans travail.rs.
+const DEMANDE = `Prépare le relais pour continuer cette tâche dans une nouvelle conversation du même projet. Open Space ouvrira la suite avec ton résumé.
 
 Ne commence rien de nouveau et ne modifie rien. Vérifie l'état réel en lecture seule avant d'écrire.
 
@@ -667,13 +667,28 @@ Réponds avec un seul bloc de code à copier, 40 lignes au plus, compréhensible
 - État vérifié : ce qui marche, avec la preuve. Dis clairement ce qui n'a pas été vérifié.
 - Mes décisions : ce que j'ai choisi ou refusé, sans y mêler tes propres choix.
 - Fichiers touchés : chemins complets, et ce qui n'est pas encore commité.
-- Ce qui reste : la prochaine étape d'abord, et les tâches de fond encore lancées.
+- Ce qui reste : la question en suspens, la prochaine étape et les tâches de fond encore lancées.
 - Pièges : ce qui a échoué, et ce qu'il ne faut pas refaire.`;
-function relais(x) { // nouveau sujet : conversation neuve tout de suite. Même sujet : le relais, en deux gestes
-  const d = document.createElement('div'), pret = x.relais === 'pret', deux = pret || x.relais === 'neuve'; d.className = 'gestes relais' + (x.ctx?.niveau === 1 ? ' n1' : '');
-  { const p = document.createElement('p'); p.textContent = pret ? "Le résumé est prêt. La conversation neuve s'ouvrira avec." : deux ? "Demande copiée. Colle-la dans l'ancienne conversation et envoie-la : le résumé sera repris tout seul." : 'Nouveau sujet : conversation neuve. Même sujet : passe le relais.'; d.append(p); }
-  for (const [g, t] of deux ? [['neuve', pret ? 'Continuer dans une neuve' : 'Ouvrir sans résumé'], ['sansRelais', 'Annuler']] : [['fraiche', 'Conversation neuve'], ['relais', 'Passer le relais']]) { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.dataset.id = x.id; b.dataset.geste = g; b.title = { fraiche: 'Ouvre une conversation vide dans le même dossier', relais: "Copie une demande de résumé et ouvre l'ancienne conversation" }[g] || ''; d.append(b); }
+function relais(x) {
+  const d = elt('div', 'gestes relais' + (x.ctx?.niveau === 1 ? ' n1' : ''));
+  function bouton(g, ...contenu) {
+    const b = elt('button', '', ...contenu); b.dataset.id = x.id; b.dataset.geste = g; d.append(b); return b;
+  }
+  if (x.relais === 'relais') {
+    const b = bouton('relais', dessinIcone('M14 4l6 6-6 6M20 10H9a5 5 0 0 0-5 5v4'), elt('span', '', elt('b', '', 'Passer le relais'), elt('small', '', 'Reprendre dans une nouvelle conversation')), dessinIcone('M9 5l7 7-7 7'));
+    b.title = LONGUE[x.ctx?.niveau] || 'Conversation longue'; b.setAttribute('aria-label', 'Passer le relais');
+  } else {
+    if (x.relais === 'pret') bouton('neuve', 'Reprendre avec le résumé');
+    else d.append(elt('p', '', DEMO ? 'Simulation du relais. Aucun message envoyé.' : x.relais === 'envoye' ? 'En attente du résumé…' : 'Demande copiée. Colle-la avec Ctrl + V et envoie-la. La suite s’ouvrira avec le résumé.'));
+    bouton('sansRelais', 'Annuler');
+  }
   return d;
+}
+// Seule la page qui a lancé le relais ouvre la suite automatiquement. Après un redémarrage, la reprise reste disponible.
+const relaisDemandes = new Set();
+function suivreRelais(d) {
+  if (!relaisDemandes.size) return;
+  for (const a of [...d.taches, ...d.agents]) if (a.relais === 'pret' && relaisDemandes.delete(a.id)) geste(a.id, 'neuve');
 }
 // « Plus tard » : quand la remettre dans « À traiter ». Le soir, « Ce soir » n'a plus de sens.
 function echeances(now) {
@@ -686,7 +701,7 @@ const panneDe = q => q.coupe ? 'Arrêté' : 'En panne';
 // Une tâche terminée ne demande rien : une ligne, qui s'ouvre d'un clic et disparaît toute seule.
 // Une conversation et celles qu'elle a lancées forment un groupe : une seule carte, les autres en dessous.
 const ligneDe = (id, agents) => { for (let n = 0, a; n < 5 && (a = agents.find(a => a.id === id))?.chef; n++) id = a.chef; return id; }; // un sous-agent n'a pas de ligne : celle de son chef
-let relaisVu = null, tardVu = null; // la ligne dont on a déplié les choix de relais, ou ceux de « Plus tard »
+let tardVu = null; // la ligne dont on a déplié les choix de « Plus tard »
 const gestesDe = q => q.accord?.questions ? [['repondre', 'Choisir']] : q.accord ? [...(q.accord.entier && !SERIEUX ? [['accepter', 'Accepter', q.accord.cle], ['refuser', 'Refuser', q.accord.cle]] : []), ['repondre', q.accord.entier && !SERIEUX ? 'Voir' : 'Voir sa demande']] // une demande coupée s'accepte dans la fenêtre, où elle est entière
   : [q.lien && ['ouvrir', motOuvrir(q.equipe)], q.repondre && ['repondre', 'Répondre'], q.geste === 'tard' ? ['annuler', 'Remettre'] : q.type !== 'fini' && ['tardVu', 'Plus tard'], ['vu', q.type === 'fini' ? 'Retirer' : 'Fait']].filter(Boolean); // les boutons d'une tâche
 // Ses étapes, dans « Suivre » et dans le détail du mode Sérieux. La liste des tâches ne les montre pas : la barre au-dessus de l'agent suffit.
@@ -701,7 +716,7 @@ function panneau(agents, taches) {
   const tache = q => ({ id: q.id, ctx: q.contexte, relais: q.relais, verification: q.verification, k: 'tache ' + (q.attente ? 'attente' : q.type) + (q.panne ? ' panne' : ''), projet: q.projet, equipe: q.equipe, nom: q.nom, mode: q.type === 'question' ? 'appel' : 'content', quand: q.geste === 'tard' ? q.rappel ? 'Revient ' + retourA(q.rappel) : 'Sans rappel' : `${q.verification ? 'Vérification bloquée' : q.panne ? panneDe(q) : q.type === 'question' ? 'Te demande' : q.attente ? 'En attente' : 'Fini'} · ${passe(heure() - q.t)}`, act: q.attente || q.texte, av: q.avancement, gestes: gestesDe(q) });
   const agent = a => ({ id: a.id, ctx: a.contexte, relais: a.relais, k: a.etat, projet: a.projet, equipe: a.equipe, nom: a.nom, mode: actif(a) ? 'ouverts' : 'fermes', quand: actif(a) ? (nomIA(a.equipe)) : passe(heure() - a.depuis), act: !actif(a) ? absent() : [a.etat === 'pause' ? 'Attend son équipe' : a.action, aide(a.id) && `${aide(a.id)} sous-agent${aide(a.id) > 1 ? 's' : ''}`, (SERIEUX || !vigile?.part) && (g => g && (g.refus ? 'action refusée' : 'surveillé'))((SERIEUX ? veilleVue : vigile?.liste)?.find(s => s.id === a.id))].filter(Boolean).join(' · '), av: a.avancement, gestes: [], suivable: true, ouvre: a.ouvrable, arretable: a.arretable });
   const attendSes = q => ({ ...tache(q), k: 'travail', mode: 'ouverts', quand: nomIA(q.equipe), act: 'Attend ses sous-conversations', gestes: [], suivable: true, ouvre: !!q.lien });
-  const fait = q => vise === q.id ? tache(q) : { id: q.id, ctx: q.contexte, k: q.attente ? 'fait attente' : 'fait', projet: q.projet, equipe: q.equipe, nom: q.nom, mode: 'content', quand: passe(heure() - q.t), act: q.attente || '', gestes: [] };
+  const fait = q => vise === q.id || /^(neuve|envoye|pret)$/.test(q.relais) ? tache(q) : { id: q.id, ctx: q.contexte, k: q.attente ? 'fait attente' : 'fait', projet: q.projet, equipe: q.equipe, nom: q.nom, mode: 'content', quand: passe(heure() - q.t), act: q.attente || '', gestes: [] };
   const familles = new Map(); for (const x of [...taches, ...chefs]) { const c = x.parent || x.id; if (!familles.has(c)) familles.set(c, []); familles.get(c).push(x); }
   const statut = x => { const s = etatDe(x); return s === 'question' ? x.verification ? 'Vérification bloquée' : x.panne ? panneDe(x) : 'Te demande' : s === 'cours' ? x.etat === 'pause' ? 'Attend son équipe' : x.action : s === 'attente' ? 'En attente' : s === 'fini' ? `Fini · ${passe(heure() - x.t)}` : s === 'tard' ? 'Plus tard' : absent(); };
   const groupes = [...familles].map(([c, l]) => { // le sujet de la carte : celui que tu as choisi ; sinon la conversation principale, sauf si seule une autre te demande quelque chose
@@ -712,7 +727,7 @@ function panneau(agents, taches) {
   });
   const haut = groupes.find(g => g.haut), prend = (s, f) => groupes.filter(g => g.etat === s && g !== haut).sort((a, b) => f(a.defaut, b.defaut)).map(g => g.ligne), parAge = (a, b) => (a.t || 0) - (b.t || 0), urgent = prend('question', parAge), nUrgent = urgent.length + (haut?.etat === 'question'), faits = prend('fini', (a, b) => parAge(b, a)), finiVus = toutFini ? faits.length : Math.min(faits.length, Math.max(3, faits.findIndex(x => x.id === vise) + 1)); // l'agent choisi est toujours visible
   const listes = [['À traiter', urgent, 'urgent'], ['En cours', prend('cours', tri), 'cours'], ['En attente', prend('attente', parAge), 'attentes'], ['Terminé', faits.slice(0, finiVus), 'faits', faits.length], ['Plus tard', prend('tard', parAge), ''], ['En pause', prend('pause', tri), '']];
-  const vu = JSON.stringify([vise, relaisVu, tardVu, haut?.ligne, listes, agents.length, toutFini]); if (vu === panneauVu) return; panneauVu = vu;
+  const vu = JSON.stringify([vise, tardVu, haut?.ligne, listes, agents.length, toutFini]); if (vu === panneauVu) return; panneauVu = vu;
   document.getElementById('bilan').textContent = nUrgent ? `${nUrgent} à traiter` : "Rien ne t'attend"; { const d = document.getElementById('deplier'); d.querySelector('span').textContent = nUrgent ? `${nUrgent} à traiter` : 'Tâches'; d.classList.toggle('appel', nUrgent > 0); } document.title = nUrgent ? `(${nUrgent}) Open Space` : 'Open Space';
   const e = (n, k, t) => { const x = document.createElement(n); x.className = k; if (t !== undefined) x.textContent = t; return x; }, nomme = (k, t, neuf) => { const x = e('span', k, t); if (neuf) x.prepend(e('span', 'neuf', 'Nouveau'), ' '); return x; }, foyer = document.activeElement?.dataset, zone = document.getElementById('listes'); // nouveau : arrivé pendant ton absence
   zone.replaceChildren(...[['Agent choisi', haut ? [haut.ligne] : [], 'en-tete'], ...listes].filter(([, l]) => l.length).map(([titre, l, k, n = l.length]) => {
@@ -720,9 +735,8 @@ function panneau(agents, taches) {
     ul.append(...l.map(x => {
       const li = e('li', x.k + (vise === x.id ? ' vise' : '') + (lache && (x.id === lache || x.sous.some(y => y.id === lache)) ? ' lache' : '')), b = e('button', 'corps'); li.style.setProperty('--projet', nuance(teinte(x.projet))); b.type = 'button'; b.dataset.id = x.id; b.setAttribute('aria-expanded', vise === x.id);
       const im = e('img', 'tete'), taf = x.gestes.length > 0, act = e('span', 'act', taf ? x.act : ''), pr = e('span', 'proj', taf ? `${x.projet} · ${nomIA(x.equipe)}` : x.projet); if (!SERIEUX) im.src = portrait(x); im.alt = '';
-      if (!taf) act.append(pr, ` ${x.act}`); b.append(...(SERIEUX ? cellules(x) : [im, ...(taf ? [pr] : []), nomme('nom', x.nom, x.neuf), e('span', 'quand', x.quand), act, ...(x.ctx?.niveau && x.relais !== 'relais' ? [longueur(x.ctx, x.relais)] : [])])); li.append(b);
-      if (x.relais === 'relais' && x.ctx?.niveau) { const y = longueur(x.ctx, x.relais, 'button'); y.type = 'button'; y.dataset.id = x.id; y.dataset.geste = 'relaisVu'; y.setAttribute('aria-expanded', relaisVu === x.id); li.append(y); }
-      if (/^(neuve|pret)$/.test(x.relais) || x.relais === 'relais' && relaisVu === x.id) li.append(relais(x)); // un relais commencé reste déplié
+      if (!taf) act.append(pr, ` ${x.act}`); b.append(...(SERIEUX ? cellules(x) : [im, ...(taf ? [pr] : []), nomme('nom', x.nom, x.neuf), e('span', 'quand', x.quand), act, ...(x.ctx?.niveau && (!x.relais || x.relais === 'attendre') ? [longueur(x.ctx, x.relais)] : [])])); li.append(b);
+      if (!SERIEUX && /^(relais|neuve|envoye|pret)$/.test(x.relais)) li.append(relais(x));
       if (x.gestes.length) { const d = e('div', 'gestes'); d.append(...x.gestes.map(([g, t, v]) => { const y = e('button', '', t); y.type = 'button'; y.dataset.id = x.id; y.dataset.geste = g; if (v) y.dataset.valeur = v; if (g === 'tardVu') y.setAttribute('aria-expanded', tardVu === x.id); return y; })); li.append(d); }
       if (tardVu === x.id && x.gestes.some(([g]) => g === 'tardVu')) { const d = e('div', 'gestes quand-tard'); d.append(...echeances(heure()).map(([t, a]) => { const y = e('button', '', t); y.type = 'button'; y.dataset.id = x.id; y.dataset.geste = 'tard'; y.dataset.valeur = a; if (a) y.title = 'Revient ' + retourA(a); return y; })); li.append(d); }
       const bouton = x.ouvre ? ['ouvrir', motOuvrir(x.equipe), x.equipe === 'antigravity' ? 'Ouvrir Antigravity' : `Ouvrir ${x.nom}`] : x.arretable && ['arreter', 'Arrêter', `Arrêter ${x.nom}`]; // en cours ou en pause : visible au survol, ou sur l'agent choisi. Démarré d'ici, son app ne peut pas encore l'ouvrir
@@ -737,19 +751,21 @@ function panneau(agents, taches) {
   poserNotes(zone); poserMedias(zone); poserBilans(zone); if (SERIEUX) { mesurer(agents); dessinerVues(listes); }
   if (foyer?.id) (zone.querySelector(`[data-id="${CSS.escape(foyer.id)}"]${foyer.geste ? `[data-geste="${foyer.geste}"]` : '.corps'}`) || zone.querySelector(`[data-id="${CSS.escape(foyer.id)}"]`) || zone.querySelector('button'))?.focus({ preventScroll: true });
 }
-// Un geste part au serveur, qui renvoie la liste à jour. « Fait », « Ouvrir » et « Conversation neuve » peuvent être annulés quelques secondes.
+// Un geste part au serveur, qui renvoie la liste à jour.
 let minuteur = 0; const defaire = document.getElementById('defaire');
 let sonDemo = 'windows', chatDemo = new URLSearchParams(location.search).get('chat') || 'siamois', themeDemo = new URLSearchParams(location.search).get('theme') || 'geek', themesDemo = { fun: 'geek', serieux: 'dark' };
 async function geste(id, g, valeur) {
   const q = lesTaches.find(q => q.id === id);
-  if (g === 'relais') try { await navigator.clipboard.writeText(DEMANDE); } catch { signaler("La demande n'a pas pu être copiée. Réessaie."); return; }
-  if (DEMO) { if (g === 'theme') themeDemo = themesDemo[modeDe(valeur)] = valeur; else if (g === 'mode') themeDemo = themesDemo[valeur]; else if (g === 'notif') notifs = !notifs; else if (g === 'son') sonDemo = valeur; else if (g === 'chat') chatDemo = valeur; else if (/^(fraiche|relais|neuve|sansRelais)$/.test(g)) { g === 'relais' ? relaisDemo.add(id) : relaisDemo.delete(id); if (/^(fraiche|neuve)$/.test(g) && q?.type === 'fini') gestesDemo.set(id, 'vu'); } else if (q || g === 'annuler') g === 'tard' && rappelsDemo.set(id, valeur), gestesDemo.set(id, g === 'annuler' ? '' : g === 'ouvrir' ? (q.type === 'fini' && !q.attente ? 'vu' : '') : g); recevoir(demo()); }
+  if (g === 'relais' && q?.repondre === 'direct') return suivreAgent(id, null, true, true);
+  if (g === 'relais' && !DEMO) try { await navigator.clipboard.writeText(DEMANDE); } catch { signaler("La demande n'a pas pu être copiée. Réessaie."); return; }
+  if (g === 'sansRelais') relaisDemandes.delete(id);
+  if (DEMO) { if (g === 'theme') themeDemo = themesDemo[modeDe(valeur)] = valeur; else if (g === 'mode') themeDemo = themesDemo[valeur]; else if (g === 'notif') notifs = !notifs; else if (g === 'son') sonDemo = valeur; else if (g === 'chat') chatDemo = valeur; else if (/^(relais|neuve|sansRelais)$/.test(g)) { g === 'relais' ? relaisDemo.add(id) : relaisDemo.delete(id); if (g === 'neuve' && q?.type === 'fini') gestesDemo.set(id, 'vu'); } else if (q || g === 'annuler') g === 'tard' && rappelsDemo.set(id, valeur), gestesDemo.set(id, g === 'annuler' ? '' : g === 'ouvrir' ? (q.type === 'fini' && !q.attente ? 'vu' : '') : g); recevoir(demo()); }
   else try {
     const rep = await fetch('/api/tache', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, geste: g, valeur }), signal: AbortSignal.timeout(8000) }), d = await rep.json();
-    if (rep.ok) finSignal = 0;
+    if (rep.ok) { finSignal = 0; if (g === 'relais') relaisDemandes.add(id); }
     recevoir(d); if (!rep.ok) { signaler(g === 'ouvrir' ? "La conversation n'a pas pu s'ouvrir." : "Ça n'a pas pu être fait. Réessaie."); return; } // refusé : la liste est à jour, mais rien n'a changé
   } catch { signaler("Ça n'a pas été enregistré. Réessaie."); return; }
-  if (g === 'vu' || (g === 'ouvrir' && !q?.enCours && !q?.attente || g === 'neuve' || g === 'fraiche') && q?.type === 'fini') { defaire.hidden = false; defaire.dataset.id = id; delete defaire.dataset.note; defaire.querySelector('span').textContent = `Traité : ${q?.nom || ''}`; clearTimeout(minuteur); minuteur = setTimeout(() => { defaire.hidden = true; }, 8000); } else if (g === 'annuler') defaire.hidden = true;
+  if (g === 'vu' || (g === 'ouvrir' && !q?.enCours && !q?.attente || g === 'neuve') && q?.type === 'fini') { defaire.hidden = false; defaire.dataset.id = id; delete defaire.dataset.note; defaire.querySelector('span').textContent = `Traité : ${q?.nom || ''}`; clearTimeout(minuteur); minuteur = setTimeout(() => { defaire.hidden = true; }, 8000); } else if (g === 'annuler') defaire.hidden = true;
 }
 defaire.querySelector('button').addEventListener('click', () => { if (defaire.dataset.note) { envoyer('remettreNote', defaire.dataset.id); defaire.hidden = true; } else geste(defaire.dataset.id, 'annuler'); });
 // Thème, notifications et son, dans les réglages (reglages.js) et à l'accueil ; un clic sur un son le fait écouter et le choisit.
@@ -784,7 +800,7 @@ function montrer(id, enHaut) {
   if (replie && !SERIEUX) ranger(false); const a = li.getBoundingClientRect(), b = zone.getBoundingClientRect(), haut = a.top - b.top - 8, bas = a.bottom - b.bottom + 8, d = haut < 0 ? haut : bas > 0 ? Math.min(bas, haut) : 0;
   zone.scrollTop += d; // sans animation : la liste se redessine souvent, et l'interromprait
 }
-document.querySelector('aside').addEventListener('click', e => { const b = e.target.closest('#projets button'); if (b?.dataset.geste === 'toutFini') { toutFini = !toutFini; panneau(derniers, lesTaches); } else if (b?.dataset.geste === 'relaisVu') { relaisVu = relaisVu === b.dataset.id ? null : b.dataset.id; panneau(derniers, lesTaches); } else if (b?.dataset.geste === 'tardVu') { tardVu = tardVu === b.dataset.id ? null : b.dataset.id; panneau(derniers, lesTaches); } else if (/^(suivre|repondre)$/.test(b?.dataset.geste)) suivreAgent(b.dataset.id, null, b.dataset.geste === 'repondre'); else if (b) b.dataset.geste ? (tardVu = null, geste(b.dataset.id, b.dataset.geste, Number(b.dataset.valeur) || undefined)) : (lache = e.detail && choisi === b.dataset.id ? choisi : null, b.closest('.en-tete') || (enTete = null), choisir(b.dataset.id)); });
+document.querySelector('aside').addEventListener('click', e => { const b = e.target.closest('#projets button'); if (b?.dataset.geste === 'toutFini') { toutFini = !toutFini; panneau(derniers, lesTaches); } else if (b?.dataset.geste === 'tardVu') { tardVu = tardVu === b.dataset.id ? null : b.dataset.id; panneau(derniers, lesTaches); } else if (/^(suivre|repondre)$/.test(b?.dataset.geste)) suivreAgent(b.dataset.id, null, b.dataset.geste === 'repondre'); else if (b) b.dataset.geste ? (tardVu = null, geste(b.dataset.id, b.dataset.geste, Number(b.dataset.valeur) || undefined)) : (lache = e.detail && choisi === b.dataset.id ? choisi : null, b.closest('.en-tete') || (enTete = null), choisir(b.dataset.id)); });
 document.querySelector('aside').addEventListener('mouseover', e => { survol = (e.target.closest('.sousconv') || e.target.closest('li')?.querySelector('.corps'))?.dataset.id || null; });
 document.querySelector('aside').addEventListener('mousemove', e => lacher(e.target.closest('li'))); // pas « mouseover » : redessiner la liste en déclenche un faux, à côté de la ligne
 document.querySelector('aside').addEventListener('mouseleave', () => { lacher(); survol = null; });
@@ -834,6 +850,7 @@ function demo() {
 const info = document.getElementById('info'); let finSignal = 0;
 function signaler(texte) { info.hidden = false; info.textContent = texte; finSignal = Date.now() + 8000; } // le prochain relevé, trois secondes plus tard au plus, ne l'efface pas
 function recevoir(d) {
+  suivreRelais(d);
   decalage = d.heure - Date.now(); derniers = d.agents; lesTaches = d.taches; notifs = d.notif; for (const [p, r] of d.couleurs || []) rangs.set(p, r); habiller(d.theme); suivreTravail(d); veiller(d); if (d.ouvrir) d.ouvrir.startsWith('https:') ? window.open(d.ouvrir, '_blank', 'noopener') : location.href = d.ouvrir; if (d.suivre) suiteFil = d.suivre; if (premier && d.panneau === false) plier(true); if (!SERIEUX) { placer(aLeurPoste(d.agents, d.taches)); surveiller(d.vigile); discuter(d.paroles); } veilleVue = d.vigile?.surveille || []; panneau(d.agents, d.taches); if (SERIEUX) { mesurer(d.agents); dessinerVues(); } suivreReponse(); window.suivreAvancement?.();
   suivreMaj(d.maj); muet.hidden = d.notif; for (const b of document.querySelectorAll('.interrupteur:not([data-ia])')) b.setAttribute('aria-checked', d.notif); document.getElementById('g-sons').hidden = !d.notif; montrerSons(d.son, d.nomSon); montrerChats(d.chat);
   if (Date.now() >= finSignal) info.hidden = !d.erreurs.length, info.textContent = d.erreurs.length ? `Lecture impossible. ${d.erreurs.join(' ; ')}` : '';
