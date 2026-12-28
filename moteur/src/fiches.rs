@@ -1,4 +1,4 @@
-//! Ce que la page demande à propos d'une conversation : sa fiche, ses changements, sa réponse, ses images. Les journaux sont relus sans retenir le moteur.
+//! Ce que la page demande à propos d'une conversation : sa fiche, ses changements, son fil, ses images. Les journaux sont relus sans retenir le moteur.
 use crate::lieux::{net, racine};
 use crate::moteur::*;
 use crate::reglages::*;
@@ -131,13 +131,6 @@ fn ajouter_boutons(id: &str, r: &mut Value) {
     let l = moteur().dernier.agents.iter().find(|a| a.id == id && a.carte.is_some()).and_then(|a| a.choix.as_ref()).map_or(vec![], questions);
     if !l.is_empty() { r["questions"] = l.into(); }
 }
-/// Le journal de la conversation elle-même, pas ceux de ses sous-agents.
-pub fn lire_de(id: &str) -> Value {
-    let mut r = sources(id).and_then(|s| lire::derniere_reponse(&s.moi()?.fichier, &s.equipe));
-    if let Some(r) = &mut r { ajouter_boutons(id, r); }
-    let Some(accord) = repondre::accord_de(id, true) else { return r.unwrap_or_default() };
-    crate::suivi::avec(json!({ "demande": "", "texte": "" }), crate::suivi::avec(r.unwrap_or(json!({})), json!({ "accord": accord })))
-}
 static FILS: Mutex<Option<HashMap<String, (u64, Value)>>> = Mutex::new(None); // relu seulement quand le journal a grandi
 /// Le fil de la conversation, et ce que l'agent est en train d'écrire s'il travaille ici. id : le vrai, quand Codex vient de choisir le sien.
 /// ecoute : on peut lui écrire tout de suite. repondre : sinon, comment lui répondre (`mode_reponse`). garde : ton message, qui partira quand il aura fini. vif : son message en cours, pas encore dans le journal. attente : le tien, qu'il n'a pas encore lu.
@@ -150,7 +143,8 @@ pub fn fil_de(id: &str) -> Value {
         let connu = crate::suivi::tenir(&FILS).as_ref().and_then(|m| m.get(f)).filter(|v| v.0 == taille).map(|v| v.1.clone());
         connu.or_else(|| {
             let mut r = crate::fil::lire(f, &s.equipe)?;
-            if let Some(q) = lire::derniere_reponse(f, &s.equipe).and_then(|l| l.get("questions").cloned()) { r["questions"] = q; }
+            let q = lire::questions_posees(f, &s.equipe);
+            if !q.is_empty() { r["questions"] = q.into(); }
             let mut g = crate::suivi::tenir(&FILS);
             let m = g.get_or_insert_default();
             if m.len() > 20 { m.clear(); }
