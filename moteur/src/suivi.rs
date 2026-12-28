@@ -13,10 +13,15 @@ use std::collections::HashSet;
 // ---------- Réglages ----------
 pub const SONS: [&str; 19] = ["windows", "bulle", "verre", "pulse", "neon", "orbite", "declic", "marimba", "bol", "nuage", "vague", "goutte", "carillon", "piano", "harpe", "flute", "hibou", "perso", "aucun"]; // perso : le fichier choisi, copié par l'app dans son dossier de données
 pub const CHATS: [&str; 7] = ["siamois", "roux", "noir", "tigre", "tricolore", "chartreux", "smoking"]; // le chat de la zone AFK ; dessinés dans chats.js
-pub const THEMES: [&str; 9] = ["geek", "office", "taverne", "station", "jardin", "ile", "usine", "light", "dark"];
-pub fn mode_de(theme: &str) -> &'static str { if matches!(theme, "light" | "dark") { "serieux" } else { "fun" } }
+pub const THEMES: [&str; 10] = ["geek", "office", "taverne", "station", "jardin", "ile", "usine", "light", "dark", "jeu"];
+pub fn mode_de(theme: &str) -> &'static str { match theme { "light" | "dark" => "serieux", "jeu" => "jeu", _ => "fun" } }
 pub fn habit(t: &str) -> String { if mode_de(t) == "serieux" { format!("data-theme=\"serieux\" data-ton=\"{t}\"") } else { format!("data-theme=\"{t}\"") } }
-fn lire_theme(t: &str) -> &str { match t { "pro" => "office", "serieux" => "dark", t if THEMES.contains(&t) => t, _ => "geek" } } // « pro » et « serieux » : les noms d'avant les deux modes
+fn lire_theme(t: &str) -> &str { match t { "pro" => "office", "serieux" => "dark", t if THEMES.contains(&t) => t, _ => "geek" } } // « pro » et « serieux » : les noms d'avant les modes
+/// La partie du mode Jeu : { pierres : projet -> nombre, pris : id d'agent -> étapes déjà ramassées }. Le reste est ignoré.
+pub fn lire_jeu(v: &Value) -> Value {
+    let nombres = |v: &Value| v.as_object().map(|m| m.iter().filter(|(k, n)| k.len() <= 200 && n.as_u64().is_some_and(|n| n < 1_000_000)).take(500).map(|(k, n)| (k.clone(), n.clone())).collect::<Map<String, Value>>()).unwrap_or_default();
+    json!({ "pierres": nombres(&v["pierres"]), "pris": nombres(&v["pris"]) })
+}
 fn objet(v: &Value) -> Value { if v.is_object() { v.clone() } else { json!({}) } }
 
 /// Ce qu'il a dit en rendant la main ; `panne` et `attente` ne sont écrits que s'il y en a une.
@@ -32,7 +37,7 @@ fn avec_etapes(mut q: Value, plan: &Value, milieu: bool) -> Value {
     q
 }
 /// `v` : { file : notes à lancer, absence, quota : celui de Codex, quotaClaude, choix : projet -> équipe, ia : celles choisies ou écartées, accueilVu, versionVue : celle dont tu connais les nouveautés,
-/// debut, notif, gestes : id -> { t, geste }, gardees : id -> tâche, actifs : agents vus au travail, relais : id -> { t, equipe, dossier, direct, resume }, messages : id -> { t, texte, rate }, à envoyer quand il aura fini, faites : id -> tâche finie, sept jours }. Les projets ajoutés à la main sont dans `lieux`.
+/// debut, notif, gestes : id -> { t, geste }, gardees : id -> tâche, actifs : agents vus au travail, relais : id -> { t, equipe, dossier, direct, resume }, messages : id -> { t, texte, rate }, à envoyer quand il aura fini, faites : id -> tâche finie, sept jours, jeu : la partie du mode Jeu }. Les projets ajoutés à la main sont dans `lieux`.
 pub struct Suivi {
     pub v: Value,
     pub departs: Vec<depart::Lien>, // agents démarrés d'ici ou à qui on a répondu d'ici
@@ -43,7 +48,7 @@ impl Suivi {
         let ecrit = std::fs::read_to_string(DONNEES.join("taches.json")).unwrap_or_default(); // vide : premier lancement
         let j = js::json(ecrit.as_bytes()).unwrap_or_default();
         lieux::lire_ajouts(&j["ajoutes"]);
-        let mut themes = json!({ "fun": "geek", "serieux": "dark" }); // le dernier thème de chaque mode
+        let mut themes = json!({ "fun": "geek", "serieux": "dark", "jeu": "jeu" }); // le dernier thème de chaque mode
         for t in [j["themes"]["fun"].s(), j["themes"]["serieux"].s(), lire_theme(j["theme"].s())] { if THEMES.contains(&t) { themes[mode_de(t)] = t.into(); } }
         let ou = |v: &Value| if v.vrai() { v.clone() } else { Value::Null };
         let debut = j["debut"].as_f64().or_else(|| j["debut"].s().parse().ok()).unwrap_or(0.) as i64;
@@ -55,7 +60,7 @@ impl Suivi {
             "choix": objet(&j["choix"]), "dernierProjet": j["dernierProjet"].texte(), "ia": objet(&j["ia"]), "ajoutes": [], "departs": [],
             "accueilVu": !ecrit.is_empty() && j["accueilVu"] != false, "versionVue": if motif!(r"^\d+\.\d+\.\d+$").test(j["versionVue"].s()) { j["versionVue"].s() } else { version }, "debut": if debut != 0 { debut } else { now - 24 * 60 * MIN },
             "notif": j["notif"] != false, "panneau": j["panneau"] != false, "theme": lire_theme(j["theme"].s()), "themes": themes, "son": if SONS.contains(&j["son"].s()) { j["son"].s() } else { "windows" }, "nomSon": j["nomSon"].s(), "chat": if CHATS.contains(&j["chat"].s()) { j["chat"].s() } else { CHATS[0] },
-            "gestes": objet(&j["gestes"]), "gardees": objet(&j["gardees"]), "actifs": objet(&j["actifs"]), "relais": relais, "messages": messages, "faites": objet(&j["faites"]),
+            "gestes": objet(&j["gestes"]), "gardees": objet(&j["gardees"]), "actifs": objet(&j["actifs"]), "relais": relais, "messages": messages, "faites": objet(&j["faites"]), "jeu": lire_jeu(&j["jeu"]),
         });
         Suivi { v, departs: j["departs"].l().iter().filter_map(depart::Depart::lire).filter(|d| d.equipe == "codex").map(|d| depart::Lien::new(d.into())).collect(), ecrit }
     }

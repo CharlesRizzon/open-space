@@ -142,9 +142,9 @@ fn fichier(url: &str) -> Option<(String, &'static str)> {
     let nom = url.strip_prefix('/')?;
     if nom.is_empty() { return Some(("index.html".into(), "text/html")); }
     if let Some(t) = nom.strip_prefix("apercus/").and_then(|n| n.strip_suffix(".png")) { return THEMES.contains(&t).then(|| (nom.into(), "image/png")); }
-    let scripts = ["bureau", "dessin", "chats", "papier", "office", "habits", "gens", "taverne", "station", "jardin", "ile", "usine", "signaux", "actions", "memoire", "lanceur", "accueil", "repondre", "recherche", "medias", "bilan", "changements", "lire", "fil", "veille", "maj", "semaine", "avancement", "onglets", "serieux", "reglages"];
+    let scripts = ["bureau", "dessin", "chats", "papier", "office", "habits", "gens", "taverne", "station", "jardin", "ile", "usine", "jeu", "signaux", "actions", "memoire", "lanceur", "accueil", "repondre", "recherche", "medias", "bilan", "changements", "lire", "fil", "veille", "maj", "semaine", "avancement", "onglets", "serieux", "reglages"];
     if nom.strip_suffix(".js").is_some_and(|n| scripts.contains(&n)) { return Some((nom.into(), "text/javascript")); }
-    matches!(nom, "maj.css" | "fil.css" | "avancement.css" | "habits.css" | "serieux.css" | "reglages.css").then(|| (nom.into(), "text/css"))
+    matches!(nom, "maj.css" | "fil.css" | "avancement.css" | "habits.css" | "jeu.css" | "serieux.css" | "reglages.css").then(|| (nom.into(), "text/css"))
 }
 /// La page est affichée : c'est le moment de mesurer, sans la faire attendre longtemps.
 fn mesurer() {

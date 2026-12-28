@@ -103,6 +103,7 @@ sealed partial class Fenetre : Form
             "station" => (Color.FromArgb(10, 16, 25), Color.FromArgb(62, 110, 140), false),
             "jardin" => (Color.FromArgb(235, 230, 216), Color.FromArgb(168, 158, 128), true),
             "ile" => (Color.FromArgb(217, 238, 238), Color.FromArgb(110, 165, 168), true),
+            "jeu" => (Color.FromArgb(228, 237, 210), Color.FromArgb(150, 170, 110), true),
             "usine" => (Color.FromArgb(19, 20, 21), Color.FromArgb(156, 69, 34), false),
             _ => (Fond, Color.FromArgb(143, 91, 255), false),
         };
