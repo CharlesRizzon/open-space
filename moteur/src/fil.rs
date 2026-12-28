@@ -147,7 +147,11 @@ pub fn lire(fichier: &str, equipe: &str) -> Option<Value> {
         }
         if r.moi || de == 0 { break; }
     }
-    if r.l.len() > MAX { r.l.drain(..r.l.len() - MAX); avant = true; }
+    if r.l.len() > MAX { // ta dernière demande reste, même quand l'agent a fait plus de gestes que ça depuis
+        let mut coupes: Vec<Value> = r.l.drain(..r.l.len() - MAX).collect();
+        if !r.l.iter().any(|e| e["k"] == "moi") && let Some(n) = coupes.iter().rposition(|e| e["k"] == "moi") { r.l.insert(0, coupes.swap_remove(n)); }
+        avant = true;
+    }
     Some(json!({ "entrees": r.l, "avant": avant }))
 }
 
@@ -178,6 +182,17 @@ mod essais {
         ]);
         assert_eq!(resume(&l), [("moi", "Corrige", ""), ("dit", "Je regarde.", ""), ("fait", "npm test", "rate"), ("moi", "Et la doc", ""), ("fait", "Écrit a.js", "cours")]);
         assert!(l[4]["detail"].s().contains("- x\n+ y") && l[4].get("id").is_none());
+    }
+    #[test]
+    fn ta_demande_reste_apres_un_long_travail() {
+        let f = std::env::temp_dir().join(format!("open-space-fil-long-{}.jsonl", std::process::id()));
+        let geste = |n: usize| json!({ "type": "assistant", "message": { "content": [{ "type": "tool_use", "id": n.to_string(), "name": "Bash", "input": { "command": format!("essai {n}") } }] } });
+        let l = std::iter::once(json!({ "type": "user", "message": { "content": "Corrige" } })).chain((0..MAX + 50).map(geste));
+        std::fs::write(&f, l.map(|e| format!("{e}\n")).collect::<String>()).unwrap();
+        let r = lire(f.to_str().unwrap(), "claude").unwrap();
+        std::fs::remove_file(f).unwrap();
+        let l = r["entrees"].l();
+        assert_eq!((l.len(), l[0]["texte"].s(), l[1]["texte"].s(), &r["avant"]), (MAX + 1, "Corrige", "essai 50", &json!(true)));
     }
     #[test]
     fn refus_du_terminal_sans_exposer_sa_sortie() {

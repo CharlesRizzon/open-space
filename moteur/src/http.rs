@@ -97,6 +97,20 @@ pub fn repondre(mut q: Request) {
             let Some(b) = b else { return rendre(q, 413, "", "") };
             match dictee(&url, post, &b) { Ok(r) => rendre_json(q, &r), Err(e) => { eprintln!("dictée {e}"); rendre(q, 500, JSON, json!({ "erreur": e }).to_string()) } }
         }
+        // Ramener la branche ouverte d'un projet à ce que son dépôt distant a déjà. Le moteur n'attend pas : Git peut prendre son temps.
+        "/api/avancer" if post => {
+            if !chez_nous || !lire_entete(&q, "Content-Type").starts_with("application/json") { return rendre(q, 403, "", ""); }
+            let Some(b) = corps(&mut q, 10_000) else { return rendre(q, 413, "", "") };
+            let projet = serde_json::from_slice::<Value>(&b).unwrap_or_default()["projet"].texte();
+            let dossier = moteur().dossier_de(&projet);
+            let r = match dossier {
+                None => Err("Ce projet est introuvable.".into()),
+                Some(_) if machine::travail::machine(None).iter().any(|t| t["projet"] == projet.as_str()) => Err(format!("Unreal travaille sur {projet}. Attends qu'il ait fini.")),
+                Some(d) => git::avancer(&d),
+            };
+            mesurer();
+            rendre_json(q, &match r { Ok(()) => json!({ "ok": true }), Err(e) => json!({ "ok": false, "erreur": e }) });
+        }
         "/api/tache" if post => {
             if !chez_nous || !lire_entete(&q, "Content-Type").starts_with("application/json") { return rendre(q, 403, "", ""); }
             let Some(b) = corps(&mut q, 100_000) else { return rendre(q, 413, "", "") };
@@ -146,6 +160,8 @@ fn mesurer() {
     quota::relever_claude(&CLAUDE, |q| moteur().s().v["quotaClaude"] = q);
     let l: Vec<git::Projet> = moteur().liste_projets().iter().map(|p| git::Projet { nom: p.nom.clone(), dossier: p.dossier.clone() }).collect();
     let (dire, rendu) = std::sync::mpsc::channel();
+    let tous = l.clone();
+    std::thread::spawn(move || git::recuperer(&tous, js::maintenant())); // ce qu'il rapporte est vu au relevé suivant
     std::thread::spawn(move || {
         if git::relever_git(&l, js::maintenant()) { moteur().dernier.t = 0; } // le relevé gardé ne le sait pas encore
         let _ = dire.send(());

@@ -48,7 +48,7 @@ async function enPcm(blob) { // 16 000 échantillons par seconde, une voie : ce 
 }
 function ecrireDictee(texte) { // à la place du curseur, comme si on l'avait tapé : Ctrl + Z l'enlève
   const { champ } = zoneVoix; champ.focus(); const avant = champ.value.slice(0, champ.selectionStart), apres = champ.value.slice(champ.selectionEnd);
-  const t = (/\S$/.test(avant) ? ' ' : '') + texte + (/^[^\s.,;:!?)]/.test(apres) ? ' ' : ''); if (!document.execCommand('insertText', false, t)) { champ.setRangeText(t, champ.selectionStart, champ.selectionEnd, 'end'); champ.dispatchEvent(new Event('input')); }
+  const t = (/\S$/.test(avant) ? ' ' : '') + texte + (/^[^\s.,;:!?)]/.test(apres) ? ' ' : ''); if (document.activeElement !== champ || !document.execCommand('insertText', false, t)) { champ.setRangeText(t, champ.selectionStart, champ.selectionEnd, 'end'); champ.dispatchEvent(new Event('input')); }
 }
 
 // ---------- La première fois ----------
@@ -81,12 +81,14 @@ function direAccueil(e) {
 
 // ---------- Avec le reste de la fenêtre ----------
 const dicteeEnCours = () => !!(ecoute || transcrit);
+function abandonnerDictee(fenetre) { if (zoneVoix.fenetre !== fenetre) return; fermerMicro(); transcrit = null; reposerDicter(); direVoix(); clearTimeout(suiviDictee); }
 // Entrée finit la dictée, pour relire avant d'ouvrir. Un clic sur « Ouvrir » ou « Garder » attend le texte.
 function brancherDictee(z) {
   z.dicter.addEventListener('mousedown', e => e.preventDefault()); // le curseur reste où il est dans le champ
-  z.dicter.addEventListener('click', () => { z.champ.focus(); if (transcrit) return; if (ecoute) finirDictee(); else { zoneVoix = z; commencerDictee(); } });
-  z.saisie.addEventListener('keydown', e => { if (e.key !== 'Enter' || e.shiftKey || !dicteeEnCours()) return; e.preventDefault(); e.stopPropagation(); finirDictee(); }, true);
-  for (const id of z.boutons) parId(id).addEventListener('click', async e => { if (!dicteeEnCours()) return; e.preventDefault(); e.stopImmediatePropagation(); await finirDictee(); if (z.fenetre.open && !z.dit.textContent) parId(id).click(); }, true);
-  z.fenetre.addEventListener('close', () => { if (zoneVoix !== z) return; fermerMicro(); transcrit = null; reposerDicter(); direVoix(); clearTimeout(suiviDictee); });
+  const ici = () => dicteeEnCours() && zoneVoix === z; // la conversation suivie reste ouverte derrière « Nouvelle tâche »
+  z.dicter.addEventListener('click', async () => { z.champ.focus(); if (dicteeEnCours() && zoneVoix !== z) { await finirDictee(); if (!z.fenetre.open) return; z.champ.focus(); } if (transcrit) return; if (ecoute) finirDictee(); else { zoneVoix = z; commencerDictee(); } });
+  z.saisie.addEventListener('keydown', e => { if (e.key !== 'Enter' || e.shiftKey || !ici()) return; e.preventDefault(); e.stopPropagation(); finirDictee(); }, true);
+  for (const id of z.boutons) parId(id).addEventListener('click', async e => { if (!ici()) return; e.preventDefault(); e.stopImmediatePropagation(); await finirDictee(); if (z.fenetre.open && !z.dit.textContent) parId(id).click(); }, true);
+  z.fenetre.addEventListener('close', () => abandonnerDictee(z.fenetre));
 }
 brancherDictee(zoneTache);

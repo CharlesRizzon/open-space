@@ -37,8 +37,13 @@ async function chercherBase() {
   oublierBase(); const n = baseN, projet = projetChoisi(); if (!projet || DEMO) return;
   let r = null; try { r = await (await fetch('/api/base?projet=' + encodeURIComponent(projet), { signal: AbortSignal.timeout(15000) })).json(); } catch {}
   if (n !== baseN || !r) return;
-  const { courant, copies, manque, reference } = r; bases = copies;
+  const { courant, copies, manque, reference, avancer } = r; bases = copies;
   encartBase.append(elt('span', '', `Ce projet est sur « ${courant.branche} », en retard de ${manque} commit${manque > 1 ? 's' : ''} sur ${reference}. L'agent partira de là${copies.length ? ', sauf si tu choisis une copie à jour' : ''}.`));
+  if (avancer) {
+    const b = elt('button', '', 'Mettre le projet à jour'); b.title = "Rien de ce que tu as modifié n'est écrasé";
+    b.addEventListener('click', async () => { b.disabled = true; b.textContent = 'Mise à jour…'; erreurLanceur.textContent = ''; const erreur = await avancerProjet(projet); if (n !== baseN) return; if (!erreur) return chercherBase(); b.disabled = false; b.textContent = 'Mettre le projet à jour'; erreurLanceur.textContent = erreur; });
+    encartBase.append(b);
+  }
   if (copies.length) {
     const select = elt('select'); select.setAttribute('aria-label', 'Dossier de départ'); select.add(new Option(`Rester sur ${courant.branche}`, ''));
     copies.forEach(({ dossier, branche }, i) => { const o = new Option(`${dossier.slice(courant.dossier.length + 1)} · ${branche}`, i); o.title = dossier; select.add(o); });
@@ -141,11 +146,11 @@ champ.addEventListener('input', expliquer);
 parId('l-saisie').addEventListener('click', e => { if (e.target === e.currentTarget) champ.focus(); }); // le vide à côté de « Dicter » fait partie du champ
 choixProjet.addEventListener('change', () => { chercherBase(); const e = equipes[projetChoisi()]; iaActives.includes(e) ? choisirEquipe(e) : expliquer(); });
 for (const b of lanceur.querySelectorAll('[data-equipe]')) b.addEventListener('click', () => choisirEquipe(b.dataset.equipe));
-for (const d of document.querySelectorAll('dialog')) { d.addEventListener('keydown', e => e.stopPropagation()); d.addEventListener('mousedown', e => { if (e.target === d && d !== accueil) d.close(); }); } // les touches de la caméra ne réagissent pas à ce qu'on écrit
+for (const d of document.querySelectorAll('dialog')) { d.addEventListener('keydown', e => { if (d !== lecture || !e.ctrlKey && e.key !== 'F11') e.stopPropagation(); }); d.addEventListener('mousedown', e => { if (e.target === d && d !== accueil && d !== lecture) d.close(); }); } // les touches de la caméra ne réagissent pas à ce qu'on écrit
 lanceur.addEventListener('close', () => { if (parRaccourci) window.chrome?.webview?.postMessage('fini'); parRaccourci = false; }); // l'app rend la main à la fenêtre d'avant
 parId('nouvelle').addEventListener('click', () => ouvrirLanceur());
 window.chrome?.webview?.addEventListener('message', e => {
-  if (e.data === 'nouvelle') { parRaccourci = true; document.querySelectorAll('dialog[open]').forEach(d => { if (d !== lanceur) d.close(); }); ouvrirLanceur(); }
+  if (e.data === 'nouvelle') { parRaccourci = true; document.querySelectorAll('dialog:modal').forEach(d => { if (d !== lanceur) d.close(); }); ouvrirLanceur(); }
   else if (String(e.data).startsWith('projet ')) projetAjoute(JSON.parse(e.data.slice(7)));
   else if (String(e.data).startsWith('raccourci ')) { const k = parId('nouvelle').querySelector('kbd'); k.textContent = e.data.slice(10); k.hidden = false; const r = parId('b-raccourci'); r.querySelector('kbd').textContent = e.data.slice(10); r.hidden = false; }
 });
