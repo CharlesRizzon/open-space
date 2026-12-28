@@ -19,8 +19,12 @@ fn ids(m: Option<Annonce>) -> Vec<String> { m.map_or(vec![], |m| m.taches.iter()
 fn reconnait_une_question_une_fin_et_une_panne() {
     let e = extrait("Les tests passent.\n\nJe publie la version ?", false, Some("Je publie ?"));
     assert_eq!(e, Extrait { question: true, texte: "Je publie ?".into(), ..Default::default() }, "sa carte à boutons");
-    for x in ["Les tests passent.\n\nJe publie la version ?", "C'est installé.\n\nDis-moi si la vitesse te convient.", "Le plan est prêt.\n\nJ’attends ton accord avant de supprimer."] { assert!(!extrait(x, false, None).question, "sans carte, c'est fini : {x}"); }
-    assert_eq!(extrait("**Fait.**\n\nJe publie ?", false, None).texte, "Fait.");
+    for x in ["C'est installé.\n\nDis-moi si la vitesse te convient.", "Le plan est prêt.\n\nJ’attends ton accord avant de supprimer."] { assert!(!extrait(x, false, None).question, "sans question, c'est fini : {x}"); }
+    for (x, phrase) in [("Les tests passent.\n\nJe publie la version ?", "Je publie la version ?"), ("Tout est terminé ici : j'archive cette session ?", "Tout est terminé ici : j'archive cette session ?"), ("Trois maquettes. **Tu préfères A, B ou C ?**", "Tu préfères A, B ou C ?"), ("Tu gardes « A » ou « B » ?", "Tu gardes « A » ou « B » ?"), ("Je publie (ou j'attends demain ?)", "Je publie (ou j'attends demain ?)")] {
+        assert_eq!(extrait(x, false, None), Extrait { question: true, texte: phrase.into(), ..Default::default() }, "il s'arrête sur une question");
+    }
+    for x in ["Je publie ?\n\nSinon, tout est prêt.", "Je publie ? Dis-moi.", "Le menu demande « Continuer ? »", "C'est prêt.\n\nTu veux tester ?"] { assert!(!extrait(x, false, None).question, "{x}"); }
+    assert_eq!(extrait("**Fait.**\n\nTout marche.", false, None).texte, "Fait.");
     assert!(extrait("API Error: 500", false, Some("Et ?")).panne);
     let e = "Failed to authenticate: OAuth session expired."; // signalée par Claude, quelle que soit la phrase
     assert_eq!(extrait(e, true, None), Extrait { question: true, panne: true, texte: e.into(), attente: None });
@@ -29,7 +33,7 @@ fn reconnait_une_question_une_fin_et_une_panne() {
 fn sans_boutons_il_peut_quand_meme_attendre_quelque_chose() {
     let a = |x: &str| extrait(x, false, None).attente;
     for (x, phrase) in [
-        ("La version est prête.\n\nJe la fabrique et je l'installe maintenant ?", "Je la fabrique et je l'installe maintenant ?"), ("Le plan est prêt.\n\nJ’attends ton accord avant de supprimer.", "J’attends ton accord avant de supprimer."),
+        ("La version est prête.\n\nJe la fabrique maintenant ? Le reste est fait.", "Je la fabrique maintenant ?"), ("C'est prêt.\n\nTu veux tester ?", "Tu veux tester ?"), ("Le plan est prêt.\n\nJ’attends ton accord avant de supprimer.", "J’attends ton accord avant de supprimer."),
         ("Le message est parti. J'attends la réponse de l'autre session.", "J'attends la réponse de l'autre session."), ("C'est poussé.\n\n- **PR :** en attente de relecture.", "PR : en attente de relecture."),
         ("Rien ne change.\n\nL'installation attend toujours que son accueil soit fini.", "L'installation attend toujours que son accueil soit fini."),
     ] { assert_eq!(a(x).as_deref(), Some(phrase)); }

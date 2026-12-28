@@ -4,10 +4,10 @@ use crate::motif;
 use serde_json::{Value, json};
 
 /// La question d'une boîte de l'app Claude : `{ ask, actions }`, écrite par l'agent (`wrap_up`) ou par l'app sous sa réponse (`answerBox`).
-/// Sans bouton, ce n'est pas une carte ; et proposer seulement d'archiver, c'est dire que tout est fini.
+/// Sans bouton, ce n'est pas une carte. Proposer seulement d'archiver en est une : il attend ta réponse.
 pub fn boite(v: &Value) -> Option<String> {
     let q = v["ask"].s();
-    (!net(q).is_empty() && v["actions"].l().iter().any(|a| a["action"] != "archive")).then(|| net(q).into())
+    (!net(q).is_empty() && !v["actions"].l().is_empty()).then(|| net(q).into())
 }
 /// La même, avec ses boutons, comme une question à choix. Son bouton d'archivage n'est pas une réponse, et l'app seule connaît le nom de ceux qui n'en ont pas ici.
 pub fn choix(v: &Value) -> Option<Value> {

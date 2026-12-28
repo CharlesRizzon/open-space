@@ -46,7 +46,7 @@ test.after(async () => { for (const p of procs) p.kill(); await dormir(800); fs.
 test("une conversation de Claude s'ouvre dans son app, et rien d'autre ne part d'ici", { timeout: 60_000 }, async () => {
   conversation('c1', 'Je garde la version A ?'); session('c1', occupe.pid, { entrypoint: 'claude-desktop', hostSessionId: 'local_c1' }); await demarrer();
   const rien = async () => { for (const [g, v] of [['repondre', 'oui'], ['reprendreMessage'], ['arreter'], ['accepter', 1], ['choisir', { cle: 1, reponses: [] }]]) assert.equal(await geste('claude:c1', g, v), 400, g); };
-  const q = await jusque(r => tache(r, 'claude:c1')); assert.deepEqual([q.type, q.repondre], ['fini', undefined], 'une question dans le texte, sans carte'); assert.equal((await lire('fil?id=claude:c1')).repondre, undefined); await rien();
+  const q = await jusque(r => tache(r, 'claude:c1')); assert.deepEqual([q.type, q.repondre], ['question', undefined], 'une question dans le texte, sans carte'); assert.equal((await lire('fil?id=claude:c1')).repondre, undefined); await rien();
   fs.rmSync(path.join(claude, 'sessions', 'c1.json')); await dormir(1500); assert.equal(tache(await lire('agents'), 'claude:c1').repondre, undefined, 'fermée non plus'); await rien();
   assert.equal(await geste('claude:c1', 'ouvrir'), 200); assert.deepEqual(liens, ['claude://claude.ai/epitaxy/local_c1']); assert.deepEqual(recus(), []);
 });

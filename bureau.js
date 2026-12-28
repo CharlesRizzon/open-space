@@ -674,7 +674,7 @@ function echeances(now) {
 }
 const retourA = t => { const d = new Date(t), n = new Date(heure()), j = Math.round((new Date(t).setHours(0, 0, 0, 0) - n.setHours(0, 0, 0, 0)) / 864e5); return `${j > 1 ? d.toLocaleDateString('fr-FR', { weekday: 'long' }) + ' ' : j === 1 ? 'demain ' : ''}à ${d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`; };
 const panneDe = q => q.coupe ? 'Arrêté' : 'En panne';
-// Les listes, dans l'ordre où elles te concernent : à traiter (il attend quelque chose de toi), en cours, en attente (il l'a écrit, sans boutons), terminé, plus tard, en pause.
+// Les listes, dans l'ordre où elles te concernent : à traiter (il attend quelque chose de toi), en cours, en attente (il l'a écrit, sans finir par une question), terminé, plus tard, en pause.
 // Une tâche terminée ne demande rien : une ligne, qui s'ouvre d'un clic et disparaît toute seule.
 // Une conversation et celles qu'elle a lancées forment un groupe : une seule carte, les autres en dessous.
 const ligneDe = (id, agents) => { for (let n = 0, a; n < 5 && (a = agents.find(a => a.id === id))?.chef; n++) id = a.chef; return id; }; // un sous-agent n'a pas de ligne : celle de son chef
