@@ -1,6 +1,7 @@
 //! Organiser le travail : projets connus, liens préremplis, file d'attente, résumé d'absence, gros logiciels ouverts.
 use crate::conso::Prog;
 use crate::logiciels::{Logiciel, est_logiciel, reconnaitre};
+use crate::modeles::Choix;
 use crate::mesure::{EPOQUE, Programme, ligne_de_commande};
 use crate::{en_nombre, nombre, verrou};
 use serde_json::{Value, json};
@@ -107,13 +108,14 @@ pub struct Note {
     pub projet: String,
     pub equipe: String,
     pub lourd: bool,
+    pub choix: Choix,
 }
 /// vide : accepte une demande sans texte.
 pub fn propre(v: &Value, vide: bool) -> Option<Note> {
     let texte = v["texte"].texte();
     let texte = net(&texte);
     if texte.is_empty() && !vide || !tient(texte) { return None; }
-    Some(Note { texte: texte.into(), projet: v["projet"].s().into(), equipe: equipe_de(v["equipe"].s()).into(), lourd: v["lourd"] == true })
+    Some(Note { texte: texte.into(), projet: v["projet"].s().into(), equipe: equipe_de(v["equipe"].s()).into(), lourd: v["lourd"] == true, choix: Choix::lire(v) })
 }
 fn base36(mut n: u64) -> String {
     let mut r = vec![];
@@ -129,6 +131,7 @@ pub fn noter(s: &mut Value, v: &Value, now: i64) -> bool {
         None => { file.push(json!({ "id": format!("note{}{:0>3}", base36(now.max(0) as u64), base36((uuid::Uuid::new_v4().as_u128() % 46_656) as u64)), "t": now })); file.len() - 1 }
     };
     for (c, x) in champs { file[i][c] = x; }
+    n.choix.poser(&mut file[i]);
     true
 }
 pub fn retirer(s: &mut Value, id: &str) -> Option<Value> {

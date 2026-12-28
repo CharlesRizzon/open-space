@@ -3,6 +3,7 @@ pub mod conso;
 pub mod depart;
 pub mod logiciels;
 pub mod mesure;
+pub mod modeles;
 pub mod quota;
 pub mod repondre;
 pub mod travail;

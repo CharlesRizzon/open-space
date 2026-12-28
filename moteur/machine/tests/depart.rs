@@ -11,6 +11,9 @@ fn sans_mode_automatique_chaque_agent_est_limite_au_dossier_du_projet() {
     assert!(!c.iter().any(|x| x == "--dangerously-skip-permissions"), "le nom ne peut pas devenir un réglage");
     let s = arguments(&Envoi { equipe: "claude", de: "claude:vieux", nom: "n", mode: "plan", ..Envoi::default() }, "neuf");
     assert_eq!(s[1..7], ["--session-id", "neuf", "--resume", "vieux", "--fork-session", "--name=n"], "tenue par son app, elle continue à part");
+    assert!(!c.iter().any(|x| x == "--model" || x == "--effort"), "sans choix, Claude décide");
+    let m = arguments(&Envoi { neuf: true, equipe: "claude", mode: "auto", modele: "opus", effort: "max", ..Envoi::default() }, "x");
+    assert_eq!(m[m.len() - 4..], ["--model", "opus", "--effort", "max"]);
     let x = arguments(&Envoi { neuf: true, equipe: "codex", config: "[mcp_servers.unreal]\ncommand = \"x\"\n[mcp_servers.unreal.env]\nA = \"1\"\n[mcp_servers.\"a b\"]\n", ..Envoi::default() }, "");
     assert_eq!(x[..3], ["app-server", "-c", "tools.update_plan.enabled=true"], "il peut tenir sa liste d'étapes");
     assert!(c.iter().any(|x| x == "--allowedTools=TaskCreate,TaskUpdate,TaskList,TaskGet"), "Claude aussi");
