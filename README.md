@@ -1,6 +1,15 @@
 # Open Space
 
-App Windows qui montre les agents Claude, Codex et Antigravity au travail dans un bureau vu de dessus.
+Open Space réunit tes agents Claude, Codex et Antigravity dans un bureau virtuel sous Windows. Tu vois qui travaille, qui attend ta réponse et quelles tâches sont bloquées.
+
+[![Mode Fun avec le thème Geek. Dans le bureau, Menu attend une réponse, Combat a terminé la moitié de ses étapes et Corrections est en panne.](docs/bureau.png)](docs/bureau.png)
+
+| Mode Sérieux | Mode Jeu |
+| --- | --- |
+| [![Tableau des conversations avec les cinq étapes de la tâche « Documenter les métiers »](docs/tableau.png)](docs/tableau.png) | [![Village de Valbois avec trois quêtes à tester et sept en cours](docs/village.png)](docs/village.png) |
+| Clique sur une conversation pour voir les étapes de la tâche. | Teste et valide les résultats de tes agents pour faire grandir ton village. |
+
+*Captures en mode démo avec des projets fictifs. Clique sur une image pour l’agrandir.*
 
 ## Fabriquer et installer
 
