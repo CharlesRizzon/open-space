@@ -1,5 +1,5 @@
 //! Les agents lancés d'ici : leurs programmes, leurs limites, leur suivi et leur arrêt. repondre.rs leur parle.
-use crate::{mesure, verrou};
+use crate::{mesure, repondre, verrou};
 use serde_json::{Value, json};
 use socle::js::{self, Lire, maintenant, net};
 use socle::motif;
@@ -159,6 +159,9 @@ pub fn suivre(l: &Lien, tourne: &dyn Fn(u32) -> bool) {
 }
 /// Vaut aussi pour les agents de repondre.rs.
 pub fn arreter(l: &Lien) -> bool {
+    let ici = repondre::en_vie(l); // sinon, parti d'un Open Space fermé depuis : son numéro a pu passer à un autre programme
+    let (pid, parti) = { let l = verrou(l); (l.pid, l.t) };
+    if !ici && !mesure::programmes().is_some_and(|p| p.get(&pid).is_some_and(|p| p.est_parti(parti))) { return false; }
     let pid = {
         let mut l = verrou(l);
         if l.etat != "cours" || l.pid == 0 { return false; }

@@ -125,7 +125,8 @@ impl Moteur {
         let l: Vec<Value> = m.taches.iter().map(|q| {
             let pret = q["relais"] == "pret";
             let conseil = if pret || q["coupe"].vrai() { String::new() } else { self.conseil(q) };
-            json!({ "id": if pret { "" } else { q["id"].s() }, "titre": format!("{} · {}", q["projet"].s(), q["nom"].s()), "texte": annonces::phrase(q, m.sorte, now) + &conseil })
+            let ici = pret || !q["lien"].vrai(); // le clic montre alors Open Space : c'est ici que cette tâche se traite
+            json!({ "id": if ici { "" } else { q["id"].s() }, "titre": format!("{} · {}", q["projet"].s(), q["nom"].s()), "texte": annonces::phrase(q, m.sorte, now) + &conseil })
         }).collect();
         let son = if m.son { self.s().v["son"].texte() } else { "aucun".into() };
         prevenir(&son, &annonces::titre(m.sorte, l.len()), l);

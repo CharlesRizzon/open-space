@@ -728,9 +728,13 @@ let minuteur = 0; const defaire = document.getElementById('defaire');
 let sonDemo = 'windows', chatDemo = new URLSearchParams(location.search).get('chat') || 'siamois', themeDemo = new URLSearchParams(location.search).get('theme') || 'geek', themesDemo = { fun: 'geek', serieux: 'dark' };
 async function geste(id, g, valeur) {
   const q = lesTaches.find(q => q.id === id);
-  if (g === 'relais') try { await navigator.clipboard.writeText(DEMANDE); } catch { info.hidden = false; info.textContent = "La demande n'a pas pu être copiée. Réessaie."; return; }
+  if (g === 'relais') try { await navigator.clipboard.writeText(DEMANDE); } catch { signaler("La demande n'a pas pu être copiée. Réessaie."); return; }
   if (DEMO) { if (g === 'theme') themeDemo = themesDemo[modeDe(valeur)] = valeur; else if (g === 'mode') themeDemo = themesDemo[valeur]; else if (g === 'notif') notifs = !notifs; else if (g === 'son') sonDemo = valeur; else if (g === 'chat') chatDemo = valeur; else if (/^(fraiche|relais|neuve|sansRelais)$/.test(g)) { g === 'relais' ? relaisDemo.add(id) : relaisDemo.delete(id); if (/^(fraiche|neuve)$/.test(g) && q?.type === 'fini') gestesDemo.set(id, 'vu'); } else if (q || g === 'annuler') g === 'tard' && rappelsDemo.set(id, valeur), gestesDemo.set(id, g === 'annuler' ? '' : g === 'ouvrir' ? (q.type === 'fini' ? 'vu' : '') : g); recevoir(demo()); }
-  else try { const rep = await fetch('/api/tache', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, geste: g, valeur }), signal: AbortSignal.timeout(8000) }); recevoir(await rep.json()); } catch { info.hidden = false; info.textContent = "Ça n'a pas été enregistré. Réessaie."; return; }
+  else try {
+    const rep = await fetch('/api/tache', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, geste: g, valeur }), signal: AbortSignal.timeout(8000) }), d = await rep.json();
+    if (rep.ok) finSignal = 0;
+    recevoir(d); if (!rep.ok) { signaler(g === 'ouvrir' ? "La conversation n'a pas pu s'ouvrir." : "Ça n'a pas pu être fait. Réessaie."); return; } // refusé : la liste est à jour, mais rien n'a changé
+  } catch { signaler("Ça n'a pas été enregistré. Réessaie."); return; }
   if (g === 'vu' || (g === 'ouvrir' && !q?.enCours || g === 'neuve' || g === 'fraiche') && q?.type === 'fini') { defaire.hidden = false; defaire.dataset.id = id; delete defaire.dataset.note; defaire.querySelector('span').textContent = `Traité : ${q?.nom || ''}`; clearTimeout(minuteur); minuteur = setTimeout(() => { defaire.hidden = true; }, 8000); } else if (g === 'annuler') defaire.hidden = true;
 }
 defaire.querySelector('button').addEventListener('click', () => { if (defaire.dataset.note) { envoyer('remettreNote', defaire.dataset.id); defaire.hidden = true; } else geste(defaire.dataset.id, 'annuler'); });
@@ -813,11 +817,12 @@ function demo() {
   const tourne = Math.floor(now / 4000), paire = [[0, 2], [2, 0], [3, 1], [1, 4], [4, 0], [0, 5]][tourne % 6], paroles = new URLSearchParams(location.search).get('demo') === 'papier' ? [{ de: 'demo' + paire[0], a: 'demo' + paire[1], t: tourne * 4000 }] : [];
   return { heure: now, erreurs: [], paroles, pc: { ...(enFeu ? { cpu: 96, gpu: 97 } : { cpu: 57, gpu: 82 }), gpuVu: true, autres: [{ nom: 'chrome', cpu: 4, gpu: 6 }] }, ...travailDemo(r, q), ...veilleDemo(r), ...majDemo(), agents: r.filter(a => a.etat !== 'pause' || gestesDemo.get(a.id) !== 'vu' || relaisDemo.has(a.id) || r.some(b => b.parent === a.id && b.etat !== 'pause')), taches: q, notif: notifs, theme: themeDemo, son: sonDemo, chat: chatDemo, vigile: garde, panneau: !new URLSearchParams(location.search).has('replie'), accueil: (envoyer.accueil ?? new URLSearchParams(location.search).has('accueil')) ? { claude: true, codex: true, antigravity: true, projets: 1 } : null };
 }
-const info = document.getElementById('info');
+const info = document.getElementById('info'); let finSignal = 0;
+function signaler(texte) { info.hidden = false; info.textContent = texte; finSignal = Date.now() + 8000; } // le prochain relevé, trois secondes plus tard au plus, ne l'efface pas
 function recevoir(d) {
   decalage = d.heure - Date.now(); derniers = d.agents; lesTaches = d.taches; notifs = d.notif; for (const [p, r] of d.couleurs || []) rangs.set(p, r); habiller(d.theme); suivreTravail(d); veiller(d); if (d.ouvrir) d.ouvrir.startsWith('https:') ? window.open(d.ouvrir, '_blank', 'noopener') : location.href = d.ouvrir; if (d.suivre) suiteFil = d.suivre; if (premier && d.panneau === false) plier(true); if (!SERIEUX) { placer(aLeurPoste(d.agents, d.taches)); surveiller(d.vigile); discuter(d.paroles); } veilleVue = d.vigile?.surveille || []; panneau(d.agents, d.taches); if (SERIEUX) { mesurer(d.agents); dessinerVues(); } suivreReponse();
   suivreMaj(d.maj); muet.hidden = d.notif; for (const b of document.querySelectorAll('.interrupteur:not([data-ia])')) b.setAttribute('aria-checked', d.notif); document.getElementById('g-sons').hidden = !d.notif; montrerSons(d.son, d.nomSon); montrerChats(d.chat);
-  info.hidden = !d.erreurs.length; info.textContent = d.erreurs.length ? `Lecture impossible. ${d.erreurs.join(' ; ')}` : '';
+  if (Date.now() >= finSignal) info.hidden = !d.erreurs.length, info.textContent = d.erreurs.length ? `Lecture impossible. ${d.erreurs.join(' ; ')}` : '';
 }
 let prochain = 0;
 async function relever() {

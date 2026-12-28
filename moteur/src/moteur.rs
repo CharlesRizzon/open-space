@@ -159,9 +159,9 @@ impl Moteur {
         if parti > 0. && p.depart as f64 > parti + 1000. { return false; } // parti après elle, comme après un redémarrage du PC : ce n'est pas elle
         ["claude", "node", "bun", "electron"].iter().any(|n| p.nom.contains(n)) // écarte un numéro recyclé par un autre programme
     }
-    /// Un agent parti d'ici est-il toujours là ?
-    pub fn tourne(&self, pid: u32) -> bool {
-        mesure::en_vie(pid) && self.processus.as_ref().and_then(|p| p.get(&pid)).is_none_or(|p| ["claude", "codex", "node"].iter().any(|n| p.nom.starts_with(n)))
+    /// Un agent parti d'ici, à l'heure `parti`, est-il toujours là ?
+    pub fn tourne(&self, pid: u32, parti: i64) -> bool {
+        mesure::en_vie(pid) && self.processus.as_ref().and_then(|p| p.get(&pid)).is_none_or(|p| p.est_parti(parti) && ["claude", "codex", "node"].iter().any(|n| p.nom.starts_with(n)))
     }
     pub fn ouvert(&self, nom: &str) -> bool { self.processus.as_ref().is_none_or(|p| p.values().any(|p| p.nom.starts_with(nom))) }
 

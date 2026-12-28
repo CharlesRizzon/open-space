@@ -1,11 +1,12 @@
 'use strict';
 // Chercher dans toutes les conversations de Claude, de Codex et d'Antigravity, puis ouvrir celle qu'on cherchait.
 (() => {
-  const vue = parId('recherche'), saisie = parId('r-saisie'), liste = parId('r-liste'), note = parId('r-note'); let demande = 0, attente = 0, montre = '';
+  const vue = parId('recherche'), saisie = parId('r-saisie'), liste = parId('r-liste'), note = parId('r-note'); let demande = 0, attente = 0, montre = '', montree = null; // montree : la question dont on voit les résultats
   const age = t => { const a = passe(Date.now() - t); return a === "à l'instant" ? a : `il y a ${a}`; };
   function ouvrir() { if (vue.open) { saisie.select(); return; } if (lanceur.open) return; vue.showModal(); saisie.select(); chercher(); }
   function extrait(s) { const x = elt('span', 'r-extrait'); for (const m of s.split('\u0001')) { const [mot, suite] = m.includes('\u0002') ? m.split('\u0002') : [null, m]; if (mot) x.append(elt('mark', '', mot)); x.append(suite); } return x; } // toujours du texte, jamais du HTML
   function dessiner(r, q) {
+    montree = q;
     const cle = JSON.stringify([q, r.resultats]); if (cle !== montre) {
       montre = cle; liste.replaceChildren(...r.resultats.map(x => {
         const b = elt('button', 'r-ligne', elt('span', 'r-nom', x.nom), elt('span', 'r-age', x.t ? age(x.t) : ''), elt('span', 'r-info', elt('span', 'proj', x.projet), ` · ${nomIA(x.equipe)}${x.n > 1 ? ` · ${x.n} passages` : ''}${x.ouvrable ? '' : ' · ne peut pas être ouverte d\'ici'}`), extrait(`${x.qui === 'toi' ? 'Toi : ' : ''}${x.extrait}`));
@@ -23,7 +24,11 @@
     if (n === demande) dessiner(r, q);
   }
   let frappe = 0; saisie.addEventListener('input', () => { clearTimeout(frappe); frappe = setTimeout(chercher, 180); });
-  parId('r-form').addEventListener('submit', e => { e.preventDefault(); liste.querySelector('button:enabled')?.click(); });
+  parId('r-form').addEventListener('submit', async e => {
+    e.preventDefault(); const q = saisie.value.trim();
+    if (q !== montree) { clearTimeout(frappe); await chercher(); if (!vue.open || q !== montree || q !== saisie.value.trim()) return; } // Entrée plus rapide que la recherche : jamais un résultat de la question d'avant
+    liste.querySelector('button:enabled')?.click();
+  });
   liste.addEventListener('click', async e => { const b = e.target.closest('button'); if (b && !await envoyer('ouvrirTrouve', b.dataset.id)) note.textContent = "Cette conversation n'a pas pu être ouverte. Relance la recherche."; });
   vue.addEventListener('keydown', e => { if (!/^Arrow(Up|Down)$/.test(e.key)) return; const l = [saisie, ...liste.querySelectorAll('button:enabled')], i = l.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : -1); if (l[i]) { e.preventDefault(); l[i].focus(); } });
   vue.addEventListener('close', () => clearTimeout(attente));

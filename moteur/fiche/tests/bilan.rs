@@ -167,3 +167,38 @@ fn codex_fichiers_codes_de_sortie_et_ecritures_par_script() {
     assert_eq!(paires(&b["essais"], "nom", "etat"), deux(&[("dotnet build", "reussi"), ("Essai.ps1", "inconnu")]));
     assert_eq!(b["reste"], json!(["Prêt à essayer dans le jeu."]));
 }
+#[test]
+fn le_dossier_d_un_essai_suit_les_cd_et_reste_vide_au_moindre_doute() {
+    let d = Dossier::neuf("bilan");
+    let dossiers = |c: &str| -> Vec<String> {
+        let f = d.journal("cd.jsonl", &[moi("Vas-y"), outil("1", "Bash", json!({ "command": c })), ok("1")]);
+        lire_tour(&f, "claude", false, "").unwrap().essais.iter().map(|e| e.dossier.replace(P, "~")).collect()
+    };
+    for (c, attendu) in [
+        ("npm test", "~"), ("cd api && npm test", r"~\api"), ("(cd api && npm test 2>&1 | tail -20)", r"~\api"), ("cd web && npm run build && cd .. && npm test", r"~\web|~"), ("cd a; cd b; npm test", r"~\a\b"),
+        ("(cd api && npm test); npm test", r"~\api|~"), ("(cd api); npm test", "~"), ("X=$(cd api && npm test); npm test", r"~\api|~"), ("pushd 'api' 2>/dev/null; npm test", r"~\api"), ("cd /c/Autre && cd x && npm test", r"c:\Autre\x"),
+        ("cd \"$REPO\" && npm test", ""), ("cd ~/projet && npm test", ""), ("cd \"$REPO\" && cd api && npm test", ""), ("cd \"$REPO\"; cd C:/Autre; npm test", r"C:\Autre"), ("cd - && npm test", ""), ("cd \"$(git rev-parse --show-toplevel)\" && npm test", ""),
+        ("if (Test-Path x) { cd x }; npm test", ""), ("echo \"(cd x\"; npm test", "~"), ("Set-Location -LiteralPath 'C:\\Autre'; npm test", r"C:\Autre"),
+    ] { assert_eq!(dossiers(c).join("|"), attendu, "{c}"); }
+}
+#[test]
+fn la_ligne_du_resultat_donne_deja_le_dossier_ou_la_commande_est_allee() {
+    let d = Dossier::neuf("bilan");
+    let ici = |mut e: Value, cwd: &str| { e["cwd"] = cwd.into(); e };
+    let bash = |id, c: &str, cwd: &str| ici(outil(id, "Bash", json!({ "command": c })), cwd);
+    let web = sous("web");
+    let f = d.journal("cwd.jsonl", &[moi("Vas-y"), bash("1", "cd web && npm test", P), ici(ok("1"), &web), bash("2", "npm test", &web), ici(ok("2"), &web)]);
+    assert_eq!(lire_tour(&f, "claude", false, "").unwrap().essais.iter().map(|e| e.dossier.clone()).collect::<Vec<_>>(), [web.clone(), web]);
+}
+#[test]
+fn un_test_en_arriere_plan_fini_pendant_que_claude_travaille_a_son_resultat() {
+    let d = Dossier::neuf("bilan");
+    for (code, attendu) in [("completed (exit code 0)", "reussi"), ("failed with exit code 1", "echoue")] {
+        let avis = format!("<task-notification><task-id>b</task-id><tool-use-id>1</tool-use-id><status>completed</status><summary>x {code}</summary></task-notification>");
+        let f = d.journal("fond.jsonl", &[
+            moi("Vas-y"), outil("1", "Bash", json!({ "command": "cargo test", "run_in_background": true })), rendu("1", "lancé", json!({ "backgroundTaskId": "b" }), false),
+            json!({ "type": "attachment", "attachment": { "type": "queued_command", "commandMode": "task-notification", "prompt": avis } }), dit("Je continue."),
+        ]);
+        assert_eq!(paires(&fiche(&f, "claude")["essais"], "nom", "etat"), deux(&[("cargo test", attendu)]));
+    }
+}

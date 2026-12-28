@@ -183,15 +183,55 @@ pub struct Essai {
     /// La commande laissée en arrière-plan dont il attend la fin ; 0 : aucune.
     pub fond: usize,
 }
+const AILLEURS: &str = "?"; // la commande va dans un dossier que son texte ne dit pas ; « ? » n'existe dans aucun chemin
+/// Les parenthèses d'un morceau, hors des textes entre guillemets : combien il en ouvre et en ferme sans les refermer, et ce qu'il lance entre elles.
+fn parentheses(s: &str) -> (usize, usize, &str) {
+    let (mut ouvertes, mut fermees, mut fin, mut guillemet, mut prec) = (vec![], 0, s.len(), None, ' ');
+    for (i, x) in s.char_indices() {
+        match guillemet {
+            Some(g) => if x == g && prec != '\\' { guillemet = None },
+            None if x == '"' || x == '\'' && !(prec.is_ascii_alphanumeric() || prec == '_') => guillemet = Some(x),
+            None if x == '(' => ouvertes.push(i + 1),
+            None if x == ')' => if ouvertes.pop().is_none() { if fermees == 0 { fin = i; } fermees += 1; },
+            _ => {}
+        }
+        prec = x;
+    }
+    let debut = ouvertes.last().copied().unwrap_or(0);
+    (ouvertes.len(), fermees, if debut < fin { net(&s[debut..fin]) } else { "" })
+}
+/// Où mène `cd`, depuis `ici`. Rien si le morceau ne change pas de dossier.
+fn aller(morceau: &str, ici: &str) -> Option<String> {
+    let Some(m) = motif!(r"^(?:cd|chdir|sl|pushd|popd|Set-Location|Push-Location|Pop-Location)(?=\s|$)(?:\s+(?:-LiteralPath|-Path|--|\/d)(?=\s))?", "i").trouve(morceau) else {
+        // « if (…) { cd x } », « then cd x » : on ne sait pas s'il y va
+        let nu = motif!(r#""[^"]*"|'[^']*'|\([^()]*\)"#).remplace(morceau, |_| String::new());
+        return motif!(r"(?:[{(]|\b(?:then|else|do))\s*(?:cd|chdir|pushd|popd|Set-Location|Push-Location|Pop-Location)(?=\s|$)", "i").test(&nu).then(|| AILLEURS.into());
+    };
+    let ou = motif!(r"\s+\d?>.*$").remplace_un(&morceau[m.fin()..], |_| String::new());
+    let ou = motif!(r#"^(["'])(.*)\1$"#).remplace_un(net(&ou), |m| m.t(2).into());
+    let d = if ou == "-" || ou.contains(['"', '`']) { String::new() } else { chemin_net(&ou, "") };
+    Some(if d.is_empty() { AILLEURS.into() } else if absolu(&d) { d } else if ici == AILLEURS { AILLEURS.into() } else { js::joindre(ici, &d) })
+}
+fn absolu(chemin: &str) -> bool { motif!(r"^(?:[a-z]:)?\\", "i").test(chemin) }
+/// Le dossier d'un essai, vide au moindre doute : mieux vaut ne pas proposer de le relancer que de le relancer ailleurs.
+fn dossier_de(d: &str, cwd: &str) -> String {
+    if d.is_empty() { return cwd.into(); }
+    Some(chemin_net(d, cwd)).filter(|r| d != AILLEURS && absolu(r)).unwrap_or_default()
+}
 pub fn essais_de(commande: &str) -> Vec<Essai> {
     let l = decouper(commande);
     let un = |m: &Motif| l.iter().any(|x| m.test(&x.texte));
     let boucle = un(motif!(r"^(?:for|while|until|foreach|function)\b|^[\w-]+\s*\(\)\s*\{"));
     let (strict, tube) = (un(motif!(r"^set\s+-\w*e")), un(motif!(r"^set\s+.*pipefail")));
-    let (mut res, mut dossier) = (vec![], String::new());
+    let (mut res, mut dossier, mut dehors) = (vec![], String::new(), Vec::<String>::new());
+    let mut sortir = 0; // une parenthèse fermée ramène au dossier d'avant
     for (i, x) in l.iter().enumerate() {
-        if let Some(d) = motif!(r#"^(?:cd|Set-Location|pushd)\s+(?:-LiteralPath\s+)?["']?([^"']+?)["']?$"#, "i").trouve(&x.texte) { dossier = d.t(1).into(); continue; }
-        let Some(o) = outil_de(&x.texte) else { continue };
+        for _ in 0..std::mem::take(&mut sortir) { if let Some(d) = dehors.pop() { dossier = d; } }
+        let (entrees, sorties, lance) = parentheses(&x.texte);
+        dehors.extend(std::iter::repeat_n(dossier.clone(), entrees));
+        sortir = sorties;
+        if let Some(d) = aller(lance, &dossier) { dossier = d; continue; }
+        let Some(o) = outil_de(lance) else { continue };
         let mut j = i;
         while l.get(j).is_some_and(|y| y.apres == "|") { j += 1; } // jusqu'au bout du tuyau
         let textes = |l: &[Morceau], par: &str| l.iter().map(|y| &y.texte[..]).collect::<Vec<_>>().join(par);
@@ -219,9 +259,9 @@ pub fn essais_de(commande: &str) -> Vec<Essai> {
                 motif!(r#""[^"]*"|'[^']*'|\S+"#).toutes(&r).map(|m| m.tout()).filter(|m| !motif!(r#"^["']?[-$)\d]"#).test(m)).map(|m| m.replace(['"', '\'', ')'], "")).filter(|m| m != "run").collect()
             };
         res.push(Essai {
-            genre: o.genre, nom: o.nom, commande: x.texte.clone(), connu: !maison, signes: o.signes, dossier: dossier.clone(), cible, boucle, filtre: tuyau, temoin, prouve: o.code,
+            genre: o.genre, nom: o.nom, commande: lance.into(), connu: !maison, signes: o.signes, dossier: dossier.clone(), cible, boucle, filtre: tuyau, temoin, prouve: o.code,
             code: franc && !boucle && x.apres != "||" && (dernier || arret) && x.apres != "&",
-            seul: l[..i].iter().all(|y| motif!(r"^(?:cd|Set-Location|export|set|\w+=|\$[\w:]+\s*=|\[Console\])", "i").test(&y.texte)),
+            seul: l[..i].iter().all(|y| motif!(r"^\(*\s*(?:cd|Set-Location|export|set|\w+=|\$[\w:]+\s*=|\[Console\])", "i").test(&y.texte)),
             ..Default::default()
         });
     }
@@ -387,11 +427,27 @@ fn retouche_claude(nom: &str, i: &Value, x: &Value) -> Option<Geste> {
 fn en_texte(c: &Value) -> String { if let Some(s) = c.as_str() { s.into() } else { c.l().iter().map(|b| b["text"].s()).collect::<Vec<_>>().join("\n") } }
 fn premier<'a>(a: &'a Value, b: &'a Value) -> &'a str { if a.vrai() { a.s() } else { b.s() } }
 
+/// La fin d'une commande laissée en arrière-plan donne le résultat de ses essais.
+fn rendre_fond(annonce: &str, t: i64, fond: &HashMap<&str, usize>, r: &mut Tour, plein: &mut Option<Tour>) {
+    for s in annonce.split("<task-notification>").skip(1).filter(|s| s.contains("<status>")) {
+        let Some(n) = motif!(r"<tool-use-id>([\w-]+)").trouve(s).and_then(|m| fond.get(m.t(1))) else { continue };
+        let code = motif!(r"\(exit code (\d+)\)|failed with exit code (\d+)").trouve(s).map(|m| m.g(1).unwrap_or(m.t(2)).parse().unwrap_or(1));
+        for y in r.essais.iter_mut().chain(plein.iter_mut().flat_map(|p| p.essais.iter_mut())).filter(|y| y.fond == *n) { (y.etat, y.t) = (verdict(y, code, ""), t); }
+    }
+}
 fn lire_claude(evts: &[Value]) -> Tour {
     let (mut r, mut entier, mut plein) = (Tour::default(), false, None::<Tour>);
     let (mut outils, mut fond, mut numero) = (HashMap::<&str, &Value>::new(), HashMap::<&str, usize>::new(), 0);
+    let mut ici = ""; // le dossier de la ligne d'avant : celle du résultat donne déjà celui où la commande est allée
     for e in evts {
+        if e["type"] == "attachment" { // une commande laissée en arrière-plan a fini pendant qu'il travaillait
+            let t = Some(journal::heure(e)).filter(|t| *t != 0).unwrap_or(r.t);
+            if e["attachment"]["type"] == "queued_command" { rendre_fond(&en_texte(&e["attachment"]["prompt"]), t, &fond, &mut r, &mut plein); }
+            continue;
+        }
         if e["type"] != "assistant" && e["type"] != "user" { continue; }
+        let avant = std::mem::replace(&mut ici, e["cwd"].s());
+        let avant = if avant.is_empty() { ici } else { avant };
         let (t, c, cwd) = (Some(journal::heure(e)).filter(|t| *t != 0).unwrap_or(r.t), &e["message"]["content"], e["cwd"].s());
         r.t = t;
         if e["type"] == "assistant" {
@@ -406,11 +462,7 @@ fn lire_claude(evts: &[Value]) -> Tour {
         if !c.l().iter().any(|b| b["type"] == "tool_result") {
             let s = en_texte(c);
             if e["origin"]["kind"] == "task-notification" {
-                let n = motif!(r"<tool-use-id>([\w-]+)").trouve(&s).and_then(|m| fond.get(m.t(1)));
-                if let Some(n) = n.filter(|_| s.contains("<status>")) {
-                    let code = motif!(r"\(exit code (\d+)\)|failed with exit code (\d+)").trouve(&s).map(|m| m.g(1).unwrap_or(m.t(2)).parse().unwrap_or(1));
-                    for y in r.essais.iter_mut().chain(plein.iter_mut().flat_map(|p| p.essais.iter_mut())).filter(|y| y.fond == *n) { (y.etat, y.t) = (verdict(y, code, ""), t); }
-                }
+                rendre_fond(&s, t, &fond, &mut r, &mut plein);
             } else if !journal::du_systeme(e) && !s.starts_with("[Request interrupted") {
                 cumuler(&mut plein, std::mem::replace(&mut r, Tour::depuis_le(t)));
                 entier = true;
@@ -443,7 +495,7 @@ fn lire_claude(evts: &[Value]) -> Tour {
                     let code = if b["is_error"].vrai() { motif!(r"^Exit code (\d+)").trouve(&s).map(|m| m.t(1).parse().unwrap_or(1)) } else if x["interrupted"].vrai() { None } else { Some(0) };
                     let mut l = essais_de(commande);
                     for y in &mut l {
-                        y.dossier = Some(chemin_net(&y.dossier, cwd)).filter(|d| !d.is_empty()).unwrap_or(cwd.into());
+                        y.dossier = dossier_de(&y.dossier, avant);
                         y.t = t;
                     }
                     if x["backgroundTaskId"].vrai() || i["run_in_background"].vrai() {
@@ -500,7 +552,7 @@ fn lire_codex(evts: &[Value]) -> Tour {
             let mut l = essais_de(c);
             for (n, v) in juger(&l, i["exit_code"].as_i64(), i["aggregated_output"].s()).into_iter().enumerate() {
                 let y = &mut l[n];
-                y.dossier = Some(chemin_net(&y.dossier, &cwd)).filter(|d| !d.is_empty()).unwrap_or(cwd.clone());
+                y.dossier = dossier_de(&y.dossier, &cwd);
                 (y.t, y.etat) = (t, v);
             }
             r.essais.append(&mut l);
@@ -524,7 +576,7 @@ pub fn lire_tour(fichier: &str, equipe: &str, tout_lire: bool, cwd: &str) -> Opt
     for n in if tout_lire { &PAS[1..2] } else { &PAS } {
         let de = taille.saturating_sub(*n);
         let b = journal::morceau(&f, de, (taille - de) as usize).ok()?;
-        let utile = |l: &&[u8]| l.strip_prefix(br#"{"type":""#).is_none_or(|l| ["assistant", "user", "event_msg", "response_item"].iter().any(|t| l.starts_with(t.as_bytes())));
+        let utile = |l: &&[u8]| l.strip_prefix(br#"{"type":""#).is_none_or(|l| ["assistant", "user", "attachment", "event_msg", "response_item"].iter().any(|t| l.starts_with(t.as_bytes())));
         let evts = journal::lignes(&b, de > 0).filter(utile).filter_map(js::json);
         let mut tour = match equipe {
             "codex" => lire_codex(&evts.collect::<Vec<_>>()),
@@ -666,7 +718,7 @@ pub fn composer(tours: &[Tour], racines: &[String], relancable: impl Fn(&[Essai]
         if let Some(r) = g.restes.iter().rfind(|x| x.relance) { o.insert("relance".into(), r.t.into()); o.insert("sortie".into(), r.sortie.clone().into()); }
         o.insert("cle".into(), g.cle().into());
         if (etat != Etat::Reussi || avant) && relancable(&g.restes.iter().map(|e| (*e).clone()).collect::<Vec<_>>()) { o.insert("relancable".into(), true.into()); }
-        if plusieurs { o.insert("ou".into(), js::nom_de(g.dossier).into()); }
+        if plusieurs && !g.dossier.is_empty() { o.insert("ou".into(), js::nom_de(g.dossier).into()); }
         o.into()
     }).collect();
     let mut fiche = json!({

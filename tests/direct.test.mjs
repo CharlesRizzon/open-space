@@ -54,10 +54,10 @@ lignes.on('line', l => { const m = JSON.parse(l);
 });
 }
 `);
-let moteur, port, liens = [], vivants = [];
+let moteur, port, liens = [], vivants = [], notifs = [];
 async function demarrer() {
   port = 0; moteur = spawn(...MOTEUR, { cwd: path.join(import.meta.dirname, '..'), env: { ...process.env, BUREAU_NODE: process.execPath, CLAUDECODE: '1', BUREAU_APP: '1', BUREAU_FAUX_AGENT: faux, BUREAU_DONNEES: donnees, CLAUDE_CONFIG_DIR: claude, CODEX_HOME: codex, BUREAU_ANTIGRAVITY: path.join(D, 'gemini') }, stdio: ['pipe', 'pipe', 'inherit'] }); procs.push(moteur);
-  let r = ''; moteur.stdout.setEncoding('utf8').on('data', d => { r += d; const l = r.split('\n'); r = l.pop(); for (const x of l) if (x.startsWith('PORT ')) port = +x.slice(5); else if (x.startsWith('OUVRIR ')) liens.push(x.slice(7)); else if (x.startsWith('VIVANTS ')) vivants.push(+x.slice(8)); });
+  let r = ''; moteur.stdout.setEncoding('utf8').on('data', d => { r += d; const l = r.split('\n'); r = l.pop(); for (const x of l) if (x.startsWith('PORT ')) port = +x.slice(5); else if (x.startsWith('OUVRIR ')) liens.push(x.slice(7)); else if (x.startsWith('VIVANTS ')) vivants.push(+x.slice(8)); else if (x.startsWith('NOTIF ')) notifs.push(...JSON.parse(x.slice(6)).taches); });
   while (!port) await dormir(50);
 }
 const lire = async u => (await fetch(`http://localhost:${port}/api/${u}`)).json(), envoyer = (id, geste, valeur) => fetch(`http://localhost:${port}/api/tache`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: `http://localhost:${port}` }, body: JSON.stringify({ id, geste, valeur }) }), geste = async (...a) => (await envoyer(...a)).status;
@@ -95,6 +95,7 @@ test('un test refusé apparaît dans le fil, le bilan et À traiter même si le 
 test('ses accords se donnent depuis son fil', { timeout: 60_000 }, async () => {
   for (const [g, fin] of [['accepter', 'Lancé.'], ['refuser', 'Pas lancé.']]) {
     const id = await partir({ texte: 'accord' }), f = await jusque('fil?id=' + id, f => f?.accord && f); assert.deepEqual([f.accord.titre, f.accord.detail, f.ecoute], ['Ton accord pour lancer : npm test', 'npm test', false]);
+    for (let i = 0; !notifs.some(n => n.texte.includes('Ton accord')) && i < 200; i++) await dormir(100); assert.equal(notifs.find(n => n.texte.includes('Ton accord'))?.id, '', "sans lien, le clic sur la notification montre Open Space");
     assert.equal(await geste(id, g, f.accord.cle), 200); assert.equal((await jusque('fil?id=' + id, f => !f.ici && f)).entrees.at(-1).texte, fin);
   }
 });
