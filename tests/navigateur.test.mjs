@@ -53,6 +53,19 @@ test('chaque rubrique des réglages, les nouveautés, la recherche et la fenêtr
   await bien('fenêtres');
 });
 
+// Les vrais agents ont des noms et des actions de toutes tailles. Une étiquette trop longue a déjà figé toute l'app (Vallée, 1.6.0 à 1.8.1).
+const LONG = 'Vérifie très longuement la compatibilité des sauvegardes 🧪 & <b>corrige</b> '.repeat(6), CAS = {
+  longs: a => { a.nom = LONG; a.action = LONG; }, vides: a => { a.nom = ''; a.action = ''; }, 'un seul mot': a => { a.nom = 'W'.repeat(400); a.action = 'W'.repeat(400); }, 'juste trop longs': (a, i) => { a.nom = 'Corrige le menu '.repeat(9).slice(0, 14 + i * 3); a.action = 'Lance les essais du moteur '.repeat(6).slice(0, 14 + i * 4); },
+};
+const donner = async (nom, f) => { await p.evaluer(`(() => { window.vraieDemo ||= demo; const f = ${f}, LONG = ${JSON.stringify(LONG)}; window.demo = () => { const d = vraieDemo(); d.agents.forEach(f); d.taches.forEach(f); return d; }; return relever(); })()`); await dormir(400); await p.evaluer('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(1))))'); await bien(nom); };
+test('aucun texte ne fige ni ne casse la page, dans aucun thème', { timeout: 240_000 }, async t => {
+  for (const theme of [...THEMES, 'la Vallée']) await t.test(theme, async () => {
+    await visiter(theme === 'la Vallée' ? 'jeu' : theme); if (theme === 'la Vallée') await p.cliquer('.v-carte');
+    for (const [nom, f] of Object.entries(CAS)) await donner(`${theme} : textes ${nom}`, f);
+    await donner(theme + ' : personne', '() => {}'); await p.evaluer("window.demo = () => ({ ...vraieDemo(), agents: [], taches: [] }); relever()"); await dormir(300); await bien(theme + ' : pièce vide');
+  });
+});
+
 test('Jeu : construire, et passer de la Taverne à la Vallée', { timeout: 60_000 }, async () => {
   await visiter('jeu');
   await p.cliquer('.v-barre > .v-or'); await p.voir(`document.querySelector('.v-construction').open && document.querySelector('.v-construction').innerText.trim().length > 20`, 'Construire'); await p.cliquer('.v-construction .v-fermer'); await p.voir(`!document.querySelector('.v-construction').open`, 'Construire se ferme');

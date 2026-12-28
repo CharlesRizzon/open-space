@@ -23,7 +23,10 @@ export async function rejoindre(dossier, ms = 30_000) {
     if (m.method === 'Runtime.consoleAPICalled' && p.type === 'error') erreurs.push('console : ' + p.args.map(a => a.value ?? a.description).join(' '));
     if (m.method === 'Network.responseReceived' && p.response.status >= 400) erreurs.push(`${p.response.status} : ${p.response.url}`);
   };
-  const envoyer = (method, params = {}) => new Promise((oui, non) => { attentes.set(++n, [oui, non]); ws.send(JSON.stringify({ id: n, method, params })); });
+  const envoyer = (method, params = {}) => new Promise((oui, non) => {
+    const id = ++n, fige = setTimeout(() => { attentes.delete(id); non(new Error(`la page est figée : aucune réponse à ${method} en 20 s`)); }, 20_000), finir = f => v => { clearTimeout(fige); f(v); };
+    attentes.set(id, [finir(oui), finir(non)]); ws.send(JSON.stringify({ id, method, params }));
+  });
   await envoyer('Runtime.enable'); await envoyer('Network.enable'); await envoyer('Page.enable');
   const evaluer = async expression => { const r = await envoyer('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; };
   // Un clic de souris, comme toi : il échoue si le bouton est absent, caché, hors de l'écran ou recouvert.
