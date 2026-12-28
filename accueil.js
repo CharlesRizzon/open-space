@@ -2,11 +2,11 @@
 // Accueil, au premier lancement : quatre étapes pour installer son bureau. Chaque choix s'applique et s'enregistre tout de suite, donc fermer en route ne perd rien.
 // Le thème, les notifications et le son sont ceux des réglages (bureau.js). « Revoir l'accueil », dans les réglages, le rouvre.
 const accueil = parId('accueil'), etapesAccueil = [...accueil.querySelectorAll('[data-etape]')];
-let etapeAccueil = 0, accueilDessine = '', accueilFerme = false, accueilRevu = false, etatAccueil = null, tacheEnsuite = false;
+let etapeAccueil = 0, accueilDessine = '', accueilFerme = false, etatAccueil = null, tacheEnsuite = false;
 
 function suivreAccueil(a) {
   if (!a || accueilFerme) return; etatAccueil = a;
-  if (!accueil.open) { if (document.querySelector('dialog:modal')) return; allerEtape(0); accueil.showModal(); parId('b-suite').focus(); installerAccueil(!accueilRevu); } // la dictée : dictee.js
+  if (!accueil.open) { if (document.querySelector('dialog:modal')) return; allerEtape(0); accueil.showModal(); parId('b-suite').focus(); }
   const cle = JSON.stringify(a); if (cle !== accueilDessine) { accueilDessine = cle; dessinerAccueil(); } // une des apps vient de servir : la fenêtre se met à jour
 }
 function allerEtape(n) {
@@ -32,4 +32,4 @@ parId('b-suite').addEventListener('click', () => etapeAccueil === etapesAccueil.
 parId('b-tache').addEventListener('click', () => { tacheEnsuite = true; accueil.close(); });
 parId('b-x').addEventListener('click', () => accueil.close());
 accueil.addEventListener('close', () => { accueilFerme = true; envoyer('accueilVu'); if (tacheEnsuite) ouvrirLanceur(); tacheEnsuite = false; });
-parId('g-accueil').addEventListener('click', () => { parId('reglages').close(); accueilFerme = false; accueilRevu = true; accueilDessine = ''; envoyer('revoirAccueil'); });
+parId('g-accueil').addEventListener('click', () => { parId('reglages').close(); accueilFerme = false; accueilDessine = ''; envoyer('revoirAccueil'); });

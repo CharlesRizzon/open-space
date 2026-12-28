@@ -4,9 +4,9 @@ use crate::lieux::{HORS, projet, racine};
 use crate::moteur::*;
 use crate::reglages::*;
 use crate::suivi::{NUANCES, THEMES, avec, habit};
-use crate::{chercheur, fiches, maj, voix};
+use crate::{chercheur, fiches, maj};
 use archives::{git, memoire, semaine};
-use machine::{conso, depart, quota};
+use machine::{conso, quota};
 use serde_json::{Value, json};
 use socle::js::{self, Lire};
 use socle::{antigravity, motif};
@@ -89,12 +89,6 @@ pub fn repondre(mut q: Request) {
         }
         "/api/fil" => rendre_ou_rien(q, &fiches::fil_de(&id)),
         "/api/nouveautes" => rendre_json(q, &maj().notes()),
-        "/api/dictee" | "/api/dictee/voix" if post || url == "/api/dictee" => {
-            if post && !chez_nous { return rendre(q, 403, "", ""); }
-            let b = if post { corps(&mut q, 25_000_000) } else { Some(vec![]) }; // dix minutes de voix : 19 Mo
-            let Some(b) = b else { return rendre(q, 413, "", "") };
-            match dictee(&url, post, &b) { Ok(r) => rendre_json(q, &r), Err(e) => { eprintln!("dictée {e}"); rendre(q, 500, JSON, json!({ "erreur": e }).to_string()) } }
-        }
         // Ramener la branche ouverte d'un projet à ce que son dépôt distant a déjà. Le moteur n'attend pas : Git peut prendre son temps.
         "/api/avancer" if post => {
             if !chez_nous || !lire_entete(&q, "Content-Type").starts_with("application/json") { return rendre(q, 403, "", ""); }
@@ -148,7 +142,7 @@ fn fichier(url: &str) -> Option<(String, &'static str)> {
     let nom = url.strip_prefix('/')?;
     if nom.is_empty() { return Some(("index.html".into(), "text/html")); }
     if let Some(t) = nom.strip_prefix("apercus/").and_then(|n| n.strip_suffix(".png")) { return THEMES.contains(&t).then(|| (nom.into(), "image/png")); }
-    let scripts = ["bureau", "dessin", "chats", "papier", "office", "habits", "taverne", "station", "jardin", "ile", "usine", "signaux", "actions", "memoire", "lanceur", "accueil", "dictee", "repondre", "recherche", "medias", "bilan", "changements", "lire", "fil", "veille", "maj", "semaine", "avancement", "onglets", "serieux", "reglages"];
+    let scripts = ["bureau", "dessin", "chats", "papier", "office", "habits", "taverne", "station", "jardin", "ile", "usine", "signaux", "actions", "memoire", "lanceur", "accueil", "repondre", "recherche", "medias", "bilan", "changements", "lire", "fil", "veille", "maj", "semaine", "avancement", "onglets", "serieux", "reglages"];
     if nom.strip_suffix(".js").is_some_and(|n| scripts.contains(&n)) { return Some((nom.into(), "text/javascript")); }
     matches!(nom, "maj.css" | "fil.css" | "avancement.css" | "habits.css" | "serieux.css" | "reglages.css").then(|| (nom.into(), "text/css"))
 }
@@ -181,11 +175,10 @@ impl Moteur {
         let couleurs = a_colorer(vus.into_iter().chain(notes), l.iter().map(|p| p.nom.clone()));
         let couleurs = self.colorer(couleurs.iter().map(|p| p.as_str()), js::maintenant());
         let ia: Vec<Value> = self.les_ia().into_iter().map(|(id, la, active)| json!({ "id": id, "la": la, "active": active })).collect();
-        let demarrables = if depart::codex(&CODEX).is_empty() { vec![] } else { vec!["codex"] };
         let (agy, ajouts, v) = (antigravity::projets(), crate::lieux::ajouts(), &self.s().v);
         let projets: Vec<Value> = l.iter().map(|p| json!({ "nom": p.nom, "dossier": p.dossier, "equipe": v["choix"][&p.nom].s(), "antigravity": numero_antigravity(p, &agy).is_some(), "ajoute": ajouts.iter().any(|a| a.nom == p.nom) })).collect();
-        let modes = json!({ "codex": crate::modes::codex(&std::fs::read_to_string(CODEX.join("config.toml")).unwrap_or_default()) });
-        json!({ "dernier": v["dernierProjet"], "couleurs": couleurs, "ia": ia, "demarrables": demarrables, "modes": modes, "projets": projets })
+        let modes = json!({ "codex": crate::modes::codex(&std::fs::read_to_string(CODEX.join("config.toml")).unwrap_or_default()) }); // celui avec lequel Codex partirait d'ici
+        json!({ "dernier": v["dernierProjet"], "couleurs": couleurs, "ia": ia, "modes": modes, "projets": projets })
     }
     /// Ce qui a été fini ces sept derniers jours, le plus récent d'abord.
     fn faites_json(&mut self) -> Value {
@@ -220,21 +213,6 @@ fn semaine_de(decalage: i64) -> Result<Value, String> {
     let noms = a_colorer(m.a_l_ecran().into_iter(), l.iter().map(|p| p.nom.clone()));
     let couleurs = m.colorer(noms.iter().map(|p| p.as_str()), js::maintenant());
     Ok(json!({ "de": b.de, "a": b.a, "etat": r.etat.json(), "projets": l.iter().map(|p| p.json()).collect::<Vec<_>>(), "couleurs": couleurs }))
-}
-fn dictee(url: &str, post: bool, corps: &[u8]) -> Result<Value, String> {
-    if url == "/api/dictee/voix" {
-        let mut mots: Vec<String> = ["Claude", "Codex", "Unreal", "GitHub", "pull request", "commit"].map(String::from).to_vec(); // Whisper écrit bien les noms qu'on lui donne
-        for p in moteur().liste_projets().iter().take(30) { if !mots.contains(&p.nom) { mots.push(p.nom.clone()); } }
-        return voix().transcrire(corps, &mots).map(|t| json!({ "texte": t }));
-    }
-    if post {
-        match js::json(corps).ok_or("demande illisible")?["geste"].s() {
-            "installer" => { let fini = voix().installer(); std::thread::spawn(move || { fini.attendre(); if let e @ [_, ..] = voix().etat()["erreur"].s().as_bytes() { eprintln!("dictée {}", String::from_utf8_lossy(e)); } }); }
-            "preparer" => { std::thread::spawn(|| voix().preparer()); }
-            _ => {}
-        }
-    }
-    Ok(voix().etat())
 }
 
 #[cfg(test)]

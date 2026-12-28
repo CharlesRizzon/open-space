@@ -1,4 +1,4 @@
-# Copie l'app dans les programmes de l'utilisateur, pose un raccourci sur le Bureau et installe la dictee.
+# Copie l'app dans les programmes de l'utilisateur et pose un raccourci sur le Bureau.
 $ErrorActionPreference = 'Stop'
 $source = Join-Path (Split-Path $PSScriptRoot) 'Open Space'
 $cible = Join-Path $env:LOCALAPPDATA 'Programs\Open Space'
@@ -22,6 +22,3 @@ $epingle = Join-Path $env:APPDATA 'Microsoft\Internet Explorer\Quick Launch\User
 if (Test-Path $epingle) { $e = $shell.CreateShortcut($epingle); $e.IconLocation = "$icone,0"; $e.Save() }
 Write-Host "INSTALLE $cible"
 Write-Host "RACCOURCI $lien"
-# La dictee en dernier : si elle echoue ou si on l'arrete, l'app est deja installee.
-& (Join-Path $cible 'moteur\moteur.exe') installer-dictee
-exit 0

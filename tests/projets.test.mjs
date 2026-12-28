@@ -52,7 +52,7 @@ test('« Nouvelle tâche » ne propose que les IA choisies', { timeout: 60_000 }
 test('un projet ajouté à la main', { timeout: 60_000 }, async () => {
   assert.equal((await page('', 'ajouterProjet', acme)).status, 400, 'la page ne peut pas donner un chemin'); assert.deepEqual(await noms(), []);
   assert.deepEqual(await app(site), { nom: 'site' }); assert.deepEqual(await app(site), { nom: 'site' }, 'deux fois : un seul'); assert.deepEqual(await noms(), ['site']); assert.equal((await lire('projets')).projets[0].dossier, site, 'les réglages montrent le dossier');
-  await page('', 'noter', { texte: 'Plus tard', projet: 'site', equipe: 'claude' });
+  await page('', 'noter', { texte: '', projet: 'site', equipe: 'claude' }); // sans texte : il s'écrira dans l'app
   assert.deepEqual(await app(acme), { nom: 'Acme' }); assert.deepEqual(await app(autre), { nom: 'Acme (Autre)' }, 'même nom, autre dossier');
   for (const d of [path.parse(D).root, os.homedir(), path.dirname(os.homedir()), dossier('Projets'), path.join(D, 'absent'), process.env.SystemRoot]) assert.ok((await app(d)).erreur, d);
   // retiré : ses tâches gardées passent au projet qui contient son dossier
@@ -64,7 +64,7 @@ test('un projet ajouté à la main', { timeout: 60_000 }, async () => {
   vivant('dedans', api, 'dir'); vivant('sans-dossier', os.homedir(), `cd ${acme} && dir`); vivant('voisin', os.homedir(), `ls "${acme}ville"`); await dormir(1100);
   const a = (await lire('agents')).agents, lieu = n => a.find(x => x.nom === n)?.projet; assert.equal(lieu('dedans'), 'Acme'); assert.equal(lieu('sans-dossier'), 'Acme'); assert.equal(lieu('voisin'), 'Hors projet');
   // gardé après un redémarrage ; un dossier supprimé n'est plus proposé
-  await dormir(200); moteur.kill(); await dormir(300); fs.rmSync(autre, { recursive: true }); await demarrer(); assert.deepEqual(await noms(), ['Acme']); assert.equal((await lire('agents')).accueil, null);
+  await dormir(200); moteur.kill(); await dormir(300); fs.rmSync(autre, { recursive: true }); await demarrer(); assert.deepEqual(await noms(), ['Acme']); const r = await lire('agents'); assert.equal(r.accueil, null); assert.deepEqual(r.file.map(n => [n.texte, n.projet]), [['', 'Acme']], 'une tâche sans texte reste');
 });
 
 test("les projets de Codex sont proposés sans attendre qu'il soit ouvert, et des réglages existants ne montrent pas l'accueil", { timeout: 60_000 }, async () => {

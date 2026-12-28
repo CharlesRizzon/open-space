@@ -13,8 +13,8 @@ async function envoyer(g, id = '', valeur, conflit) {
   if (DEMO) {
     if (g === 'repondre') gestesDemo.set(id, 'vu');
     const i = fileDemo.findIndex(n => n.id === (id || valeur?.id));
-    if (g === 'noter') i >= 0 ? Object.assign(fileDemo[i], valeur) : fileDemo.push({ ...valeur, id: 'note' + noteDemo++, t: Date.now() }); else if (/^(lancerNote|oublierNote)$/.test(g) || /^(lancer|demarrer)$/.test(g) && valeur.id) envoyer.retiree = fileDemo.splice(i, 1)[0]; else if (g === 'remettreNote') fileDemo.push(envoyer.retiree); else if (g === 'absenceVue') envoyer.absenceVue = true; else if (g === 'revoirAccueil') envoyer.accueil = true; else if (g === 'accueilVu') envoyer.accueil = false; else if (g === 'ia') iaDemo.find(x => x.id === id).active = valeur;
-    if (g === 'demarrer' || g === 'lancerNote' && envoyer.retiree?.projet && envoyer.retiree.equipe === 'codex') suiteFil = derniers.find(a => a.etat === 'travail' && a.equipe === 'codex')?.id || '';
+    if (g === 'noter') i >= 0 ? Object.assign(fileDemo[i], valeur) : fileDemo.push({ ...valeur, id: 'note' + noteDemo++, t: Date.now() }); else if (/^(lancerNote|oublierNote)$/.test(g) || g === 'lancer' && valeur.id) envoyer.retiree = fileDemo.splice(i, 1)[0]; else if (g === 'remettreNote') fileDemo.push(envoyer.retiree); else if (g === 'absenceVue') envoyer.absenceVue = true; else if (g === 'revoirAccueil') envoyer.accueil = true; else if (g === 'accueilVu') envoyer.accueil = false; else if (g === 'ia') iaDemo.find(x => x.id === id).active = valeur;
+    if (g === 'lancerNote' && envoyer.retiree?.texte && envoyer.retiree.projet && envoyer.retiree.equipe === 'codex') suiteFil = derniers.find(a => a.etat === 'travail' && a.equipe === 'codex')?.id || '';
     recevoir(demo()); return true;
   }
   try {
@@ -25,8 +25,10 @@ async function envoyer(g, id = '', valeur, conflit) {
 }
 
 // ---------- Nouvelle tâche ----------
-const lanceur = parId('lanceur'), champ = parId('l-texte'), choixProjet = parId('l-projet'), erreurLanceur = parId('l-erreur');
-let equipes = {}, iaActives = ['claude', 'codex'], demarrables = [], modesApps = {}, noteOuverte = null, parRaccourci = false, chezAntigravity = new Set(); // chezAntigravity : les projets qu'il connaît déjà ; modesApps : le mode choisi dans l'app de chacun
+// Un projet, une IA, et c'est tout : la demande s'écrit dans son app. Les tâches gardées avant la 1.4.3 ont encore leur texte.
+const titreNote = n => n.texte || `Nouvelle tâche avec ${nomIA(n.equipe)}`;
+const lanceur = parId('lanceur'), choixProjet = parId('l-projet'), erreurLanceur = parId('l-erreur');
+let equipes = {}, iaActives = ['claude', 'codex'], noteOuverte = null, parRaccourci = false, chezAntigravity = new Set(); // chezAntigravity : les projets qu'il connaît déjà
 const equipeChoisie = () => lanceur.querySelector('[data-equipe][aria-pressed=true]')?.dataset.equipe || 'claude';
 const projetChoisi = () => choixProjet.querySelector('input:checked')?.value ?? '';
 // Si la branche du projet est en retard, on le dit, et on propose ses copies à jour. Rien ne bloque : sans choix, l'agent part du projet tel qu'il est.
@@ -86,38 +88,33 @@ function dessinerIA(liste, l, erreur, classe = '') {
     return elt('li', '', b);
   }));
 }
-// Ce qui va se passer, selon l'app choisie. Gemini ne reçoit rien d'une autre app : le texte est copié, à coller soi-même.
+// Ce qui va se passer, selon l'app choisie. Gemini ne reçoit rien d'une autre app : le texte d'une ancienne tâche est copié, à coller soi-même.
 function expliquer() {
-  const e = equipeChoisie(), p = projetChoisi(), gemini = e === 'gemini', inconnu = e === 'antigravity' && p && !chezAntigravity.has(p), direct = !!p && demarrables.includes(e); parId('l-demarrer').hidden = !direct;
-  parId('l-lancer').textContent = gemini ? 'Copier et ouvrir Gemini' : `Ouvrir dans ${nomIA(e)}`;
-  const aide = gemini ? "Colle ton texte dans Gemini avec Ctrl + V. Cette conversation n'apparaîtra pas ici."
-    : inconnu ? `Antigravity ne connaît pas encore ${p} : choisis son dossier là-bas avant d'envoyer.`
-    : champ.value.trim() ? (direct ? `Tu peux suivre ${nomIA(e)} et lui écrire ici. Fermer Open Space l’arrête.` : "Ton texte sera déjà écrit : il ne restera qu'à l'envoyer.")
-    : e === 'antigravity' ? "Sans texte, Antigravity s'ouvre sur son accueil." : `Sans texte, la conversation s'ouvre vide : tu peux y dicter avec le micro de ${nomIA(e)}.`;
-  parId('l-demarrer').textContent = `Démarrer ${nomIA(e)}`; parId('l-lancer').title = direct ? "Ton texte y est déjà écrit : à toi de l'envoyer" : 'Entrée';
+  const e = equipeChoisie(), p = projetChoisi(), texte = !!noteOuverte?.texte;
+  parId('l-lancer').textContent = e === 'gemini' && texte ? 'Copier et ouvrir Gemini' : `Ouvrir dans ${nomIA(e)}`;
+  const aide = e === 'gemini' ? `${texte ? 'Colle ton texte dans Gemini avec Ctrl + V. ' : ''}Cette conversation n'apparaîtra pas ici.`
+    : e === 'antigravity' && p && !chezAntigravity.has(p) ? `Antigravity ne connaît pas encore ${p} : choisis son dossier là-bas.`
+    : texte ? "Son texte sera déjà écrit : il ne restera qu'à l'envoyer."
+    : e === 'antigravity' ? "Antigravity s'ouvre sur son accueil." : `Une conversation vide s'ouvre${p ? ` dans ${p}` : ''} : tu écris ta demande dans ${nomIA(e)}.`;
   if (parId('l-aide').textContent !== aide) parId('l-aide').textContent = aide; // relu à voix haute seulement s'il change
   montrerBase();
-  if (typeof montrerCapacites === 'function') montrerCapacites(e, direct);
 }
 async function copierPourGemini(texte) { try { await navigator.clipboard.writeText(texte); return true; } catch { return false; } }
-const boutonLourd = parId('l-lourd'), marquerLourd = v => boutonLourd.setAttribute('aria-pressed', v), estLourd = () => boutonLourd.getAttribute('aria-pressed') === 'true';
-boutonLourd.addEventListener('click', () => marquerLourd(!estLourd()));
 async function ouvrirLanceur(note = null) {
-  if (lanceur.open && !note) { champ.focus(); return; }
-  if (note || noteOuverte) champ.value = note?.texte || ''; // sinon, un texte pas encore lancé est toujours là
-  if (note || noteOuverte) marquerLourd(!!note?.lourd);
+  if (lanceur.open && !note) return;
   noteOuverte = note; erreurLanceur.textContent = ''; parId('l-titre').textContent = note ? 'Modifier la tâche' : 'Nouvelle tâche'; parId('l-garder').textContent = note ? 'Enregistrer' : 'Garder pour plus tard';
-  if (!lanceur.open) lanceur.showModal(); champ.focus();
+  if (!lanceur.open) lanceur.showModal();
   await chargerProjets(note ? note.projet : null); choisirEquipe(note?.equipe || iaDuProjet(projetChoisi()));
+  choixProjet.querySelector('input:checked')?.focus(); // les flèches changent de projet, Entrée ouvre
 }
-const lireProjets = async () => DEMO ? { dernier: 'Projet A', ia: iaDemo, demarrables: ['codex'], modes: { codex: 'auto' }, projets: [...new Set(derniers.map(a => a.projet))].filter(p => p !== 'Hors projet').map((nom, i) => ({ nom, equipe: '', antigravity: !(i % 2) })) } : (await fetch('/api/projets', { signal: AbortSignal.timeout(8000) })).json();
+const lireProjets = async () => DEMO ? { dernier: 'Projet A', ia: iaDemo, projets: [...new Set(derniers.map(a => a.projet))].filter(p => p !== 'Hors projet').map((nom, i) => ({ nom, equipe: '', antigravity: !(i % 2) })) } : (await fetch('/api/projets', { signal: AbortSignal.timeout(8000) })).json();
 // voulu : le projet à choisir ; null pour celui de l'agent choisi dans le bureau, ou le dernier utilisé
 async function chargerProjets(voulu) {
   oublierBase();
   let d = { dernier: '', projets: [] };
   try { d = await lireProjets(); } catch { erreurLanceur.textContent = "Les projets n'ont pas pu être lus. Ferme et réessaie."; }
   equipes = Object.fromEntries(d.projets.map(p => [p.nom, p.equipe])); chezAntigravity = new Set(d.projets.filter(p => p.antigravity).map(p => p.nom));
-  demarrables = d.demarrables || []; modesApps = d.modes || {}; if (d.ia) iaActives = d.ia.filter(x => x.active).map(x => x.id);
+  if (d.ia) iaActives = d.ia.filter(x => x.active).map(x => x.id);
   for (const [p, r] of d.couleurs || []) rangs.set(p, r);
   const noms = d.projets.map(p => p.nom);
   const ajoutes = new Set(d.projets.filter(p => p.ajoute).map(p => p.nom)), vise = [...derniers, ...lesTaches].find(a => a.id === choisi)?.projet; // l'agent choisi dans le bureau donne le projet
@@ -125,24 +122,21 @@ async function chargerProjets(voulu) {
 }
 async function valider(g) {
   if (envoiEnCours) return;
-  const texte = champ.value.trim(); if (!texte && (g !== 'lancer' || noteOuverte)) { erreurLanceur.textContent = 'Écris d\'abord ta demande.'; champ.focus(); return; } // sans texte, une nouvelle conversation s'ouvre vide
+  const texte = noteOuverte?.texte || '';
   if (g === 'lancer' && texte && equipeChoisie() === 'gemini' && !await copierPourGemini(texte)) { erreurLanceur.textContent = "Le texte n'a pas pu être copié. Réessaie."; return; }
   const select = g !== 'noter' && !encartBase.hidden && encartBase.querySelector('select');
   const projet = projetChoisi(), equipe = equipeChoisie(), base = select?.value ? bases[select.value] : undefined;
   let conflit = false;
   envoiEnCours = true;
-  const ok = await envoyer(g, '', { id: noteOuverte?.id, texte, projet, equipe, lourd: estLourd(), base }, () => { conflit = true; });
+  const ok = await envoyer(g, '', { id: noteOuverte?.id, texte, projet, equipe, lourd: !!noteOuverte?.lourd, base }, () => { conflit = true; });
   envoiEnCours = false;
   if (conflit) { chercherBase(); erreurLanceur.textContent = 'Cette copie a changé entre-temps. Choisis de nouveau, ou reste sur la branche du projet.'; return; }
-  if (ok) { champ.value = ''; marquerLourd(false); noteOuverte = null; const ailleurs = parRaccourci; parRaccourci = g !== 'lancer' && parRaccourci; lanceur.close(); ailleurs ? suiteFil = '' : suivreDepart(); } // depuis une autre app, on te la rend : l'agent se suit au bureau
-  else erreurLanceur.textContent = texte.length > 13000 ? 'Ce texte est trop long : 13 000 caractères au plus.' : g === 'demarrer' ? `${nomIA(equipeChoisie())} n'a pas pu démarrer. Vérifie que le dossier du projet existe encore.` : g === 'lancer' ? "La conversation n'a pas pu être ouverte. Vérifie que le dossier du projet existe encore." : "Ça n'a pas été enregistré. Réessaie.";
+  if (ok) { noteOuverte = null; if (g === 'lancer') parRaccourci = false; lanceur.close(); } // gardée depuis une autre app, on te la rend
+  else erreurLanceur.textContent = g === 'lancer' ? "La conversation n'a pas pu être ouverte. Vérifie que le dossier du projet existe encore." : "Ça n'a pas été enregistré. Réessaie.";
 }
-parId('l-form').addEventListener('submit', e => { e.preventDefault(); valider(principal()); });
-const principal = () => parId('l-demarrer').hidden ? 'lancer' : 'demarrer'; // celui d'Entrée
-parId('l-lancer').addEventListener('click', () => valider('lancer')); parId('l-garder').addEventListener('click', () => valider('noter')); parId('l-demarrer').addEventListener('click', () => valider('demarrer')); parId('l-fermer').addEventListener('click', () => lanceur.close());
-champ.addEventListener('keydown', e => { if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return; e.preventDefault(); valider(e.ctrlKey ? 'noter' : principal()); });
-champ.addEventListener('input', expliquer);
-parId('l-saisie').addEventListener('click', e => { if (e.target === e.currentTarget) champ.focus(); }); // le vide à côté de « Dicter » fait partie du champ
+parId('l-form').addEventListener('submit', e => { e.preventDefault(); valider('lancer'); });
+parId('l-form').addEventListener('keydown', e => { if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); valider('noter'); } });
+parId('l-garder').addEventListener('click', () => valider('noter')); parId('l-fermer').addEventListener('click', () => lanceur.close());
 choixProjet.addEventListener('change', () => { chercherBase(); const e = equipes[projetChoisi()]; iaActives.includes(e) ? choisirEquipe(e) : expliquer(); });
 for (const b of lanceur.querySelectorAll('[data-equipe]')) b.addEventListener('click', () => choisirEquipe(b.dataset.equipe));
 for (const d of document.querySelectorAll('dialog')) { d.addEventListener('keydown', e => { if (d !== lecture || !e.ctrlKey && e.key !== 'F11') e.stopPropagation(); }); d.addEventListener('mousedown', e => { if (e.target === d && d !== accueil && d !== lecture) d.close(); }); } // les touches de la caméra ne réagissent pas à ce qu'on écrit
@@ -168,8 +162,8 @@ function dessinerNotes() {
   const h = elt('h2', '', 'À lancer'); h.append(elt('span', '', String(l.length)));
   zoneNotes.replaceChildren(h, elt('ul', '', ...montres.map(n => { // prête : une carte. En attente : une ligne, qui se déplie d'un clic
     const ouverte = n.pret || noteVue === n.id, li = elt('li', 'note' + (n.pret ? ' prete' : ouverte ? ' ouverte' : ' ligne')), etat = n.pret ? n.lourd ? 'PC libre' : n.projet ? 'Projet libre' : 'Prête' : n.attend ? 'Attend que le PC soit libre' : 'Après ce qui est en cours';
-    const b = elt('button', 'n-corps', elt('span', 'proj', n.projet || 'Sans projet'), ouverte && elt('span', 'n-etat', etat), elt('span', 'n-texte', n.texte));
-    li.style.setProperty('--projet', nuance(n.projet ? teinte(n.projet) : GRIS)); b.dataset.note = n.id; b.dataset.fait = n.pret ? 'modifier' : 'voir'; b.title = n.pret ? 'Modifier' : ouverte ? '' : `${n.texte}\n${etat}`; if (!n.pret) b.setAttribute('aria-expanded', ouverte);
+    const b = elt('button', 'n-corps', elt('span', 'proj', n.projet || 'Sans projet'), ouverte && elt('span', 'n-etat', etat), elt('span', 'n-texte', titreNote(n)));
+    li.style.setProperty('--projet', nuance(n.projet ? teinte(n.projet) : GRIS)); b.dataset.note = n.id; b.dataset.fait = n.pret ? 'modifier' : 'voir'; b.title = n.pret ? 'Modifier' : ouverte ? '' : `${titreNote(n)}\n${etat}`; if (!n.pret) b.setAttribute('aria-expanded', ouverte);
     li.append(b); if (!ouverte) return li;
     const bouton = (fait, t) => { const x = elt('button', '', t); x.dataset.note = n.id; x.dataset.fait = fait; return x; };
     li.append(elt('div', 'gestes', bouton('lancerNote', `${n.direct ? 'Lancer avec' : 'Ouvrir dans'} ${nomIA(n.equipe)}`), !n.pret && bouton('modifier', 'Modifier'), bouton('oublierNote', 'Retirer'))); return li;
@@ -179,8 +173,8 @@ function dessinerNotes() {
 zoneNotes.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return; e.stopPropagation(); const { note: id, fait } = b.dataset, n = travailVu.file.find(n => n.id === id);
   if (fait === 'plus') { notesToutes = !notesToutes; dessinerNotes(); zoneNotes.querySelector('.plus')?.focus({ preventScroll: true }); } else if (fait === 'voir') { noteVue = noteVue === id ? null : id; dessinerNotes(); zoneNotes.querySelector(`[data-note="${id}"][data-fait=voir]`)?.focus({ preventScroll: true }); } else if (fait === 'modifier') ouvrirLanceur(n);
-  else if (n && fait === 'lancerNote' && n.equipe === 'gemini' && !await copierPourGemini(n.texte)) { signaler("Le texte n'a pas pu être copié. Réessaie."); }
-  else if (n && await envoyer(fait, id)) { if (suivreDepart()) return; defaire.hidden = false; defaire.dataset.id = id; defaire.dataset.note = '1'; defaire.querySelector('span').textContent = `${fait !== 'lancerNote' ? 'Retirée' : n.equipe === 'gemini' ? 'Copiée, à coller dans Gemini' : 'Ouverte'} : ${n.texte}`; clearTimeout(minuteur); minuteur = setTimeout(() => { defaire.hidden = true; }, 8000); }
+  else if (n && fait === 'lancerNote' && n.texte && n.equipe === 'gemini' && !await copierPourGemini(n.texte)) { signaler("Le texte n'a pas pu être copié. Réessaie."); }
+  else if (n && await envoyer(fait, id)) { if (suivreDepart()) return; defaire.hidden = false; defaire.dataset.id = id; defaire.dataset.note = '1'; defaire.querySelector('span').textContent = `${fait !== 'lancerNote' ? 'Retirée' : n.texte && n.equipe === 'gemini' ? 'Copiée, à coller dans Gemini' : 'Ouverte'} : ${titreNote(n)}`; clearTimeout(minuteur); minuteur = setTimeout(() => { defaire.hidden = true; }, 8000); }
   else if (n) { signaler(fait === 'lancerNote' ? `${n.direct ? `${nomIA(n.equipe)} n'a pas pu démarrer` : "La conversation n'a pas pu s'ouvrir"}. Vérifie que le dossier de ${n.projet} existe encore.` : "Ça n'a pas été enregistré. Réessaie."); }
 });
 function poserNotes(zone) { const u = zone.querySelector(':scope > .cours') || zone.querySelector(':scope > .urgent') || zone.querySelector(':scope > .en-tete'); u ? u.after(zoneNotes) : zone.prepend(zoneNotes); } // juste après ce qui est en cours
@@ -240,7 +234,7 @@ function suivreTravail(d) {
 
 // ---------- Démo ----------
 function travailDemo(agents, taches) {
-  if (!noteDemo) for (const [texte, projet, equipe, lourd] of [['Ajoute un écran de pause avec le volume et la sensibilité de la souris', 'Projet A', 'claude'], ['Relis le système de sauvegarde et cherche les cas où on perd la progression', 'Projet B', 'codex'], ['Compare trois idées de nom pour le jeu', '', 'claude'], ['Compile le jeu et lance les tests Unreal', '', 'claude', true], ['Range les sons par catégorie', 'Projet A', 'claude']]) fileDemo.push({ id: 'note' + noteDemo++, t: Date.now(), texte, projet, equipe, lourd });
+  if (!noteDemo) for (const [texte, projet, equipe, lourd] of [['Ajoute un écran de pause avec le volume et la sensibilité de la souris', 'Projet A', 'claude'], ['Relis le système de sauvegarde et cherche les cas où on perd la progression', 'Projet B', 'codex'], ['', '', 'claude'], ['Compile le jeu et lance les tests Unreal', '', 'claude', true], ['', 'Projet A', 'claude']]) fileDemo.push({ id: 'note' + noteDemo++, t: Date.now(), texte, projet, equipe, lourd });
   const vus = new Set(), now = Date.now(), l = taches.filter(q => q.geste !== 'tard').slice(0, 3).map(q => ({ id: q.id, nom: q.nom, projet: q.projet, etat: q.panne ? 'panne' : q.type, texte: q.texte, lien: true }));
-  return { file: fileDemo.map(n => { const p = !vus.has(n.projet); vus.add(n.projet); if (n.lourd && now % 60000 < 40000) return { ...n, pret: false, attend: true }; return { ...n, direct: !!n.projet && n.equipe === 'codex', pret: !n.projet || p && !agents.some(a => a.projet === n.projet && a.etat !== 'pause') }; }), absence: envoyer.absenceVue || !l.length ? null : { de: now - 52 * 60000, a: now - 60000, lignes: l }, machine: now % 60000 < 40000 ? [{ quoi: 'Éditeur', projet: agents[0]?.projet, t: now - 240000 }] : [], quotas: [{ equipe: 'claude', minutes: 300, reste: 72, fin: now + 2 * 36e5, temps: 40, vide: 0, niveau: '' }, { equipe: 'claude', minutes: 10080, reste: 46, fin: now + 22 * 36e5, temps: 13, vide: 0, niveau: '' }, { equipe: 'claude', nom: 'Fable', minutes: 10080, reste: 84, fin: now + 22 * 36e5, temps: 13, vide: 0, niveau: '' }, { equipe: 'codex', minutes: 10080, reste: 28, fin: now + 3.5 * 864e5, temps: 50, vide: now + 1.4 * 864e5, niveau: 'moyen' }].map(q => ({ ...q, t: now - 180000 })) };
+  return { file: fileDemo.map(n => { const p = !vus.has(n.projet); vus.add(n.projet); if (n.lourd && now % 60000 < 40000) return { ...n, pret: false, attend: true }; return { ...n, direct: !!n.texte && !!n.projet && n.equipe === 'codex', pret: !n.projet || p && !agents.some(a => a.projet === n.projet && a.etat !== 'pause') }; }), absence: envoyer.absenceVue || !l.length ? null : { de: now - 52 * 60000, a: now - 60000, lignes: l }, machine: now % 60000 < 40000 ? [{ quoi: 'Éditeur', projet: agents[0]?.projet, t: now - 240000 }] : [], quotas: [{ equipe: 'claude', minutes: 300, reste: 72, fin: now + 2 * 36e5, temps: 40, vide: 0, niveau: '' }, { equipe: 'claude', minutes: 10080, reste: 46, fin: now + 22 * 36e5, temps: 13, vide: 0, niveau: '' }, { equipe: 'claude', nom: 'Fable', minutes: 10080, reste: 84, fin: now + 22 * 36e5, temps: 13, vide: 0, niveau: '' }, { equipe: 'codex', minutes: 10080, reste: 28, fin: now + 3.5 * 864e5, temps: 50, vide: now + 1.4 * 864e5, niveau: 'moyen' }].map(q => ({ ...q, t: now - 180000 })) };
 }

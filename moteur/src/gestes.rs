@@ -111,7 +111,7 @@ impl Moteur {
 
     // ---------- Lancer ----------
     fn lancer(&mut self, v: &Value) -> bool {
-        let Some(n) = travail::propre(v, !v["id"].vrai()) else { return false };
+        let Some(n) = travail::propre(v) else { return false };
         let p = self.destination(&n.projet, v);
         if !n.projet.is_empty() && p.is_none() { return false; } // projet disparu : on ne lance pas ailleurs sans le dire
         self.choisir(&n);
@@ -120,10 +120,10 @@ impl Moteur {
         true
     }
     fn choisir(&mut self, n: &Note) { let s = self.s(); s.v["dernierProjet"] = n.projet.as_str().into(); s.table("choix").insert(n.projet.clone(), n.equipe.as_str().into()); }
-    /// Peut-il partir d'ici ? Codex seulement, avec un projet, et son programme installé et connecté.
-    pub fn demarrable(&self, n: &Value) -> bool { n["projet"].vrai() && n["equipe"] == "codex" && !depart::codex(&CODEX).is_empty() }
+    /// Peut-il partir d'ici ? Codex seulement, avec un projet, un texte (les tâches gardées avant la 1.4.3) et son programme installé et connecté.
+    pub fn demarrable(&self, n: &Value) -> bool { n["projet"].vrai() && n["texte"].vrai() && n["equipe"] == "codex" && !depart::codex(&CODEX).is_empty() }
     fn demarrer(&mut self, v: &Value) -> bool { // sans ouvrir d'app, avec le mode choisi dans la sienne. Un projet est obligatoire : c'est là qu'il travaille
-        let Some(n) = travail::propre(v, false).filter(|n| n.equipe == "codex") else { return false };
+        let Some(n) = travail::propre(v).filter(|n| n.equipe == "codex" && !n.texte.is_empty()) else { return false };
         let Some(p) = self.destination(&n.projet, v) else { return false };
         if !Path::new(&p.dossier).exists() { return false; }
         let (id, config) = (repondre::id_neuf(), std::fs::read_to_string(CODEX.join("config.toml")).unwrap_or_default());

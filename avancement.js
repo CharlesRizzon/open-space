@@ -19,7 +19,7 @@
       if (a.chef || a.origine === 'Sous-agent' || pris.has(a.id)) continue; const actif = a.etat !== 'pause' || derniers.some(b => b.chef === a.id); if (!actif && finies.has(a.id)) continue;
       mettre({ id: a.id, etat: actif ? 'cours' : 'attente', nom: a.nom, projet: a.projet, t: a.depuis, pct: a.avancement?.pct, quand: !actif ? 'En pause' : a.avancement ? `${a.avancement.fait}/${a.avancement.total}` : '', geste: 'suivre' });
     }
-    for (const n of travailVu.file) mettre({ id: n.id, etat: 'attente', nom: n.texte, projet: n.projet, t: n.t, quand: 'À lancer', geste: 'note' });
+    for (const n of travailVu.file) mettre({ id: n.id, etat: 'attente', nom: titreNote(n), projet: n.projet, t: n.t, quand: 'À lancer', geste: 'note' });
     for (const f of faites) if (!pris.has(f.id)) mettre({ ...f, etat: 'fini', texte: '', quand: ilya(f.t), geste: 'relire' });
     return l;
   }

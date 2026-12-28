@@ -176,7 +176,7 @@ impl Interieur {
         telecharger(&n.url, n.taille, &n.sha, &zip, &mut |x| verrou(&self.etat).pct = x * 100 / n.taille)?;
         effacer(&essai).map_err(disque)?;
         fs::create_dir(&essai).map_err(disque)?;
-        lancer(Command::new(systeme("tar.exe")).arg("-xf").arg(&zip).arg("-C").arg(&essai), None)?;
+        lancer(Command::new(systeme("tar.exe")).arg("-xf").arg(&zip).arg("-C").arg(&essai))?;
         if ATTENDUS.iter().any(|f| !essai.join("Open Space").join(f).exists()) { return Err("la version reçue est incomplète".into()); }
         effacer(&place).map_err(disque)?;
         fs::rename(&essai, &place).map_err(disque)?;
@@ -234,7 +234,7 @@ mod essais {
             if complet { ecrire(s.join("moteur").join("moteur.exe"), v); }
             ecrire(s.join("moteur").join("NOUVEAUTES.md"), &format!("## {v}\n\nNotes {v}\n"));
             let zip = t.0.join(format!("{v}.zip"));
-            lancer(Command::new(systeme("tar.exe")).arg("-a").arg("-cf").arg(&zip).arg("Open Space").current_dir(s.parent().unwrap()), None).unwrap();
+            lancer(Command::new(systeme("tar.exe")).arg("-a").arg("-cf").arg(&zip).arg("Open Space").current_dir(s.parent().unwrap())).unwrap();
             fs::read(zip).unwrap()
         };
         let faux = Arc::new(Mutex::new(Faux::default()));

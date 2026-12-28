@@ -1,5 +1,4 @@
-//! Ce qui passe par Internet : la dictée, téléchargée une fois, et les mises à jour. Seuls GitHub et Hugging Face sont contactés.
-pub mod dictee;
+//! Ce qui passe par Internet : les mises à jour. Seul GitHub est contacté.
 pub mod maj;
 pub mod telechargement;
 
@@ -7,7 +6,7 @@ use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use ureq::Agent;
 use ureq::config::ConfigBuilder;
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
@@ -55,16 +54,9 @@ const HORS_LIGNE: &str = "pas de connexion à Internet";
 
 pub(crate) fn systeme(programme: &str) -> PathBuf { PathBuf::from(std::env::var("SystemRoot").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "C:\\Windows".into())).join("System32").join(programme) }
 /// Lance un programme sans fenêtre, attend sa fin et rend sa sortie.
-pub(crate) fn lancer(c: &mut Command, delai: Option<Duration>) -> Result<String, String> {
+pub(crate) fn lancer(c: &mut Command) -> Result<String, String> {
     c.creation_flags(SANS_FENETRE).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
-    let mut p = c.spawn().map_err(|e| e.to_string())?;
-    if let Some(d) = delai { // pour une sortie courte, qui tient dans le tuyau
-        let debut = Instant::now();
-        while p.try_wait().map_err(|e| e.to_string())?.is_none() {
-            if debut.elapsed() > d { let _ = p.kill(); return Err("trop long".into()); }
-            std::thread::sleep(Duration::from_millis(20));
-        }
-    }
+    let p = c.spawn().map_err(|e| e.to_string())?;
     let r = p.wait_with_output().map_err(|e| e.to_string())?;
     let texte = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
     if r.status.success() { return Ok(texte(&r.stdout)); }
@@ -82,7 +74,6 @@ pub(crate) mod essai {
     pub struct Dossier(pub PathBuf);
     impl Dossier {
         pub fn neuf(nom: &str) -> Dossier { let d = std::env::temp_dir().join(format!("{nom}-{}", uuid::Uuid::new_v4())); std::fs::create_dir(&d).unwrap(); Dossier(d) }
-        pub fn texte(&self) -> &str { self.0.to_str().unwrap() }
     }
     impl Drop for Dossier { fn drop(&mut self) { for _ in 0..20 { if std::fs::remove_dir_all(&self.0).is_ok() { return; } std::thread::sleep(std::time::Duration::from_millis(100)); } } }
     pub fn noms(d: impl AsRef<std::path::Path>) -> Vec<String> { let mut l: Vec<String> = std::fs::read_dir(d).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into()).collect(); l.sort(); l }

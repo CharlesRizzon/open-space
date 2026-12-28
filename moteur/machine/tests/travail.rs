@@ -36,12 +36,13 @@ fn tache_lourde_se_garde_et_se_retire() {
     assert_eq!(s["file"][0].as_object().unwrap().keys().collect::<Vec<_>>(), ["id", "t", "texte", "projet", "equipe", "lourd"]);
 }
 #[test]
-fn sans_texte_une_conversation_s_ouvre_vide_mais_une_note_ne_se_garde_pas() {
+fn sans_texte_une_conversation_s_ouvre_vide_et_se_garde() {
     let v = json!({ "texte": " ", "projet": "Golem", "equipe": "claude" });
     let dossier = std::env::current_dir().unwrap().to_string_lossy().into_owned();
-    assert_eq!(propre(&v, false), None);
-    assert!(!noter(&mut json!({ "file": [] }), &v, 1));
-    let lien = |v: &Value, dossier: &str| { let n = propre(v, true).unwrap(); lien_neuf(Neuf { equipe: &n.equipe, texte: &n.texte, dossier, numero: "" }) };
+    let mut s = json!({ "file": [] });
+    assert!(noter(&mut s, &v, 1));
+    assert_eq!((s["file"][0]["texte"].clone(), titre_note(&s["file"][0]), titre_note(&note("a", "Golem", false))), (json!(""), "Nouvelle tâche avec Claude".into(), "a".into()));
+    let lien = |v: &Value, dossier: &str| { let n = propre(v).unwrap(); lien_neuf(Neuf { equipe: &n.equipe, texte: &n.texte, dossier, numero: "" }) };
     assert_eq!(lien(&v, &dossier), format!("claude://code/new?folder={}", socle::js::encoder_uri(&dossier)));
     assert_eq!(lien(&json!({ "equipe": "codex" }), ""), "codex://threads/new");
 }
@@ -72,5 +73,5 @@ fn les_liens_vers_antigravity_et_gemini() {
     assert_eq!(lien("antigravity", "", ""), "antigravity://open");
     assert_eq!(lien("antigravity", "a & b", "n-1"), "antigravity://open?prompt=a%20%26%20b&project=n-1");
     assert_eq!(lien("gemini", "secret", ""), "https://gemini.google.com/app"); // la demande ne part pas dans le lien
-    assert_eq!(["antigravity", "gemini", "autre"].map(|e| propre(&json!({ "equipe": e, "texte": "x" }), false).unwrap().equipe), ["antigravity", "gemini", "claude"]);
+    assert_eq!(["antigravity", "gemini", "autre"].map(|e| propre(&json!({ "equipe": e, "texte": "x" })).unwrap().equipe), ["antigravity", "gemini", "claude"]);
 }

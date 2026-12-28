@@ -22,7 +22,7 @@ pub fn surveiller_machine() {
     let mut m = moteur();
     if !m.s().v["notif"].vrai() { return; }
     let agents = m.dernier.etats();
-    let suite = travail::lourde_prete(&m.s().v, &agents).map_or(String::new(), |n| format!("\nEnsuite : {}", court(n["texte"].s(), 80)));
+    let suite = travail::lourde_prete(&m.s().v, &agents).map_or(String::new(), |n| format!("\nEnsuite : {}", court(&travail::titre_note(&n), 80)));
     let texte = format!("Unreal a fini : {}.{suite}", fini.iter().map(travail::titre_travail).collect::<Vec<_>>().join(", "));
     prevenir(m.s().v["son"].s(), "", vec![json!({ "id": "", "titre": "Machine libre", "texte": texte })]);
 }
@@ -124,7 +124,7 @@ impl Moteur {
     fn conseil(&mut self, q: &Value) -> String {
         if q["type"] == "fini" && !q["attente"].vrai() { // la suite s'ouvre dans une conversation neuve : le conseil d'en changer est déjà suivi
             let etats = self.dernier.etats();
-            if let Some(n) = travail::suivante(&self.s().v, q["projet"].s(), &etats) { return format!("\nEnsuite : {}", court(n["texte"].s(), 80)); }
+            if let Some(n) = travail::suivante(&self.s().v, q["projet"].s(), &etats) { return format!("\nEnsuite : {}", court(&travail::titre_note(&n), 80)); }
         }
         if q["relais"] != "relais" { "" } else if q["contexte"]["niveau"] == 2 { "\nChange de conversation pour la suite." } else { "\nÇa commence à faire beaucoup : pense à une conversation neuve." }.into()
     }

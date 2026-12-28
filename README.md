@@ -7,13 +7,13 @@ App Windows qui montre les agents Claude, Codex et Antigravity au travail dans u
 Pour la fabriquer, il faut Windows, le SDK .NET 9, Rust (avec les outils C++ de Visual Studio), Node.js pour les scripts et, la première fois, Internet (.NET vient de nuget.org, les bibliothèques Rust de crates.io).
 
 1. `app\construire.cmd` fabrique l'app dans `Open Space\`.
-2. `powershell -ExecutionPolicy Bypass -File app\installer.ps1` l'installe dans `%LOCALAPPDATA%\Programs\Open Space` et pose un raccourci sur le Bureau. Il télécharge ensuite Whisper, pour la dictée, s'il n'y est pas déjà ; `Ctrl + C` le remet à plus tard.
+2. `powershell -ExecutionPolicy Bypass -File app\installer.ps1` l'installe dans `%LOCALAPPDATA%\Programs\Open Space` et pose un raccourci sur le Bureau.
 
 `Ouvrir Open Space.cmd` lance la même page dans le navigateur, sans l'app. La première fois, il fabrique le moteur.
 
 ## Sur un autre PC
 
-Télécharger `Open-Space.zip` sur la [page des versions](https://github.com/CharlesRizzon/open-space/releases/latest), le décompresser et lancer `Open Space.exe`. L'app n'est pas signée : au premier lancement, Windows peut demander « Informations complémentaires », puis « Exécuter quand même ». Il faut Windows 10 ou 11 en 64 bits, avec WebView2. .NET est dans le dossier. Whisper, pour la dictée, n'y est pas : l'app le télécharge pendant l'accueil du premier lancement.
+Télécharger `Open-Space.zip` sur la [page des versions](https://github.com/CharlesRizzon/open-space/releases/latest), le décompresser et lancer `Open Space.exe`. L'app n'est pas signée : au premier lancement, Windows peut demander « Informations complémentaires », puis « Exécuter quand même ». Il faut Windows 10 ou 11 en 64 bits, avec WebView2. .NET est dans le dossier.
 
 ## Mises à jour
 
@@ -37,7 +37,7 @@ Le dépôt doit être public : sinon GitHub répond qu'il n'y a rien, et personn
 
 Quand Open Space détecte une vérification bloquée chez Claude ou Codex, la tâche rejoint **À traiter**. Le bilan explique le blocage et garde l’historique des refus. Un autre essai avec un résultat sur la même cible peut lever le blocage. Cette détection dépend du journal disponible et des formulations reconnues dans la réponse finale.
 
-Dans **Nouvelle tâche**, déplie les droits pour voir les limites de Codex quand il démarre d'ici. Son fil montre alors le mode transmis au lancement. Les droits d'une conversation lancée dans son app, comme toutes celles de Claude, se règlent là-bas. Dans tous les cas, le fil signale les refus reconnus.
+Le fil d'un agent lancé d'ici montre le mode transmis au lancement. Les droits d'une conversation lancée dans son app, comme toutes celles de Claude, se règlent là-bas. Dans tous les cas, le fil signale les refus reconnus.
 
 Pour une nouvelle tâche de Claude ou de Codex, le moteur compare le dépôt du projet à la branche principale connue localement, sans rien télécharger. Si la branche du projet est en retard, « Nouvelle tâche » le dit, sans bloquer, et propose de la mettre à jour. Sinon, l'agent part de là, sauf si tu choisis une des copies Git imbriquées à la révision principale. Une copie qui a changé entre-temps est refusée, jamais remplacée par une autre. Leurs éventuelles modifications locales sont conservées. Pour une copie externe, ajoute son dossier comme projet. Une réponse dans un fil existant reste dans son dossier d’origine.
 
@@ -87,7 +87,7 @@ Un clic sur une ligne y écrit une remarque : Entrée la garde, Maj + Entrée va
 
 ### Relancer un essai
 
-« Relancer » apparaît sur un test ou un contrôle échoué, au résultat inconnu, ou plus vieux que le dernier changement. Le nouveau résultat remplace l'ancien, avec sa sortie. Avec « Démarrer », c'est le seul endroit où Open Space lance quelque chose dans un projet, et seulement sur ton clic.
+« Relancer » apparaît sur un test ou un contrôle échoué, au résultat inconnu, ou plus vieux que le dernier changement. Le nouveau résultat remplace l'ancien, avec sa sortie. Avec « Lancer avec Codex », c'est le seul endroit où Open Space lance quelque chose dans un projet, et seulement sur ton clic.
 
 - La commande est celle que l'agent a lancée, lue dans son journal, sans ce qui l'entourait (`cd`, `git push`, `| tail`). La page n'envoie qu'une clé.
 - Pas de bouton au moindre doute : variable, boucle, script maison, mode veille, option qui réécrit des fichiers. Ni pour les builds et Unreal, trop lourds.
@@ -110,7 +110,7 @@ Un clic sur un personnage, ou « Suivre » sur une ligne « En cours », montre 
 
 ## Répondre sans ouvrir
 
-Pour Codex. « Répondre », sur une carte « À traiter » ou une tâche terminée ouverte d'un clic, montre la conversation, comme « Suivre », avec un champ dessous. Écris ou dicte, puis Entrée : la réponse part dans la conversation, sans ouvrir son app (`moteur/machine/src/repondre.rs`, `repondre.js`).
+Pour Codex. « Répondre », sur une carte « À traiter » ou une tâche terminée ouverte d'un clic, montre la conversation, comme « Suivre », avec un champ dessous. Écris, puis Entrée : la réponse part dans la conversation, sans ouvrir son app (`moteur/machine/src/repondre.rs`, `repondre.js`).
 
 - **Ouverte dans son app** : la réponse passe par sa file et part en dix secondes environ. Au bout d'une minute et demie sans départ, la carte revient et le dit.
 - **Claude** ne se pilote pas d'ici : « Ouvrir » mène à sa conversation, dans son app. « Suivre en direct » marche, et ses cartes de choix s'affichent, mais on y répond là-bas.
@@ -227,15 +227,15 @@ Quand l'agent s'arrête en attendant quelque chose de toi, sous-agents compris, 
 
 Le résumé est reconnu à sa première phrase, « Relais d'une conversation précédente » (`resume_de`, dans `moteur/machine/src/travail.rs`). La demande est dans `DEMANDE` (`bureau.js`) : les deux vont ensemble.
 
-Ces liens n'envoient rien : seul « Démarrer », pour Codex, lance l'agent. Liens utilisés : `claude://code/new?q=…&folder=…`, `codex://threads/new?prompt=…&path=…` et `antigravity://open?prompt=…&project=…`.
+Ces liens n'envoient rien. Liens utilisés : `claude://code/new?q=…&folder=…`, `codex://threads/new?prompt=…&path=…` et `antigravity://open?prompt=…&project=…`.
 
 ## Nouvelle tâche et file d'attente
 
-« Nouvelle tâche », en bas à droite même quand la barre est cachée, ou `Ctrl + Alt + N` depuis n'importe quelle app, ouvre un champ. Avec un projet et Codex, Entrée fait partir l'agent d'ici. Avec Claude, sans projet, ou avec « Ouvrir dans… », la conversation s'ouvre dans son app avec le texte déjà écrit, à envoyer soi-même ; sans texte, elle s'ouvre vide dans le projet choisi, pour écrire ou dicter directement dans l'app. `Ctrl + Entrée` garde la tâche dans « À lancer ». La première de chaque projet passe à « Projet libre » quand plus aucun agent n'y travaille, et la notification de fin la rappelle. « À lancer » vient après « En cours » : une carte pour les tâches prêtes, une ligne pour les autres, qui se déplie d'un clic.
+« Nouvelle tâche », en bas à droite même quand la barre est cachée, ou `Ctrl + Alt + N` depuis n'importe quelle app, demande deux choses : le projet, et l'IA avec qui travailler. « Ouvrir dans… », ou Entrée, ouvre une conversation vide dans son app, dans ce projet : la demande s'écrit là-bas. « Garder pour plus tard », ou `Ctrl + Entrée`, la met dans « À lancer ». La première de chaque projet passe à « Projet libre » quand plus aucun agent n'y travaille, et la notification de fin la rappelle. « À lancer » vient après « En cours » : une carte pour les tâches prêtes, une ligne pour les autres, qui se déplie d'un clic.
 
-### Démarrer
+### Les tâches gardées avant la 1.4.3
 
-Avec un projet et Codex, l'agent part sans ouvrir son app, et sa conversation s'affiche (« Suivre en direct »). Depuis une autre app, par `Ctrl + Alt + N`, il part et tu y restes. Une tâche gardée part de la même façon avec « Lancer avec… ».
+Elles ont encore leur texte. Il est déjà écrit dans la conversation qui s'ouvre. Avec un projet et Codex, « Lancer avec Codex » fait partir l'agent sans ouvrir son app, et sa conversation s'affiche (« Suivre en direct »). Une « tâche lourde » attend toujours qu'Unreal ait fini, quel que soit le projet : elle passe alors à « PC libre », et la notification « Machine libre » la rappelle.
 
 - **Autorisations** : il part avec le mode choisi dans son app, relu à chaque départ (`moteur/src/modes.rs`). En automatique, rien ne t'est demandé d'habitude ; en accès complet, il n'a pas de limites ici non plus. C'est le mode de son app, sinon celui de `config.toml`. Sans choix, il modifie le dossier du projet et demande ton accord pour le reste. Il n'a ni ses serveurs MCP ni ses extensions.
 - **Pendant qu'il travaille** : « Arrêter » remplace « Ouvrir ». Ce qu'il a déjà modifié reste.
@@ -245,18 +245,9 @@ Avec un projet et Codex, l'agent part sans ouvrir son app, et sa conversation s'
 
 « Avec » ne propose que tes IA, choisies à l'accueil puis dans « Réglages », « Tes IA ». Sans choix, ce sont celles trouvées sur ce PC. Il en reste toujours une ; si elle est seule, la ligne « Avec » disparaît. Une tâche déjà gardée pour une IA écartée la garde. Les agents au bureau ne sont pas filtrés. Le choix est dans `taches.json` (`ia`).
 
-« Dicter », ici et dans « Répondre », ouvre le micro, « Terminer » ou Entrée le ferme, et le texte s'écrit là où est le curseur. Dix minutes au plus. C'est Whisper qui transcrit, sur ce PC : la voix n'en sort pas et n'est pas écrite sur le disque.
-
-- **Installation** : Whisper se télécharge avec l'app, par `app\installer.ps1` ou pendant l'accueil du premier lancement. S'il manque encore, « Dicter » le propose. Il vient de deux sites (whisper.cpp sur GitHub, modèle `large-v3-turbo` sur Hugging Face) et pèse 2,4 Go avec une carte NVIDIA de 4 Go ou plus, 0,6 Go sinon, avec un modèle allégé qui tourne sur le processeur, plus lentement. Chaque fichier est vérifié avec son empreinte (`VERSIONS`, dans `moteur/reseau/src/dictee.rs`). Un téléchargement coupé reprend où il en était.
-- **Mémoire** : Whisper prend environ 2 Go sur la carte graphique pendant la dictée, et les rend après une minute sans dicter. Il se recharge en une seconde environ, pendant que tu parles.
-- **Noms propres** : Whisper reçoit les noms de tes projets. Pour en ajouter, écris-en un par ligne dans `%LOCALAPPDATA%\LeBureau\mots.txt`.
-- **L'enlever** : supprimer le dossier `%LOCALAPPDATA%\LeBureau\dictee`, app fermée.
-
 Les projets s'affichent en pastilles, à leur couleur, du plus récent au plus ancien. Au-delà de huit, un bouton montre les autres. Ils viennent des traces de Claude, de Codex et d'Antigravity : un projet apparaît après sa première conversation. Les copies de travail de Git n'y sont pas.
 
 « + Ajouter un projet » ouvre le sélecteur de dossier de Windows, dans l'app seulement. Tout ce que contient le dossier choisi est alors à ce projet, même hors des dossiers de rangement connus (`de_rangement`, dans `moteur/src/lieux.rs`). `Documents`, un disque entier ou le dossier de l'utilisateur sont refusés. La croix retire un projet ajouté, sans toucher au dossier. Ils sont gardés dans `taches.json` (`ajoutes`).
-
-« Tâche lourde » est pour Unreal : gardée pour plus tard, elle attend aussi qu'Unreal ait fini, éditeur compris, quel que soit le projet. Elle passe alors à « PC libre », et la notification « Machine libre » la rappelle. Une seule est proposée à la fois. Les tâches légères du même projet passent devant en attendant.
 
 ## Antigravity et Gemini
 
@@ -379,7 +370,6 @@ Les fichiers en `.rs` sont ceux du moteur, dans `moteur/`. Les autres sont ceux 
 - `moteur/fiche/src/bilan.rs`, `bilan.js` : la fiche de fin de tâche.
 - `moteur/fiche/src/changements.rs`, `changements.js` : les changements ligne à ligne, et les remarques.
 - `moteur/fiche/src/relance.rs` : relancer un essai.
-- `moteur/reseau/src/dictee.rs`, `dictee.js` : la dictée avec Whisper.
 - `moteur/fiche/src/lire.rs`, `lire.js` : le dernier message entier d'un agent.
 - `moteur/archives/src/git.rs`, `veille.js` : l'état de Git.
 - `onglets.js` : les blocs du haut.
