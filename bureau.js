@@ -420,6 +420,13 @@ function objets(t) {
     const etat = ici ? ici.d.etat : 'vide', l = ici && look(ici.d), dec = ici ? hash(ici.id) % 900 : 0, lent = ici && /pense|lit|equipe/.test(ici.d.genre), v = CALME ? 0 : Math.floor(t / (lent ? 900 : 200) + hash(b.qui || '') % 2) % 2, souffle = CALME || !ici ? 0 : Math.sin((t + dec) / 700) * 1.5, jet = ici && !(ici.d.etat === 'attend' && enPanne(ici.d)) ? gesteDe(ici.id) : '', leve = /vise|lance/.test(jet), cafe = ici?.d.genre === 'cafe' && !leve ? pauseCafe(t + dec * 7) : null, att = etat === 'attend', bas = att && enPanne(ici.d), attente = att ? patience(ici.d, heure()) : 0; // attente : 0 il attend, 1 il s'impatiente, 2 il dort
     const flammes = ici ? feuDe(ici, t) : [], brule = devant => { for (const [n, a] of flammes) if (devant || n > 2) sous_(a * presence(ici), () => pose(feu(n, devant, (tic(100, 8) + b.n * 3) % 8), ...q, mi)); };
     o.push({ b: e(-.4, .4, -.45, .45), f() { sous_(b.voile ?? 1, () => pose(siege(k), ...q, mi)); const parti = spectres.find(q => q.auBureau && q.but === b); if (parti) sous_(1 - parti.t / FONDU, () => pose(auBureau(look(parti.d), 'travail'), ...q, mi)); if (ici) sous_(presence(ici), () => { const tangue = (att && !bas && attente < 2 && !CALME ? Math.sin(t / (attente ? 110 : 180)) * 3 : 0) + secousse(ici.id); pose(auBureau(l, jet || (cafe?.boit ? 'content' : att ? poseSignal(ici.d, heure(), mi) : !CALME && Math.floor(t / 200 + dec) % 23 === 0 ? 'clin' : 'travail')), q[0] + tangue, q[1], mi, souffle); }); } });
+    if (HABIT.etabli) { // pas de bureau ni d'écran : ce qu'il fabrique, selon ce qu'il fait
+      const g_ = !ici || etat === 'pause' ? 'vide' : bas ? 'panne' : att ? 'attend' : ici.d.genre, av = ici?.d.avancement;
+      o.push({ b: e(-1, 1.18, .62, 1.42), f() {
+        sous_(b.voile ?? 1, () => pose(HABIT.etabli(g_, k, tic(lent ? 420 : 170, 4), mi, av ? Math.round(av.fait / av.total * 6) / 6 : .5), ...q, mi)); brule(false);
+        if (ici) sous_(presence(ici), () => { pose(cafe ? brasCafe(l, cafe.geste, cafe.vapeur) : bas ? effondre(l, ici.d.signal) : brasClavier(l, att ? 0 : v, att || leve), q[0] + (bas ? secousse(ici.id) : 0), q[1], mi); if (att) pose(ecranSignal(ici.d.signal || 'question', mi), ...q, mi); }); brule(true);
+      } }); continue;
+    }
     o.push({ b: e(-1, 1.18, .62, 1.42), f() {
       sous_(b.voile ?? 1, () => pose(table(b.n, bas ? 'pause' : etat, k), ...q, mi)); brule(false); // en panne, son poste s'éteint
       if (ici) sous_(presence(ici), () => pose(cafe ? brasCafe(l, cafe.geste, cafe.vapeur) : bas ? effondre(l, ici.d.signal) : brasClavier(l, att ? attente === 1 && tic(1600, 2) ? tic(200, 2) : 0 : v, att || leve), q[0] + (bas ? secousse(ici.id) : 0), q[1], mi)); // impatient, il tapote sur la table

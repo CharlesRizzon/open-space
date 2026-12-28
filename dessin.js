@@ -151,7 +151,7 @@ function coiffeDevant(l, dos) {
 }
 const CRANE = l => rr(-64, -66, 134, 118, l.carre ? 36 : 50);
 function tete(l, yeux = 'ouverts', lueur, tourne, miroir) { // trois quarts, regard vers la gauche, centre du visage en 0,0 ; tourne : le visage pointe vers l'écran, en bas à gauche
-  g.save(); g.scale(.96, .96); const [c, o] = l.coque, k = VISAGES[yeux] ? COULEURS[yeux] || JAUNE : l.accent; coiffeDerriere(l); // VISAGES : ceux qui t'attendent, dans signaux.js
+  if (HABIT.tete) return HABIT.tete(l, yeux, tourne, miroir); g.save(); g.scale(.96, .96); const [c, o] = l.coque, k = VISAGES[yeux] ? COULEURS[yeux] || JAUNE : l.accent; coiffeDerriere(l); // VISAGES : ceux qui t'attendent, dans signaux.js
   for (const x of [-72, 62]) forme(rr(x, -18, 16, 42, 8), melange(c, o, .4), o, -4, -3);
   forme(CRANE(l), c, o, -11, -9, () => { if (!lueur) return; g.globalCompositeOperation = 'screen'; plein(rond(-60, 44, 44, 36, .5), lueur, .4); }); plein('M-38 -52 Q-10 -62 24 -58 Q-6 -52 -36 -40Z', '#fff', .5);
   g.save(); if (tourne) { g.translate(-10, 6); g.scale(.92, 1); }
@@ -168,6 +168,7 @@ function tete(l, yeux = 'ouverts', lueur, tourne, miroir) { // trois quarts, reg
   g.restore();
 }
 function teteDos(l) {
+  if (HABIT.teteDos) return HABIT.teteDos(l);
   g.save(); g.scale(.96, .96); const [c, o] = l.coque; coiffeDerriere(l, true);
   for (const x of [-72, 62]) forme(rr(x, -18, 16, 42, 8), melange(c, o, .4), o, -4, -3);
   forme(CRANE(l), c, o, -11, -9); forme(rr(-31, -16, 70, 44, 13), melange(c, o, .42), melange(c, o, .75), -3, -3); for (const y of [-4, 5]) ligne(`M-16 ${y} h40`, 3.4, o); neon('M-6 17 h20', l.accent, 4, .5);
@@ -208,7 +209,7 @@ const debout = (l, dos, pose, f) => image(`d|${l.id}|${dos}|${pose}|${f}`, 290, 
 const ZB = 1.08, relatif = (x, y, z) => [(x - y) * AX, (x + y) * AY - z * U];
 const siege = k => HABIT.siege ? HABIT.siege(k) : image('siege' + k, 170, 260, 80, 225, () => { ombre(6, 4, 78, 32); ligne('M6 -60 L6 -14 M6 -14 L-34 6 M6 -14 L46 6 M6 -14 L4 18', 9, '#1a1540'); forme('M-50 -44 C-60 -160 -40 -206 8 -208 C60 -206 80 -160 74 -44 C40 -26 -24 -26 -50 -44Z', '#2f2760', '#1a1540', -8, -5); forme('M44 -196 C74 -178 82 -110 74 -44 L56 -36 C64 -100 60 -160 44 -196Z', k, melange(k, '#1a1540', .45), -4, 0); forme('M-30 -196 C-54 -170 -56 -100 -50 -44 L-36 -36 C-42 -100 -42 -160 -30 -196Z', k, melange(k, '#1a1540', .45), -4, 0); });
 const auBureau = (l, mode) => image(`b|${l.id}|${mode}`, 275, 365, 135, 330, () => { // mode : travail, clin, content, la pose de celui qui attend (`poseSignal`), ou vise, lance, touche : une boule de papier (papier.js)
-  const att = mode.includes('|'), eclat = !att ? '#2f62c8' : /^(panne|coupe)/.test(mode) ? '#8f1f33' : '#c9922a', C = l.pull; g.translate(2, -180);
+  const att = mode.includes('|'), eclat = !att ? '#2f62c8' : /^(panne|coupe)/.test(mode) ? '#8f1f33' : '#c9922a', C = l.pull; if (HABIT.auPoste) return HABIT.auPoste(l, mode, att); g.translate(2, -180);
   forme('M-16 34 C-48 40 -62 62 -62 150 L62 150 C66 70 50 46 26 38Z', C[0], C[1], -12, -6, () => { g.globalCompositeOperation = 'screen'; plein(rond(-62, 118, 44, 70, .3), eclat, HABIT.claire ? .2 : .42); });
   if (HABIT.costume) HABIT.costume(l, 0, 58); else {
   forme('M-34 40 C-30 26 38 24 44 42 C42 62 24 70 2 70 C-20 70 -36 58 -34 40Z', C[2], C[1], -5, -6); ligne('M-14 60 L-17 92 M12 62 L13 94', 3.6, l.accent); }
