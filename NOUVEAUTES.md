@@ -4,7 +4,7 @@ La version la plus récente en haut. Son numéro est celui de l'app.
 
 ## 1.5.2 · 28 décembre 2026
 
-- **Correction.** La recherche et « Ta semaine » retrouvent aussi les anciennes conversations de Codex, qu'il compresse au bout d'une semaine environ. Au premier lancement, l'index se complète tout seul, en arrière-plan.
+- **Correction.** « Chercher » et « Semaine » retrouvent aussi les anciennes conversations de Codex, qu'il compresse au bout d'une semaine environ. Au premier lancement, l'index se complète tout seul, en arrière-plan.
 
 ## 1.5.1 · 28 décembre 2026
 
