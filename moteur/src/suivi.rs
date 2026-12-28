@@ -148,7 +148,12 @@ impl Moteur {
             let q = if a.etat == "attend" { Some(avec(base(), json!({ "type": "question", "t": if a.depuis != 0 { a.depuis } else { now }, "texte": a.carte.as_ref().map_or(a.action.clone(), |c| court(c, 220)) }))) }
                 else if a.etat != "pause" || chefs.contains(a.id.as_str()) { None }
                 else if let Some(c) = &a.coupe { frais(c.t).then(|| avec(base(), json!({ "type": "question", "panne": true, "coupe": true, "t": c.t, "texte": c.texte }))) }
-                else { a.dit.as_ref().filter(|d| frais(d.t)).map(|d| { let e = extrait(&d.texte, d.panne, a.carte.as_deref()); avec(base(), dite(&e, d.t)) }) };
+                else {
+                    // La limite de lecture des journaux ne doit pas effacer une fin déjà suivie.
+                    let gardee = &s.v["gardees"][&a.id];
+                    a.dit.as_ref().filter(|d| frais(d.t) || gardee["type"] == "fini" && gardee["t"].n() == d.t)
+                        .map(|d| { let e = extrait(&d.texte, d.panne, a.carte.as_deref()); avec(base(), dite(&e, d.t)) })
+                };
             match a.journal.as_ref().filter(|_| a.etat == "travail") {
                 Some(j) => { let x = json!({ "nom": a.nom, "projet": a.projet, "equipe": a.equipe, "lien": a.lien, "journal": j, "lance": a.lance }); s.table("actifs").insert(a.id.clone(), x); }
                 None => { s.retirer("actifs", &a.id); }
@@ -159,9 +164,11 @@ impl Moteur {
         self.retenir_faites(now);
         let gardees: Vec<(String, i64, bool)> = self.suivi(now).table("gardees").iter().map(|(id, q)| (id.clone(), q["t"].n(), q["type"] == "fini")).collect();
         for (id, t, fini) in gardees {
-            let geste = self.s().v["gestes"][&id]["geste"].texte();
-            let vieux = now - t > if fini && geste != "tard" { RANGE } else { OUBLI };
-            if vieux || !presents.contains(&id) && (geste == "vu" || self.importe(&id)) { self.s().retirer("gardees", &id); }
+            let g = &self.s().v["gestes"][&id];
+            // Un geste sur le message précédent ne classe pas la nouvelle réponse.
+            let geste = if g["t"].n() >= t { g["geste"].s() } else { "" };
+            let expire = now - t > OUBLI && (!fini || !geste.is_empty());
+            if expire || !presents.contains(&id) && (geste == "vu" || self.importe(&id)) { self.s().retirer("gardees", &id); }
         }
         let s = self.s();
         for m in ["gestes", "relais", "messages"] { s.table(m).retain(|_, g| now - g["t"].n() <= OUBLI); }

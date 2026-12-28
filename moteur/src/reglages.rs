@@ -31,8 +31,6 @@ pub static FAUX_GITHUB: LazyLock<Option<String>> = LazyLock::new(|| env("BUREAU_
 pub const MIN: i64 = 60_000;
 /// Fini, et rien ne te demande de t'en occuper (sous-conversation, « Plus tard ») : il part plus tôt.
 pub const DEPART_FINI: i64 = 5 * MIN;
-/// Les agents qui ont fini restent en zone AFK jusqu'à ton geste ; au-delà, les plus anciens laissent la place. Autant peuvent attendre à leur poste.
-pub const SALON: usize = 9;
 /// Après un quart d'heure sans rien faire, un agent quitte le bureau.
 pub const DEPART: i64 = 15 * MIN;
 /// Sous-agents et conversations récentes ; les tâches finies sont cherchées plus loin, jusqu'au premier lancement de l'app.
@@ -44,5 +42,3 @@ pub const FILE_MAX: i64 = 90_000;
 /// Une session relancée revient en quelques secondes ; au-delà, elle est vraiment fermée.
 pub const DISPARU: i64 = 20_000;
 pub const OUBLI: i64 = 7 * 24 * 60 * MIN;
-/// Une tâche finie qui n'attend rien disparaît toute seule au bout d'un jour.
-pub const RANGE: i64 = 24 * 60 * MIN;

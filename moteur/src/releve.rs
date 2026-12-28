@@ -77,16 +77,17 @@ impl Moteur {
             q["enCours"] = agents.iter().any(|a| a.etat != "pause" && a.parent.as_ref() == Some(&id)).into(); // ses sous-conversations travaillent encore
         }
         crate::fiches::signaler_blocages(&mut a_faire);
-        // La zone AFK est pour ceux qui ont fini, ou dont le travail attend une relecture. Celui qui attend autre chose reste à son poste.
-        for q in a_faire.iter_mut() { if q["type"] == "fini" && !q["geste"].vrai() && !q["enCours"].vrai() && q["attente"].vrai() && !annonces::relecture(q["attente"].s()) { q["poste"] = true.into(); } }
-        // Tant que tu ne t'en es pas occupé, il reste là, même si sa conversation est fermée. Une sous-conversation n'est pas annoncée : elle part plus tôt.
-        let derniers = |poste: bool| {
-            let mut l: Vec<(i64, String)> = a_faire.iter().filter(|q| q["type"] == "fini" && !q["geste"].vrai() && !q["parent"].vrai() && !q["enCours"].vrai() && q["poste"].vrai() == poste).map(|q| (-q["t"].n(), q["id"].texte())).collect();
-            l.sort_by_key(|x| x.0);
-            l.into_iter().take(SALON).map(|x| x.1).collect::<HashSet<String>>()
-        };
-        let restent: HashSet<String> = derniers(false).into_iter().chain(derniers(true)).collect();
-        for q in a_faire.iter_mut() { if restent.contains(q["id"].s()) { q["reste"] = true.into(); } }
+        // Chaque conversation principale non traitée garde sa place, même fermée.
+        // En zone AFK pour une fin ou une relecture, au poste pour les autres attentes.
+        let mut restent = HashSet::new();
+        for q in &mut a_faire {
+            if q["type"] != "fini" || q["geste"].vrai() || q["enCours"].vrai() { continue; }
+            if q["attente"].vrai() && !annonces::relecture(q["attente"].s()) { q["poste"] = true.into(); }
+            if !q["parent"].vrai() {
+                q["reste"] = true.into();
+                restent.insert(q["id"].texte());
+            }
+        }
         let tard: HashSet<String> = a_faire.iter().filter(|q| q["type"] == "question" && q["geste"] == "tard").map(|q| q["id"].texte()).collect();
 
         // après les départs : un programme laissé par un agent parti compte à part
