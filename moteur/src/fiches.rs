@@ -139,7 +139,7 @@ pub fn fil_de(id: &str) -> Value {
     let (vif, gestes) = (repondre::flux(id), repondre::gestes(id)); // avant le journal : ce qui finit entre les deux y sera
     let lu = sources(id).and_then(|s| {
         let f = &s.moi()?.fichier;
-        let taille = std::fs::metadata(f).ok()?.len();
+        let taille = std::fs::metadata(socle::journal::reel(f)).ok()?.len();
         let connu = crate::suivi::tenir(&FILS).as_ref().and_then(|m| m.get(f)).filter(|v| v.0 == taille).map(|v| v.1.clone());
         connu.or_else(|| {
             let mut r = crate::fil::lire(f, &s.equipe)?;

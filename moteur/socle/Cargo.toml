@@ -11,3 +11,4 @@ serde_json.workspace = true
 regress.workspace = true
 chrono.workspace = true
 rusqlite.workspace = true
+zstd = { version = "0.13", default-features = false } # les vieux journaux de Codex

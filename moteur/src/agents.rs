@@ -292,7 +292,7 @@ impl Moteur {
         let (mut r, mut sur) = (None, true);
         if let Some(f) = f {
             let n = if codex { 1 << 20 } else { 65536 };
-            match File::open(f).and_then(|f| journal::morceau(&f, 0, n)) {
+            match journal::entame(&f, n) {
                 Err(_) => sur = false,
                 Ok(b) => {
                     sur = b.len() == n; // un journal tout neuf sera relu
