@@ -18,7 +18,7 @@ parId('camera').append(navVues); parId('absence').before(grille); grille.append(
 // Les cellules d'une ligne. Toutes les lignes ont la même forme ; le reste est dans le détail, à droite.
 const motIcone = (etat, classe) => { const i = elt('span', `${classe} e-${etat}`, dessinIcone(ETATS[etat][1])); i.title = ETATS[etat][0]; return i; };
 function activite(x, etat) { // « En panne » et le rappel se lisent ici : la colonne du temps ne garde que le temps
-  const texte = x.act || (x.k === 'fait' && lesTaches.find(q => q.id === x.id)?.texte) || '', act = elt('span', 'act', etat === 'panne' && elt('b', 'x-panne', x.quand.split(' · ')[0]), etat === 'tard' && elt('b', 'x-rappel', x.quand), elt('span', '', texte), elt('span', 'x-log')); act.title = texte; return act;
+  const texte = x.act || (x.k === 'fait' && lesTaches.find(q => q.id === x.id)?.texte) || '', act = elt('span', 'act', (etat === 'panne' || x.verification && etat === 'question') && elt('b', 'x-panne', x.quand.split(' · ')[0]), etat === 'tard' && elt('b', 'x-rappel', x.quand), elt('span', '', texte), elt('span', 'x-log')); act.title = texte; return act;
 }
 const depuis = (x, etat) => elt('span', 'quand', etat === 'tard' || /^(Claude|Codex|Antigravity)$/.test(x.quand) ? '' : x.quand.split(' · ').pop());
 function cellules(x) {
@@ -36,7 +36,7 @@ function detailler(listes) {
   const gestes = copie('.gestes:not(.relais, .quand-tard)') || elt('div', 'gestes'), ouvrir = copie('.ouvres'); if (ouvrir) for (const b of [...ouvrir.children]) { b.className = ''; gestes.append(b); }
   const long = x.ctx?.niveau > 0 && elt('div', 'x-long n' + x.ctx.niveau, longueur(x.ctx, x.relais), /^(relais|neuve|pret)$/.test(x.relais) ? relais(x) : elt('p', '', longueur(x.ctx).title));
   detailCorps.replaceChildren(...[activite({ ...x, quand: etat === 'panne' ? '' : x.quand }, etat === 'panne' ? '' : etat), elt('div', 'x-mesure'), long, copie('.sous')].filter(Boolean));
-  detail.replaceChildren(elt('header', '', motIcone(etat, 'x-icone'), elt('p', 'x-etat e-' + etat, elt('span', '', etat === 'panne' ? x.quand.split(' · ')[0] : ETATS[etat][0]), depuis(x, etat)), fermer), elt('h2', '', x.nom), elt('p', 'x-info', elt('span', 'proj', x.projet), elt('span', '', nomIA(x.equipe))), ...(gestes.children.length ? [gestes] : []), ...[copie('.quand-tard')].filter(Boolean), detailCorps);
+  detail.replaceChildren(elt('header', '', motIcone(etat, 'x-icone'), elt('p', 'x-etat e-' + etat, elt('span', '', etat === 'panne' || x.verification && etat === 'question' ? x.quand.split(' · ')[0] : ETATS[etat][0]), depuis(x, etat)), fermer), elt('h2', '', x.nom), elt('p', 'x-info', elt('span', 'proj', x.projet), elt('span', '', nomIA(x.equipe))), ...(gestes.children.length ? [gestes] : []), ...[copie('.quand-tard')].filter(Boolean), detailCorps);
   poserMedias(zone); poserBilans(zone); mesurer(derniers); detailCorps.scrollTop = haut;
   if (foyer) queueMicrotask(() => ((foyer.geste && detail.querySelector(`[data-geste="${foyer.geste}"]`)) || fermer).focus({ preventScroll: true })); // bureau.js rend d'abord le focus à la liste
 }

@@ -13,6 +13,8 @@ function ligneEssai(e, d) {
 const bouton = (g, cle, t, titre = '', eteint = false) => { const b = elt('button', '', t); b.dataset.fiche = g; b.dataset.cle = cle; b.title = titre; b.disabled = eteint; return b; }, heureEssai = t => 'à ' + new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 function dessinerFiche(d) {
   const b = d.bilan, l = [], simple = s => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(), dit = simple(d.zone.parentNode?.querySelector('.act')?.textContent || ''); if (!b) { d.zone.hidden = true; return; }
+  if (b.bloque?.length) l.push(elt('p', 'blocage', elt('i', '', '!'), elt('span', '', 'Vérification bloquée', ...b.bloque.map(s => elt('small', '', ' · ' + s)))));
+  for (const r of b.refus || []) l.push(elt('p', 'inconnu', elt('i', '', '×'), elt('span', '', r.outil + ' · ' + r.n + ' refus', elt('small', '', ' · ' + r.motif))));
   l.push(...[...b.essais].sort((x, y) => ['echoue', 'inconnu', 'reussi'].indexOf(x.etat) - ['echoue', 'inconnu', 'reussi'].indexOf(y.etat)).slice(0, 3).map(e => ligneEssai(e, d)));
   if (b.nonLance) l.push(elt('p', 'inconnu', elt('i', '', '!'), elt('span', '', 'Code changé, aucun test lancé')));
   if (b.total) {
