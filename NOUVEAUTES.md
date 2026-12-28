@@ -2,6 +2,11 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
+## 1.4.3 · 28 décembre 2026
+
+- **« Lire » est retiré.** Pour voir le dernier message d'un agent, clique sur son personnage : « Suivre » le montre, avec ta demande. « Répondre » et les cartes de choix s'ouvrent aussi dans « Suivre ». Dans « Où on en est », une tâche de Claude qui t'attend propose « Ouvrir ».
+- **Plus d'étapes dans la liste des tâches.** La barre au-dessus de l'agent dit où il en est. La liste entière reste dans « Suivre ».
+
 ## 1.4.2 · 28 décembre 2026
 
 - **Plus de choix du modèle ni de l'effort.** Arrivé avec la 1.4.1, il est retiré de « Nouvelle tâche » et de la réponse à Codex. Lancé d'ici, Codex prend ceux de son app. Quand tu lui réponds, il garde ceux de la conversation.

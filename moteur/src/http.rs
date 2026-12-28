@@ -87,7 +87,6 @@ pub fn repondre(mut q: Request) {
             let d = parametre(&entier, "decalage").and_then(|d| js::net(&d).parse::<f64>().ok()).filter(|d| d.is_finite()).unwrap_or(0.) as i64;
             match semaine_de(d.clamp(-520, 0)) { Ok(r) => rendre_json(q, &r), Err(e) => { eprintln!("{url} {e}"); rendre(q, 500, "", "") } }
         }
-        "/api/lire" => rendre_ou_rien(q, &fiches::lire_de(&id)),
         "/api/fil" => rendre_ou_rien(q, &fiches::fil_de(&id)),
         "/api/nouveautes" => rendre_json(q, &maj().notes()),
         "/api/dictee" | "/api/dictee/voix" if post || url == "/api/dictee" => {
