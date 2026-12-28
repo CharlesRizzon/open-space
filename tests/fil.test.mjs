@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
+import { zstdCompressSync } from 'node:zlib';
 import { setTimeout as dormir } from 'node:timers/promises';
 import { MOTEUR } from './lancer.mjs';
 
@@ -14,10 +15,13 @@ for (const d of [path.join(claude, 'sessions'), path.join(projets, 'avant'), pat
 const t = new Date(Date.now() - 60_000).toISOString(), lignes = l => l.map(x => JSON.stringify(x)).join('\n') + '\n', moi = texte => ({ type: 'user', timestamp: t, cwd: projet, message: { role: 'user', content: texte } });
 fs.writeFileSync(path.join(projets, 'avant', 'c1.jsonl'), lignes([moi('Corrige le menu')]));
 fs.writeFileSync(path.join(claude, 'sessions', 'c1.json'), JSON.stringify({ pid: process.pid, sessionId: 'c1', cwd: projet, name: 'c1', status: 'busy', startedAt: Date.now() - 60_000 }));
-const roulement = path.join(codex, 'x1.jsonl');
+const roulement = path.join(codex, 'x1.jsonl'), vieux = path.join(codex, 'x2.jsonl'), long = path.join(codex, 'x3.jsonl');
+const mot = (role, text) => ({ timestamp: t, type: 'response_item', payload: { type: 'message', role, content: [{ type: 'input_text', text }] } }), bruit = lignes([{ timestamp: t, type: 'response_item', payload: { type: 'bruit', texte: 'x'.repeat(1e6) } }]);
+fs.writeFileSync(vieux + '.zst', zstdCompressSync(lignes([mot('user', 'Classe les images'), mot('assistant', 'Classé.')])));
+fs.writeFileSync(long + '.zst', zstdCompressSync(lignes([mot('user', 'Refais le moteur')]) + bruit.repeat(40) + lignes([mot('user', 'Et la doc'), mot('assistant', 'Écrite.')])));
 fs.writeFileSync(roulement, lignes([{ timestamp: t, type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'Range le code' }] } }]));
 { const b = new DatabaseSync(path.join(codex, 'state_1.sqlite')); b.exec('CREATE TABLE threads (id TEXT, rollout_path TEXT, cwd TEXT, source TEXT, thread_source TEXT, updated_at INTEGER, archived INTEGER)');
-  b.prepare("INSERT INTO threads VALUES ('x1', ?, ?, 'vscode', 'user', ?, 0)").run(roulement, projet, Math.floor(Date.now() / 1000)); b.close(); }
+  for (const [id, f] of [['x1', roulement], ['x2', vieux], ['x3', long]]) b.prepare("INSERT INTO threads VALUES (?, ?, ?, 'vscode', 'user', ?, 0)").run(id, f, projet, Math.floor(Date.now() / 1000)); b.close(); }
 
 let port = 0, r = '';
 const moteur = spawn(...MOTEUR, { env: { ...process.env, BUREAU_APP: '1', BUREAU_FAUX_AGENT: path.join(D, 'rien.mjs'), BUREAU_DONNEES: path.join(D, 'donnees'), CLAUDE_CONFIG_DIR: claude, CODEX_HOME: codex, BUREAU_ANTIGRAVITY: path.join(D, 'gemini'), APPDATA: path.join(D, 'roaming'), LOCALAPPDATA: path.join(D, 'local') }, stdio: ['pipe', 'pipe', 'inherit'] });
@@ -28,6 +32,13 @@ test.after(async () => { moteur.kill(); await dormir(500); fs.rmSync(D, { recurs
 // Avant tout relevé, la base de Codex n'a pas encore servi : comme quand son app est fermée.
 test('une conversation de Codex se lit même si son app est fermée', { timeout: 30_000 }, async () => {
   assert.equal((await lire('fil?id=codex:x1'))?.tache, 'Range le code');
+});
+
+test('une vieille conversation de Codex, compressée, se lit aussi', { timeout: 30_000 }, async () => {
+  const dits = async id => { const r = await lire('fil?id=codex:' + id); return [r?.tache, r?.entrees.map(e => e.texte)]; };
+  assert.deepEqual(await dits('x2'), ['Classe les images', ['Classe les images', 'Classé.']]);
+  assert.deepEqual(await dits('x3'), ['Refais le moteur', ['Et la doc', 'Écrite.']], 'trop longue pour être gardée entière');
+  assert.ok(await lire('bilan?id=codex:x3'), 'sa fiche aussi'); assert.deepEqual(fs.readdirSync(codex).filter(f => /x[23]/.test(f)), ['x2.jsonl.zst', 'x3.jsonl.zst'], 'rien n\'est écrit chez Codex');
 });
 
 test('une conversation de Claude se lit encore quand son journal change de dossier', { timeout: 30_000 }, async () => {

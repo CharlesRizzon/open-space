@@ -5,8 +5,8 @@ use machine::repondre::{detail_claude, nue};
 use serde_json::{Value, json};
 use socle::annonces::court;
 use socle::js::{self, Lire, debut, net, nom_de};
+use socle::journal::Ouvert;
 use socle::{antigravity, journal, motif};
-use std::fs::File;
 
 const PAS: [u64; 2] = [512 << 10, 8 << 20];
 const MAX: usize = 300;
@@ -142,9 +142,9 @@ fn relire(b: &[u8], entame: bool, equipe: &str) -> Fil {
     r
 }
 /// Ta première demande : pourquoi il travaille. Ni une image seule, ni une commande de réglage. Vide si elle est trop loin.
-fn tache(f: &File, taille: u64, equipe: &str) -> String {
+fn tache(f: &Ouvert, taille: u64, equipe: &str) -> String {
     for n in PAS {
-        let Ok(b) = journal::morceau(f, 0, taille.min(n) as usize) else { break };
+        let Ok(b) = f.morceau(0, taille.min(n) as usize) else { break };
         let r = relire(&b, false, equipe);
         if let Some(e) = r.l.iter().find(|e| e["k"] == "moi" && e["texte"] != "Une image" && !motif!(r"^\/(clear|compact|model|effort|fast|config|status|usage|resume|login)\b").test(e["texte"].s())) { return e["texte"].texte(); }
         if taille <= n { break; }
@@ -153,11 +153,11 @@ fn tache(f: &File, taille: u64, equipe: &str) -> String {
 }
 /// `{ tache, entrees, avant }` ; avant : la conversation commence plus haut. Les gestes gardent leur numéro, pour `completer`. Rien si le journal n'est pas lisible.
 pub fn lire(fichier: &str, equipe: &str) -> Option<Value> {
-    let f = File::open(fichier).ok()?;
-    let (taille, mut r, mut avant) = (f.metadata().ok()?.len(), Fil::default(), false);
+    let f = journal::ouvrir(fichier).ok()?;
+    let (taille, mut r, mut avant) = (f.taille(), Fil::default(), false);
     for n in PAS {
         let de = taille.saturating_sub(n);
-        (r, avant) = (relire(&journal::morceau(&f, de, (taille - de) as usize).ok()?, de > 0, equipe), de > 0);
+        (r, avant) = (relire(&f.morceau(de, (taille - de) as usize).ok()?, de > 0, equipe), de > 0);
         if r.moi || de == 0 { break; }
     }
     if r.l.len() > MAX { // ta dernière demande reste, même quand l'agent a fait plus de gestes que ça depuis
