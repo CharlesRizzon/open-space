@@ -77,11 +77,17 @@ impl Moteur {
             q["enCours"] = agents.iter().any(|a| a.etat != "pause" && a.parent.as_ref() == Some(&id)).into(); // ses sous-conversations travaillent encore
         }
         crate::fiches::signaler_blocages(&mut a_faire);
-        // Fini, et tu ne t'en es pas encore occupé : il t'attend en zone AFK, même si sa conversation est fermée. Une sous-conversation n'est pas annoncée : elle n'attend rien.
-        let mut l: Vec<(i64, String)> = a_faire.iter().filter(|q| q["type"] == "fini" && !q["geste"].vrai() && !q["parent"].vrai() && !q["enCours"].vrai()).map(|q| (-q["t"].n(), q["id"].texte())).collect();
-        l.sort_by_key(|x| x.0);
-        let salon: HashSet<String> = l.into_iter().take(SALON).map(|x| x.1).collect();
-        for q in a_faire.iter_mut() { if salon.contains(q["id"].s()) { q["salon"] = true.into(); } }
+        // La zone AFK est pour ceux qui ont fini, ou dont le travail attend une relecture. Celui qui attend autre chose reste à son poste.
+        for q in a_faire.iter_mut() { if q["type"] == "fini" && !q["geste"].vrai() && !q["enCours"].vrai() && q["attente"].vrai() && !annonces::relecture(q["attente"].s()) { q["poste"] = true.into(); } }
+        // Tant que tu ne t'en es pas occupé, il reste là, même si sa conversation est fermée. Une sous-conversation n'est pas annoncée : elle part plus tôt.
+        let derniers = |poste: bool| {
+            let mut l: Vec<(i64, String)> = a_faire.iter().filter(|q| q["type"] == "fini" && !q["geste"].vrai() && !q["parent"].vrai() && !q["enCours"].vrai() && q["poste"].vrai() == poste).map(|q| (-q["t"].n(), q["id"].texte())).collect();
+            l.sort_by_key(|x| x.0);
+            l.into_iter().take(SALON).map(|x| x.1).collect::<HashSet<String>>()
+        };
+        let restent: HashSet<String> = derniers(false).into_iter().chain(derniers(true)).collect();
+        for q in a_faire.iter_mut() { if restent.contains(q["id"].s()) { q["reste"] = true.into(); } }
+        let tard: HashSet<String> = a_faire.iter().filter(|q| q["type"] == "question" && q["geste"] == "tard").map(|q| q["id"].texte()).collect();
 
         // après les départs : un programme laissé par un agent parti compte à part
         let vue = conso::conso(&agents.iter().map(|a| (a.id.clone(), a.pid.unwrap_or(0))).collect::<Vec<_>>(), &travail::logiciels());
@@ -91,8 +97,8 @@ impl Moteur {
         let chefs: HashSet<&str> = agents.iter().filter_map(|a| a.chef.as_deref().or(a.parent.as_deref().filter(|_| a.etat != "pause"))).collect(); // un chef dont l'équipe travaille encore reste là
         let s = self.suivi(now);
         let reste: Vec<Agent> = agents.iter().filter(|a| {
-            // traité : il part tout de suite ; fini : il attend ton geste au salon, sinon le délai compte depuis sa fin, que rouvrir la conversation ne change pas
-            a.etat != "pause" || chefs.contains(a.id.as_str()) || salon.contains(&a.id) || !s.traite(&a.id) && !finis.get(&a.id).map_or(now - a.depuis > DEPART, |t| now - t > DEPART_FINI)
+            // traité, ou remis à plus tard : il part tout de suite ; fini ou en attente : il reste jusqu'à ton geste, sinon le délai compte depuis sa fin, que rouvrir la conversation ne change pas
+            a.etat != "pause" || chefs.contains(a.id.as_str()) || restent.contains(&a.id) || !s.traite(&a.id) && !tard.contains(&a.id) && !finis.get(&a.id).map_or(now - a.depuis > DEPART, |t| now - t > DEPART_FINI)
         }).cloned().collect();
         let absence = travail::absence(&mut s.v, &a_faire, now);
         self.dernier.agents = agents;

@@ -43,7 +43,7 @@ Pour une nouvelle tâche de Claude ou de Codex, le moteur compare le dépôt du 
 
 « À traiter », la pastille et « Rien ne t'attend » tiennent compte des cartes à boutons, des accords, des pannes et des vérifications bloquées. Les autres tâches vont dans « Terminé » ou « En attente », et disparaissent au bout d’un jour. Un simple point d’interrogation en fin de message ne suffit pas à déclencher une alerte.
 
-« En attente » est entre les deux : l'agent s'est arrêté sans boutons, mais la fin de son message dit qu'il attend ton retour, une relecture ou une autre conversation (`ATTENTE`, dans `moteur/socle/src/annonces.rs`). En zone AFK, sa bulle dit « En attente » au lieu de « C'est fait ». Il ne sonne pas et n'est pas compté dans « À traiter ». Le statut suit son dernier message : il change dès que l'agent reprend, et « Ouvrir » ne le retire pas.
+« En attente » est entre les deux : l'agent s'est arrêté sans boutons, mais la fin de son message dit qu'il attend ton retour, une relecture ou une autre conversation (`ATTENTE`, dans `moteur/socle/src/annonces.rs`). S'il attend une relecture ou ton essai (`RELECTURE`, au même endroit), il va en zone AFK, où sa bulle dit « À relire ». S'il attend autre chose, il reste à son poste avec un café. Il ne sonne pas et n'est pas compté dans « À traiter ». Le statut suit son dernier message : il change dès que l'agent reprend, et « Ouvrir » ne le retire pas.
 
 Les cartes reconnues (`moteur/socle/src/cartes.rs`) :
 
@@ -52,9 +52,9 @@ Les cartes reconnues (`moteur/socle/src/cartes.rs`) :
 
 Un agent traité (« Fait », « Retirer », ou « Ouvrir » s'il a terminé) quitte le bureau tout de suite, sauf si ses sous-conversations travaillent encore ou si un relais est commencé. « Annuler » le fait revenir.
 
-La zone AFK est pour ceux qui ont fini, ou qui attendent sans boutons. Un agent y attend ton geste, sur le canapé, un pouf ou un jeu, même si sa conversation est fermée, un jour au plus comme dans « Terminé ». Neuf au plus attendent ainsi, les derniers à avoir fini (`SALON`, dans `moteur/src/reglages.rs`) : quand tu en traites un, un plus ancien prend sa place. Une sous-conversation, ou une tâche finie mise dans « Plus tard », part 5 minutes après sa fin.
+La zone AFK est seulement pour ceux qui ont fini, ou dont le travail attend une relecture. Un agent y attend ton geste, sur le canapé, un pouf ou un jeu, même si sa conversation est fermée, un jour au plus comme dans « Terminé ». Neuf au plus attendent ainsi, les derniers à avoir fini (`SALON`, dans `moteur/src/reglages.rs`) : quand tu en traites un, un plus ancien prend sa place. Neuf autres au plus peuvent attendre autre chose à leur poste. Une sous-conversation, ou une tâche finie mise dans « Plus tard », part 5 minutes après sa fin.
 
-Un agent arrêté qui attend quelque chose reste à son poste, en jaune, même si sa conversation est fermée, jusqu'à ta réponse ou ton geste (`aLeurPoste`, dans `bureau.js`). « Plus tard » l'envoie en pause, et il part 15 minutes après son arrêt. Un agent dont l'équipe travaille encore reste aussi à son poste, et boit un café en l'attendant.
+Un agent arrêté qui attend quelque chose reste à son poste, en jaune, même si sa conversation est fermée, jusqu'à ta réponse ou ton geste (`aLeurPoste`, dans `bureau.js`). « Plus tard » le fait partir tout de suite, et il revient à l'heure du rappel. Un agent dont l'équipe travaille encore reste aussi à son poste, et boit un café en l'attendant. De même pour celui que tu as arrêté sans qu'il ait rien dit : il part 15 minutes après.
 
 Dans la pièce, chaque blocage a sa pose (`signaux.js`) : la main levée pour une question, une feuille à cocher pour un accord, un plan déroulé pour un plan à valider. Après 10 minutes, l'agent s'impatiente et sa bulle dit depuis quand. Après 30 minutes, il s'endort en tenant toujours sa demande. En rouge, une panne ou un arrêt : il est affalé sur son bureau, avec des croix à la place des yeux, ou le visage éteint si sa conversation s'est coupée. Antigravity ne dit pas s'il attend un accord ou une réponse : il lève la main. Pour tout voir : `?demo=signaux`.
 
