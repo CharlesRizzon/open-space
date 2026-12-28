@@ -1,5 +1,5 @@
 'use strict';
-// La fenêtre où se lit une conversation (fil.js) : sa mise en forme, sa place et ses boutons.
+// La fenêtre d'un agent (fil.js) : la mise en forme de son message, sa place et ses boutons.
 // Chargé avant bureau.js. Tout passe par du texte, jamais par du HTML.
 const lecture = parId('lire'), lectureCorps = parId('i-corps'), lectureGestes = parId('i-gestes'); let lue = '', lectureTard = false;
 
@@ -63,13 +63,14 @@ addEventListener('resize', () => { if (lecture.open && placeLecture) placerLectu
   tete.addEventListener('lostpointercapture', () => { prise = null; });
 }
 lecture.addEventListener('keydown', e => { if (e.key !== 'Escape' || e.isComposing) return; e.preventDefault(); lecture.close(); }); // le navigateur ne le fait que pour les fenêtres qui bloquent la page
-function dessinerGestes() { // ceux de la carte, sauf « Répondre » : le champ est là
+function dessinerGestes() { // ceux de la carte, sauf « Répondre » quand le champ est déjà là
   const q = lesTaches.find(q => q.id === lue), l = gestesFil(q), bouton = ([g, t, a]) => { const b = elt('button', '', t); b.dataset.geste = g; if (a !== undefined) { b.dataset.valeur = a; if (a && g === 'tard') b.title = 'Revient ' + retourA(a); } if (g === 'tardVu') b.setAttribute('aria-expanded', lectureTard); return b; };
   lectureGestes.replaceChildren(...l.map(bouton), ...(q && lectureTard ? [elt('div', 'gestes quand-tard', ...echeances(heure()).map(([t, a]) => bouton(['tard', t, a])))] : [])); lectureGestes.hidden = !l.length;
 }
 lectureGestes.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; if (b.dataset.geste === 'tardVu') { lectureTard = !lectureTard; dessinerGestes(); lectureGestes.querySelector('[data-geste=tardVu]')?.focus(); return; }
-  if (/^(accepter|refuser|arreter)$/.test(b.dataset.geste)) { b.disabled = true; geste(lue, b.dataset.geste, Number(b.dataset.valeur) || undefined); return; } // le fil reste ouvert, et montre la suite
+  if (b.dataset.geste === 'repondre') { ecrireAuFil(); return; }
+  if (/^(accepter|refuser|arreter)$/.test(b.dataset.geste)) { b.disabled = true; geste(lue, b.dataset.geste, Number(b.dataset.valeur) || undefined); return; } // la fenêtre reste ouverte, et montre la suite
   const id = lue; lecture.close(); geste(id, b.dataset.geste, Number(b.dataset.valeur) || undefined);
 });
 parId('i-fermer').addEventListener('click', () => lecture.close());

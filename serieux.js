@@ -33,7 +33,7 @@ function detailler(listes) {
   detail.hidden = !x; document.body.classList.toggle('x-ouvert', !!x); if (!x) { detail.replaceChildren(); delete detail.dataset.id; return; }
   const haut = detail.dataset.id === id ? detailCorps.scrollTop : 0, etat = etatLigne(x), fermer = elt('button', 'rond', dessinIcone(ICONES_GESTES.retirer)); fermer.title = 'Fermer le détail (Échap)'; fermer.setAttribute('aria-label', 'Fermer le détail'); fermer.dataset.x = 'fermer';
   detail.dataset.id = id; detail.dataset.tache = li.classList.contains('tache') || ''; detail.style.setProperty('--projet', li.style.getPropertyValue('--projet'));
-  const gestes = copie('.gestes:not(.relais, .quand-tard)') || elt('div', 'gestes'), ouvrir = copie('.ouvres'); if (ouvrir) for (const b of [...ouvrir.children]) { b.className = ''; gestes.append(b); }
+  const gestes = copie('.gestes:not(.relais, .quand-tard)') || elt('div', 'gestes'), ouvrir = copie('.ouvres > .ouvre'); if (x.suivable) { const b = elt('button', '', 'Suivre'); b.type = 'button'; b.dataset.id = id; b.dataset.geste = 'suivre'; b.setAttribute('aria-label', `Suivre ${x.nom}`); gestes.append(b); } if (ouvrir) { ouvrir.className = ''; gestes.append(ouvrir); } // sans personnage à cliquer, « Suivre » est ici
   const long = x.ctx?.niveau > 0 && elt('div', 'x-long n' + x.ctx.niveau, longueur(x.ctx, x.relais), /^(relais|neuve|pret)$/.test(x.relais) ? relais(x) : elt('p', '', longueur(x.ctx).title));
   detailCorps.replaceChildren(...[activite({ ...x, quand: etat === 'panne' ? '' : x.quand }, etat === 'panne' ? '' : etat), elt('div', 'x-mesure'), x.av && etapes(x.av), long, copie('.sous')].filter(Boolean));
   detail.replaceChildren(elt('header', '', motIcone(etat, 'x-icone'), elt('p', 'x-etat e-' + etat, elt('span', '', etat === 'panne' || x.verification && etat === 'question' ? x.quand.split(' · ')[0] : ETATS[etat][0]), depuis(x, etat)), fermer), elt('h2', '', x.nom), elt('p', 'x-info', elt('span', 'proj', x.projet), elt('span', '', nomIA(x.equipe))), ...(gestes.children.length ? [gestes] : []), ...[copie('.quand-tard')].filter(Boolean), detailCorps);
@@ -43,7 +43,7 @@ function detailler(listes) {
 // Dans les lignes, « Plus tard » et « Fait » sont des icônes, avec leur nom au survol.
 function alleger() {
   for (const b of parId('listes').querySelectorAll('li:not(.note) > :is(.gestes:not(.relais, .quand-tard) button, .ouvres > .ouvre), li:not(.note) > .gestes:not(.relais, .quand-tard) > button')) {
-    const t = b.textContent, d = ICONES_GESTES[t === 'Retirer' ? 'retirer' : b.dataset.geste]; b.title = t; if (!d || t === 'Voir sa demande') { if (b.dataset.geste === 'repondre') continue; if (!/^(arreter|suivre)$/.test(b.dataset.geste)) b.textContent = 'Ouvrir'; continue; } b.classList.add('x-geste'); b.setAttribute('aria-label', t); b.replaceChildren(dessinIcone(d));
+    const t = b.textContent, d = ICONES_GESTES[t === 'Retirer' ? 'retirer' : b.dataset.geste]; b.title = t; if (!d || t === 'Voir sa demande') { if (b.dataset.geste === 'repondre') continue; if (b.dataset.geste !== 'arreter') b.textContent = 'Ouvrir'; continue; } b.classList.add('x-geste'); b.setAttribute('aria-label', t); b.replaceChildren(dessinIcone(d));
   }
 }
 const fermerDetail = () => { const id = detail.dataset.id; choisir(choisi); parId('listes').querySelector(`.corps[data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true }); }, fermerMenu = () => { tardVu = null; panneau(derniers, lesTaches); };

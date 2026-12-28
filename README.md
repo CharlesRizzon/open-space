@@ -37,8 +37,6 @@ Le dépôt doit être public : sinon GitHub répond qu'il n'y a rien, et personn
 
 Quand Open Space détecte une vérification bloquée chez Claude ou Codex, la tâche rejoint **À traiter**. Le bilan explique le blocage et garde l’historique des refus. Un autre essai avec un résultat sur la même cible peut lever le blocage. Cette détection dépend du journal disponible et des formulations reconnues dans la réponse finale.
 
-Le fil d'un agent lancé d'ici montre le mode transmis au lancement. Les droits d'une conversation lancée dans son app, comme toutes celles de Claude, se règlent là-bas. Dans tous les cas, le fil signale les refus reconnus.
-
 Pour une nouvelle tâche de Claude ou de Codex, le moteur compare le dépôt du projet à la branche principale connue localement, sans rien télécharger. Si la branche du projet est en retard, « Nouvelle tâche » le dit, sans bloquer, et propose de la mettre à jour. Sinon, l'agent part de là, sauf si tu choisis une des copies Git imbriquées à la révision principale. Une copie qui a changé entre-temps est refusée, jamais remplacée par une autre. Leurs éventuelles modifications locales sont conservées. Pour une copie externe, ajoute son dossier comme projet. Une réponse dans un fil existant reste dans son dossier d’origine.
 
 « À traiter », la pastille et « Rien ne t'attend » tiennent compte des cartes à boutons, des accords, des pannes et des vérifications bloquées. Les autres tâches vont dans « Terminé » ou « En attente », et disparaissent au bout d’un jour. Un simple point d’interrogation en fin de message ne suffit pas à déclencher une alerte.
@@ -96,24 +94,21 @@ Un clic sur une ligne y écrit une remarque : Entrée la garde, Maj + Entrée va
 
 Les règles sont en haut de `moteur/fiche/src/relance.rs`.
 
-## Suivre en direct
+## La tâche d'un agent
 
-Un clic sur un personnage, ou « Suivre » sur une ligne « En cours », montre où il en est : ta demande, son étape s'il tient une liste, ce qu'il fait et son dernier message. Pour une tâche terminée, clique sur son personnage, ou sur son nom dans « Où on en est ».
+Un clic sur un personnage, ou sur son nom dans « Où on en est », montre pourquoi il travaille : ta première demande dans cette conversation, et ses étapes s'il tient une liste. Rien d'autre : ses messages, ses commandes et ses fichiers se lisent dans son app. La liste de droite n'a pas de bouton pour ça ; en mode Sérieux, sans personnages, « Suivre » est dans le détail d'une conversation en cours.
 
-- **Son travail** tient sur une ligne : la durée, les fichiers modifiés, les commandes, et les refus s'il y en a. Un clic la déplie : ses messages, ses commandes et ses fichiers, chacun avec son détail.
-- **Les échanges précédents** sont derrière un bouton, en haut. Un message écrit pendant qu'il travaille complète ta demande : il s'affiche avec elle.
-- **Un agent lancé d'ici**, ou à qui tu viens de répondre, s'affiche mot à mot. Tu peux lui écrire sans attendre qu'il ait fini : il lit ton message entre deux gestes. Ses demandes d'accord s'affichent sous son fil, avec « Accepter » et « Refuser ».
-- **Un agent lancé ailleurs** se suit par son journal. Pour écrire à Claude, « Ouvrir » mène à sa conversation, dans son app. À Codex, ton message attend qu'il ait fini, puis part tout seul, même si tu fermes Open Space entre-temps : il partira au retour. « Reprendre » le remet dans le champ. S'il te demande quelque chose dans son app, le message attend aussi. Codex n'y note une commande qu'une fois finie : elle s'affiche donc avec ce retard.
-- Une fois Codex arrêté, le champ sert à lui répondre, comme ci-dessous.
-- La fenêtre flotte : déplace-la par son titre, agrandis-la par le coin en bas à droite. Le bureau reste utilisable derrière. Il n'y en a qu'une : un clic sur un autre personnage y montre sa conversation. Elle garde sa place jusqu'à la fermeture de l'app.
-- Le fil est relu à la fin du journal, seulement quand il a grandi (`moteur/src/fil.rs`), et dessiné par `fil.js` et `lire.js`. L'adresse d'un lien se lit au survol. Au-delà de 300 lignes ou de 8 Mo, le début se lit dans son app ; ta dernière demande reste, sauf au-delà de 8 Mo.
+- **S'il attend quelque chose de toi**, ou si tu lui réponds, son dernier message s'ajoute dessous. De même pour une panne, une demande d'accord et des cartes de choix.
+- **Écrire à Codex** : « Lui écrire » ou « Répondre », en bas, ouvre le champ. Lancé d'ici, il lit ton message entre deux gestes. Lancé ailleurs, ton message attend qu'il ait fini, puis part tout seul, même si tu fermes Open Space entre-temps : il partira au retour. « Reprendre » le remet dans le champ. S'il te demande quelque chose dans son app, le message attend aussi.
+- La fenêtre flotte : déplace-la par son titre, agrandis-la par le coin en bas à droite. Le bureau reste utilisable derrière. Il n'y en a qu'une : un clic sur un autre personnage y montre la sienne. Elle garde sa place jusqu'à la fermeture de l'app.
+- La demande est lue au début du journal, dans ses 8 premiers Mo ; le reste à la fin, seulement quand il a grandi (`moteur/src/fil.rs`). La page n'en montre que l'utile (`fil.js`).
 
 ## Répondre sans ouvrir
 
-Pour Codex. « Répondre », sur une carte « À traiter » ou une tâche terminée ouverte d'un clic, montre la conversation, comme « Suivre », avec un champ dessous. Écris, puis Entrée : la réponse part dans la conversation, sans ouvrir son app (`moteur/machine/src/repondre.rs`, `repondre.js`).
+Pour Codex. « Répondre », sur une carte « À traiter » ou une tâche terminée ouverte d'un clic, ouvre la même fenêtre, avec son dernier message et un champ dessous. Écris, puis Entrée : la réponse part dans la conversation, sans ouvrir son app (`moteur/machine/src/repondre.rs`, `repondre.js`).
 
 - **Ouverte dans son app** : la réponse passe par sa file et part en dix secondes environ. Au bout d'une minute et demie sans départ, la carte revient et le dit.
-- **Claude** ne se pilote pas d'ici : « Ouvrir » mène à sa conversation, dans son app. « Suivre en direct » marche, et ses cartes de choix s'affichent, mais on y répond là-bas.
+- **Claude** ne se pilote pas d'ici : « Ouvrir » mène à sa conversation, dans son app. Sa tâche et ses cartes de choix s'affichent ici, mais on y répond là-bas.
 - **Antigravity** ne reçoit pas de texte d'ici : le bouton devient « Copier et ouvrir », à coller avec `Ctrl + V`. De même pour une question que Codex pose dans son app.
 - **Accords** : si l'agent veut dépasser ses limites, sa carte le demande, avec « Accepter » et « Refuser ». Une demande trop longue pour la carte s'accepte dans la fenêtre, où elle est entière. Un accord ne vaut que pour cette demande.
 - **Cartes de choix** : quand l'agent propose des choix, ses cartes sont dans la fenêtre, avec leurs explications, une question à la fois. Le champ sert à répondre autre chose, ou à préciser. Codex ne propose des choix qu'en mode plan. Lecture : `moteur/socle/src/questions.rs`.
@@ -160,7 +155,7 @@ Les règles : `cargo test --workspace`, dans `moteur/`.
 Le vrai moteur et la page : `cargo build --release` dans `moteur/`, puis `node --test tests/` à la racine. Le moteur tourne sur de faux journaux, dans un dossier jetable, premier lancement et projets ajoutés compris. Compter deux minutes.
 ## Ouvrir une conversation
 
-Dans la pièce, un double-clic sur un personnage ouvre sa conversation. Un clic montre sa conversation en direct, le met en haut de la liste, avec ses boutons, et ouvre la barre si elle est cachée (`actions.js`). Un clic à côté le remet à sa place. Un sous-agent mène à la conversation de son chef.
+Dans la pièce, un double-clic sur un personnage ouvre sa conversation. Un clic montre sa tâche, le met en haut de la liste, avec ses boutons, et ouvre la barre si elle est cachée (`actions.js`). Un clic à côté le remet à sa place. Un sous-agent mène à la conversation de son chef.
 
 Dans la liste, « Ouvrir » apparaît au survol d'un agent en cours ou en pause. « Ouvrir » ne range rien. Il manque pour les sessions sans lien, comme celles du terminal.
 
@@ -172,7 +167,7 @@ Codex lancé d'ici reçoit l'outil de liste et la consigne de s'en servir dès t
 
 **Codex dans son app** : son outil `update_plan` est coupé par défaut. Pour l'avoir, ajoute `[tools.update_plan]` puis `enabled = true` dans `~/.codex/config.toml`, et la consigne `EN_CLAIR` du même fichier dans `~/.codex/AGENTS.md`. Son journal ne garde que le script qui appelle l'outil : une liste calculée par ce script ne s'affiche pas.
 
-La liste des tâches ne montre pas les étapes. « Suivre » les donne toutes : faites, en cours, restantes. En mode Sérieux, elles sont aussi dans le détail, à droite. Un agent arrêté sur une question ou une panne garde les siennes s'il lui en reste.
+La liste des tâches ne montre pas les étapes. La fenêtre de l'agent les donne toutes : faites, en cours, restantes. En mode Sérieux, elles sont aussi dans le détail, à droite. Un agent arrêté sur une question ou une panne garde les siennes s'il lui en reste.
 
 ## Où on en est
 
@@ -235,7 +230,7 @@ Ces liens n'envoient rien. Liens utilisés : `claude://code/new?q=…&folder=…
 
 ### Les tâches gardées avant la 1.4.3
 
-Elles ont encore leur texte. Il est déjà écrit dans la conversation qui s'ouvre. Avec un projet et Codex, « Lancer avec Codex » fait partir l'agent sans ouvrir son app, et sa conversation s'affiche (« Suivre en direct »). Une « tâche lourde » attend toujours qu'Unreal ait fini, quel que soit le projet : elle passe alors à « PC libre », et la notification « Machine libre » la rappelle.
+Elles ont encore leur texte. Il est déjà écrit dans la conversation qui s'ouvre. Avec un projet et Codex, « Lancer avec Codex » fait partir l'agent sans ouvrir son app, et sa fenêtre s'ouvre (« La tâche d'un agent »). Une « tâche lourde » attend toujours qu'Unreal ait fini, quel que soit le projet : elle passe alors à « PC libre », et la notification « Machine libre » la rappelle.
 
 - **Autorisations** : il part avec le mode choisi dans son app, relu à chaque départ (`moteur/src/modes.rs`). En automatique, rien ne t'est demandé d'habitude ; en accès complet, il n'a pas de limites ici non plus. C'est le mode de son app, sinon celui de `config.toml`. Sans choix, il modifie le dossier du projet et demande ton accord pour le reste. Ses serveurs MCP et ses extensions ne restent qu'en automatique et en accès complet.
 - **Pendant qu'il travaille** : « Arrêter » remplace « Ouvrir ». Ce qu'il a déjà modifié reste.
@@ -362,7 +357,7 @@ Les fichiers en `.rs` sont ceux du moteur, dans `moteur/`. Les autres sont ceux 
 - `moteur/machine/src/travail.rs`, `lanceur.js` : nouvelle tâche, file d'attente, absence, suivi d'Unreal.
 - `moteur/machine/src/depart.rs` : le programme de Codex, les agents lancés d'ici et leur arrêt.
 - `moteur/machine/src/repondre.rs`, `repondre.js` : démarrer Codex, lui répondre sans ouvrir son app, et ses demandes d'accord.
-- `moteur/src/fil.rs`, `fil.js`, `fil.css` : la conversation d'un agent en direct.
+- `moteur/src/fil.rs`, `fil.js`, `fil.css` : la fenêtre d'un agent : sa tâche et ses étapes.
 - `accueil.js`, `apercus/` : l'accueil du premier lancement, et les images des thèmes.
 - `moteur/machine/src/quota.rs` : les quotas de Claude et de Codex.
 - `moteur/machine/src/logiciels.rs` : les gros logiciels reconnus, et leur activité.

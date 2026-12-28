@@ -73,13 +73,9 @@ test("Entrée n'ouvre jamais un résultat de la recherche d'avant", async () => 
   saisie.value = 'chat'; const autre = form.lancer('submit'); await pause(); saisie.value = 'chaton'; attentes.shift()(); await autre; assert.deepEqual(ouverts, ['menu', 'son'], 'la question a changé entre-temps');
 });
 
-test('le fil garde ta demande, son dernier message et ce qu\'il fait, et replie le reste', () => {
-  const { echangesFil, trierEchange, bilanTravail } = vm.runInNewContext(`const passe = ms => ms / 60000 + ' min';${source('fil.js').match(/^function echangesFil[\s\S]*?(?=^function poserFil)/m)[0]};({ echangesFil, trierEchange, bilanTravail })`), min = 60000, noms = l => [...l].map(e => e.texte);
-  const moi = (t, texte) => ({ k: 'moi', t: t * min, texte }), dit = (t, texte) => ({ k: 'dit', t: t * min, texte }), fait = (t, genre, texte, etat = '', x) => ({ k: 'fait', t: t * min, genre, texte, etat, ...x });
-  const l = echangesFil([moi(1, 'Avant'), dit(2, 'Oui.'), moi(3, 'Corrige'), dit(4, 'Je regarde.'), fait(5, 'code', 'Écrit a.js, b.js'), fait(6, 'code', 'Écrit a.js'), moi(7, 'Et la doc'), fait(8, 'terminal', 'npm test', 'rate', { refus: 'Accès refusé' }), dit(9, 'Presque.'), fait(10, 'terminal', 'npm run lint', 'cours')]);
-  assert.deepEqual([...l].map(x => noms(x.moi)), [['Avant'], ['Corrige', 'Et la doc']], 'un message écrit pendant le travail complète la demande');
-  const x = l[1], t = trierEchange(x, true, ''); assert.deepEqual([t.dernier.texte, noms(t.gestes), noms(t.travail)], ['Presque.', ['npm run lint'], ['Je regarde.', 'Écrit a.js, b.js', 'Écrit a.js', 'npm test']]);
-  assert.deepEqual([trierEchange(x, true, 'Je').dernier, noms(trierEchange(x, false, '').gestes)], [null, []], 'ce qu\'il écrit remplace son dernier message ; arrêté, il ne fait plus rien');
-  assert.deepEqual({ ...bilanTravail(x, 13 * min) }, { texte: '10 min · 2 fichiers modifiés · 2 commandes', refus: '1 refus' }); assert.equal(bilanTravail(l[0]).texte, '1 min'); assert.equal(bilanTravail(x, 0, true).texte, 'plus de 7 min · 2 fichiers modifiés · 2 commandes');
-  assert.deepEqual([...echangesFil([moi(1, 'Va'), fait(2, 'pause', 'Arrêté'), moi(3, 'Reprends')])].length, 2, 'après un arrêt, une nouvelle demande');
+test("la fenêtre d'un agent montre sa tâche, et son message seulement quand tu dois y répondre", () => {
+  const { contenuFil } = vm.runInNewContext(`${source('fil.js').match(/^function contenuFil[\s\S]*?^}/m)[0]};({ contenuFil })`), f = { tache: 'Corrige', entrees: [{ k: 'moi', texte: 'Et la doc' }, { k: 'dit', texte: 'Je publie ?' }, { k: 'fait', texte: 'npm test' }] }, message = (...x) => contenuFil(...x).message;
+  assert.deepEqual({ ...contenuFil(f, undefined, true, false) }, { tache: 'Corrige', message: '' }); assert.equal(contenuFil({ attente: 'Va', entrees: [] }, undefined, true, false).tache, 'Va', 'pas encore dans son journal');
+  assert.equal(message(f, { type: 'question' }, false, false), 'Je publie ?'); assert.equal(message(f, { type: 'fini' }, false, false), ''); assert.equal(message(f, { type: 'fini' }, false, true), 'Je publie ?', 'tu lui réponds');
+  assert.equal(message(f, { type: 'question', panne: 'quota' }, false, false), ''); assert.equal(message({ ...f, questions: [{}] }, { type: 'question' }, false, false), '', 'ses cartes la disent déjà'); assert.equal(message(f, undefined, true, true), '', 'il travaille');
 });
