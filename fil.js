@@ -1,7 +1,7 @@
 'use strict';
 // « Suivre » : la conversation d'un agent en direct, dans la fenêtre de « Lire ». Ce qu'il écrit, ses commandes, ses fichiers ; tes accords et tes messages partent d'ici.
 // Un agent lancé d'ici se suit mot à mot, et on peut lui écrire pendant qu'il travaille. Les autres se suivent par leur journal, en lecture seule. Son moteur : moteur/src/fil.rs.
-let filDe = '', filVu = null, filN = 0, filEchos = [], filGestes = '', suiteFil = ''; // filDe : la conversation suivie, ou rien ; filEchos : tes messages pas encore dans son journal ; suiteFil : l'agent qui vient de partir
+let filConnu = null, filDe = '', filVu = null, filN = 0, filEchos = [], filGestes = '', suiteFil = ''; // filDe : la conversation suivie, ou rien ; filConnu : { nom, projet, t, ouvrable } si elle est finie et déjà rangée ; filEchos : tes messages pas encore dans son journal ; suiteFil : l'agent qui vient de partir
 const filDessine = [], filTete = elt('p', 'i-note'), filListe = elt('div', 'f-fil'), filFin = elt('div', 'f-fin'); let filFinVue = ''; // filDessine : la clé de chaque ligne à l'écran, pour ne redessiner que la suite
 
 // Indiquer les droits du lancement réel. Un journal externe ne donne aucun droit de pilotage.
@@ -32,7 +32,7 @@ function dessinerFil() {
   const posees = filVu.accord ? filVu.accord.questions : !filEchos.length && filVu.questions, cle = filVu.accord?.cle;
   const f = filVu, q = lesTaches.find(q => q.id === filDe), a = derniers.find(a => a.id === filDe), bas = lectureCorps.scrollHeight - lectureCorps.scrollTop - lectureCorps.clientHeight < 60, actif = f.ici || a && a.etat !== 'pause';
   const dits = f.entrees.filter(e => e.k === 'moi').slice(-8).map(e => e.texte.trim()); filEchos = filEchos.filter(t => !dits.includes(t));
-  parId('i-info').replaceChildren(elt('span', 'proj', a?.projet || q?.projet || ''), ` · ${nomIA(filDe.split(':')[0])} · ${f.accord?.questions ? 'Te pose une question' : f.accord ? 'Attend ton accord' : actif ? a?.action || 'Démarre' : q ? `${q.verification ? 'Vérification bloquée' : q.panne ? panneDe(q) : q.type === 'question' ? 'Te demande' : 'Fini'} · ${passe(heure() - q.t)}` : 'En pause'}`);
+  parId('i-info').replaceChildren(elt('span', 'proj', a?.projet || q?.projet || filConnu?.projet || ''), ` · ${nomIA(filDe.split(':')[0])} · ${f.accord?.questions ? 'Te pose une question' : f.accord ? 'Attend ton accord' : actif ? a?.action || 'Démarre' : q ? `${q.verification ? 'Vérification bloquée' : q.panne ? panneDe(q) : q.type === 'question' ? 'Te demande' : 'Fini'} · ${passe(heure() - q.t)}` : filConnu ? `Fini · ${passe(heure() - filConnu.t)}` : 'En pause'}`);
   if (a?.nom || q?.nom) parId('i-titre').textContent = a?.nom || q.nom;
   const d = parId('i-droits'), [titre, texte] = droitsAgent(filDe.split(':')[0], f.mode, f.ici, f.ecoute);
   d.hidden = !actif;
@@ -55,12 +55,12 @@ function dessinerFil() {
 function gestesFil(q) { // les boutons sous le fil
   const a = derniers.find(a => a.id === filDe), arret = (filVu?.ici || a?.arretable) && ['arreter', 'Arrêter'];
   if (filVu?.accord?.questions) return [arret].filter(Boolean); if (filVu?.accord) return [['accepter', 'Accepter', filVu.accord.cle], ['refuser', 'Refuser', filVu.accord.cle], arret].filter(Boolean);
-  if (filVu?.ici) return [arret]; if (q) return gestesDe(q).filter(([g]) => g !== 'lire'); return [a?.ouvrable && ['ouvrir', motOuvrir(a.equipe)], arret].filter(Boolean);
+  if (filVu?.ici) return [arret]; if (q) return gestesDe(q).filter(([g]) => g !== 'lire'); return [a?.ouvrable ? ['ouvrir', motOuvrir(a.equipe)] : !a && filConnu?.ouvrable && ['ouvrirTrouve', motOuvrir(filConnu.equipe)], arret].filter(Boolean);
 }
-async function suivreAgent(id) {
+async function suivreAgent(id, connu = null) {
   id = ligneDe(id, derniers); const a = derniers.find(a => a.id === id), q = lesTaches.find(q => q.id === id), n = ++filN; lectureN++;
-  Object.assign(lecture.dataset, { fil: '1' }); filDe = lue = id; filVu = null; filEchos = []; filGestes = filFinVue = ''; filDessine.length = 0; filListe.replaceChildren(); filFin.replaceChildren(); lectureTard = false; filTete.hidden = false; filTete.textContent = 'Lecture…'; parId('i-droits').hidden = true;
-  lecture.style.setProperty('--projet', nuance(teinte((a || q)?.projet || ''))); parId('i-titre').textContent = (a || q)?.nom || 'Nouvel agent'; parId('i-info').textContent = ''; parId('i-demande').hidden = true; lectureCorps.replaceChildren(filTete, filListe, filFin); lectureGestes.hidden = true;
+  Object.assign(lecture.dataset, { fil: '1' }); filDe = lue = id; filConnu = connu; filVu = null; filEchos = []; filGestes = filFinVue = ''; filDessine.length = 0; filListe.replaceChildren(); filFin.replaceChildren(); lectureTard = false; filTete.hidden = false; filTete.textContent = 'Lecture…'; parId('i-droits').hidden = true;
+  lecture.style.setProperty('--projet', nuance(teinte((a || q || connu)?.projet || ''))); parId('i-titre').textContent = (a || q || connu)?.nom || 'Nouvel agent'; parId('i-info').textContent = ''; parId('i-demande').hidden = true; lectureCorps.replaceChildren(filTete, filListe, filFin); lectureGestes.hidden = true;
   if (!lecture.open) lecture.showModal(); poserReponse(id); let premier = true, rates = 0;
   while (n === filN && lecture.open) {
     let r; try { const x = DEMO ? null : await fetch('/api/fil?id=' + encodeURIComponent(filDe), { signal: AbortSignal.timeout(15000) }); r = DEMO ? filDemo(filDe) : x.ok ? await x.json() : null; } catch { r = null; }

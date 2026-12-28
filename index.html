@@ -20,7 +20,7 @@ html{height:100%;overflow:hidden}
 #onglets{--bloc:color-mix(in srgb,var(--texte) 7%,var(--barre));--bloc-survol:color-mix(in srgb,var(--texte) 13%,var(--barre));--bloc-actif:color-mix(in srgb,var(--inter-on) 34%,var(--barre));--bloc-texte:var(--texte);display:flex;gap:4px;margin-right:auto}
 #barre #onglets button{display:flex;align-items:center;gap:7px;height:28px;padding:0 12px 0 9px;border-radius:8px;background:var(--bloc);color:var(--texte2);font-weight:600;white-space:nowrap}#barre #onglets button:hover{background:var(--bloc-survol);color:var(--texte)}#barre #onglets [aria-selected=true]{background:var(--bloc-actif);color:var(--bloc-texte)}
 #onglets b{font-weight:inherit}#onglets svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}#onglets .logo{width:20px;height:20px;stroke:none;color:#f1eafc}:root:is([data-theme=office],[data-ton=light]) #onglets .logo{color:#7f9ab6}
-body:is([data-onglet=semaine],[data-onglet=memoire])>:is(#scene,#camera,#tableau,#panneau,#deplier,#nouvelle,#x-chercher){visibility:hidden!important;transition:none!important}
+body:is([data-onglet=avancement],[data-onglet=semaine],[data-onglet=memoire])>:is(#scene,#camera,#tableau,#panneau,#deplier,#nouvelle,#x-chercher){visibility:hidden!important;transition:none!important}
 body{position:absolute;inset:var(--haut) 0 0;margin:0;overflow:hidden;background:var(--fond);color:var(--texte);font:14px/1.45 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
 #scene{position:absolute;inset:0;overflow:hidden}
 canvas{display:block;cursor:grab;touch-action:none}
@@ -180,11 +180,13 @@ dialog{top:var(--haut);width:min(560px,calc(100vw - 32px));max-height:calc(100vh
 <link rel="stylesheet" href="/habits.css">
 <link rel="stylesheet" href="/maj.css">
 <link rel="stylesheet" href="/fil.css">
+<link rel="stylesheet" href="/avancement.css">
 </head>
 <body>
 <script>if (window.chrome?.webview) document.documentElement.classList.add('app')</script>
 <div id="barre"><div id="onglets" role="tablist" aria-label="Vues">
 <button id="ouvrir-bureau" type="button" role="tab" data-onglet="bureau" title="Tes agents (Échap)" aria-selected="true" aria-controls="scene"><svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="4" width="28" height="25" rx="10" fill="currentColor"/><rect x="5" y="9" width="22" height="15" rx="7" fill="#0d0a2a"/><path d="M11 14v4M21 14v4" stroke="#3fdcff" stroke-width="3" stroke-linecap="round"/></svg><b>Open Space</b></button>
+<button id="ouvrir-avancement" type="button" role="tab" data-onglet="avancement" title="Où en sont tes tâches, par projet" aria-selected="false" aria-controls="avancement" tabindex="-1"><svg viewBox="0 0 24 24"><path d="M4 6.500l1.500 1.500L8.500 5M4 12.500l1.500 1.500L8.500 11M4.500 18.500h3M12 6.500h8M12 12.500h8M12 18.500h8"/></svg><span>Où on en est</span></button>
 <button id="ouvrir-semaine" type="button" role="tab" data-onglet="semaine" title="Le journal de la semaine" aria-selected="false" aria-controls="semaine" tabindex="-1"><svg viewBox="0 0 24 24"><rect x="4" y="5.500" width="16" height="14" rx="2.500"/><path d="M4 10h16M8.500 3.500v4M15.500 3.500v4"/></svg><span>Semaine</span></button>
 <button id="ouvrir-memoire" type="button" role="tab" data-onglet="memoire" title="La mémoire de chaque projet" aria-selected="false" aria-controls="memoire" tabindex="-1"><svg viewBox="0 0 24 24"><path d="M4 12h5M9 12V6.5A1.5 1.5 0 0 1 10.500 5H14M9 12v5.500A1.500 1.500 0 0 0 10.500 19H14M9 12h5"/><circle cx="17" cy="5" r="2"/><circle cx="17" cy="12" r="2"/><circle cx="17" cy="19" r="2"/></svg><span>Mémoire</span></button>
 </div>
@@ -213,6 +215,11 @@ dialog{top:var(--haut);width:min(560px,calc(100vw - 32px));max-height:calc(100vh
 </aside>
 <button id="deplier" type="button" title="Afficher la barre" inert><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg><span>Tâches</span></button>
 <button id="nouvelle" type="button"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Nouvelle tâche<kbd hidden></kbd></button>
+<div id="avancement" role="tabpanel" aria-labelledby="ouvrir-avancement" hidden>
+<div id="a-page"><header><h1 id="a-titre">Où on en est</h1><button type="button" id="a-nouvelle">Nouvelle tâche</button></header>
+<p class="d-aide" id="a-note" role="status"></p><div id="a-corps"></div>
+<p id="a-cle" aria-hidden="true"><span class="a-traits"><i class="fini"></i>Fini</span><span class="a-traits"><i class="cours"></i>En cours</span><span class="a-traits"><i class="question"></i>À toi</span><span class="a-traits"><i class="panne"></i>En panne</span><span class="a-traits"><i class="attente"></i>En attente</span></p></div>
+</div>
 <div id="semaine" role="tabpanel" aria-labelledby="ouvrir-semaine" hidden>
 <header><h1>Semaine <span id="s-dates"></span></h1><button class="rond" id="s-avant" type="button" title="Semaine précédente" aria-label="Semaine précédente"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><button class="rond" id="s-apres" type="button" title="Semaine suivante" aria-label="Semaine suivante"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button><button type="button" id="s-copier" title="Copier le journal en texte">Copier</button></header>
 <div id="s-page"><p class="d-aide" id="s-note" role="status"></p><div id="s-corps"></div></div>
@@ -332,5 +339,6 @@ dialog{top:var(--haut);width:min(560px,calc(100vw - 32px));max-height:calc(100vh
 <script src="/memoire.js"></script>
 <script src="/recherche.js"></script>
 <script src="/semaine.js"></script>
+<script src="/avancement.js"></script>
 </body>
 </html>

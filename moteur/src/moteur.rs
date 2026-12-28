@@ -41,6 +41,7 @@ pub struct Agent {
     pub parent: Option<String>,
     pub parent_nom: Option<String>,
     pub avancement: Option<Value>, // `None` : le champ n'existe pas
+    pub plan: Value, // ses étapes, même une fois arrêté : `avancement` n'est donné qu'au travail
     pub contexte: Option<Value>,
     pub relais: Option<&'static str>,
     pub arretable: bool,
@@ -203,13 +204,13 @@ impl Moteur {
 impl Journaux {
     /// Où en est une conversation, d'après son journal : ce que les trois équipes ont en commun.
     pub fn fin(&mut self, equipe: &str, journal: &str) -> Option<Fin> {
-        let de = |f: &FinClaude| Fin { ts: f.ts, arretee: if f.tour != 0 { f.tour } else { f.muette }, demande: f.demande, fin: 0, dit: f.dit.clone(), carte: f.carte(), fond: Some(f.fond.clone()) };
+        let de = |f: &FinClaude| Fin { ts: f.ts, arretee: if f.tour != 0 { f.tour } else { f.muette }, demande: f.demande, fin: 0, dit: f.dit.clone(), carte: f.carte(), fond: Some(f.fond.clone()), plan: f.plan.avancement() };
         match equipe {
-            "codex" => self.codex.lire_fin(journal).map(|f| Fin { ts: f.ts, arretee: if f.en_tour { f.ts } else { 0 }, demande: f.debut, fin: f.fin, dit: f.dit.clone(), carte: f.carte().map(|c| c.texte.clone()), fond: None }),
+            "codex" => self.codex.lire_fin(journal).map(|f| Fin { ts: f.ts, arretee: if f.en_tour { f.ts } else { 0 }, demande: f.debut, fin: f.fin, dit: f.dit.clone(), carte: f.carte().map(|c| c.texte.clone()), fond: None, plan: Value::Null }),
             "antigravity" => self.antigravity.lire_fin(journal).map(|f| de(&f.0)),
             _ => self.claude.lire_fin(journal).map(|f| de(&f)),
         }
     }
 }
 /// `arretee` : l'heure du dernier signe d'un tour pas fini, ou 0. `demande` : celle du dernier message reçu, ou du début du tour chez Codex.
-pub struct Fin { pub ts: i64, pub arretee: i64, pub demande: i64, pub fin: i64, pub dit: Option<Dit>, pub carte: Option<String>, pub fond: Option<socle::attente::Fond> }
+pub struct Fin { pub ts: i64, pub arretee: i64, pub demande: i64, pub fin: i64, pub dit: Option<Dit>, pub carte: Option<String>, pub fond: Option<socle::attente::Fond>, pub plan: Value }

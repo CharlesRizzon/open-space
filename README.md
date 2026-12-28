@@ -166,6 +166,16 @@ Dans la liste, « Ouvrir » apparaît au survol d'un agent en cours ou en pause.
 
 La barre verte au-dessus d'un agent donne la part des étapes finies dans sa liste, lue dans son journal (`update_plan` de l'app Claude, `update_steps` d'Antigravity). C'est un compte d'étapes, pas une durée. Elle n'apparaît que si l'agent tient une liste : jamais pour Codex, qui n'en laisse pas de trace, ni pour les sous-agents. Un nouveau message la cache jusqu'à ce que l'agent reprenne sa liste.
 
+Sous le nom de l'agent, l'étape en cours. Choisis-le pour voir toute la liste : faites, en cours, restantes. En mode Sérieux, elle est dans le détail, à droite. Un agent arrêté sur une question ou une panne garde les siennes s'il lui en reste.
+
+## Où on en est
+
+L'onglet donne une ligne par projet et un trait par tâche : finie, en cours, à toi, en panne ou en attente (à lancer, plus tard, en pause). « À toi » marque les projets où un agent attend quelque chose, toujours en haut. Un clic déplie le projet : ce qu'on te demande, avec « Répondre », puis ce qui avance. Les tâches en attente et finies ne donnent que leur nombre, un clic les montre.
+
+- Un trait en cours se remplit avec les étapes de l'agent. Il reste uni si l'agent n'en tient pas, comme Codex.
+- Les tâches finies restent sept jours, même retirées de « Terminé ». Une question close par « Fait » compte comme finie. Elles partent si l'agent reprend. Au-delà de trois, elles ne font qu'un trait, avec leur nombre.
+- Au-delà de six lignes, les projets où rien ne bouge sont repliés.
+
 ## CPU et GPU
 
 Au-dessus de la bulle de l'agent : la part du processeur (bleu) et de la carte graphique (vert) que prennent les programmes qu'il a lancés. Rien ne s'affiche sous 2 %. Une flamme marque le plus gourmand des agents, à partir de 10 %. Clique sur l'agent pour voir quel programme pèse le plus. En haut à gauche : le PC entier ; au survol, qui le charge le plus, agent ou autre programme.
@@ -329,7 +339,7 @@ Les seuils sont en haut de `moteur/machine/src/quota.rs`.
 
 ## Barre du haut
 
-La barre de titre de Windows est remplacée par celle de l'app : trois blocs (« Open Space », l'app elle-même, puis « Semaine » et « Mémoire »), puis « Chercher » et « Réglages ». On la saisit pour déplacer la fenêtre, un double clic l'agrandit. Les blocs sont les mêmes dans tous les modes, le bloc ouvert est teinté. Au clavier : les flèches passent de l'un à l'autre, Échap ramène à « Open Space ». Un nouveau bloc s'ajoute dans `#onglets` et déclare dans `VUES_ONGLETS` ce qu'il fait à l'arrivée et au départ (`onglets.js`). En mode Sérieux, sur le bureau, « Chercher » est un champ à droite du titre. Elle est dessinée par la page (`#barre` dans `index.html`) ; `Programme.cs` retire le cadre du haut, garde une bande de 4 px pour redimensionner et dessine les trois boutons. Un nouveau thème doit donner à `--barre` la couleur de fond de `Habiller`, et `--haut` (36 px dans l'app) va avec `Page`.
+La barre de titre de Windows est remplacée par celle de l'app : quatre blocs (« Open Space », l'app elle-même, puis « Où on en est », « Semaine » et « Mémoire »), puis « Chercher » et « Réglages ». On la saisit pour déplacer la fenêtre, un double clic l'agrandit. Les blocs sont les mêmes dans tous les modes, le bloc ouvert est teinté. Au clavier : les flèches passent de l'un à l'autre, Échap ramène à « Open Space ». Un nouveau bloc s'ajoute dans `#onglets` et déclare dans `VUES_ONGLETS` ce qu'il fait à l'arrivée et au départ (`onglets.js`). En mode Sérieux, sur le bureau, « Chercher » est un champ à droite du titre. Elle est dessinée par la page (`#barre` dans `index.html`) ; `Programme.cs` retire le cadre du haut, garde une bande de 4 px pour redimensionner et dessine les trois boutons. Un nouveau thème doit donner à `--barre` la couleur de fond de `Habiller`, et `--haut` (36 px dans l'app) va avec `Page`.
 
 ## Chercher
 
@@ -367,6 +377,7 @@ Les fichiers en `.rs` sont ceux du moteur, dans `moteur/`. Les autres sont ceux 
 - `moteur/fiche/src/lire.rs`, `lire.js` : le dernier message entier d'un agent.
 - `moteur/archives/src/git.rs`, `veille.js` : les commits à envoyer.
 - `onglets.js` : les blocs du haut.
+- `avancement.js`, `avancement.css` : « Où on en est », et l'allure des étapes. Les tâches finies sont gardées par `retenir_faites`, dans `moteur/src/suivi.rs`.
 - `moteur/archives/src/semaine.rs`, `semaine.js` : le journal de la semaine.
 - `moteur/fiche/src/lieu.rs` : le projet d'une conversation ouverte sans dossier.
 - `moteur/machine/src/conso.rs`, `mesure.rs` : la part de CPU et de GPU de chaque agent.

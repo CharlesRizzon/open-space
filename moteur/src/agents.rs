@@ -101,7 +101,7 @@ impl Moteur {
                 depuis: ["statusUpdatedAt", "updatedAt", "startedAt"].iter().map(|c| s[c].n()).find(|t| *t != 0).unwrap_or(0), lance: s["startedAt"].n(),
                 dit, carte, choix, journal: journal.clone(), coupe: fin.filter(|f| etat == "pause" && f.tour != 0).map(|f| Coupe { t: f.tour, texte: COUPE.into(), muet: false }),
                 lien: hote.map_or(String::new(), |h| format!("claude://claude.ai/epitaxy/{h}")), dossier,
-                avancement: Some(fin.filter(|_| etat != "pause").map_or(Value::Null, |f| f.plan.avancement())), contexte: Some(contexte),
+                avancement: Some(fin.filter(|_| etat != "pause").map_or(Value::Null, |f| f.plan.avancement())), plan: fin.map_or(Value::Null, |f| f.plan.avancement()), contexte: Some(contexte),
                 adresses: vec![s["hostSessionId"].texte(), format!("uds:{}", s["messagingSocketPath"].s()), s["name"].texte()], mots: fin.map_or(vec![], |f| f.mots.clone()), ..Default::default()
             });
             if let Some(j) = journal { self.sous_agents_claude(&j[..j.len() - 6], &s, now, &mut agents); }
@@ -208,7 +208,7 @@ impl Moteur {
                 dit: if panne { Some(crate::journaux::Dit { t: vu, texte: pas.erreur, panne: true }) } else if milieu { None } else { demande },
                 lien: if sous { String::new() } else { antigravity::LIEN.into() }, dossier: net(&c.cwd), journal: Some(c.journal),
                 coupe: (etat == "pause" && milieu && !pose && !panne).then(|| Coupe { t: fin.ts, texte: MUET.into(), muet: true }),
-                avancement: Some(if etat == "pause" { Value::Null } else { fin.plan.avancement() }), chef: sous.then(|| format!("antigravity:{}", c.chef)), ..Default::default()
+                avancement: Some(if etat == "pause" { Value::Null } else { fin.plan.avancement() }), plan: fin.plan.avancement(), chef: sous.then(|| format!("antigravity:{}", c.chef)), ..Default::default()
             });
         }
         Ok(agents)

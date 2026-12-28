@@ -62,6 +62,7 @@ pub fn repondre(mut q: Request) {
             rendre(q, 200, JSON, r)
         }
         "/api/projets" => { let r = moteur().projets_json(); rendre_json(q, &r) }
+        "/api/faites" => { let r = moteur().faites_json(); rendre_json(q, &r) }
         "/api/recherche" => { let r = chercher(&parametre(&entier, "q").unwrap_or_default()); rendre_json(q, &r) }
         "/api/memoires" => {
             let (claude, codex) = (chaine(&CLAUDE), chaine(&CODEX));
@@ -138,9 +139,9 @@ fn fichier(url: &str) -> Option<(String, &'static str)> {
     let nom = url.strip_prefix('/')?;
     if nom.is_empty() { return Some(("index.html".into(), "text/html")); }
     if let Some(t) = nom.strip_prefix("apercus/").and_then(|n| n.strip_suffix(".png")) { return THEMES.contains(&t).then(|| (nom.into(), "image/png")); }
-    let scripts = ["bureau", "dessin", "chats", "papier", "office", "habits", "taverne", "station", "jardin", "ile", "usine", "signaux", "actions", "memoire", "lanceur", "accueil", "dictee", "repondre", "recherche", "medias", "bilan", "changements", "lire", "fil", "veille", "maj", "semaine", "onglets", "serieux", "reglages"];
+    let scripts = ["bureau", "dessin", "chats", "papier", "office", "habits", "taverne", "station", "jardin", "ile", "usine", "signaux", "actions", "memoire", "lanceur", "accueil", "dictee", "repondre", "recherche", "medias", "bilan", "changements", "lire", "fil", "veille", "maj", "semaine", "avancement", "onglets", "serieux", "reglages"];
     if nom.strip_suffix(".js").is_some_and(|n| scripts.contains(&n)) { return Some((nom.into(), "text/javascript")); }
-    matches!(nom, "maj.css" | "fil.css" | "habits.css" | "serieux.css" | "reglages.css").then(|| (nom.into(), "text/css"))
+    matches!(nom, "maj.css" | "fil.css" | "avancement.css" | "habits.css" | "serieux.css" | "reglages.css").then(|| (nom.into(), "text/css"))
 }
 /// La page est affichée : c'est le moment de mesurer, sans la faire attendre longtemps.
 fn mesurer() {
@@ -175,6 +176,18 @@ impl Moteur {
         let projets: Vec<Value> = l.iter().map(|p| json!({ "nom": p.nom, "dossier": p.dossier, "equipe": v["choix"][&p.nom].s(), "antigravity": numero_antigravity(p, &agy).is_some(), "ajoute": ajouts.iter().any(|a| a.nom == p.nom) })).collect();
         let modes = json!({ "claude": crate::modes::claude(), "codex": crate::modes::codex(&std::fs::read_to_string(CODEX.join("config.toml")).unwrap_or_default()) });
         json!({ "dernier": v["dernierProjet"], "couleurs": couleurs, "ia": ia, "demarrables": demarrables, "modes": modes, "projets": projets })
+    }
+    /// Ce qui a été fini ces sept derniers jours, le plus récent d'abord.
+    fn faites_json(&mut self) -> Value {
+        let mut l: Vec<Value> = self.s().table("faites").values().cloned().collect();
+        l.sort_by_key(|q| -q["t"].n());
+        l.truncate(300);
+        let liens: Vec<(String, String)> = l.iter().map(|q| (q["id"].texte(), q["lien"].texte())).collect();
+        self.retenir(liens.iter().map(|x| (&x.0, &x.1)));
+        for q in &mut l { let lien = q["lien"].vrai(); if let Some(m) = q.as_object_mut() { m.shift_remove("lien"); m.insert("ouvrable".into(), lien.into()); } }
+        let noms = a_colorer(self.a_l_ecran().into_iter(), l.iter().map(|q| q["projet"].texte()));
+        let couleurs = self.colorer(noms.iter().map(|p| p.as_str()), js::maintenant());
+        json!({ "faites": l, "couleurs": couleurs })
     }
     fn retenir<'a>(&mut self, l: impl Iterator<Item = (&'a String, &'a String)>) { // la page ne pourra ouvrir que ce qu'on lui a montré
         if self.trouves.len() > 2000 { self.trouves.clear(); }
