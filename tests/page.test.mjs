@@ -74,6 +74,43 @@ test('mise en forme', () => {
 });
 
 const source = f => fs.readFileSync(path.join(import.meta.dirname, '..', f), 'utf8').replaceAll('\r\n', '\n');
+function bulles() {
+  const page = source('bureau.js'), code = page.slice(page.indexOf('const POLICE ='), page.indexOf('function etiquetteIA('));
+  const ctx = { mesures: 0, measureText(s) { this.mesures++; return { width: s.length * 10 }; } };
+  return vm.runInNewContext(code + `\n({ ctx, mesurerLigne, mesurerIA, image(...blocs) {
+    indicePlace = 0;
+    return blocs.map(b => caser({}, b));
+  } })`, { ctx, K: .5, DPR: 1, cv: { width: 400 }, marge: () => 0, bouge: () => false, nomIA: x => x });
+}
+
+test('les bulles remesurent le texte si sa place, sa police ou les données changent', () => {
+  const { ctx, mesurerLigne, mesurerIA } = bulles();
+  const ligne = mesurerLigne('Projet A', 600, 12, 70), agent = { equipe: 'Codex', conso: { cpu: 8 } };
+  assert.equal(ligne.texte, 'Projet…');
+  assert.equal(ligne.largeur, 70);
+  const ia = mesurerIA(agent, 12), avant = ctx.mesures;
+  assert.equal(mesurerLigne('Projet A', 600, 12, 70), ligne);
+  assert.equal(mesurerIA(agent, 12), ia);
+  assert.equal(ctx.mesures, avant);
+  assert.equal(mesurerLigne('Projet A', 600, 12, 80).texte, 'Projet A');
+  assert.notEqual(mesurerLigne('Projet A', 400, 12, 70), ligne);
+  assert.notEqual(mesurerLigne('Projet A', 600, 14, 70), ligne);
+  assert.notEqual(mesurerIA(agent, 14).w, ia.w);
+  assert.notEqual(mesurerIA({ ...agent, conso: { gpu: 62 } }, 12).cle, ia.cle);
+});
+
+test('une bulle déplacée libère sa place et décale les suivantes sans toucher aux précédentes', () => {
+  const { image } = bulles(), a = [[10, 100, 40, 120]], b = [[100, 100, 150, 120]], c = [[220, 100, 250, 120]];
+  const initiale = image(a, b, b), stable = image(a, b, b);
+  assert.notEqual(initiale[2].join(), '0,0');
+  assert.equal(stable[2], initiale[2], 'même calcul réutilisé');
+  const apres = image(a, c, b);
+  assert.equal(apres[0], initiale[0]);
+  assert.equal(apres[2].join(), '0,0');
+  assert.equal(image(b, b)[1].join(), initiale[2].join());
+  assert.equal(image(b)[0].join(), '0,0');
+});
+
 test('un geste refusé se dit, et reste lisible au relevé suivant', async () => {
   const b = source('bureau.js'), bout = r => b.match(r)[0], horloge = { t: 1e6 }, etat = { erreurs: [], agents: [], taches: [{ id: 'a', nom: 'Essai', type: 'fini' }] };
   const defaire = { hidden: true, dataset: {}, querySelector: () => ({}) }, info = { hidden: true, textContent: '' }, reponse = { ok: false };
@@ -102,4 +139,14 @@ test("la fenêtre d'un agent montre sa tâche, et son message seulement quand tu
   assert.equal(message(f, { type: 'question' }, false, false), 'Je publie ?'); assert.equal(message(f, { type: 'fini' }, false, false), ''); assert.equal(message(f, { type: 'fini' }, false, true), 'Je publie ?', 'tu lui réponds');
   assert.equal(message(f, { type: 'question', panne: 'quota' }, false, false), ''); const pose = { ...f, questions: [{ question: 'A ou B ?' }, { question: 'Quand ?' }] }; assert.equal(message({ ...pose, repondre: 'copie' }, { type: 'question' }, false, false), '', 'ses cartes la disent déjà'); assert.equal(message(pose, { type: 'question', repondre: 'copie' }, true, false), '', 'de même');
   assert.equal(message(pose, { type: 'question' }, true, false), 'A ou B ?\n\nQuand ?', "sans réponse possible d'ici, la question seule, sans ses choix"); assert.equal(message(f, undefined, true, true), '', 'il travaille');
+});
+
+test("la fenêtre d'un agent se ferme quand il quitte la pièce", () => {
+  const essai = (pieces, x = {}) => {
+    const monde = { filDe: 'a', filLa: false, lue: 'a', filRelais: false, filEchos: [], envoiReponse: false, zoneReponse: { hidden: true }, champReponse: { value: '' }, ...x }; monde.lecture = { open: true, close() { this.open = false; } };
+    const suivre = vm.runInNewContext(source('fil.js').match(/^function suivreSortie[\s\S]*?^}/m)[0] + ';suivreSortie', monde); for (const p of pieces) suivre(p.map(id => ({ id }))); return monde.lecture.open;
+  };
+  assert.equal(essai([['a', 'b'], ['b']]), false, 'il part'); assert.equal(essai([['a', 'b'], ['a']]), true, 'un autre part'); assert.equal(essai([['b'], []]), true, "ouverte sur une conversation déjà rangée");
+  const ecrit = { zoneReponse: { hidden: false }, champReponse: { value: 'Oui' } }; assert.equal(essai([['a'], []], ecrit), true, 'ta réponse en cours'); assert.equal(essai([['a'], []], { ...ecrit, filRelais: true }), false, 'la demande de relais est écrite par la page');
+  assert.equal(essai([['a'], []], { filEchos: ['Oui'] }), true, 'ta réponse vient de partir');
 });

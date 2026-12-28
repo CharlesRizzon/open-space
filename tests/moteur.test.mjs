@@ -29,6 +29,31 @@ const tache = async id => (await releve()).taches.find(t => t.nom === id), jusqu
 const annonce = nom => notifs.flatMap(n => n.taches).find(t => t.titre.endsWith('· ' + nom));
 test.after(async () => { for (const p of procs) p.kill(); await dormir(500); fs.rmSync(D, { recursive: true, force: true, maxRetries: 5 }); });
 
+test('les fins et les attentes restent toutes visibles jusqu’au traitement, même après redémarrage', { timeout: 30000 }, async () => {
+  const gardees = {}, jour = 864e5, maintenant = Date.now();
+  for (let i = 0; i < 36; i++) {
+    const equipe = i % 2 ? 'codex' : 'claude', nom = 'ancien-' + i, id = equipe + ':' + nom;
+    const attente = i < 12 ? undefined : i < 24 ? 'En attente de relecture.' : "J'attends ton accord avant de publier.";
+    gardees[id] = { id, equipe, nom, projet: 'Demo', t: maintenant - (i + 2) * jour, type: 'fini', texte: attente || 'Fini.', attente, lien: equipe + '://secret' };
+  }
+  // Une session est encore ouverte avec exactement le même dernier message.
+  const p = vivant(), fin = dit('Fini.', 10 * 86400);
+  gardees['claude:ancien-8'].t = Date.parse(fin.timestamp);
+  ecrire(journal('ancien-8'), [moi('Vas-y', 11 * 86400), fin]); session('ancien-8', p, 'idle');
+  fs.writeFileSync(path.join(donnees, 'taches.json'), JSON.stringify({ debut: maintenant - 40 * jour, gardees }));
+  const verifier = r => {
+    const visibles = r.taches.filter(q => q.reste);
+    assert.deepEqual(visibles.map(q => q.id).sort(), Object.keys(gardees).sort());
+    assert.equal(visibles.filter(q => q.poste).length, 12);
+  };
+  await demarrer(); verifier(await releve());
+  verifier(await geste('codex:ancien-17', 'ouvrir'));
+  delete gardees['claude:ancien-8']; verifier(await geste('claude:ancien-8', 'vu'));
+  delete gardees['codex:ancien-1']; verifier(await geste('codex:ancien-1', 'ouvrir'));
+  moteur.kill(); await dormir(500); await demarrer(); verifier(await releve());
+  moteur.kill(); p.kill(); await dormir(500);
+});
+
 test('le moteur distingue fin, interruption, erreur et arrêt brutal', { timeout: 240_000 }, async () => {
   fs.writeFileSync(path.join(donnees, 'taches.json'), JSON.stringify({ debut: Date.now() - 3600_000, faites: Object.fromEntries([['hier', 2], ['oubliee', 8]].map(([n, j]) => ['claude:' + n, { id: 'claude:' + n, nom: n, projet: 'Demo', equipe: 'claude', lien: 'claude://secret', t: Date.now() - j * 864e5, texte: 'Fait.' }])) }));
   // Codex : la table et les journaux que l'app lit
@@ -97,7 +122,7 @@ test('le moteur distingue fin, interruption, erreur et arrêt brutal', { timeout
   assert.deepEqual(['en-attente', 'relecture', 'fini-vieux', 'question'].map(n => [T(n).poste, T(n).reste]), [[true, true], [undefined, true], [undefined, true], [undefined, undefined]]);
   await geste('claude:en-attente', 'ouvrir'); assert.ok((await tache('en-attente'))?.attente, 'ouvert, il attend toujours');
   for (const n of ['sans-boutons', 'en-attente']) { fs.appendFileSync(journal(n), [moi('Oui', 0), dit('Publié.', 0)].map(x => JSON.stringify(x) + '\n').join('')); assert.ok(await jusque(async () => { const q = await tache(n); return q?.type === 'fini' && q.texte === 'Publié.' && !q.attente && !q.poste; }, 10), 'il a répondu : fait'); }
-  for (const n of ['sans-boutons', 'en-attente', 'vieux-boutons', 'bilan-seul', 'bilan-archive', 'bilan-refuse']) await geste('claude:' + n, 'vu'); r = await releve(); // la zone AFK n'a que neuf places
+  for (const n of ['sans-boutons', 'en-attente', 'vieux-boutons', 'bilan-seul', 'bilan-archive', 'bilan-refuse']) await geste('claude:' + n, 'vu'); r = await releve();
   assert.deepEqual(['pose', 'planifie', 'demande', 'refuse'].map(n => { const a = r.agents.find(x => x.nom === n); return [a.etat, a.demande, n === 'refuse' ? '' : a.action]; }), [['attend', 'question', 'Te pose une question'], ['attend', 'plan', 'Attend ta validation du plan'], ['attend', 'accord', 'Attend ton accord'], ['travail', undefined, '']]);
   assert.ok(codexVu, 'Codex lu'); assert.equal(T('cx-fini').type, 'fini'); assert.equal(T('cx-interrompu'), undefined); assert.equal(T('cx-coupe').coupe, true); assert.match(T('cx-muet').texte, /Aucun signe/);
   { const x = r.agents.find(x => x.nom === 'cx-accord'), q = T('cx-accord'); assert.deepEqual([x.etat, x.demande, q.type, q.panne, q.texte, q.repondre], ['attend', 'accord', 'question', undefined, "Attend ton autorisation dans l'app Codex", undefined]); assert.ok(Math.abs(q.t - (Date.now() - 2290_000)) < 60_000, 'depuis la demande'); }
