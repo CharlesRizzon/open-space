@@ -87,7 +87,12 @@ ul{list-style:none;margin:0;padding:0;display:grid;gap:2px}
 #projets li{position:relative}.ouvre{position:absolute;top:6px;right:8px;height:26px;padding:0 12px;border-radius:9px;font-weight:600;font-size:13px;background:var(--fort);color:var(--fort-texte);opacity:0}.ouvre:hover{background:var(--fort-survol)}
 li:is(:hover:not(.lache),:has(:focus-visible),.vise)>.ouvre{opacity:1}li:has(>.ouvre):is(:hover:not(.lache),:has(:focus-visible),.vise) .quand{visibility:hidden;min-width:62px}li:has(>.ouvre):is(:hover:not(.lache),:has(:focus-visible),.vise) .act{padding-right:62px}
 .relais{flex-wrap:wrap;padding:0 10px 9px 66px}.tache .relais{padding:0 14px;margin-bottom:10px}.relais p{flex-basis:100%;margin:2px 0;font-size:12.5px;line-height:1.4;color:var(--texte3)}
-.relais :is([data-geste=fraiche],[data-geste=neuve]){flex:1;background:var(--relais);color:var(--relais-texte)}.relais :is([data-geste=fraiche],[data-geste=neuve]):hover{background:var(--relais-survol)}.relais.n1{--relais:var(--manque);--relais-texte:var(--manque-texte);--relais-survol:color-mix(in srgb,var(--manque) 85%,var(--manque-texte))}
+.relais{--accent:var(--texte-n2)}.relais.n1{--accent:var(--texte-n1)}
+#panneau .relais [data-geste=relais],#panneau #x-detail .relais [data-geste=relais],.relais [data-geste=neuve]{flex:1;height:auto;min-height:34px;padding:9px 12px;border-radius:12px;background:color-mix(in srgb,var(--accent) 12%,var(--carte));color:var(--accent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 28%,transparent)}
+#panneau .relais [data-geste=relais]:hover,#panneau #x-detail .relais [data-geste=relais]:hover,.relais [data-geste=neuve]:hover{background:color-mix(in srgb,var(--accent) 21%,var(--carte))}
+.relais [data-geste=relais]{display:flex;align-items:center;text-align:left;gap:8px}
+.relais svg{width:19px;height:19px;flex:none;fill:none;stroke:currentColor;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round}.relais svg:last-child{margin-left:auto;width:15px}
+.relais b{font-size:14px;font-weight:650}.relais small{display:block;color:var(--texte2);font-size:12px;font-weight:400}
 .quand-tard{margin-top:6px}.quand-tard button{flex:1;padding:0 6px;white-space:nowrap}
 .tache.fini .relais~.gestes [data-geste=ouvrir]{background:var(--bouton);color:var(--bouton-texte)}.tache.fini .relais~.gestes [data-geste=ouvrir]:hover{background:var(--bouton-survol)}
 #defaire{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0 10px 10px;padding:8px 8px 8px 14px;border-radius:14px;background:var(--bouton)}
@@ -96,7 +101,6 @@ li:is(:hover:not(.lache),:has(:focus-visible),.vise)>.ouvre{opacity:1}li:has(>.o
 @media(prefers-reduced-motion:reduce){#panneau,#deplier{transition:none}}
 .ctx{grid-column:2/-1;display:flex;align-items:center;gap:8px;margin-top:4px;font-size:12px;font-weight:600;white-space:nowrap}.ctx::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--plein1);flex:none}
 .tache .ctx{grid-column:1/-1;margin-top:9px}
-button.ctx{margin:-3px 0 6px 58px;padding:3px 8px;border-radius:9px}button.ctx:hover{background:var(--survol)}.tache button.ctx{margin:-4px 0 8px 6px}button.ctx::after{content:"";width:6px;height:6px;margin:-4px 2px 0;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}button.ctx[aria-expanded=true]::after{margin-top:3px;transform:rotate(225deg)}
 .ctx.n1{color:var(--texte-n1)}.ctx.n2{color:var(--texte-n2)}.ctx.n2::before{background:var(--plein2)}
 #memoire{position:absolute;inset:0;z-index:5;display:grid;grid-template-columns:264px minmax(0,1fr) auto;grid-template-rows:auto minmax(0,1fr);background:var(--fond-memoire);--projet:#aea6d6}
 #memoire>header{grid-column:1/-1;gap:16px;padding:14px 16px 14px 24px;border-bottom:1px solid var(--trait)}#memoire>header div{flex:none}

@@ -211,14 +211,12 @@ La limite est celle du résumé automatique : 367 000 tokens pour Claude, celle 
 
 Une tâche finie n'affiche rien de tout cela : il n'y a rien à renouveler. Si tu relances la conversation, le conseil revient.
 
-Quand l'agent s'arrête en attendant quelque chose de toi, sous-agents compris, un clic sur cette ligne montre deux boutons. Un relais commencé reste déplié. La notification le rappelle aussi.
+Quand l’agent et ses sous-agents se sont arrêtés et qu’une réponse est attendue, **Passer le relais** apparaît directement sur la carte, au-dessus des actions habituelles. En mode Sérieux, il se trouve dans le détail de la conversation.
 
-« Conversation neuve » en ouvre une vide dans le même dossier, pour un nouveau sujet.
+- Si Codex peut recevoir une réponse d’ici, sa fenêtre s’ouvre avec la demande de résumé préremplie. Tu peux la modifier avant de cliquer sur « Demander le résumé ». Fermer la fenêtre sans envoyer préserve ton brouillon ordinaire.
+- Pour Claude ou si Codex ne reçoit pas de réponse d’ici, la demande est copiée. Colle-la dans la conversation avec Ctrl + V et envoie-la. Open Space ouvre cette conversation quand il dispose de son lien.
 
-« Passer le relais » garde le même sujet, en deux gestes :
-
-1. « Passer le relais » copie une demande de résumé et ouvre l'ancienne conversation, où la coller et l'envoyer.
-2. Open Space lit le résumé dans la réponse et prévient. « Continuer dans une neuve » ouvre une conversation dans le même dossier, déjà remplie avec lui. L'app Claude demande de confirmer le dossier.
+Dès qu’il reconnaît le résumé, Open Space ouvre une nouvelle conversation dans le même dossier avec le résumé prêt à relire et à envoyer. Claude peut demander de confirmer le dossier. « Annuler » arrête la reprise automatique, sans interrompre le travail de l’agent. Si tu as relancé Open Space entre-temps, clique sur « Reprendre avec le résumé » quand il est prêt.
 
 Le résumé est reconnu à sa première phrase, « Relais d'une conversation précédente » (`resume_de`, dans `moteur/machine/src/travail.rs`). La demande est dans `DEMANDE` (`bureau.js`) : les deux vont ensemble.
 

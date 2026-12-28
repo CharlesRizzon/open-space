@@ -84,3 +84,29 @@ test('un message à un agent qui travaille ailleurs part quand il a fini', { tim
   moteur.stdin.end(); await new Promise(r => moteur.on('exit', r)); await demarrer(); await jusque(r => agent(r, 'codex:x1')?.etat === 'travail'); assert.equal(await garde(), 'Une\n\nDeux', 'gardé même app fermée'); assert.equal(partis().length, n, "rien tant qu'il travaille");
   ligne(dit('Construit.')); ligne({ type: 'task_complete' }); await accepter(); assert.deepEqual(partis().slice(n), ['Une\n\nDeux']); assert.equal(await garde(), undefined);
 });
+
+test('le relais attend un résumé récent et ouvre une seule suite dans le bon projet', { timeout: 90_000 }, async () => {
+  const id = 'codex:x1', resume = 'Relais d’une conversation précédente.\nContinuer A & B ?', demande = 'Prépare le relais';
+  ligne({ type: 'task_started' });
+  ligne({ type: 'token_count', info: { model_context_window: 100000, last_token_usage: { total_tokens: 80000 } } });
+  ligne({ type: 'turn_aborted', reason: 'budget_limited' });
+  await jusque(r => tache(r, id)?.relais === 'relais');
+  assert.equal(await geste(id, 'fraiche'), 400);
+  assert.equal(await geste(id, 'relais'), 200);
+  assert.equal(await geste(id, 'neuve'), 400);
+  assert.equal(await geste(id, 'sansRelais'), 200);
+  assert.equal(liens.at(-1), 'codex://threads/x1');
+  assert.equal(await geste(id, 'relaisDirect', demande), 200);
+  assert.equal(await geste(id, 'relaisDirect', demande), 400);
+  await accepter();
+  assert.equal(recus().findLast(x => x.methode === 'turn/start').params.input[0].text, demande);
+  ligne({ type: 'task_started' }); ligne(dit('Voici le résumé.')); ligne({ type: 'task_complete' });
+  await jusque(r => tache(r, id)?.relais === 'envoye');
+  assert.equal(await geste(id, 'neuve'), 400);
+  ligne({ type: 'task_started' }); ligne(dit('```text\n' + resume + '\n```')); ligne({ type: 'task_complete' });
+  await jusque(r => tache(r, id)?.relais === 'pret');
+  assert.equal(await geste(id, 'neuve'), 200);
+  assert.equal(await geste(id, 'neuve'), 400);
+  const suite = new URL(liens.at(-1));
+  assert.equal(suite.pathname, '/new'); assert.equal(suite.searchParams.get('prompt'), resume); assert.equal(suite.searchParams.get('path'), projet);
+});

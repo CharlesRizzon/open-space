@@ -79,7 +79,7 @@ impl Suivi {
         if let Some(a) = a { g["a"] = a.into(); }
         self.table("gestes").insert(id.into(), g);
     }
-    /// Traité par l'utilisateur : l'agent n'a plus rien à faire ici. Un relais commencé le retient, sinon l'étape « Conversation neuve » disparaîtrait avec lui.
+    /// Traité par l'utilisateur : un relais commencé le retient jusqu'à la reprise ou l'annulation.
     pub fn traite(&self, id: &str) -> bool {
         let (q, g) = (&self.v["gardees"][id], &self.v["gestes"][id]);
         q.vrai() && g["geste"] == "vu" && g["t"].n() >= q["t"].n() && !self.v["relais"][id].vrai()
@@ -262,13 +262,11 @@ impl Moteur {
     }
 
     // ---------- Relais ----------
-    // Remplacer une conversation surchargée se fait en deux gestes : « relais » ouvre l'ancienne, où coller la demande de résumé copiée par la page ;
-    // le résumé est lu dans sa réponse, puis « neuve » ouvre une conversation dans le même dossier, déjà remplie avec lui. Entre les deux, le relais est gardé, même si l'app est relancée.
-    // « fraiche » ouvre tout de suite une conversation vide dans le même dossier, sans résumé : pour un nouveau sujet.
+    // Le relais est gardé jusqu'à la reprise avec le résumé, même si l'app est relancée.
     // On ne le propose qu'à l'arrêt : en plein travail, le résumé serait faux et deux agents toucheraient les mêmes fichiers.
     pub fn etape_relais(&mut self, id: &str, contexte: Option<&Value>) -> Option<&'static str> {
         let r = &self.s().v["relais"][id];
-        if r.vrai() { return Some(if r["resume"].vrai() { "pret" } else { "neuve" }); }
+        if r.vrai() { return Some(if r["resume"].vrai() { "pret" } else if r["direct"].vrai() { "envoye" } else { "neuve" }); }
         let (niveau, connu) = (contexte?["niveau"].n(), self.connus.get(id)?);
         if niveau == 0 { None } else if connu.arrete { Some("relais") } else if niveau == 2 { Some("attendre") } else { None }
     }
@@ -282,18 +280,22 @@ impl Moteur {
         if change { s.ecrire(); }
     }
     pub fn ouvrir_lien(&mut self, l: &str) { if *APP { dire(&format!("OUVRIR {l}")) } else { self.a_ouvrir = l.into() } }
-    pub fn relayer(&mut self, id: &str, geste: &str, now: i64) -> bool {
+    pub fn relayer(&mut self, id: &str, geste: &str, valeur: &Value, now: i64) -> bool {
         let connu = self.connus.get(id).filter(|c| c.arrete).map(|c| (c.equipe.clone(), c.dossier.clone(), c.lien.clone()));
         let neuf = |equipe: &str, dossier: &str, texte: &str| travail::lien_neuf(travail::Neuf { equipe, dossier, texte, numero: "" });
         let lien = match geste {
-            "relais" => {
+            "relais" | "relaisDirect" => {
                 let Some((equipe, dossier, lien)) = connu else { return false };
-                self.s().table("relais").insert(id.into(), json!({ "t": now, "equipe": equipe, "dossier": dossier }));
-                if !lien.is_empty() { self.ouvrir_lien(&lien); }
+                if self.s().v["relais"][id].vrai() { return false; }
+                let direct = geste == "relaisDirect";
+                if direct {
+                    if self.mode_du_fil(id) != Some("direct") || self.s().v["messages"][id].vrai() || !self.repondre(id, valeur) { return false; }
+                } else if !lien.is_empty() { self.ouvrir_lien(&lien); }
+                self.s().table("relais").insert(id.into(), json!({ "t": now, "equipe": equipe, "dossier": dossier, "direct": direct }));
                 None
             }
-            "fraiche" => { let Some((equipe, dossier, _)) = connu else { return false }; Some(neuf(&equipe, &dossier, "")) }
             _ => {
+                if geste == "neuve" && !self.s().v["relais"][id]["resume"].vrai() { return false; }
                 let Some(r) = self.s().table("relais").shift_remove(id) else { return false };
                 (geste == "neuve").then(|| neuf(r["equipe"].s(), r["dossier"].s(), r["resume"].s()))
             }
