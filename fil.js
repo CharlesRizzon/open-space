@@ -4,10 +4,11 @@
 let filConnu = null, filDe = '', filVu = null, filN = 0, filEchos = [], filGestes = '', filEcrire = false, suiteFil = ''; // filDe : la conversation montrée, ou rien ; filConnu : { nom, projet, t, ouvrable } si elle est finie et déjà rangée ; filEchos : tes messages pas encore dans son journal ; filEcrire : tu as demandé à lui écrire ; suiteFil : l'agent qui vient de partir
 const filNote = elt('p', 'i-note'), filTache = elt('div'), filEtapes = elt('div'), filFin = elt('div', 'f-fin');
 
-// Ce qui se lit dans la fenêtre. tache : la demande qui l'a mis au travail ; message : le sien, seulement quand tu as à y répondre.
+// Ce qui se lit dans la fenêtre. tache : la demande qui l'a mis au travail ; message : le sien, seulement quand tu as à y répondre. Si ses choix ne peuvent se faire que dans son app, il ne reste que ses questions.
 function contenuFil(f, q, actif, ecrire) {
+  const ailleurs = f.questions && !f.accord && !f.repondre && !q?.repondre;
   const repondre = !actif && (ecrire || !!q && q.type !== 'fini') && !q?.panne && !f.accord && !f.questions;
-  return { tache: f.tache || f.attente || '', message: repondre && f.entrees.findLast(e => e.k === 'dit')?.texte || '' };
+  return { tache: f.tache || f.attente || '', message: ailleurs ? f.questions.map(x => x.question).join('\n\n') : repondre && f.entrees.findLast(e => e.k === 'dit')?.texte || '' };
 }
 function poserFil(zone, vu, faire) { if (zone.dataset.vu === vu) return; const ouvert = zone.querySelector('details')?.open; zone.dataset.vu = vu; zone.replaceChildren(...faire()); if (ouvert && zone.querySelector('details')) zone.querySelector('details').open = true; } // inchangé, il reste en place
 const texteTache = t => t.length > 600 || t.split('\n').length > 9 ? elt('details', 'f-tache', elt('summary', '', elt('span', '', t))) : elt('p', 'f-tache', t); // longue : un clic la déplie
@@ -16,8 +17,7 @@ function listeEtapes(av) {
   return [elt('p', 'f-etapes', elt('b', '', n < 0 ? `${av.fait} étapes sur ${av.total}` : `Étape ${n + 1} sur ${av.total}`), j), etapes(av)];
 }
 function dessinerFil() {
-  const posees = filVu.accord ? filVu.accord.questions : !filEchos.length && filVu.questions, cle = filVu.accord?.cle;
-  const f = filVu, q = lesTaches.find(q => q.id === filDe), a = derniers.find(a => a.id === filDe), actif = f.ici || a && a.etat !== 'pause';
+  const f = filVu, q = lesTaches.find(q => q.id === filDe), posees = f.accord ? f.accord.questions : !filEchos.length && (f.repondre || q?.repondre) && f.questions, cle = f.accord?.cle, a = derniers.find(a => a.id === filDe), actif = f.ici || a && a.etat !== 'pause';
   const dits = f.entrees.filter(e => e.k === 'moi').slice(-8).map(e => e.texte.trim()); filEchos = filEchos.filter(t => !dits.includes(t) && !f.garde?.includes(t));
   parId('i-info').replaceChildren(elt('span', 'proj', a?.projet || q?.projet || filConnu?.projet || ''), ` · ${nomIA(filDe.split(':')[0])} · ${f.accord?.questions ? 'Te pose une question' : f.accord ? 'Attend ton accord' : actif ? a?.etat === 'travail' && a.genre !== 'cafe' ? 'Au travail' : a?.action || 'Démarre' : q ? `${q.verification ? 'Vérification bloquée' : q.panne ? panneDe(q) : q.type === 'question' ? 'Te demande' : q.attente ? 'En attente' : 'Fini'} · ${passe(heure() - q.t)}` : filConnu ? `Fini · ${passe(heure() - filConnu.t)}` : 'En pause'}`);
   if (a?.nom || q?.nom) parId('i-titre').textContent = a?.nom || q.nom;
