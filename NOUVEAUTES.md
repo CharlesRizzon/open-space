@@ -2,6 +2,10 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
+## 1.7.1 · 28 décembre 2026
+
+- **Correction.** Les images et vidéos des anciennes conversations de Codex, qu'il compresse au bout d'une semaine environ, s'affichent aussi. Pour une très longue conversation, elles peuvent mettre quelques secondes à apparaître la première fois.
+
 ## 1.7.0 · 28 décembre 2026
 
 - **Ce qui dépend de toi est toujours dans « À traiter ».** Un agent qui écrit « J'attends ton retour » ou « Dis-moi quand c'est fait » y passe, avec le son, même sans point d'interrogation. Avant, il restait « En attente » sans te prévenir. « En attente » ne garde que ceux qui attendent un travail, une relecture ou un autre agent.
