@@ -6,7 +6,6 @@ use crate::suivi::*;
 use crate::{fiches, maj, modes};
 use archives::memoire::travail_de;
 use machine::travail::{self, Lieu, Neuf, Note, Projet};
-use machine::modeles::{self, Choix};
 use machine::{depart, repondre};
 use serde_json::{Value, json};
 use socle::annonces::court;
@@ -129,8 +128,7 @@ impl Moteur {
         if !Path::new(&p.dossier).exists() { return false; }
         let (x, codex, id) = (depart::programmes(&CLAUDE, &CODEX), n.equipe == "codex", repondre::id_neuf(&n.equipe));
         let config = if codex { std::fs::read_to_string(CODEX.join("config.toml")).unwrap_or_default() } else { String::new() };
-        let choix = if codex { n.choix.clone() } else { modeles::accorder(&modeles::claude().0, n.choix.clone().sinon(modes::modele_claude())) }; // Codex relit lui-même son config.toml
-        let e = repondre::Envoi { neuf: true, de: "", id: &id, nom: &court(&n.texte, 60), projet: &p.nom, equipe: &n.equipe, dossier: &p.dossier, lien: "", texte: &n.texte, mode: if codex { modes::codex(&config) } else { modes::claude() }, modele: &choix.modele, effort: &choix.effort, config: &config };
+        let e = repondre::Envoi { neuf: true, de: "", id: &id, nom: &court(&n.texte, 60), projet: &p.nom, equipe: &n.equipe, dossier: &p.dossier, lien: "", texte: &n.texte, mode: if codex { modes::codex(&config) } else { modes::claude() }, config: &config };
         let Some(l) = repondre::envoyer(&e, x.de(&n.equipe), &DONNEES) else { return false };
         self.choisir(&n);
         self.a_suivre = id;
@@ -193,36 +191,19 @@ impl Moteur {
         id
     }
     fn repondre(&mut self, id: &str, v: &Value) -> bool {
-        let (id, texte, choix) = (&self.suite_de(id), if v.is_object() { v["texte"].texte() } else { v.texte() }, Choix::lire(v));
+        let (id, texte) = (&self.suite_de(id), v.texte());
         let texte = js::net(&texte);
         if texte.is_empty() || js::longueur(texte) > 13000 { return false; }
         if repondre::ecoute(id) { return repondre::ecrire(id, texte); } // il travaille ici : le message le rejoint
         let Some(q) = self.joignable(id, None) else { return false };
         let Some(mode) = self.mode_reponse(&q, None).filter(|m| *m != "copie") else { return false };
         let garde = self.s().v["messages"][id].clone(); // celui qui n'est pas parti est déjà revenu dans le champ
-        let choix = choix.sinon(Choix::lire(&garde));
         let texte = if garde.vrai() && !garde["rate"].vrai() { format!("{}\n\n{texte}", garde["texte"].s()) } else { texte.into() };
         if js::longueur(&texte) > 13000 { return false; }
-        if mode == "apres" { let mut m = json!({ "t": js::maintenant(), "texte": texte }); choix.poser(&mut m); self.s().table("messages").insert(id.into(), m); self.s().ecrire(); return true; }
-        self.envoyer_reponse(&q, &texte, &choix, mode == "suite")
+        if mode == "apres" { self.s().table("messages").insert(id.into(), json!({ "t": js::maintenant(), "texte": texte })); self.s().ecrire(); return true; }
+        self.envoyer_reponse(&q, &texte, mode == "suite")
     }
-    /// Le modèle et l'effort d'une conversation, comme elle les a eus en dernier.
-    pub fn choix_du_fil(&mut self, id: &str) -> Choix {
-        let (equipe, n) = id.split_once(':').unwrap_or_default();
-        match equipe {
-            "claude" => {
-                let c = self.journal_claude(n).map(|j| modeles::dernier_claude(&j)).unwrap_or_default();
-                if modeles::propose(&modeles::claude().0, &c.modele) { c } else { Choix::default() }
-            }
-            "codex" => {
-                let _ = self.ouvrir_codex();
-                let de = |c| self.fil_codex(n, [c]).map_or(String::new(), |[x]| x);
-                Choix::neuf(&de("model"), &de("reasoning_effort"))
-            }
-            _ => Choix::default(),
-        }
-    }
-    fn envoyer_reponse(&mut self, q: &Value, texte: &str, choix: &Choix, suite: bool) -> bool {
+    fn envoyer_reponse(&mut self, q: &Value, texte: &str, suite: bool) -> bool {
         let (id, equipe) = (q["id"].s(), q["equipe"].s());
         let n = id.split_once(':').map_or("", |x| x.1);
         let (dossier, mode, config) = if equipe == "claude" {
@@ -235,9 +216,8 @@ impl Moteur {
             (net(&cwd), repondre::reprise_codex(&bac, modes::codex(&config)), config)
         };
         if dossier.is_empty() || !Path::new(&dossier).exists() { return false; }
-        let choix = if equipe == "claude" { modeles::accorder(&modeles::claude().0, choix.clone().sinon(self.choix_du_fil(id))) } else { choix.clone() }; // Codex reprend les siens tout seul
         let (p, neuf) = (depart::programmes(&CLAUDE, &CODEX), if suite { repondre::id_neuf(equipe) } else { id.into() });
-        let e = repondre::Envoi { neuf: false, de: if suite { id } else { "" }, id: &neuf, nom: q["nom"].s(), projet: q["projet"].s(), equipe, dossier: &dossier, lien: if suite { "" } else { q["lien"].s() }, texte, mode, modele: &choix.modele, effort: &choix.effort, config: &config };
+        let e = repondre::Envoi { neuf: false, de: if suite { id } else { "" }, id: &neuf, nom: q["nom"].s(), projet: q["projet"].s(), equipe, dossier: &dossier, lien: if suite { "" } else { q["lien"].s() }, texte, mode, config: &config };
         let Some(l) = repondre::envoyer(&e, if equipe == "claude" { &p.claude } else { &p.codex }, &DONNEES) else { return false };
         let (s, now) = (self.s(), js::maintenant());
         s.departs.retain(|x| tenir(x).id != id);
@@ -259,7 +239,7 @@ impl Moteur {
             if m["rate"].vrai() || agents.iter().any(|a| a.id == id && a.etat == "attend") { continue; } // il te demande quelque chose là-bas : à toi de voir
             let Some(q) = self.joignable(&id, Some(agents)) else { continue };
             let Some(mode) = self.mode_reponse(&q, Some(agents)).filter(|m| matches!(*m, "direct" | "suite")) else { continue };
-            if !self.envoyer_reponse(&q, m["texte"].s(), &Choix::lire(&m), mode == "suite") { let s = self.s(); s.table("messages")[&id]["rate"] = true.into(); s.ecrire(); }
+            if !self.envoyer_reponse(&q, m["texte"].s(), mode == "suite") { let s = self.s(); s.table("messages")[&id]["rate"] = true.into(); s.ecrire(); }
         }
     }
 

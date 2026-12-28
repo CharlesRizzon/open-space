@@ -94,10 +94,9 @@ function expliquer() {
     : inconnu ? `Antigravity ne connaît pas encore ${p} : choisis son dossier là-bas avant d'envoyer.`
     : champ.value.trim() ? (direct ? `Tu peux suivre ${nomIA(e)} et lui écrire ici. Fermer Open Space l’arrête.` : "Ton texte sera déjà écrit : il ne restera qu'à l'envoyer.")
     : e === 'antigravity' ? "Sans texte, Antigravity s'ouvre sur son accueil." : `Sans texte, la conversation s'ouvre vide : tu peux y dicter avec le micro de ${nomIA(e)}.`;
-  parId('l-demarrer').textContent = `Démarrer ${nomIA(e)}`; parId('l-lancer').title = direct ? "Ton texte y est déjà écrit : à toi de l'envoyer. Le modèle se choisit là-bas." : 'Entrée';
+  parId('l-demarrer').textContent = `Démarrer ${nomIA(e)}`; parId('l-lancer').title = direct ? "Ton texte y est déjà écrit : à toi de l'envoyer" : 'Entrée';
   if (parId('l-aide').textContent !== aide) parId('l-aide').textContent = aide; // relu à voix haute seulement s'il change
   montrerBase();
-  if (typeof montrerModeles === 'function') montrerModeles(e, direct);
   if (typeof montrerCapacites === 'function') montrerCapacites(e, direct);
 }
 async function copierPourGemini(texte) { try { await navigator.clipboard.writeText(texte); return true; } catch { return false; } }
@@ -107,8 +106,8 @@ async function ouvrirLanceur(note = null) {
   if (lanceur.open && !note) { champ.focus(); return; }
   if (note || noteOuverte) champ.value = note?.texte || ''; // sinon, un texte pas encore lancé est toujours là
   if (note || noteOuverte) marquerLourd(!!note?.lourd);
-  const neuve = !!(note || noteOuverte); noteOuverte = note; erreurLanceur.textContent = ''; parId('l-titre').textContent = note ? 'Modifier la tâche' : 'Nouvelle tâche'; parId('l-garder').textContent = note ? 'Enregistrer' : 'Garder pour plus tard';
-  if (!lanceur.open) lanceur.showModal(); champ.focus(); chargerModeles(note, neuve);
+  noteOuverte = note; erreurLanceur.textContent = ''; parId('l-titre').textContent = note ? 'Modifier la tâche' : 'Nouvelle tâche'; parId('l-garder').textContent = note ? 'Enregistrer' : 'Garder pour plus tard';
+  if (!lanceur.open) lanceur.showModal(); champ.focus();
   await chargerProjets(note ? note.projet : null); choisirEquipe(note?.equipe || iaDuProjet(projetChoisi()));
 }
 const lireProjets = async () => DEMO ? { dernier: 'Projet A', ia: iaDemo, demarrables: ['claude', 'codex'], modes: { claude: 'auto', codex: 'auto' }, projets: [...new Set(derniers.map(a => a.projet))].filter(p => p !== 'Hors projet').map((nom, i) => ({ nom, equipe: '', antigravity: !(i % 2) })) } : (await fetch('/api/projets', { signal: AbortSignal.timeout(8000) })).json();
@@ -132,10 +131,10 @@ async function valider(g) {
   const projet = projetChoisi(), equipe = equipeChoisie(), base = select?.value ? bases[select.value] : undefined;
   let conflit = false;
   envoiEnCours = true;
-  const ok = await envoyer(g, '', { id: noteOuverte?.id, texte, projet, equipe, lourd: estLourd(), base, ...modeleTache() }, () => { conflit = true; });
+  const ok = await envoyer(g, '', { id: noteOuverte?.id, texte, projet, equipe, lourd: estLourd(), base }, () => { conflit = true; });
   envoiEnCours = false;
   if (conflit) { chercherBase(); erreurLanceur.textContent = 'Cette copie a changé entre-temps. Choisis de nouveau, ou reste sur la branche du projet.'; return; }
-  if (ok) { champ.value = ''; choixTache = {}; marquerLourd(false); noteOuverte = null; const ailleurs = parRaccourci; parRaccourci = g !== 'lancer' && parRaccourci; lanceur.close(); ailleurs ? suiteFil = '' : suivreDepart(); } // depuis une autre app, on te la rend : l'agent se suit au bureau
+  if (ok) { champ.value = ''; marquerLourd(false); noteOuverte = null; const ailleurs = parRaccourci; parRaccourci = g !== 'lancer' && parRaccourci; lanceur.close(); ailleurs ? suiteFil = '' : suivreDepart(); } // depuis une autre app, on te la rend : l'agent se suit au bureau
   else erreurLanceur.textContent = texte.length > 13000 ? 'Ce texte est trop long : 13 000 caractères au plus.' : g === 'demarrer' ? `${nomIA(equipeChoisie())} n'a pas pu démarrer. Vérifie que le dossier du projet existe encore.` : g === 'lancer' ? "La conversation n'a pas pu être ouverte. Vérifie que le dossier du projet existe encore." : "Ça n'a pas été enregistré. Réessaie.";
 }
 parId('l-form').addEventListener('submit', e => { e.preventDefault(); valider(principal()); });

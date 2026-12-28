@@ -63,7 +63,6 @@ pub fn repondre(mut q: Request) {
         }
         "/api/projets" => { let r = moteur().projets_json(); rendre_json(q, &r) }
         "/api/base" => { let d = moteur().dossier_de(&parametre(&entier, "projet").unwrap_or_default()); rendre_json(q, &d.and_then(|d| git::retard(&d)).unwrap_or_default()) }
-        "/api/modeles" => rendre_json(q, &crate::modes::modeles_json(&id)),
         "/api/faites" => { let r = moteur().faites_json(); rendre_json(q, &r) }
         "/api/recherche" => { let r = chercher(&parametre(&entier, "q").unwrap_or_default()); rendre_json(q, &r) }
         "/api/memoires" => {
@@ -150,7 +149,7 @@ fn fichier(url: &str) -> Option<(String, &'static str)> {
     let nom = url.strip_prefix('/')?;
     if nom.is_empty() { return Some(("index.html".into(), "text/html")); }
     if let Some(t) = nom.strip_prefix("apercus/").and_then(|n| n.strip_suffix(".png")) { return THEMES.contains(&t).then(|| (nom.into(), "image/png")); }
-    let scripts = ["bureau", "dessin", "chats", "papier", "office", "habits", "taverne", "station", "jardin", "ile", "usine", "signaux", "actions", "memoire", "lanceur", "accueil", "dictee", "repondre", "modeles", "recherche", "medias", "bilan", "changements", "lire", "fil", "veille", "maj", "semaine", "avancement", "onglets", "serieux", "reglages"];
+    let scripts = ["bureau", "dessin", "chats", "papier", "office", "habits", "taverne", "station", "jardin", "ile", "usine", "signaux", "actions", "memoire", "lanceur", "accueil", "dictee", "repondre", "recherche", "medias", "bilan", "changements", "lire", "fil", "veille", "maj", "semaine", "avancement", "onglets", "serieux", "reglages"];
     if nom.strip_suffix(".js").is_some_and(|n| scripts.contains(&n)) { return Some((nom.into(), "text/javascript")); }
     matches!(nom, "maj.css" | "fil.css" | "avancement.css" | "habits.css" | "serieux.css" | "reglages.css").then(|| (nom.into(), "text/css"))
 }
