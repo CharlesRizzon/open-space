@@ -84,22 +84,3 @@ test('un message à un agent qui travaille ailleurs part quand il a fini', { tim
   moteur.stdin.end(); await new Promise(r => moteur.on('exit', r)); await demarrer(); await jusque(r => agent(r, 'codex:x1')?.etat === 'travail'); assert.equal(await garde(), 'Une\n\nDeux', 'gardé même app fermée'); assert.equal(partis().length, n, "rien tant qu'il travaille");
   ligne(dit('Construit.')); ligne({ type: 'task_complete' }); await accepter(); assert.deepEqual(partis().slice(n), ['Une\n\nDeux']); assert.equal(await garde(), undefined);
 });
-
-test("le modèle et l'effort : ceux de l'app, ceux de la conversation, ou ceux choisis", { timeout: 180_000 }, async () => {
-  fs.writeFileSync(path.join(codex, 'config.toml'), 'model = "gpt-y"\nmodel_reasoning_effort = "high"\n'); fs.writeFileSync(path.join(codex, 'models_cache.json'), JSON.stringify({ models: [{ slug: 'gpt-y', display_name: 'GPT-Y', visibility: 'list', default_reasoning_level: 'low', supported_reasoning_levels: [{ effort: 'low' }, { effort: 'high' }] }, { slug: 'cache', visibility: 'hide' }] }));
-  assert.deepEqual(await lire('modeles'), { codex: { modeles: [{ id: 'gpt-y', nom: 'GPT-Y', defaut: 'low', efforts: ['low', 'high'] }], modele: 'gpt-y', effort: 'high' } }, 'celui de Claude se choisit dans son app');
-  moteur.stdin.write(JSON.stringify({ geste: 'ajouterProjet', valeur: projet }) + '\n'); await dormir(300);
-  const recu = async texte => { for (const fin = Date.now() + 20_000; Date.now() < fin; await dormir(100)) { const r = recus().find(x => x.methode === 'turn/start' && x.params.input[0].text === texte); if (r) return r; } assert.fail(texte); };
-  // La file garde le choix ; un nom qui ressemble à une option est ignoré.
-  assert.equal(await geste('', 'noter', { projet: 'Acme', equipe: 'codex', texte: 'M1', modele: 'gpt-y', effort: 'low' }), 200); const n = (await lire('agents')).file.find(x => x.texte === 'M1'); assert.deepEqual([n.modele, n.effort], ['gpt-y', 'low']);
-  assert.equal(await geste('', 'noter', { ...n, modele: '', effort: '' }), 200); assert.ok(!('modele' in (await lire('agents')).file.find(x => x.id === n.id))); assert.equal(await geste('', 'noter', { ...n, modele: '--dangerously-skip-permissions' }), 200); assert.ok(!('modele' in (await lire('agents')).file.find(x => x.id === n.id)));
-  // Une nouvelle tâche : ceux de l'app, sauf choix.
-  const demande = x => [x.params.model, x.params.effort]; let r;
-  assert.equal(await geste('', 'demarrer', { projet: 'Acme', equipe: 'codex', texte: 'M4' }), 200); assert.deepEqual(demande(await recu('M4')), [undefined, undefined]);
-  assert.equal(await geste('', 'demarrer', { projet: 'Acme', equipe: 'codex', texte: 'M5', modele: 'gpt-y', effort: 'low' }), 200); assert.deepEqual(demande(await recu('M5')), ['gpt-y', 'low']);
-  // Une réponse aussi, à chaque tour. Ouverte dans son app, elle ne peut pas changer de modèle : la réponse revient au lieu de partir avec un autre.
-  const partie = async (texte, choix) => { for (const fin = Date.now() + 20_000; Date.now() < fin; await dormir(300)) if (await geste('codex:x1', 'repondre', { texte, ...choix }) === 200) return; assert.fail(texte + ' refusée'); };
-  await partie('M6', { modele: 'gpt-y', effort: 'low' }); r = await recu('M6'); assert.deepEqual(demande(r), ['gpt-y', 'low']);
-  await accepter();
-  fs.writeFileSync(path.join(D, 'tenue'), ''); await partie('M7', { modele: 'gpt-y', effort: 'low' }); const q = await jusque(r => tache(r, 'codex:x1')?.brouillon === 'M7' && tache(r, 'codex:x1')); assert.match(q.texte, /ouverte dans Codex, son modèle se choisit là-bas/); assert.ok(!recus().some(x => x.methode === 'thread/queue/add' && x.params.input[0].text === 'M7'));
-});

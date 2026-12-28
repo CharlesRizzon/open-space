@@ -1,23 +1,13 @@
 //! Le mode d'autorisation choisi dans Codex : un agent lancé d'ici part avec le même. Relu à chaque départ.
-use crate::moteur::{lire_json, moteur};
+use crate::moteur::lire_json;
 use crate::reglages::*;
-use machine::modeles::{self, Choix};
 use machine::repondre;
 use rusqlite::{Connection, OpenFlags};
-use serde_json::{Value, json};
+use serde_json::Value;
 use socle::js::{self, Lire};
 
 /// config : son config.toml, pour qui n'a que la ligne de commande.
 pub fn codex(config: &str) -> &'static str { repondre::reglage_codex(choix_codex().as_deref(), config) }
-
-// ---------- Modèle et effort ----------
-fn modele_codex() -> Choix { modeles::reglage_codex(&std::fs::read_to_string(CODEX.join("config.toml")).unwrap_or_default()) }
-/// Ce que la page propose : { codex : { modeles, modele, effort } }, avec le choix de son app. Avec une conversation, celui qu'elle a déjà.
-pub fn modeles_json(id: &str) -> Value {
-    let l = modeles::liste_codex(&lire_json(&CODEX.join("models_cache.json")).unwrap_or_default());
-    let c = if id.is_empty() { modele_codex() } else { moteur().choix_du_fil(&repondre::vrai_id(id)) };
-    json!({ "codex": { "modeles": l, "modele": c.modele, "effort": c.effort } })
-}
 
 // ---------- Autorisations de Codex ----------
 const CHOIX: &str = "permission-selection-by-host-id:local";
