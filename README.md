@@ -21,7 +21,7 @@ L'app regarde la dernière version publiée sur GitHub 30 secondes après son ou
 
 - La nouvelle version se pose elle-même (`MiseAJour`, dans `app/Programme.cs`). Si un fichier refuse, l'ancienne revient entière et l'app ne réessaie que sur un clic.
 - Les réglages et les autres fichiers du dossier ne sont pas touchés. Un nouveau dessin d'icône n'arrive sur le raccourci du Bureau qu'avec `installer.ps1`.
-- Rien n'est envoyé, à part la demande à GitHub. Une copie d'essai (`BUREAU_DONNEES`) ne se met pas à jour, sauf avec un faux GitHub dans `BUREAU_MAJ`.
+- Rien n'est envoyé, à part la demande à GitHub. Pour tes projets, voir « État de Git ». Une copie d'essai (`BUREAU_DONNEES`) ne se met pas à jour, sauf avec un faux GitHub dans `BUREAU_MAJ`.
 
 ### Publier une version
 
@@ -39,7 +39,7 @@ Quand Open Space détecte une vérification bloquée chez Claude ou Codex, la t�
 
 Dans **Nouvelle tâche**, déplie les droits pour voir les limites de chaque agent. Le fil montre le mode transmis au lancement et signale les refus reconnus. Les droits d'une conversation lancée dans une autre application se règlent là-bas, mais tu peux lui écrire d'ici.
 
-Pour les nouveaux départs de Claude et Codex, le moteur compare le dépôt du projet à la branche principale connue localement, sans rien télécharger. Si la branche du projet est en retard, « Nouvelle tâche » le dit, sans bloquer : l'agent part de là, sauf si tu choisis une des copies Git imbriquées à la révision principale. Une copie qui a changé entre-temps est refusée, jamais remplacée par une autre. Leurs éventuelles modifications locales sont conservées. Pour une copie externe, ajoute son dossier comme projet. Une réponse dans un fil existant reste dans son dossier d’origine.
+Pour les nouveaux départs de Claude et Codex, le moteur compare le dépôt du projet à la branche principale connue localement, sans rien télécharger. Si la branche du projet est en retard, « Nouvelle tâche » le dit, sans bloquer, et propose de la mettre à jour. Sinon, l'agent part de là, sauf si tu choisis une des copies Git imbriquées à la révision principale. Une copie qui a changé entre-temps est refusée, jamais remplacée par une autre. Leurs éventuelles modifications locales sont conservées. Pour une copie externe, ajoute son dossier comme projet. Une réponse dans un fil existant reste dans son dossier d’origine.
 
 « À traiter », la pastille et « Rien ne t'attend » tiennent compte des cartes à boutons, des accords, des pannes et des vérifications bloquées. Les autres tâches vont dans « Terminé » ou « En attente », et disparaissent au bout d’un jour. Un simple point d’interrogation en fin de message ne suffit pas à déclencher une alerte.
 
@@ -127,11 +127,15 @@ Un clic sur un personnage, ou « Suivre » sur une ligne « En cours », montre 
 - **Une réponse qui ne part pas** revient sur la carte, avec la raison. Ton texte est toujours dans le champ.
 - **Fermer Open Space arrête l'agent** à qui tu viens de répondre, car il lui transmet tes accords. L'app te prévient avant de se fermer, et sa carte le dit au retour.
 
-## Commits à envoyer
+## État de Git
 
-En haut à gauche : seulement les projets qui ont des commits à envoyer vers leur dépôt distant (GitHub ou autre), et leur nombre. Rien à envoyer nulle part : le bloc disparaît. Au survol, la branche. Les dépôts rangés côte à côte dans un projet sont additionnés, les copies de travail n'y sont pas. Seule la branche ouverte compte, même jamais envoyée.
+En haut à gauche, par projet : les commits à envoyer, ceux à récupérer et les fichiers à commiter. Un projet où tout est en ordre n'y est pas, un projet sans dépôt distant non plus. Au survol, le détail par dépôt et par branche.
 
-Fenêtre affichée, un commit, un envoi ou un changement de branche est vu en quelques secondes, et dès que la fenêtre revient. Le nombre se fonde sur ce que ce PC sait du dépôt distant : Open Space ne l'interroge pas. Lecture seule, sans bloquer Git pour les agents (`moteur/archives/src/git.rs`).
+- **À envoyer** : ce qu'aucun dépôt distant n'a, sur la branche ouverte et dans les copies de travail des agents.
+- **À récupérer** : une PR fusionnée sur GitHub n'arrive pas toute seule dans ton dossier. « Mettre à jour » avance la branche ouverte, ici ou dans « Nouvelle tâche ». Jamais de fusion ni d'écrasement : si un fichier modifié ici change aussi là-bas, ou si la branche a ses propres commits, rien ne bouge et la raison s'affiche. Pendant qu'Unreal travaille sur le projet, il faut attendre.
+- **À commiter** : les fichiers modifiés ou nouveaux du dossier principal. Ceux des copies de travail n'y sont pas : un agent est souvent dessus.
+
+Fenêtre affichée, Open Space demande à chaque dépôt distant ce qu'il a de nouveau toutes les cinq minutes (`git fetch`, avec tes accès Git, sans jamais demander de mot de passe). S'il ne répond pas, le survol le dit, et il réessaie un quart d'heure plus tard. Un commit ou un envoi fait ici est vu en quelques secondes, un fichier modifié en une minute environ (`moteur/archives/src/git.rs`).
 
 ## Journal de la semaine
 
@@ -379,7 +383,7 @@ Les fichiers en `.rs` sont ceux du moteur, dans `moteur/`. Les autres sont ceux 
 - `moteur/fiche/src/relance.rs` : relancer un essai.
 - `moteur/reseau/src/dictee.rs`, `dictee.js` : la dictée avec Whisper.
 - `moteur/fiche/src/lire.rs`, `lire.js` : le dernier message entier d'un agent.
-- `moteur/archives/src/git.rs`, `veille.js` : les commits à envoyer.
+- `moteur/archives/src/git.rs`, `veille.js` : l'état de Git.
 - `onglets.js` : les blocs du haut.
 - `avancement.js`, `avancement.css` : « Où on en est », et l'allure des étapes. Les tâches finies sont gardées par `retenir_faites`, dans `moteur/src/suivi.rs`.
 - `moteur/archives/src/semaine.rs`, `semaine.js` : le journal de la semaine.

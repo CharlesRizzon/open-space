@@ -37,8 +37,13 @@ async function chercherBase() {
   oublierBase(); const n = baseN, projet = projetChoisi(); if (!projet || DEMO) return;
   let r = null; try { r = await (await fetch('/api/base?projet=' + encodeURIComponent(projet), { signal: AbortSignal.timeout(15000) })).json(); } catch {}
   if (n !== baseN || !r) return;
-  const { courant, copies, manque, reference } = r; bases = copies;
+  const { courant, copies, manque, reference, avancer } = r; bases = copies;
   encartBase.append(elt('span', '', `Ce projet est sur « ${courant.branche} », en retard de ${manque} commit${manque > 1 ? 's' : ''} sur ${reference}. L'agent partira de là${copies.length ? ', sauf si tu choisis une copie à jour' : ''}.`));
+  if (avancer) {
+    const b = elt('button', '', 'Mettre le projet à jour'); b.title = "Rien de ce que tu as modifié n'est écrasé";
+    b.addEventListener('click', async () => { b.disabled = true; b.textContent = 'Mise à jour…'; erreurLanceur.textContent = ''; const erreur = await avancerProjet(projet); if (n !== baseN) return; if (!erreur) return chercherBase(); b.disabled = false; b.textContent = 'Mettre le projet à jour'; erreurLanceur.textContent = erreur; });
+    encartBase.append(b);
+  }
   if (copies.length) {
     const select = elt('select'); select.setAttribute('aria-label', 'Dossier de départ'); select.add(new Option(`Rester sur ${courant.branche}`, ''));
     copies.forEach(({ dossier, branche }, i) => { const o = new Option(`${dossier.slice(courant.dossier.length + 1)} · ${branche}`, i); o.title = dossier; select.add(o); });

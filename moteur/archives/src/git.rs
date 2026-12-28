@@ -1,4 +1,5 @@
-//! Les commits à envoyer, par projet. Lecture seule, et sans jamais bloquer un agent qui se sert de Git.
+//! Où en est Git, par projet : à envoyer, à récupérer, pas encore commité. Sans jamais bloquer un agent qui s'en sert.
+//! Deux écritures seulement : `recuperer` demande les nouveautés au dépôt distant, sans toucher aux fichiers ; `avancer`, sur un clic, avance la branche ouverte.
 use chrono::{DateTime, SecondsFormat};
 use serde_json::{Value, json};
 use socle::js;
@@ -20,7 +21,7 @@ fn git(dossier: &str, args: &[&str]) -> Option<String> {
     commande_git(dossier, args, 30)
 }
 fn commande_git(dossier: &str, args: &[&str], secondes: u64) -> Option<String> {
-    let mut p = Command::new("git").args(["--no-optional-locks", "-C", dossier]).args(args).env("GIT_OPTIONAL_LOCKS", "0").env("GIT_TERMINAL_PROMPT", "0").env("GIT_NO_LAZY_FETCH", "1").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).creation_flags(SANS_FENETRE).spawn().ok()?;
+    let mut p = Command::new("git").args(["--no-optional-locks", "-C", dossier]).args(args).env("GIT_OPTIONAL_LOCKS", "0").env("GIT_TERMINAL_PROMPT", "0").env("GIT_NO_LAZY_FETCH", "1").env("GCM_INTERACTIVE", "never").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).creation_flags(SANS_FENETRE).spawn().ok()?;
     let (sortie, (dire, rendu)) = (p.stdout.take()?, mpsc::channel());
     std::thread::spawn(move || { let mut b = vec![]; let r = sortie.take(SORTIE_MAX as u64 + 1).read_to_end(&mut b); let _ = dire.send(r.map(|_| b)); });
     match rendu.recv_timeout(Duration::from_secs(secondes)) {
@@ -61,7 +62,8 @@ pub fn retard(d: &str) -> Option<Value> {
     let courant = courant?;
     if courant["revision"] == cible { return None; }
     let manque = lire(&["rev-list", "--count", &format!("HEAD..{cible}")])?.trim().parse::<usize>().ok()?;
-    (manque > 0).then(|| json!({ "reference": reference, "manque": manque, "courant": courant, "copies": copies }))
+    let avancer = lire(&["rev-parse", "--symbolic-full-name", "@{upstream}"]).is_some_and(|u| u.trim() == nom) && lire(&["rev-list", "--count", &format!("{cible}..HEAD")]).is_some_and(|n| n.trim() == "0");
+    (manque > 0).then(|| json!({ "reference": reference, "manque": manque, "avancer": avancer, "courant": courant, "copies": copies }))
 }
 /// Un projet peut réunir plusieurs dépôts, rangés côte à côte dans son dossier. Une copie de travail (`.git` est un fichier) appartient à un dépôt déjà compté.
 pub fn depots_de(dossier: &str) -> Vec<String> {
@@ -74,16 +76,83 @@ pub struct Depot {
     pub nom: String,
     pub branche: String,
     pub commits: Option<i64>, // rien : pas de dépôt distant, ou Git ne répond pas
+    pub copies: Vec<(String, i64)>, // les copies de travail qui ont des commits à envoyer : branche, nombre
+    pub retard: i64,          // à récupérer, d'après la dernière réponse du dépôt distant
+    pub modifs: i64,          // fichiers modifiés ou nouveaux, pas encore commités
 }
 #[derive(Debug, Clone, PartialEq)]
 pub struct Projet {
     pub nom: String,
     pub dossier: String,
 }
-/// Les commits de la branche ouverte qu'aucun dépôt distant n'a : une branche jamais envoyée compte aussi.
+fn compter(d: &str, args: &[&str]) -> Option<i64> { git(d, &[&["rev-list", "--count"][..], args].concat()).and_then(|n| js::net(&n).parse().ok()) }
+/// Les commits qu'aucun dépôt distant n'a, sur la branche ouverte et dans les copies de travail : une branche jamais envoyée compte aussi, un commit partagé une seule fois.
 fn etat_de(d: &str) -> Depot {
-    let commits = git(d, &["remote"]).filter(|r| !js::net(r).is_empty()).and_then(|_| git(d, &["rev-list", "--count", "HEAD", "--not", "--remotes"])).and_then(|n| js::net(&n).parse().ok());
-    Depot { nom: js::nom_de(d).into(), branche: git(d, &["branch", "--show-current"]).map_or(String::new(), |b| js::net(&b).into()), commits }
+    let distant = git(d, &["remote"]).is_some_and(|r| !js::net(&r).is_empty());
+    let (mut commits, mut copies) = (None, vec![]);
+    if distant {
+        let liste = git(d, &["worktree", "list", "--porcelain", "-z"]).unwrap_or_default();
+        let mut tetes = vec!["HEAD"];
+        for bloc in liste.split("\0\0").skip(1) { // la première est le dépôt lui-même
+            let champ = |k: &str| bloc.split('\0').find_map(|l| l.strip_prefix(k));
+            let Some(tete) = champ("HEAD ").filter(|h| h.bytes().any(|c| c != b'0')) else { continue };
+            let Some(n) = compter(d, &[tete, "--not", "HEAD", "--remotes"]).filter(|n| *n > 0) else { continue };
+            tetes.push(tete);
+            copies.push((champ("branch refs/heads/").unwrap_or("copie sans branche").to_string(), n));
+        }
+        commits = compter(d, &[&tetes[..], &["--not", "--remotes"]].concat());
+    }
+    Depot {
+        nom: js::nom_de(d).into(),
+        branche: git(d, &["branch", "--show-current"]).map_or(String::new(), |b| js::net(&b).into()),
+        commits,
+        copies,
+        retard: if distant { compter(d, &["HEAD..@{upstream}"]).unwrap_or(0) } else { 0 },
+        modifs: if distant { git(d, &["status", "--porcelain", "--no-renames"]).map_or(0, |s| s.lines().count() as i64) } else { 0 },
+    }
+}
+
+/// Quand redemander à chaque projet, et si son dépôt distant s'est tu la dernière fois.
+static DEMANDES: Mutex<Vec<(String, i64, bool)>> = Mutex::new(vec![]);
+fn demandes() -> std::sync::MutexGuard<'static, Vec<(String, i64, bool)>> { DEMANDES.lock().unwrap_or_else(|e| e.into_inner()) }
+/// Demande aux dépôts distants ce qu'ils ont de nouveau, toutes les cinq minutes, un à la fois. Ni les fichiers ni les branches locales ne bougent, et aucun mot de passe n'est demandé. `relever_git` voit ensuite la différence.
+pub fn recuperer(projets: &[Projet], now: i64) {
+    static EN_COURS: Mutex<()> = Mutex::new(());
+    let _temoin = match EN_COURS.try_lock() { Ok(t) => t, Err(TryLockError::Poisoned(t)) => t.into_inner(), Err(TryLockError::WouldBlock) => return };
+    demandes().retain(|x| projets.iter().any(|p| p.dossier == x.0));
+    for p in projets {
+        if demandes().iter().any(|x| x.0 == p.dossier && now < x.1) { continue; }
+        let mut muet = false;
+        for d in depots_de(&p.dossier) {
+            if git(&d, &["remote"]).is_none_or(|r| js::net(&r).is_empty()) { continue; }
+            muet |= commande_git(&d, &["-c", "credential.interactive=false", "fetch", "--quiet", "--no-tags", "--no-recurse-submodules", "--no-auto-maintenance", "--no-write-fetch-head"], 120).is_none();
+        }
+        let mut l = demandes();
+        l.retain(|x| x.0 != p.dossier);
+        l.push((p.dossier.clone(), now + if muet { 15 } else { 5 } * MIN, muet));
+    }
+}
+/// Avance la branche ouverte de chaque dépôt en retard jusqu'à ce que le dépôt distant a déjà donné. Jamais de fusion ni d'écrasement : Git refuse si un fichier modifié ici change aussi là-bas. Pas de délai : l'interrompre laisserait des fichiers à moitié posés.
+pub fn avancer(dossier: &str) -> Result<(), String> {
+    static UN_SEUL: Mutex<()> = Mutex::new(());
+    let _garde = UN_SEUL.lock().unwrap_or_else(|e| e.into_inner());
+    for d in &depots_de(dossier) {
+        if compter(d, &["HEAD..@{upstream}"]).unwrap_or(0) == 0 { continue; }
+        let nom = js::nom_de(d);
+        if compter(d, &["@{upstream}..HEAD"]) != Some(0) { return Err(format!("{nom} a aussi des commits à envoyer : il faut fusionner. Demande-le à un agent.")); }
+        let fait = Command::new("git").args(["-C", d, "merge", "--ff-only", "--quiet", "@{upstream}"]).env("GIT_TERMINAL_PROMPT", "0").env("GCM_INTERACTIVE", "never").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).creation_flags(SANS_FENETRE).status();
+        if fait.is_ok_and(|s| s.success()) { continue; }
+        let noms = |args: &[&str]| -> Vec<String> { git(d, args).unwrap_or_default().split('\0').filter(|f| !f.is_empty()).map(String::from).collect() };
+        let arrivent = noms(&["diff", "--name-only", "--no-renames", "-z", "HEAD", "@{upstream}"]);
+        let mut genes = noms(&["diff", "--name-only", "--no-renames", "-z", "HEAD"]);
+        genes.extend(noms(&["ls-files", "--others", "--exclude-standard", "-z"]));
+        genes.retain(|f| arrivent.contains(f));
+        return Err(match genes.len() {
+            0 => format!("Git n'a pas pu mettre {nom} à jour. Un fichier est peut-être ouvert, ou un agent se sert de Git. Réessaie."),
+            n => format!("Rien n'a changé dans {nom} : {}{} ici sans commit, et la mise à jour y touche aussi. Fais commiter ce travail d'abord.", genes[0], if n > 1 { format!(" et {} autre{} sont modifiés", n - 1, if n > 2 { "s" } else { "" }) } else { " est modifié".into() }),
+        });
+    }
+    Ok(())
 }
 
 /// Ce qu'un commit, un envoi, une récupération ou un changement de branche modifie dans `.git`. Quelques dates de fichiers, sans lancer Git : assez léger pour chaque relevé.
@@ -102,7 +171,7 @@ fn empreinte(d: &str) -> u64 {
     h.finish()
 }
 
-struct Connu { nom: String, t: i64, pause: i64, vus: Vec<(String, u64)>, depots: Vec<Depot> }
+struct Connu { nom: String, dossier: String, t: i64, pause: i64, vus: Vec<(String, u64)>, depots: Vec<Depot> }
 static CONNUS: Mutex<Vec<Connu>> = Mutex::new(vec![]);
 fn connus() -> std::sync::MutexGuard<'static, Vec<Connu>> { CONNUS.lock().unwrap_or_else(|e| e.into_inner()) }
 /// Un projet dont un dépôt vient de changer est relu aussitôt. Les autres le sont de temps en temps, par sécurité, et un projet lent moins souvent. Un dépôt à la fois. Si un relevé est déjà en cours, rien ne se passe. À lancer dans un fil à part : Git peut prendre son temps. Rend vrai si un nombre ou une branche a changé.
@@ -124,18 +193,22 @@ pub fn relever_git(projets: &[Projet], now: i64) -> bool {
         let debut = Instant::now();
         let vus: Vec<_> = depots_de(&p.dossier).into_iter().map(|d| { let e = empreinte(&d); (d, e) }).collect(); // avant Git : un commit fait pendant la lecture sera vu au relevé suivant
         let depots = vus.iter().map(|(d, _)| etat_de(d)).collect();
-        let c = Connu { nom: p.nom.clone(), t: now, pause: MIN.max(20 * debut.elapsed().as_millis() as i64), vus, depots };
+        let c = Connu { nom: p.nom.clone(), dossier: p.dossier.clone(), t: now, pause: MIN.max(20 * debut.elapsed().as_millis() as i64), vus, depots };
         let mut l = connus();
         match l.iter_mut().find(|x| x.nom == p.nom) { Some(x) => { change |= x.depots != c.depots; *x = c } None => { change = true; l.push(c) } }
     }
     change
 }
-/// Seulement les projets, et leurs dépôts, qui ont des commits à envoyer : `[{ projet, commits, depots: [{ nom, branche, commits }] }]`.
+/// Seulement les projets, et leurs dépôts, qui ont quelque chose à envoyer, à récupérer ou à commiter : `[{ projet, commits, retard, modifs, muet, depots: [{ nom, branche, commits, copies, retard, modifs }] }]`.
 pub fn etats_git() -> Value {
+    let muets: Vec<String> = demandes().iter().filter(|x| x.2).map(|x| x.0.clone()).collect();
     connus().iter().filter_map(|c| {
-        let depots: Vec<_> = c.depots.iter().filter(|d| d.commits.is_some_and(|n| n != 0)).collect();
-        let total: i64 = depots.iter().filter_map(|d| d.commits).sum();
-        (total != 0).then(|| json!({ "projet": c.nom, "commits": total, "depots": depots.iter().map(|d| json!({ "nom": d.nom, "branche": d.branche, "commits": d.commits })).collect::<Vec<_>>() }))
+        let depots: Vec<_> = c.depots.iter().filter(|d| d.commits.unwrap_or(0) + d.retard + d.modifs > 0).collect();
+        let total = |f: fn(&Depot) -> i64| depots.iter().map(|d| f(d)).sum::<i64>();
+        (!depots.is_empty()).then(|| json!({
+            "projet": c.nom, "commits": total(|d| d.commits.unwrap_or(0)), "retard": total(|d| d.retard), "modifs": total(|d| d.modifs), "muet": muets.contains(&c.dossier),
+            "depots": depots.iter().map(|d| json!({ "nom": d.nom, "branche": d.branche, "commits": d.commits.unwrap_or(0), "copies": d.copies.iter().map(|(b, n)| json!({ "branche": b, "commits": n })).collect::<Vec<_>>(), "retard": d.retard, "modifs": d.modifs })).collect::<Vec<_>>()
+        }))
     }).collect()
 }
 
@@ -204,7 +277,7 @@ mod essais {
         assert_eq!(voir(T), json!([])); // sans dépôt distant ou sans Git : absent
         git(&d, &["init", "--bare", "distant.git"]);
         git(&un, &["remote", "add", "origin", &ici("distant.git")]);
-        assert_eq!(voir(T + 1), json!([{ "projet": "Demo", "commits": 1, "depots": [{ "nom": "un", "branche": "main", "commits": 1 }] }])); // jamais envoyée ; le dépôt sans distant n'est pas listé
+        assert_eq!(voir(T + 1), json!([{ "projet": "Demo", "commits": 1, "retard": 0, "modifs": 0, "muet": false, "depots": [{ "nom": "un", "branche": "main", "commits": 1, "copies": [], "retard": 0, "modifs": 0 }] }])); // jamais envoyée ; le dépôt sans distant n'est pas listé
         git(&un, &["push", "origin", "main"]);
         assert_eq!(voir(T + 2), json!([])); // tout est envoyé : absent, sans attendre
         git(&un, &["commit", "--allow-empty", "-m", "Ajoute encore"]);
@@ -221,10 +294,67 @@ mod essais {
         assert_eq!(calme, empreinte(&copie));
         git(&copie, &["commit", "--allow-empty", "-m", "Ajoute à côté"]);
         assert_ne!(calme, empreinte(&copie)); // une copie de travail ouverte comme projet
+        git(&un, &["push", "origin", "main"]);
+        let e = voir(T + 2 * MIN);
+        assert_eq!((&e[0]["commits"], &e[0]["depots"][0]["copies"]), (&json!(1), &json!([{ "branche": "cote", "commits": 1 }]))); // une copie de travail compte avec son dépôt
         let now = js::maintenant();
         let mut titres: Vec<_> = commits_de(&d, now - 60 * MIN, now + 60 * MIN).into_iter().map(|c| c.titre).collect();
         titres.sort();
         assert_eq!(titres, ["Ajoute deux", "Ajoute encore", "Ajoute enfin", "Ajoute un", "Ajoute à côté"]);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn un_retard_se_voit_sans_rien_demander_et_se_rattrape_sans_ecraser() {
+        let base = std::env::temp_dir().join(format!("git-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&base).unwrap();
+        let ici = |n: &str| base.join(n).to_string_lossy().into_owned();
+        let git = |ou: &str, args: &[&str]| {
+            let r = Command::new("git").args(["-C", ou, "-c", "commit.gpgsign=false", "-c", "user.name=Moi", "-c", "user.email=moi@exemple.test"]).args(args).output().unwrap();
+            assert!(r.status.success(), "{args:?} : {}", String::from_utf8_lossy(&r.stderr));
+        };
+        let ecrire = |ou: &str, f: &str, t: &str| std::fs::write(base.join(ou).join(f), t).unwrap();
+        let (d, autre, mien) = (base.to_string_lossy().into_owned(), ici("autre"), ici("mien"));
+        git(&d, &["init", "--bare", "-b", "main", "distant.git"]);
+        git(&d, &["clone", "-q", &ici("distant.git"), "autre"]);
+        git(&autre, &["checkout", "-B", "main"]);
+        ecrire("autre", "a.txt", "1");
+        ecrire("autre", "b.txt", "1");
+        git(&autre, &["add", "."]);
+        git(&autre, &["commit", "-m", "Un"]);
+        git(&autre, &["push", "-u", "origin", "main"]);
+        git(&d, &["clone", "-q", &ici("distant.git"), "mien"]);
+        ecrire("autre", "a.txt", "2");
+        git(&autre, &["commit", "-am", "Deux"]);
+        git(&autre, &["push"]);
+        let p = [Projet { nom: "Mien".into(), dossier: mien.clone() }];
+        let etat = || { let e = etat_de(&mien); (e.commits, e.retard, e.modifs) };
+        assert_eq!(etat(), (Some(0), 0, 0)); // rien n'a encore été demandé
+        recuperer(&p, T);
+        assert_eq!(etat(), (Some(0), 1, 0));
+        assert_eq!(std::fs::read_to_string(base.join("mien/a.txt")).unwrap(), "1"); // les fichiers n'ont pas bougé
+        assert_eq!(retard(&mien).unwrap()["avancer"], true);
+        ecrire("mien", "a.txt", "à moi");
+        assert_eq!(etat(), (Some(0), 1, 1));
+        assert!(avancer(&mien).unwrap_err().contains("a.txt est modifié ici"));
+        assert_eq!(std::fs::read_to_string(base.join("mien/a.txt")).unwrap(), "à moi");
+        git(&mien, &["checkout", "a.txt"]);
+        ecrire("mien", "b.txt", "à moi");
+        avancer(&mien).unwrap(); // un fichier modifié que la mise à jour ne touche pas ne gêne pas
+        assert_eq!(etat(), (Some(0), 0, 1));
+        assert_eq!(std::fs::read_to_string(base.join("mien/b.txt")).unwrap(), "à moi");
+        git(&autre, &["commit", "--allow-empty", "-m", "Trois"]);
+        git(&autre, &["push"]);
+        git(&mien, &["commit", "-am", "À moi"]);
+        recuperer(&p, T + MIN);
+        assert_eq!(etat(), (Some(1), 0, 0)); // pas plus d'une demande toutes les cinq minutes
+        recuperer(&p, T + 5 * MIN);
+        assert_eq!(etat(), (Some(1), 1, 0));
+        assert_eq!(retard(&mien).unwrap()["avancer"], false);
+        assert!(avancer(&mien).unwrap_err().contains("fusionner"));
+        git(&mien, &["remote", "set-url", "origin", &ici("absent.git")]);
+        recuperer(&p, T + 10 * MIN);
+        assert!(demandes().iter().any(|x| x.0 == mien && x.2)); // le dépôt distant se tait
         let _ = std::fs::remove_dir_all(&base);
     }
 }
