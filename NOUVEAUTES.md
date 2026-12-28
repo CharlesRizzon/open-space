@@ -2,6 +2,10 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
+## 1.4.5 · 28 décembre 2026
+
+- **Plus de choix grisés pour Claude.** Quand Claude te propose des choix, la fenêtre de l'agent montre seulement sa question. « Ouvrir » mène à sa conversation, où tu réponds. Les cartes de Codex ne changent pas : tu y réponds toujours d'ici.
+
 ## 1.4.4 · 28 décembre 2026
 
 - **Un clic sur un agent dit pourquoi il travaille.** Sa fenêtre montre ta première demande et ses étapes, rien de plus. Le fil de ses messages, de ses commandes et de ses fichiers est retiré : il se lit dans son app. Son dernier message s'affiche seulement s'il attend ta réponse, ou si tu lui réponds.
