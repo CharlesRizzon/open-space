@@ -6,7 +6,7 @@ const VISE = 450, SONNE = 700, CHUTE = 1000, PAR_TERRE = 6000, DISPARAIT = 600, 
 let jets = []; const dits = new Map(); // jets : { de, a, t, t0 }, t0 au départ du geste ; dits : ce qui est déjà lancé, de|a|t et de|a -> heure
 function lancer(de, a, t) {
   const now = heure(); for (const [k, v] of dits) if (now - v > 2 * PERIME) dits.delete(k);
-  if (CALME || SERIEUX || now - t > PERIME || dits.has(`${de}|${a}|${t}`) || jets.length > 11) return;
+  if (CALME || SERIEUX || JEU || now - t > PERIME || dits.has(`${de}|${a}|${t}`) || jets.length > 11) return;
   dits.set(`${de}|${a}|${t}`, now); dits.set(`${de}|${a}`, now); jets.push({ de, a, t, t0: null });
 }
 const discuter = paroles => { for (const p of paroles || []) { if (missions.get(p.a) > p.t - PERIME / 2) continue; lancer(p.de, p.a, p.t); } }; // sa mission vient de lui être lancée : pas deux fois

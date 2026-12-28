@@ -214,6 +214,7 @@ dependencies = [
  "sha1",
  "socle",
  "uuid",
+ "zstd",
 ]
 
 [[package]]

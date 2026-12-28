@@ -240,7 +240,7 @@ impl Moteur {
             "notif" | "panneau" => { let v = !self.s().v[geste].vrai(); self.s().v[geste] = v.into(); garder(self, true) }
             "absent" => { self.absent = true; true }
             "theme" | "mode" => {
-                let t = if geste == "mode" { if matches!(valeur.s(), "fun" | "serieux") { self.s().v["themes"][valeur.s()].texte() } else { return false } } else { valeur.s().to_string() };
+                let t = if geste == "mode" { if matches!(valeur.s(), "fun" | "serieux" | "jeu") { self.s().v["themes"][valeur.s()].texte() } else { return false } } else { valeur.s().to_string() };
                 if !THEMES.contains(&t.as_str()) { return false; }
                 let s = self.s();
                 (s.v["theme"], s.v["themes"][mode_de(&t)]) = (t.as_str().into(), t.as_str().into());
@@ -254,6 +254,7 @@ impl Moteur {
                 if *APP { dire(&format!("SON {v}")); } // l'app le fait écouter
                 garder(self, true)
             }
+            "jeu" => { if !valeur.is_object() { return false; } self.s().v["jeu"] = lire_jeu(valeur); garder(self, true) }
             "chat" => {
                 if !CHATS.contains(&valeur.s()) { return false; }
                 self.s().v["chat"] = valeur.s().into();

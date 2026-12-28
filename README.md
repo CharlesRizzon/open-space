@@ -39,9 +39,9 @@ Quand Open Space détecte une vérification bloquée chez Claude ou Codex, la t�
 
 Pour une nouvelle tâche de Claude ou de Codex, le moteur compare le dépôt du projet à la branche principale connue localement, sans rien télécharger. Si la branche du projet est en retard, « Nouvelle tâche » le dit, sans bloquer, et propose de la mettre à jour. Sinon, l'agent part de là, sauf si tu choisis une des copies Git imbriquées à la révision principale. Une copie qui a changé entre-temps est refusée, jamais remplacée par une autre. Leurs éventuelles modifications locales sont conservées. Pour une copie externe, ajoute son dossier comme projet. Une réponse dans un fil existant reste dans son dossier d’origine.
 
-« À traiter », la pastille et « Rien ne t'attend » tiennent compte des questions, des cartes à boutons, des accords, des pannes et des vérifications bloquées. Les autres tâches restent dans « Terminé » ou « En attente » jusqu'à ce que tu les traites ou que l'agent reprenne. Un message qui finit par une question compte, même sans boutons, chez tous les agents (`question_finale`, dans `moteur/socle/src/annonces.rs`). Une question posée plus haut, ou citée entre guillemets, ne compte pas.
+« À traiter », la pastille et « Rien ne t'attend » tiennent compte des questions, des cartes à boutons, des accords, des pannes et des vérifications bloquées. Les autres tâches restent dans « Terminé » ou « En attente » jusqu'à ce que tu les traites ou que l'agent reprenne. Un message qui finit par une question compte, même sans boutons, chez tous les agents (`question_finale`, dans `moteur/socle/src/annonces.rs`). Une phrase de ses deux derniers paragraphes qui te demande quelque chose compte aussi, même sans point d'interrogation (`demande`, au même endroit) : « J'attends ton retour avant d'aller plus loin », « Dis-moi quand c'est fait ». Une question posée plus haut, ou citée entre guillemets, ne compte pas. Un accord déjà donné, une aide facultative (« s'il manque, dis-le-moi ») et une demande qu'une autre conversation te fait elle-même non plus.
 
-« En attente » est entre les deux : l'agent s'est arrêté sans finir par une question, mais la fin de son message dit qu'il attend ton retour, une relecture ou une autre conversation (`ATTENTE`, dans `moteur/socle/src/annonces.rs`), ou qu'un autre agent ait fini sa tâche (`AUTRE`, au même endroit : « mieux vaut attendre que l'autre agent ait commité »). S'il attend une relecture ou ton essai (`RELECTURE`, au même endroit), même demandé par une question comme « Tu veux tester ? », il va en zone AFK, où sa bulle dit « À relire ». S'il attend autre chose, il reste à son poste avec un café. Il ne sonne pas et n'est pas compté dans « À traiter ». Le statut suit son dernier message : il change dès que l'agent reprend, et « Ouvrir » ne le retire pas.
+« En attente » est entre les deux : l'agent s'est arrêté et n'attend rien de toi, mais la fin de son message dit qu'il attend un travail, une relecture ou une autre conversation (`ATTENTE`, dans `moteur/socle/src/annonces.rs`), ou qu'un autre agent ait fini sa tâche (`AUTRE`, au même endroit : « mieux vaut attendre que l'autre agent ait commité »). Un conseil pour toi, comme « avant de fermer l'app, attends qu'ils aient fini », n'en est pas une : il a fini. S'il attend une relecture ou ton essai (`RELECTURE`, au même endroit), même demandé par une question comme « Tu veux tester ? », il va en zone AFK, où sa bulle dit « À relire ». S'il attend autre chose, il reste à son poste avec un café. Il ne sonne pas et n'est pas compté dans « À traiter ». Le statut suit son dernier message : il change dès que l'agent reprend, et « Ouvrir » ne le retire pas.
 
 Les cartes reconnues (`moteur/socle/src/cartes.rs`) :
 
@@ -60,7 +60,8 @@ Dans la pièce, chaque blocage a sa pose (`signaux.js`) : la main levée pour un
 
 Un agent qui attend la fin d'un travail n'a pas terminé : il reste à son bureau avec un café, compté « En cours », sans notification, et reprend tout seul à la fin (`moteur/socle/src/attente.rs`). Cela vaut pour une commande laissée en arrière-plan, une surveillance ou un réveil programmé par Claude, et pour une attente au premier plan, chez Claude comme chez Codex.
 
-- S'il te montre une carte en attendant, la carte passe avant.
+- S'il te montre une carte ou te demande quelque chose en attendant, cela passe avant : il est dans « À traiter ». De même quand ses sous-agents travaillent encore.
+- Un sous-agent de workflow a fini dès qu'il a rendu son résultat (`rendu`, dans `moteur/src/journaux.rs`).
 - Un serveur laissé allumé (`npm run dev`, une API sur un port) ne compte pas : il ne finit jamais. S'il est lancé par un script au nom neutre, l'agent paraît attendre, six heures au plus.
 
 ## Bilan de fin de tâche
@@ -109,7 +110,7 @@ Clique sur le personnage, sur son nom dans « Où on en est » ou sur « Voir la
 - La fenêtre flotte : déplace-la par son titre, agrandis-la par le coin en bas à droite. Le bureau reste utilisable derrière. Il n'y en a qu'une : un clic sur un autre personnage y montre la sienne. Elle garde sa place jusqu'à la fermeture de l'app.
 - **Quand l'agent quitte la pièce**, sa fenêtre se ferme (`suivreSortie`, dans `fil.js`), sauf si une réponse que tu écris n'est pas encore partie.
 - La demande est lue au début du journal, dans ses 8 premiers Mo ; le reste à la fin, seulement quand il a grandi (`moteur/src/fil.rs`). La page n'en montre que l'utile (`fil.js`).
-- Codex compresse ses conversations au bout d’une semaine environ (`.jsonl.zst`). Open Space les lit aussi, en mémoire, sans rien écrire : seulement leurs 8 premiers et 8 derniers Mo (`ouvrir`, dans `moteur/socle/src/journal.rs`). Les images qu’elles citent ne s’affichent pas. La recherche les lit en entier, une seule fois.
+- Codex compresse ses conversations au bout d’une semaine environ (`.jsonl.zst`). Open Space les lit aussi, en mémoire, sans rien écrire : seulement leurs 8 premiers et 8 derniers Mo (`ouvrir`, dans `moteur/socle/src/journal.rs`). La recherche et les images qu’elles citent (`avancer`, dans `moteur/fiche/src/medias.rs`) demandent de les lire en entier, une seule fois.
 
 ## Répondre sans ouvrir
 
@@ -362,9 +363,24 @@ La barre de titre de Windows est remplacée par celle de l'app : quatre blocs (�
 
 ## Thèmes
 
-Il y a deux modes. Le mode « Fun » a sept thèmes, qui changent le décor, les meubles, les tenues et les couleurs : « Geek » (salle d'arcade), « Office » (bureaux clairs), « Taverne », « Station » (en orbite), « Jardin japonais », « Île » et « Usine ». Le plan et les places des agents sont les mêmes. Mode « Sérieux » : la pièce et les personnages disparaissent. « Light » et « Dark » sont le même logiciel sobre, en clair ou en sombre, en trois panneaux : les listes à gauche, les conversations au milieu, le détail à droite. Ce qui t'attend est en cartes, en haut : le message, puis « Ouvrir » et « Répondre ». Le reste tient sur une ligne : l'état, le nom, le projet, l'activité, l'avancement (une case par étape), la charge du PC et la durée ; ses boutons viennent au survol. Une seule couleur d'interface, celle de la visière du logo : les autres disent l'état d'un agent ou son projet. Les titres et les chiffres sont en Bahnschrift, livrée avec Windows. Un clic ouvre le détail à droite : le message, les tests, les fichiers, les images et les conversations liées. Échap le ferme. Mêmes gestes, et rien n'est dessiné en arrière-plan. Chaque mode se souvient de son thème. Le choix est gardé dans `taches.json`, et la barre de titre de l'app suit. Pour essayer sans rien enregistrer : `?demo&theme=taverne`, ou un autre nom de `THEMES`.
+Il y a trois modes : « Fun », « Sérieux » et « Jeu », décrit plus bas. Le mode « Fun » a sept thèmes, qui changent le décor, les meubles, les tenues et les couleurs : « Geek » (salle d'arcade), « Office » (bureaux clairs), « Taverne », « Station » (en orbite), « Jardin japonais », « Île » et « Usine ». Le plan et les places des agents sont les mêmes. Dans Geek et Office, les agents travaillent sur PC. Dans les cinq autres, ils ont un visage et un métier : leur établi montre ce qu'ils font. Mode « Sérieux » : la pièce et les personnages disparaissent. « Light » et « Dark » sont le même logiciel sobre, en clair ou en sombre, en trois panneaux : les listes à gauche, les conversations au milieu, le détail à droite. Ce qui t'attend est en cartes, en haut : le message, puis « Ouvrir » et « Répondre ». Le reste tient sur une ligne : l'état, le nom, le projet, l'activité, l'avancement (une case par étape), la charge du PC et la durée ; ses boutons viennent au survol. Une seule couleur d'interface, celle de la visière du logo : les autres disent l'état d'un agent ou son projet. Les titres et les chiffres sont en Bahnschrift, livrée avec Windows. Un clic ouvre le détail à droite : le message, les tests, les fichiers, les images et les conversations liées. Échap le ferme. Mêmes gestes, et rien n'est dessiné en arrière-plan. Chaque mode se souvient de son thème. Le choix est gardé dans `taches.json`, et la barre de titre de l'app suit. Pour essayer sans rien enregistrer : `?demo&theme=taverne`, ou un autre nom de `THEMES`.
 
 Un thème Fun est un « habit » : une entrée de `HABITS`, avec ses dessins, ses couleurs et ses tenues. Ce qu'il ne définit pas vient de Geek (`dessin.js`). Taverne, Station, Jardin, Île et Usine partagent la charpente de `habits.js` (pièce, bureaux, canapé, lit, cuisine), et n'apportent que leurs matières et leurs détails. `animer`, appelé dans `decor`, ajoute au décor un élément qui bouge. Le début de `habits.js` dit ce qu'il faut toucher pour en ajouter un. Le jaune reste réservé aux agents qui t'attendent. Un nouveau meuble dans `dessin.js` doit avoir son équivalent dans chaque thème.
+
+Dans Taverne, Station, Jardin, Île et Usine, l'activité de l'agent choisit son établi. Pour du code : le bois à fendre, une coupole à monter, un bonsaï, un château de sable, un mécanisme. Pour une commande : la forge, un moteur de fusée, un tambour, des noix de coco, une presse. Lire, chercher sur Internet, réfléchir et diriger d'autres agents ont aussi le leur. Souvent, l'ouvrage grandit avec l'avancement. Le liseré au pied de l'établi est à la couleur du projet. `gens.js` dessine les visages et assemble l'établi (`etabli`) et les bras (`manie`) ; chaque thème donne ses dessins dans `POSTES` et, sauf Station, `GESTES`.
+
+## Mode Jeu
+
+Une seule carte pour l'instant : la Vallée. Tu y diriges un héros, avec ZQSD, les flèches ou un clic. E ou Espace parle à ce qui est devant toi, Échap ferme.
+
+- Chaque projet a sa terre et son château. Chaque agent au travail y affronte un monstre : ses cœurs sont les étapes qu'il lui reste, s'il tient une liste.
+- Une étape finie laisse une pierre. En passant dessus, tu la ramasses : le château grandit et tu montes de niveau.
+- Un « ! » marque un agent qui t'attend ou en panne. S'il est hors de l'écran, une flèche au bord montre où aller. Un travail fini devient un coffre à relire.
+- Au village, le panneau ouvre « Nouvelle tâche », et les agents en pause sont autour du feu.
+
+Marcher et parler ne lancent rien. Seuls les boutons de la carte de dialogue agissent sur un agent, avec les mêmes gestes que la liste de droite. Ouvrir un coffre marque le travail comme vu et donne trois pierres, une seule fois.
+
+Les pierres et les coffres ouverts sont gardés dans `taches.json` (clé `jeu`, geste `jeu`, `lire_jeu` dans `moteur/src/suivi.rs`). `jeu.js` dessine la carte ; `bureau.js` l'appelle à chaque relevé (`jouer`), à chaque image (`imageJeu`) et au changement de mode (`entrerJeu`). Pour l'essayer sans rien enregistrer : `?demo&theme=jeu`.
 
 ## Où est quoi
 
@@ -401,7 +417,9 @@ Les fichiers en `.rs` sont ceux du moteur, dans `moteur/`. Les autres sont ceux 
 - `papier.js`, `moteur/src/paroles.rs` : les boules de papier, et qui parle à qui.
 - `office.js` : les dessins du thème Office.
 - `habits.js`, `habits.css` : la charpente commune des cinq thèmes suivants, et leurs couleurs de page.
+- `gens.js` : les visages de ces cinq thèmes, et ce qui sert à dessiner leurs établis.
 - `taverne.js`, `station.js`, `jardin.js`, `ile.js`, `usine.js` : les dessins de chacun.
+- `jeu.js`, `jeu.css` : le mode Jeu.
 - `signaux.js` : les poses, les visages et les écrans de ceux qui t'attendent ou sont en panne, dans tous les thèmes.
 - `actions.js` : le clic et le double-clic sur un agent de la pièce.
 - `reglages.js`, `reglages.css` : la fenêtre des réglages.

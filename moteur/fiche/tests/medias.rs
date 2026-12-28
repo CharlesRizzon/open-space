@@ -103,3 +103,16 @@ fn plusieurs_demandes_a_la_fois_voient_la_meme_chose() {
     let l: Vec<Value> = std::thread::scope(|s| (0..8).map(|_| s.spawn(|| medias(&[Source { fichier: j.clone(), ..Default::default() }], &[]))).collect::<Vec<_>>().into_iter().map(|t| t.join().unwrap()).collect());
     assert!(l[0]["total"] == 1 && l.iter().all(|m| *m == l[0]));
 }
+#[test]
+fn un_journal_compresse_en_cours_de_route_garde_ses_images_et_la_suite() {
+    let b = Banc::neuf();
+    let vue = |n: &str, s: i64| format!("{}\n", json!({ "type": "event_msg", "timestamp": date(b.t + s * 1000), "payload": { "type": "item_completed", "item": { "type": "ImageView", "path": b.fichier(n, true) } } }));
+    let (avant, longue, apres) = (vue("a.png", 1), format!("{{\"x\":\"{}\"}}\n", "y".repeat(9 << 20)), vue("b.png", 2));
+    let f = b.d.poser("1.jsonl", &avant);
+    assert_eq!(noms(&f, true, &[]), ["a.png"]);
+    std::fs::write(format!("{f}.zst"), zstd::encode_all((avant + &longue + &apres).as_bytes(), 1).unwrap()).unwrap();
+    std::fs::remove_file(&f).unwrap();
+    for _ in 0..2 { assert_eq!(noms(&f, true, &[]), ["b.png", "a.png"]); }
+    std::fs::write(format!("{f}.zst"), zstd::encode_all(vue("c.png", 3).as_bytes(), 1).unwrap()).unwrap(); // plus court que ce qui était lu : repris du début
+    assert_eq!(noms(&f, true, &[]), ["c.png"]);
+}
