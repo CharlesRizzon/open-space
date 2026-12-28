@@ -438,17 +438,58 @@ function dessinerPerso(p, t) {
 }
 const POLICE = '"Segoe UI",system-ui,sans-serif';
 const taille = () => Math.max(11, Math.min(16, K * 24)) * DPR;
-function couper(s, w) { if (ctx.measureText(s).width <= w) return s; let a = 0, b = s.length; while (a < b) { const m = (a + b + 1) >> 1; ctx.measureText(s.slice(0, m) + '…').width <= w ? a = m : b = m - 1; } return s.slice(0, a).trimEnd() + '…'; }
+// Une ligne garde sa largeur et, si elle déborde, sa coupure. Limiter le nombre de textes conservés.
+const lignesBulles = new Map();
+function mesurerLigne(texte, graisse, t, max = Infinity) {
+  const cle = `${graisse}|${t}|${max}|${texte}`, connue = lignesBulles.get(cle);
+  if (connue) return connue;
+  ctx.font = `${graisse} ${t}px ${POLICE}`;
+  let largeur = ctx.measureText(texte).width;
+  if (largeur > max) {
+    let a = 0, b = texte.length;
+    while (a < b) {
+      const m = (a + b + 1) >> 1;
+      if (ctx.measureText(texte.slice(0, m) + '…').width <= max) a = m;
+      else b = m - 1;
+    }
+    texte = texte.slice(0, a).trimEnd() + '…';
+    largeur = ctx.measureText(texte).width;
+  }
+  const ligne = { texte, largeur };
+  if (lignesBulles.size >= 512) lignesBulles.clear();
+  lignesBulles.set(cle, ligne);
+  return ligne;
+}
 const dedans = (v, max = 1e9) => cam.z !== 1 || cam.x || cam.y ? v : Math.max(4, Math.min(max, v)); // vue d'ensemble : les étiquettes restent dans l'image ; caméra déplacée : elles suivent leur agent
 const droite = () => cv.width - marge() * DPR - 4; // le bord que le panneau laisse libre
 // Deux étiquettes ne se recouvrent pas : la plus importante garde sa place, les suivantes prennent la place libre la plus proche, plutôt vers le haut pour laisser voir les visages.
 // Celle d'un agent qui marche ne pousse personne. S'il n'y a pas de place tout près, l'étiquette reste où elle est.
-let posees = []; const ECARTS = []; for (let a = -5; a <= 5; a += .5) for (let b = -6; b <= 1.5; b += .5) ECARTS.push([a, b, Math.hypot(a, b > 0 ? b * 2.5 : b)]); ECARTS.sort((a, b) => a[2] - b[2]);
+const ECARTS = [];
+for (let a = -5; a <= 5; a += .5) for (let b = -6; b <= 1.5; b += .5) ECARTS.push([a, b, Math.hypot(a, b > 0 ? b * 2.5 : b)]);
+ECARTS.sort((a, b) => a[2] - b[2]);
+// Seules les étiquettes précédentes influencent la place de la suivante.
+// Au premier changement de géométrie, recalculer la suite dans l'ordre de priorité.
+const placesBulles = [], posees = [];
+let indicePlace = 0;
 function caser(p, blocs) { // blocs : les rectangles de l'étiquette, [gauche, haut, droite, bas]
-  if (bouge(p)) return [0, 0]; const t = taille(), e = 2 * DPR, G = Math.min(...blocs.map(b => b[0])), H = Math.min(...blocs.map(b => b[1])), D = Math.max(...blocs.map(b => b[2]));
-  const libre = (X, Y) => !posees.some(o => blocs.some(b => b[0] + X < o[2] + e && b[2] + X > o[0] - e && b[1] + Y < o[3] + e && b[3] + Y > o[1] - e));
-  const [a, b] = ECARTS.find(([a, b, d]) => (!d || G + a * t >= 4 && H + b * t >= 4 && D + a * t <= droite()) && libre(a * t, b * t)) || [0, 0], dx = Math.round(a * t), dy = Math.round(b * t);
-  for (const [g, h, d, f] of blocs) posees.push([g + dx, h + dy, d + dx, f + dy]); return [dx, dy];
+  if (bouge(p)) return [0, 0];
+  const t = taille(), e = 2 * DPR, bord = droite(), i = indicePlace++, place = placesBulles[i];
+  if (place && place.t === t && place.e === e && place.bord === bord && place.blocs.length === blocs.length &&
+      blocs.every((b, j) => b.every((v, k) => v === place.blocs[j][k]))) return place.decalage;
+  placesBulles.length = i;
+  posees.length = i ? placesBulles[i - 1].fin : 0;
+  const G = Math.min(...blocs.map(b => b[0])), H = Math.min(...blocs.map(b => b[1])), D = Math.max(...blocs.map(b => b[2]));
+  function libre(x, y) {
+    for (const o of posees) for (const b of blocs) {
+      if (b[0] + x < o[2] + e && b[2] + x > o[0] - e && b[1] + y < o[3] + e && b[3] + y > o[1] - e) return false;
+    }
+    return true;
+  }
+  const [a, b] = ECARTS.find(([a, b, d]) => (!d || G + a * t >= 4 && H + b * t >= 4 && D + a * t <= bord) && libre(a * t, b * t)) || [0, 0];
+  const dx = Math.round(a * t), dy = Math.round(b * t), decalage = [dx, dy];
+  for (const [g, h, d, f] of blocs) posees.push([g + dx, h + dy, d + dx, f + dy]);
+  placesBulles.push({ t, e, bord, blocs, decalage, fin: posees.length });
+  return decalage;
 }
 const ecranDe = (x, y) => [(x + CX) * K * DPR, (y + CY) * K * DPR];
 // Bulle : verre sombre, liseré du projet, nom puis action. L'icône de l'action est sur l'écran de l'agent. Le jaune plein est réservé à ceux qui attendent.
@@ -457,14 +498,30 @@ const VERRES = [{ fond: 'rgba(19,15,46,.94)', ombre: 'rgba(4,3,14,.7)', texte: '
 const bulles = new Map();
 // Claude, Codex ou Antigravity : une petite étiquette entre la bulle et la tête. Ses couleurs ne sont celles d'aucun projet.
 // Au-dessus de la bulle, ce qu'il fait travailler sur le PC : CPU en bleu, GPU en vert, remplis selon la part prise. Une flamme marque le plus gourmand de tous.
-const puces = d => { const c = d.conso; return !c ? [] : [['CPU', c.cpu, '#2f6fe0'], ['GPU', c.gpu, '#3f8f1c']].filter(p => p[1]).map(([nom, n, k]) => ({ texte: `${nom} ${n} %`, n, k, feu: !!c.premier && n === Math.max(c.cpu || 0, c.gpu || 0) })); }, cleConso = d => [...puces(d), ...pucesLogiciels(d)].map(p => p.texte + p.feu).join();
+const puces = d => { const c = d.conso; return !c ? [] : [['CPU', c.cpu, '#2f6fe0'], ['GPU', c.gpu, '#3f8f1c']].filter(p => p[1]).map(([nom, n, k]) => ({ texte: `${nom} ${n} %`, n, k, feu: !!c.premier && n === Math.max(c.cpu || 0, c.gpu || 0) })); };
 // Encore au-dessus, les gros logiciels qu'il fait tourner : « Unreal : build ». Deux au plus, le dernier lancé d'abord.
 const pucesLogiciels = d => { const l = d.logiciels || []; return l.slice(0, 2).map((x, i) => ({ texte: x.nom + (x.quoi ? ` : ${x.quoi.toLowerCase()}` : '') + (i && l.length > 2 ? ` +${l.length - 2}` : ''), k: '#a78bfa', point: true })); };
 // w : l'étiquette ; rangs : les lignes de pastilles, de bas en haut ; wl : la plus large ; haut : la place prise sous la bulle ; dessus : celle prise au-dessus ; coin : ce que les pastilles laissent au signe « nouvelle conversation »
+// Chaque relevé fournit un nouvel objet par agent. Entre deux relevés, seule la taille peut changer.
+const mesuresIA = new WeakMap();
 function mesurerIA(d, t) {
+  const connue = mesuresIA.get(d);
+  if (connue?.t === t) return connue;
   ctx.font = `700 ${t * .82}px ${POLICE}`; const w = Math.ceil(ctx.measureText(nomIA(d.equipe)).width + t), h = Math.round(t * 1.25), jeu = Math.round(t * .22), ecart = Math.round(t * .25);
-  const rangs = [puces(d), pucesLogiciels(d)].filter(l => l.length).map(l => l.map(p => ({ ...p, w: Math.ceil(ctx.measureText(p.texte).width + t * (p.feu ? 1.95 : p.point ? 1.6 : 1)) }))).map(l => ({ l, wl: l.reduce((s, p) => s + p.w + ecart, -ecart) }));
-  return { w, rangs, wl: Math.max(0, ...rangs.map(r => r.wl)), ecart, h, jeu, haut: h + Math.round(t * .4), dessus: rangs.length * (h + jeu), coin: rangs.length && d.contexte?.niveau ? Math.round(t) : 0 };
+  const rangs = [], textes = [];
+  for (const l of [puces(d), pucesLogiciels(d)]) {
+    if (!l.length) continue;
+    let wl = -ecart;
+    for (const p of l) {
+      textes.push(p.texte + p.feu);
+      p.w = Math.ceil(ctx.measureText(p.texte).width + t * (p.feu ? 1.95 : p.point ? 1.6 : 1));
+      wl += p.w + ecart;
+    }
+    rangs.push({ l, wl });
+  }
+  const ia = { t, cle: textes.join(), w, rangs, wl: Math.max(0, ...rangs.map(r => r.wl)), ecart, h, jeu, haut: h + Math.round(t * .4), dessus: rangs.length * (h + jeu), coin: rangs.length && d.contexte?.niveau ? Math.round(t) : 0 };
+  mesuresIA.set(d, ia);
+  return ia;
 }
 function etiquetteIA(c, d, m, x, y, t) { // x : son milieu ; y : le bas de la bulle
   const fond = { claude: '#c2542f', antigravity: '#1a5fd0' }[d.equipe]; y += m.jeu; c.save(); c.shadowColor = verre().ombre; c.shadowBlur = t * .5; c.shadowOffsetY = t * .12; c.fillStyle = fond || (CLAIR ? '#1b1d22' : '#ffffff'); c.beginPath(); c.roundRect(x - m.w / 2, y, m.w, m.h, m.h / 2); c.fill(); c.restore();
@@ -491,11 +548,11 @@ function bulle(p, x, y, vise, saut = 0) {
   const nom = vise ? d.nom : nomCourt(d), sous = d.etat === 'pause' ? `${attentes.has(p.id) ? 'À relire' : absent()} ${duree(heure() - d.depuis)}` : (patience(d, heure()) ? `${duree(heure() - d.depuis).replace('depuis ', '')} · ` : '') + d.action + (vise && d.conso?.quoi ? ` · ${d.conso.quoi}` : ''), long = d.contexte?.niveau || 0;
   const mini = !vise && !att && K < .45; // beaucoup de monde : le nom suffit, l'écran montre l'action
   const cote = t * (mini ? .6 : .8), corps = t * (mini ? 2 : 2.9), max = (vise ? 440 : mini ? 340 * K : Math.max(K < .3 ? 120 : 150, 300 * K)) * DPR - cote * 2;
-  ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; const police = (g, n) => ctx.font = `${g} ${n}px ${POLICE}`;
-  const ia = mesurerIA(d, t); police(600, t); const a = couper(nom, max), la = ctx.measureText(a).width; police(att ? 600 : 400, petit); const b = mini ? '' : couper(sous, max), lb = ctx.measureText(b).width;
+  const ia = mesurerIA(d, t), { texte: a, largeur: la } = mesurerLigne(nom, 600, t, max);
+  const { texte: b, largeur: lb } = mesurerLigne(mini ? '' : sous, att ? 600 : 400, petit, max);
   const av = d.avancement, w = Math.ceil(Math.max(la, lb, av ? t * 5 : 0) + cote * 2), h = Math.round(corps + (av ? t * (mini ? .8 : 1.1) : 0)), r = t * (mini ? .6 : .75);
   let px = Math.round(dedans(sx - w / 2, droite() - w)), py = Math.round(dedans(sy - h - ia.haut - ia.dessus)) + ia.dessus; const large = deborde(ia, w); if (!vise) { const [a, b] = caser(p, blocsDe(ia, px, py, w, h)); px += a; py += b + Math.round(saut * K * DPR); } const qx = Math.round(ia.w > w ? px + w / 2 : Math.max(px + ia.w / 2, Math.min(px + w - ia.w / 2, sx)));
-  const m = Math.ceil(t * 2) + large, cle = [nom, d.equipe, cleConso(d), sous, k, vise, w, h, qx - px, t, long, av ? av.fait + '/' + av.total : ''].join('|'); let im = bulles.get(cle); // dessinée une fois, puis reposée : les ombres coûtent cher
+  const m = Math.ceil(t * 2) + large, cle = [nom, d.equipe, ia.cle, sous, k, vise, w, h, qx - px, t, long, av ? av.fait + '/' + av.total : ''].join('|'); let im = bulles.get(cle); // dessinée une fois, puis reposée : les ombres coûtent cher
   if (!im) { im = document.createElement('canvas'); im.width = w + m * 2; im.height = h + ia.haut + ia.dessus + m * 2; const c = im.getContext('2d'), ecrit = (g, n) => c.font = `${g} ${n}px ${POLICE}`; c.translate(m - px, m + ia.dessus - py); c.textAlign = 'left'; c.textBaseline = 'middle'; peindre(c, ecrit); etiquetteIA(c, d, ia, qx, py + h, t); pucesConso(c, ia, px, py, w, t); if (bulles.size > 150) bulles.clear(); bulles.set(cle, im); }
   poserImage(im, cle, px - m, py - ia.dessus - m);
   function peindre(c, ecrit) {
@@ -520,7 +577,7 @@ function progres(c, av, X, D, Y, n, att) {
 }
 // Petite fenêtre : la barre et l'étiquette, sans la bulle.
 function barre(p, x, y) {
-  const av = p.d.avancement, t = Math.round(taille()), k = lisere(teinte(p.d.projet)), n = t * .85, w = Math.round(t * 5.6), h = Math.round(t * 1.3), [sx, sy] = ecranDe(x, y), long = p.d.contexte?.niveau || 0, ia = mesurerIA(p.d, t), large = deborde(ia, w), m = Math.ceil(t * .8) + large, cle = ['barre', p.d.equipe, cleConso(p.d), av.pct, k, t, long].join('|'); let im = bulles.get(cle);
+  const av = p.d.avancement, t = Math.round(taille()), k = lisere(teinte(p.d.projet)), n = t * .85, w = Math.round(t * 5.6), h = Math.round(t * 1.3), [sx, sy] = ecranDe(x, y), long = p.d.contexte?.niveau || 0, ia = mesurerIA(p.d, t), large = deborde(ia, w), m = Math.ceil(t * .8) + large, cle = ['barre', p.d.equipe, ia.cle, av.pct, k, t, long].join('|'); let im = bulles.get(cle);
   if (!im) {
     im = document.createElement('canvas'); im.width = w + m * 2; im.height = h + ia.haut + ia.dessus + m * 2; const c = im.getContext('2d'); c.translate(m, m + ia.dessus); etiquetteIA(c, p.d, ia, w / 2, h, t); pucesConso(c, ia, 0, 0, w, t);
     c.save(); c.shadowColor = verre().ombre; c.shadowBlur = t * .7; c.fillStyle = verre().fond; c.beginPath(); c.roundRect(0, 0, w, h, h / 2); c.fill(); c.restore(); c.strokeStyle = k; c.lineWidth = 1.25 * DPR; c.stroke();
@@ -530,14 +587,14 @@ function barre(p, x, y) {
 }
 // Petite fenêtre, sans étapes à montrer : l'étiquette, avec ses pastilles s'il y en a.
 function pastille(p, x, y) {
-  const long = p.d.contexte?.niveau || 0, t = Math.round(taille()), ia = mesurerIA(p.d, t), large = deborde(ia, ia.w), m = Math.ceil(t * .8) + large, cle = ['pastille', p.d.equipe, cleConso(p.d), long, t].join('|'), [sx, sy] = ecranDe(x, y); let im = bulles.get(cle);
+  const long = p.d.contexte?.niveau || 0, t = Math.round(taille()), ia = mesurerIA(p.d, t), large = deborde(ia, ia.w), m = Math.ceil(t * .8) + large, cle = ['pastille', p.d.equipe, ia.cle, long, t].join('|'), [sx, sy] = ecranDe(x, y); let im = bulles.get(cle);
   if (!im) { im = document.createElement('canvas'); im.width = ia.w + m * 2; im.height = ia.haut + ia.dessus + m * 2; const c = im.getContext('2d'); c.translate(m, m + ia.dessus); etiquetteIA(c, p.d, ia, ia.w / 2, 0, t); pucesConso(c, ia, 0, ia.jeu, ia.w, t); if (long) aChanger(c, t * .1, ia.jeu + t * .05, t * .65, CHARGES[long]); if (bulles.size > 150) bulles.clear(); bulles.set(cle, im); }
   const X = Math.round(dedans(sx - ia.w / 2, droite() - ia.w)), Y = Math.round(dedans(sy - ia.haut - ia.dessus)), [a, b] = caser(p, blocsDe(ia, X, Y + ia.dessus, ia.w, 0)); poserImage(im, cle, X + a - m, Y + b - m);
 }
 // Au-dessus de chaque AFK : « C'est fait », « À relire » s'il attend une relecture, sinon son temps d'absence, et « Zzz » dont la lettre n se soulève.
 function afk(p, x, y, n) {
   const t = Math.round(taille()), k = lisere(teinte(p.d.projet)), att = attentes.has(p.id), fini = att || finis.has(p.id), min = Math.max(0, Math.floor((heure() - p.d.depuis) / 60000)), texte = att ? 'À relire' : fini ? "C'est fait" : min < 1 ? '< 1 min' : min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')}`, [sx, sy] = ecranDe(x, y), lire = aTraiter.has(p.id), pt = att ? t * 1.1 : lire || fini ? t * .8 : 0; if (fini) n = 0;
-  ctx.font = `600 ${t}px ${POLICE}`; const w = Math.ceil(ctx.measureText(texte).width + t * 1.1 + pt), h = Math.round(t * 1.6), haut = Math.round(t * 2.7), long = p.d.contexte?.niveau || 0, ia = mesurerIA(p.d, t), bas = haut + ia.dessus, large = deborde(ia, w), m = Math.ceil(t * .8) + large, cle = ['afk', p.d.equipe, cleConso(p.d), texte, n, k, t, lire, fini, long].join('|'); let im = bulles.get(cle);
+  const w = Math.ceil(mesurerLigne(texte, 600, t).largeur + t * 1.1 + pt), h = Math.round(t * 1.6), haut = Math.round(t * 2.7), long = p.d.contexte?.niveau || 0, ia = mesurerIA(p.d, t), bas = haut + ia.dessus, large = deborde(ia, w), m = Math.ceil(t * .8) + large, cle = ['afk', p.d.equipe, ia.cle, texte, n, k, t, lire, fini, long].join('|'); let im = bulles.get(cle);
   if (!im) {
     im = document.createElement('canvas'); im.width = w + t * 2 + m * 2; im.height = h + bas + ia.haut + m * 2; const c = im.getContext('2d'); c.translate(m + t, m); etiquetteIA(c, p.d, ia, w / 2, bas + h, t); pucesConso(c, ia, 0, bas, w, t); c.textBaseline = 'middle'; c.lineJoin = 'round';
     c.save(); c.shadowColor = verre().ombre; c.shadowBlur = t * .7; c.fillStyle = verre().fond; c.beginPath(); c.roundRect(0, bas, w, h, h / 2); c.fill(); c.restore(); c.strokeStyle = k; c.lineWidth = 1.5 * DPR; c.stroke();
@@ -552,7 +609,8 @@ function afk(p, x, y, n) {
 }
 // Au-dessus du gardien : son écusson et le nom de l'agent contrôlé. Près d'un poste, l'étiquette part vers l'extérieur pour laisser voir l'agent.
 function etiquette(p, x, y) {
-  const t = Math.round(taille() * .92), poste_ = !bouge(p) && p.but?.garde, texte = K < .3 || !p.d.chef ? '' : p.d.action, [sx, sy] = ecranDe(x, y); ctx.font = `600 ${t}px ${POLICE}`; const nom = texte && couper(texte, 210 * DPR), h = Math.round(t * 1.7), w = Math.ceil(h + (nom ? ctx.measureText(nom).width + t * .5 : 0)), m = Math.ceil(t * .8), cle = ['garde', nom, t].join('|'); let im = bulles.get(cle);
+  const t = Math.round(taille() * .92), poste_ = !bouge(p) && p.but?.garde, texte = K < .3 || !p.d.chef ? '' : p.d.action, [sx, sy] = ecranDe(x, y);
+  const { texte: nom, largeur } = mesurerLigne(texte, 600, t, 210 * DPR), h = Math.round(t * 1.7), w = Math.ceil(h + (nom ? largeur + t * .5 : 0)), m = Math.ceil(t * .8), cle = ['garde', nom, t].join('|'); let im = bulles.get(cle);
   if (!im) {
     im = document.createElement('canvas'); im.width = w + m * 2; im.height = h + m * 2; const c = im.getContext('2d'); c.translate(m, m);
     c.save(); c.shadowColor = 'rgba(4,3,14,.7)'; c.shadowBlur = t * .7; c.fillStyle = '#26305f'; c.beginPath(); c.roundRect(0, 0, w, h, h / 2); c.fill(); c.restore(); c.strokeStyle = ACIER; c.lineWidth = 1.5 * DPR; c.stroke();
@@ -616,7 +674,8 @@ function textes(t) {
   if (vigile && !vigile.part) liste.push(vigile);
   for (const p of liste) { const c = p.d.chef || p.d.parent, fort = !!c && (vise === p.id || vise === c); if (!c || p === vigile || !fort && !p.d.parent) continue; const q = persos.get(c); if (!q || q.part) continue; // une sous-conversation reste reliée à la sienne, en discret
     const a = sommet(p), b = sommet(q), [x, y] = ecranDe(a[0], a[1] + 90), [u, v] = ecranDe(b[0], b[1] + 90); const w = Math.min(y, v) - 60 * DPR, e = 4 * DPR, L = Math.floor(Math.min(x, u) - e), T = Math.floor(w - e); ajouter(['lien', x, y, u, v, fort].map(n => +n ? Math.round(n) : n).join(), L, T, Math.ceil(Math.max(x, u) + e) - L, Math.ceil(Math.max(y, v) + e) - T, () => { ctx.globalAlpha = fort ? 1 : .5; ctx.strokeStyle = fort ? verre().lien : teinte(p.d.projet); ctx.lineWidth = 2.5 * DPR; ctx.lineCap = 'round'; ctx.setLineDash([2 * DPR, 7 * DPR]); ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo((x + u) / 2, w, u, v); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1; }); }
-  const rang = p => p === vigile ? 3 : p.d.etat === 'attend' ? 0 : aTraiter.has(p.id) ? 1 : p.d.conso || p.d.logiciels ? 1.5 : 2, debut = liste_.length; posees = [];
+  const rang = p => p === vigile ? 3 : p.d.etat === 'attend' ? 0 : aTraiter.has(p.id) ? 1 : p.d.conso || p.d.logiciels ? 1.5 : 2, debut = liste_.length;
+  indicePlace = 0;
   for (const p of [...liste].sort((a, b) => rang(a) - rang(b))) {
     const [x, y] = sommet(p); voile = p.id === vise ? 0 : p.d.etat === 'pause' ? 1 : presence(p); // celui que tu vises garde sa place, pour que les autres ne bougent pas
     if (p === vigile) { if (Math.abs(p.y - COULOIR) < .05) voile *= Math.max(0, Math.min(1, (p.x - .1) / .7)); etiquette(p, x, y); continue; }
