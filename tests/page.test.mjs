@@ -69,3 +69,14 @@ test("Entrée n'ouvre jamais un résultat de la recherche d'avant", async () => 
   saisie.value = 'son'; const envoi = form.lancer('submit'); await pause(); assert.deepEqual(ouverts, ['menu'], 'il attend les bons résultats'); attentes.shift()(); await envoi; assert.deepEqual(ouverts, ['menu', 'son']);
   saisie.value = 'chat'; const autre = form.lancer('submit'); await pause(); saisie.value = 'chaton'; attentes.shift()(); await autre; assert.deepEqual(ouverts, ['menu', 'son'], 'la question a changé entre-temps');
 });
+
+test('le fil garde ta demande, son dernier message et ce qu\'il fait, et replie le reste', () => {
+  const { echangesFil, trierEchange, bilanTravail } = vm.runInNewContext(`const passe = ms => ms / 60000 + ' min';${source('fil.js').match(/^function echangesFil[\s\S]*?(?=^function poserFil)/m)[0]};({ echangesFil, trierEchange, bilanTravail })`), min = 60000, noms = l => [...l].map(e => e.texte);
+  const moi = (t, texte) => ({ k: 'moi', t: t * min, texte }), dit = (t, texte) => ({ k: 'dit', t: t * min, texte }), fait = (t, genre, texte, etat = '', x) => ({ k: 'fait', t: t * min, genre, texte, etat, ...x });
+  const l = echangesFil([moi(1, 'Avant'), dit(2, 'Oui.'), moi(3, 'Corrige'), dit(4, 'Je regarde.'), fait(5, 'code', 'Écrit a.js, b.js'), fait(6, 'code', 'Écrit a.js'), moi(7, 'Et la doc'), fait(8, 'terminal', 'npm test', 'rate', { refus: 'Accès refusé' }), dit(9, 'Presque.'), fait(10, 'terminal', 'npm run lint', 'cours')]);
+  assert.deepEqual([...l].map(x => noms(x.moi)), [['Avant'], ['Corrige', 'Et la doc']], 'un message écrit pendant le travail complète la demande');
+  const x = l[1], t = trierEchange(x, true, ''); assert.deepEqual([t.dernier.texte, noms(t.gestes), noms(t.travail)], ['Presque.', ['npm run lint'], ['Je regarde.', 'Écrit a.js, b.js', 'Écrit a.js', 'npm test']]);
+  assert.deepEqual([trierEchange(x, true, 'Je').dernier, noms(trierEchange(x, false, '').gestes)], [null, []], 'ce qu\'il écrit remplace son dernier message ; arrêté, il ne fait plus rien');
+  assert.deepEqual({ ...bilanTravail(x, 13 * min) }, { texte: '10 min · 2 fichiers modifiés · 2 commandes', refus: '1 refus' }); assert.equal(bilanTravail(l[0]).texte, '1 min'); assert.equal(bilanTravail(x, 0, true).texte, 'plus de 7 min · 2 fichiers modifiés · 2 commandes');
+  assert.deepEqual([...echangesFil([moi(1, 'Va'), fait(2, 'pause', 'Arrêté'), moi(3, 'Reprends')])].length, 2, 'après un arrêt, une nouvelle demande');
+});
