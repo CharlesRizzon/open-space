@@ -15,6 +15,7 @@ use std::path::Path;
 
 pub const COUPE: &str = "S'est arrêté avant d'avoir fini.";
 const MUET: &str = "Aucun signe depuis 30 minutes : il est peut-être bloqué.";
+const AUTORISATION: &str = "Attend ton autorisation dans l'app Codex";
 const BOITE: i64 = 12_000; // les boutons de l'app Claude arrivent trois à quatre secondes après la réponse ; au-delà, il n'y en aura pas
 const RONDE: i64 = 3 * MIN; // le gardien reste un moment après son dernier contrôle
 const ALERTE: i64 = MIN / 2;
@@ -146,7 +147,7 @@ impl Moteur {
             l.and_then(|l| l.collect::<Result<Vec<_>, _>>()).map_err(|e| e.to_string())
         })();
         if r.is_err() { self.base = None; }
-        let mut agents = vec![];
+        let (mut agents, mut accords) = (vec![], None);
         for [id, journal, source, sorte, chemin, surnom, nom, titre, cwd, modele, auteur] in r? {
             let src: Value = serde_json::from_str(&source).unwrap_or_default(); // "vscode", "cli"…
             let sous = src["subagent"].vrai();
@@ -154,13 +155,15 @@ impl Moteur {
             if let Some(q) = fin.quota.as_ref().filter(|q| q["t"].n() <= now + MIN) && q["t"].n() > self.suivi(now).v["quota"]["t"].n() { self.suivi(now).v["quota"] = q.clone(); }
             let cle = format!("codex:{id}");
             if fin.ctx == 0 && self.importe(&cle) { continue; }
-            let actif = fin.en_tour && self.silence(fin.ts, now) < SILENCE_MAX;
+            // L'app attend ton autorisation : la conversation se tait, sans être en panne. Un outil rendu depuis veut dire que tu as répondu.
+            let accord = if fin.en_tour { accords.get_or_insert_with(|| self.demandes.ouvertes(&LOCAL)).get(&id).copied().filter(|t| *t >= fin.debut && *t > fin.outil) } else { None };
+            let actif = fin.en_tour && (accord.is_some() || self.silence(fin.ts, now) < SILENCE_MAX);
             if sorte == "guardian_review" || src["subagent"]["other"] == "guardian" {
                 if actif || now - fin.ts < RONDE { let qui = self.surveille_par(&id, &journal); self.gardes.push(Garde { qui, verifie: actif, refus: false, t: fin.ts }); }
                 continue;
             }
             if !actif && sous { continue; } // un sous-agent qui a fini rentre chez lui
-            let etat = if !actif { "pause" } else if fin.question().is_some() { "attend" } else { "travail" };
+            let etat = if !actif { "pause" } else if accord.is_some() || fin.question().is_some() { "attend" } else { "travail" };
             let plan = repondre::plan(&cle).map_or_else(|| fin.plan.avancement(), |l| plan_codex(&l).avancement()); // lancé d'ici, il l'annonce ; sinon, son journal
             let role = chemin.rsplit('/').next().unwrap_or("").replace('_', " ");
             let titre = motif!(r"<([\w-]+)>[\s\S]*?(<\/\1>|$)").remplace(if nom.is_empty() { &titre } else { &nom }, |_| String::new());
@@ -168,10 +171,11 @@ impl Moteur {
                 equipe: "codex".into(), etat,
                 nom: if !surnom.is_empty() { surnom + &if role.is_empty() { role } else { format!(" · {role}") } } else { court(if titre.is_empty() { "Session Codex" } else { &titre }, 70) },
                 genre: if etat == "travail" { fin.action.0 } else { etat },
-                action: match etat { "pause" => "En pause".into(), "attend" => fin.question().unwrap_or("").into(), _ => fin.action.1.clone() },
+                action: match etat { "pause" => "En pause".into(), "attend" if accord.is_some() => AUTORISATION.into(), "attend" => fin.question().unwrap_or("").into(), _ => fin.action.1.clone() },
+                demande: accord.map(|_| "accord"),
                 projet: projet(&cwd), modele, origine: if sous { "Sous-agent".into() } else if auteur.is_empty() { "Codex".into() } else { auteur },
-                depuis: match etat { "pause" if fin.fin != 0 => fin.fin, "attend" => fin.carte().map_or(fin.ts, |c| c.t), "pause" => fin.ts, _ => 0 },
-                dit: fin.dit.clone().map(|d| crate::journaux::Dit { t: if fin.fin != 0 { fin.fin } else { d.t }, ..d }), carte: fin.carte().map(|c| c.texte.clone()), lien: if sous { String::new() } else { format!("codex://threads/{id}") }, dossier: net(&cwd),
+                depuis: match etat { "pause" if fin.fin != 0 => fin.fin, "attend" => accord.unwrap_or_else(|| fin.carte().map_or(fin.ts, |c| c.t)), "pause" => fin.ts, _ => 0 },
+                dit: fin.dit.clone().map(|d| crate::journaux::Dit { t: if fin.fin != 0 { fin.fin } else { d.t }, ..d }), carte: fin.carte().filter(|_| accord.is_none()).map(|c| c.texte.clone()), lien: if sous { String::new() } else { format!("codex://threads/{id}") }, dossier: net(&cwd),
                 coupe: if actif { None } else if fin.en_tour { Some(Coupe { t: fin.ts, texte: MUET.into(), muet: true }) } else if fin.arret != 0 { Some(Coupe { t: fin.arret, texte: COUPE.into(), muet: false }) } else { None },
                 contexte: Some(if sous { Value::Null } else { let n = self.compter(&journal, r#""type":"compacted""#); contexte(fin.ctx, fin.limite, n) }), debut: fin.debut,
                 avancement: Some(if actif && !sous { plan.clone() } else { Value::Null }), plan,

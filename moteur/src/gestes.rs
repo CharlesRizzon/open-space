@@ -146,7 +146,9 @@ impl Moteur {
         if self.s().depart(id).is_some_and(|l| matches!(tenir(l).etat.as_str(), "cours" | "file")) { return None; }
         let n = id.split_once(':').map_or(id, |x| x.1);
         let p = depart::programmes(&CLAUDE, &CODEX);
-        let etat = agents.unwrap_or(&self.dernier.agents).iter().find(|a| a.id == id).map(|a| a.etat);
+        let agent = agents.unwrap_or(&self.dernier.agents).iter().find(|a| a.id == id);
+        let etat = agent.map(|a| a.etat);
+        if equipe == "codex" && agent.is_some_and(|a| a.demande == Some("accord")) { return None; } // une autorisation se donne d'un clic, dans son app
         match equipe {
             "codex" if !p.codex.is_empty() && etat != Some("attend") => return Some(if etat == Some("travail") { "apres" } else { "direct" }), // sa question attend dans son app : une réponse mise dans la file ne partirait qu'après
             "claude" if !p.claude.is_empty() && self.journal_claude(n).is_some() => {

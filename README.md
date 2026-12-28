@@ -48,7 +48,7 @@ Pour les nouveaux départs de Claude et Codex, le moteur compare le dépôt du p
 Les cartes reconnues (`moteur/socle/src/cartes.rs`) :
 
 - **Claude** : les questions à choix, un plan à valider, et la boîte à boutons sous une réponse. L'app dessine cette boîte trois à quatre secondes après la réponse et la garde dans son fichier de session (`answerBox`, lu par `moteur/src/boites.rs`) : après une réponse qui finit par une question, Open Space l'attend donc 12 secondes avant de dire « Terminé ». Une boîte qui propose seulement d'archiver ne compte pas.
-- **Codex** : ses questions à choix, même quand il continue à travailler en attendant ta réponse.
+- **Codex** : ses questions à choix, même quand il continue à travailler en attendant ta réponse. Et les autorisations que son app te demande, par exemple pour contrôler une fenêtre : la conversation n'en dit rien et se tait, alors Open Space les lit dans le journal de l'app (`moteur/src/demandes.rs`). Elles se donnent là-bas, avec « Ouvrir ».
 
 Un agent traité (« Fait », « Retirer », ou « Ouvrir » s'il a terminé) quitte le bureau tout de suite, sauf si ses sous-conversations travaillent encore ou si un relais est commencé. « Annuler » le fait revenir.
 

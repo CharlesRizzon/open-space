@@ -279,6 +279,7 @@ pub struct FinCodex {
     pub plan: Plan,
     complet: bool,
     pub en_tour: bool,
+    pub outil: i64, // heure du dernier outil d'extension rendu
     pub mots: Vec<Mot>,
 }
 impl FinCodex {
@@ -288,7 +289,7 @@ impl FinCodex {
 impl Journal for FinCodex {
     fn suffit(&self) -> bool { self.ctx != 0 && (self.fin != 0 || self.plan != Plan::Inconnu) }
     fn analyser(evts: &[Value], complet: bool, prec: Option<&Self>) -> Option<Self> {
-        let mut f = prec.cloned().unwrap_or_else(|| FinCodex { ts: 0, action_vue: None, action: ("", String::new()), debut: 0, fin: 0, appel: None, cartes: vec![], dit: None, ctx: 0, limite: 0, quota: None, arret: 0, plan: if complet { Plan::Aucun } else { Plan::Inconnu }, complet, en_tour: false, mots: vec![] });
+        let mut f = prec.cloned().unwrap_or_else(|| FinCodex { ts: 0, action_vue: None, action: ("", String::new()), debut: 0, fin: 0, appel: None, cartes: vec![], dit: None, ctx: 0, limite: 0, quota: None, arret: 0, plan: if complet { Plan::Aucun } else { Plan::Inconnu }, complet, en_tour: false, outil: 0, mots: vec![] });
         let pose = |f: &mut FinCodex, genre, s: &str| f.action_vue = Some((genre, s.to_string()));
         for e in evts {
             let t = journal::heure(e);
@@ -344,7 +345,7 @@ impl Journal for FinCodex {
                         pose(&mut f, "code", &if n.is_empty() { "Modifie des fichiers".into() } else { format!("Écrit {n}") });
                     }
                     "WebSearch" => pose(&mut f, "web", "Cherche sur le web"),
-                    "McpToolCall" => { let o = if it["tool"].vrai() { it["tool"].texte() } else { "un outil".into() }; pose(&mut f, "outil", &court(&format!("Utilise {}", o.replace('_', " ")), 90)); }
+                    "McpToolCall" => { if s == "item_completed" { f.outil = t; } let o = if it["tool"].vrai() { it["tool"].texte() } else { "un outil".into() }; pose(&mut f, "outil", &court(&format!("Utilise {}", o.replace('_', " ")), 90)); }
                     _ => {}
                 },
             }
