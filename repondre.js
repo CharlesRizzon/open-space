@@ -1,6 +1,6 @@
 'use strict';
 // « Répondre », sous le message entier de l'agent : écris ou dicte, et la réponse part dans sa conversation. Son moteur : repondre.rs.
-// Quand l'app de Claude tient déjà la conversation, elle continue ici, à part, avec tout son contexte. Seul Antigravity ne reçoit rien d'ici : la réponse est copiée, à toi de la coller.
+// Seul Codex en reçoit d'ici. Pour Antigravity, la réponse est copiée, à toi de la coller. Une conversation de Claude s'ouvre dans son app : le champ n'est pas là.
 const zoneReponse = parId('i-reponse'), champReponse = parId('i-texte'), envoyerReponse = parId('i-envoyer'), erreurReponse = parId('i-erreur'), brouillons = new Map(); // brouillons : id -> { t, texte } pas encore parti, oublié quand l'agent a reparlé
 let reponseA = '', envoiReponse = false;
 const tacheLue = () => lesTaches.find(q => q.id === reponseA);
@@ -14,7 +14,7 @@ function poserReponse(id) { // à l'ouverture de la fenêtre
 function suivreReponse() { // à chaque relevé : la conversation a pu s'ouvrir ou se fermer ailleurs
   if (!lecture.open) return; const q = tacheLue(), mode = modeReponse(), copie = mode === 'copie', equipe = reponseA.split(':')[0]; zoneReponse.hidden = !mode; montrerModeleReponse(reponseA, mode); if (cartes) suivreCartes(q); if (!mode) return;
   const vide = cartes ? cartes.questions[cartes.n].choix.length ? 'Autre réponse, ou une précision' : 'Ta réponse' : /^(ici|bientot|apres)$/.test(mode) ? "Écris-lui pendant qu'il travaille" : 'Ta réponse'; if (champReponse.placeholder !== vide) champReponse.placeholder = vide; envoyerReponse.disabled = mode === 'bientot';
-  const t = cartes && resteCarte() >= 0 ? 'Suivante' : copie ? `Copier et ${motOuvrir(equipe).replace('Ouvrir', 'ouvrir')}` : 'Envoyer', aide = mode === 'bientot' ? 'Il démarre : tu pourras lui écrire dans un instant.' : mode === 'apres' ? `Il travaille dans ${nomIA(equipe)}. Ton message partira dès qu'il aura fini.` : mode === 'suite' ? "Il continue ici, avec tout ce qu'il sait déjà. La conversation ouverte dans Claude s'arrête là." : !copie ? '' : equipe === 'antigravity' ? 'Antigravity ne reçoit pas de texte d\'ici : colle ta réponse avec Ctrl + V.' : equipe === 'codex' && !cartes ? 'Le programme de Codex est introuvable : colle ta réponse dans son app avec Ctrl + V.' : `Cette conversation est ouverte dans ${nomIA(equipe)} : colle ta réponse là-bas avec Ctrl + V.`;
+  const t = cartes && resteCarte() >= 0 ? 'Suivante' : copie ? `Copier et ${motOuvrir(equipe).replace('Ouvrir', 'ouvrir')}` : 'Envoyer', aide = mode === 'bientot' ? 'Il démarre : tu pourras lui écrire dans un instant.' : mode === 'apres' ? `Il travaille dans ${nomIA(equipe)}. Ton message partira dès qu'il aura fini.` : !copie ? '' : equipe === 'antigravity' ? 'Antigravity ne reçoit pas de texte d\'ici : colle ta réponse avec Ctrl + V.' : equipe === 'codex' && !cartes ? 'Le programme de Codex est introuvable : colle ta réponse dans son app avec Ctrl + V.' : `Cette conversation est ouverte dans ${nomIA(equipe)} : colle ta réponse là-bas avec Ctrl + V.`;
   if (envoyerReponse.textContent !== t) envoyerReponse.textContent = t; if (parId('i-aide').textContent !== aide) parId('i-aide').textContent = aide;
 }
 async function partirReponse() {

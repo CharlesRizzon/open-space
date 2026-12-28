@@ -30,14 +30,14 @@ test('un projet en retard se lance quand même, et une copie choisie est vérifi
   await attendre(() => port);
   moteur.stdin.write(JSON.stringify({ geste: 'ajouterProjet', valeur: projet }) + '\n');
   await attendre(() => ajoute);
-  const note = { texte: 'essai', projet: 'Mon projet', equipe: 'claude' };
+  const note = { texte: 'essai', projet: 'Mon projet', equipe: 'claude' }, ici = { ...note, equipe: 'codex' }; // Claude s'ouvre dans son app, Codex part d'ici
   const faire = (geste, valeur, id) => fetch('http://localhost:' + port + '/api/tache', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'http://localhost:' + port }, body: JSON.stringify({ geste, valeur, id }) });
-  const { file } = await (await faire('noter', note)).json();
+  const { file } = await (await faire('noter', ici)).json();
   const base = async () => (await fetch('http://localhost:' + port + '/api/base?projet=' + encodeURIComponent('Mon projet'))).json();
   const { reference, courant, copies, manque } = await base();
   assert.deepEqual([reference, courant.branche, manque], ['origin/main', 'ancienne', 1]);
   assert.deepEqual(copies.map(c => c.dossier), [copie]);
-  assert.equal((await faire('demarrer', { ...note, base: { ...copies[0], dossier: D } })).status, 409);
+  assert.equal((await faire('demarrer', { ...ici, base: { ...copies[0], dossier: D } })).status, 409);
   assert.ok(!fs.existsSync(dossier('depart')));
   assert.equal((await faire('lancer', { ...note, base: courant })).status, 200);
   await attendre(() => journal.includes('OUVRIR '));
@@ -47,9 +47,9 @@ test('un projet en retard se lance quand même, et une copie choisie est vérifi
   assert.equal(validation.status, 200, 'une note part sans rien demander');
   assert.deepEqual((await validation.json()).file, []);
   await parti(projet);
-  assert.equal((await faire('demarrer', note)).status, 200);
+  assert.equal((await faire('demarrer', ici)).status, 200);
   await parti(projet);
-  assert.equal((await faire('demarrer', { ...note, base: copies[0] })).status, 200);
+  assert.equal((await faire('demarrer', { ...ici, base: copies[0] })).status, 200);
   await parti(copie);
   git('-C', copie, 'commit', '--allow-empty', '-m', 'Déjà modifiée');
   assert.equal((await faire('lancer', { ...note, base: copies[0] })).status, 409);

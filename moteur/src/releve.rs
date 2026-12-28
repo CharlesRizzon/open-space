@@ -90,7 +90,7 @@ impl Moteur {
 
         let chefs: HashSet<&str> = agents.iter().filter_map(|a| a.chef.as_deref().or(a.parent.as_deref().filter(|_| a.etat != "pause"))).collect(); // un chef dont l'équipe travaille encore reste là
         let s = self.suivi(now);
-        let reste: Vec<Agent> = agents.iter().filter(|a| !(a.etat == "attend" && s.v["reprises"][&a.id]["t"].n() >= a.depuis.max(1))).filter(|a| { // repris ici : sa question reste dans l'app, sans rien demander
+        let reste: Vec<Agent> = agents.iter().filter(|a| {
             // traité : il part tout de suite ; fini : il attend ton geste au salon, sinon le délai compte depuis sa fin, que rouvrir la conversation ne change pas
             a.etat != "pause" || chefs.contains(a.id.as_str()) || salon.contains(&a.id) || !s.traite(&a.id) && !finis.get(&a.id).map_or(now - a.depuis > DEPART, |t| now - t > DEPART_FINI)
         }).cloned().collect();

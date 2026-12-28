@@ -1,18 +1,16 @@
 'use strict';
 // « Suivre » : la conversation d'un agent en direct, dans la fenêtre de « Lire ». Ta demande, où il en est et son dernier message ; le reste est replié. Tes accords et tes messages partent d'ici.
-// Un agent lancé d'ici se suit mot à mot, et on peut lui écrire pendant qu'il travaille. Les autres se suivent par leur journal ; ton message leur parvient aussi (repondre.js). Son moteur : moteur/src/fil.rs.
+// Un agent lancé d'ici se suit mot à mot, et on peut lui écrire pendant qu'il travaille. Les autres se suivent par leur journal ; Codex reçoit aussi ton message (repondre.js) ; Claude et Antigravity se pilotent dans leur app. Son moteur : moteur/src/fil.rs.
 let filConnu = null, filDe = '', filVu = null, filN = 0, filEchos = [], filGestes = '', suiteFil = ''; // filDe : la conversation suivie, ou rien ; filConnu : { nom, projet, t, ouvrable } si elle est finie et déjà rangée ; filEchos : tes messages pas encore dans son journal ; suiteFil : l'agent qui vient de partir
 const filNoeuds = new Map(), filTete = elt('p', 'i-note'), filPlus = elt('button', 'f-plus'), filListe = elt('div', 'f-fil'), filFin = elt('div', 'f-fin'); let filFinVue = '', filTout = false; // filNoeuds : clé -> { vu, x }, pour ne redessiner que ce qui change ; filTout : les échanges d'avant sont montrés
 
 // Les droits du lancement réel. Ceux d'un agent lancé ailleurs se règlent là-bas.
 function droitsAgent(equipe, mode, ici, ecoute) {
-  if (!ici) return [`Lancé dans ${nomIA(equipe)}`, 'Ses outils et ses accords se règlent là-bas.' + (equipe === 'antigravity' ? '' : ' Tes messages, eux, partent d’ici.')];
-  const acces = { 'workspace-write': 'Écriture dans le projet', 'read-only': 'Lecture seule', acceptEdits: 'Modifications acceptées', plan: 'Planification', dontAsk: 'Sans demande d’accord', manual: 'Accords manuels', auto: 'Autorisations automatiques', bypassPermissions: 'Sans limites', 'danger-full-access': 'Accès complet' };
+  if (!ici) return [`Lancé dans ${nomIA(equipe)}`, 'Ses outils et ses accords se règlent là-bas.' + (equipe === 'codex' ? ' Tes messages, eux, partent d’ici.' : '')];
+  const acces = { 'workspace-write': 'Écriture dans le projet', 'read-only': 'Lecture seule', auto: 'Autorisations automatiques', 'danger-full-access': 'Accès complet' };
   const titre = [acces[mode] || 'Mode inconnu', ecoute && 'Message possible'].filter(Boolean).join(' · ');
-  const outils = equipe === 'codex' ? 'Commandes et fichiers selon les droits Windows. Serveurs MCP, extensions et pilotage du navigateur et du PC désactivés dans Open Space.'
-    : 'Les règles locales de Claude s’appliquent aux outils.' + (mode === 'dontAsk' ? '' : ' Les questions à choix apparaissent ici.');
-  const accords = { dontAsk: ' Les actions exigeant un accord et les questions à choix sont refusées.', auto: ' Les autorisations se décident sans toi, comme dans son app.', bypassPermissions: ' Aucun accord ne t’est demandé.', 'danger-full-access': ' Rien ne t’est demandé.' };
-  return [titre, outils + (accords[mode] || ' Les demandes d’autorisation apparaissent ici.')];
+  const accords = { auto: ' Les autorisations se décident sans toi, comme dans son app.', 'danger-full-access': ' Rien ne t’est demandé.' };
+  return [titre, 'Commandes et fichiers selon les droits Windows. Serveurs MCP, extensions et pilotage du navigateur et du PC désactivés dans Open Space.' + (accords[mode] || ' Les demandes d’autorisation apparaissent ici.')];
 }
 function montrerCapacites(e, direct) {
   const d = parId('l-droits');
@@ -20,7 +18,7 @@ function montrerCapacites(e, direct) {
   if (d.hidden) return;
   const [titre, texte] = droitsAgent(e, modesApps[e], direct);
   d.querySelector('summary').textContent = direct ? 'Démarrer ici · ' + titre : 'Ouvrir dans ' + nomIA(e);
-  d.querySelector('p').textContent = direct ? texte : "Les outils et les accords dépendent de l’application choisie. Ensuite, tu peux le suivre et lui écrire d’ici.";
+  d.querySelector('p').textContent = direct ? texte : 'Les outils et les accords dépendent de l’application choisie. Ensuite, tu peux le suivre' + (e === 'codex' ? ' et lui écrire' : '') + ' d’ici.';
 }
 function ligneFil(e) {
   if (e.k === 'moi') return e.texte.length > 320 || e.texte.split('\n').length > 5 ? elt('details', 'f-moi', elt('summary', '', elt('span', '', e.texte))) : elt('div', 'f-moi', e.texte); // longue : un clic la déplie
@@ -132,13 +130,13 @@ function suivreDepart() { const id = suiteFil; suiteFil = ''; if (id) suivreAgen
 // ---------- Démo ----------
 let filDemoT = 0;
 function filDemo(id) {
-  const a = derniers.find(a => a.id === id), ici = !!a && a.etat !== 'pause'; filDemoT ||= Date.now(); const mots = 'Le menu de pause répond au clavier. Je vérifie maintenant la **manette**, puis je relance les essais.'.split(' '), n = Math.floor((Date.now() - filDemoT) / 220) % (mots.length + 12);
+  const a = derniers.find(a => a.id === id), actif = !!a && a.etat !== 'pause', ici = actif && a.equipe === 'codex'; filDemoT ||= Date.now(); const mots = 'Le menu de pause répond au clavier. Je vérifie maintenant la **manette**, puis je relance les essais.'.split(' '), n = Math.floor((Date.now() - filDemoT) / 220) % (mots.length + 12);
   const t = filDemoT - 14 * 60000, l = [
     { k: 'moi', texte: 'Où sont les menus dans le code ?' }, { k: 'fait', genre: 'lit', texte: 'Fouille dans les fichiers', detail: '', etat: '' }, { k: 'dit', texte: 'Dans `src/menu.js`. Chaque écran y a sa fonction.' },
     { k: 'moi', texte: 'Ajoute un menu de pause, avec la manette et le clavier. Garde la musique pendant la pause.' }, { k: 'dit', texte: 'Je regarde comment les menus sont faits aujourd\'hui.' },
     { k: 'fait', genre: 'lit', texte: 'Lit menu.js', detail: 'C:\\Projets\\jeu\\src\\menu.js', etat: '' }, { k: 'fait', genre: 'code', texte: 'Écrit pause.js', detail: 'C:\\Projets\\jeu\\src\\pause.js\n\n- const pause = false;\n+ let pause = false;\n+ function basculer() { pause = !pause; musique.volume = pause ? 0.4 : 1; }', etat: '' },
     { k: 'fait', genre: 'terminal', texte: 'Lance les essais du menu', detail: 'npm test -- menu', etat: 'rate' }, { k: 'moi', texte: 'Pense aussi au bouton Start' }, { k: 'dit', texte: 'Un essai échoue : `Échap` était déjà pris par la carte. Je corrige.' },
-    { k: 'fait', genre: 'code', texte: 'Écrit carte.js', detail: 'C:\\Projets\\jeu\\src\\carte.js', etat: '' }, { k: 'fait', genre: 'terminal', texte: 'Relance les essais', detail: 'npm test', etat: ici ? 'cours' : '' },
-    ...(ici ? [] : [{ k: 'dit', texte: 'Le menu de pause est prêt. `Échap` et *Start* l\'ouvrent, et la musique continue plus bas.\n\nÀ essayer : la manette, qui n\'était pas branchée.' }])];
+    { k: 'fait', genre: 'code', texte: 'Écrit carte.js', detail: 'C:\\Projets\\jeu\\src\\carte.js', etat: '' }, { k: 'fait', genre: 'terminal', texte: 'Relance les essais', detail: 'npm test', etat: actif ? 'cours' : '' },
+    ...(actif ? [] : [{ k: 'dit', texte: 'Le menu de pause est prêt. `Échap` et *Start* l\'ouvrent, et la musique continue plus bas.\n\nÀ essayer : la manette, qui n\'était pas branchée.' }])];
   return { id, avant: false, ici, ecoute: ici, vif: ici ? mots.slice(0, n).join(' ') : '', entrees: l.map((e, i) => ({ ...e, t: t + i * 60000 })) };
 }

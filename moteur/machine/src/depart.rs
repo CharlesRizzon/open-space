@@ -1,4 +1,4 @@
-//! Les agents lancés d'ici : leurs programmes, leurs limites, leur suivi et leur arrêt. repondre.rs leur parle.
+//! Codex lancé d'ici : son programme, ses limites, son suivi et son arrêt. repondre.rs lui parle.
 use crate::{mesure, repondre, verrou};
 use serde_json::{Value, json};
 use socle::js::{self, Lire, maintenant, net};
@@ -14,44 +14,33 @@ use std::time::Duration;
 const PAQUETS: &str = r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages";
 pub(crate) const SANS_FENETRE: u32 = 0x0800_0000; // CREATE_NO_WINDOW
 
-/// Pour les essais (`BUREAU_FAUX_AGENT`) : un script lancé par Node à la place de Claude et de Codex.
+/// Pour les essais (`BUREAU_FAUX_AGENT`) : un script lancé par Node à la place de Codex.
 pub fn faux() -> &'static str {
     static FAUX: LazyLock<String> = LazyLock::new(|| std::env::var("BUREAU_FAUX_AGENT").unwrap_or_default());
     &FAUX
 }
 fn node() -> String { std::env::var("BUREAU_NODE").ok().filter(|n| !n.is_empty()).unwrap_or_else(|| "node".into()) }
 
-// ---------- Les programmes ----------
-/// Leurs chemins, ou vide s'il manque ou n'est pas connecté.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Programmes {
-    pub claude: String,
-    pub codex: String,
-}
-impl Programmes {
-    pub fn de(&self, equipe: &str) -> &str { match equipe { "claude" => &self.claude, "codex" => &self.codex, _ => "" } }
-}
+// ---------- Son programme ----------
 fn la(f: &str) -> bool { Path::new(f).exists() }
 fn dans_path(nom: &str) -> String { std::env::var("PATH").unwrap_or_default().split(';').filter(|d| !d.is_empty()).map(|d| js::joindre(d, nom)).find(|f| la(f)).unwrap_or_default() }
-fn chercher_claude() -> String { let local = js::joindre(&js::chez_moi(), ".local\\bin\\claude.exe"); if la(&local) { local } else { dans_path("claude.exe") } }
 /// Celui de l'app installée, le même que le sien ; son dossier change de nom à chaque version.
 fn chercher_codex() -> String {
     let base = std::env::var("ProgramFiles").unwrap_or_else(|_| "C:\\Program Files".into());
     let exe = |c: &String| motif!(r"OpenAI\.Codex_[\w.]+?__\w+").trouve(c).map(|m| js::joindre(&base, &format!("WindowsApps\\{}\\app\\resources\\codex.exe", m.tout())));
     mesure::sous_cles(PAQUETS).iter().filter_map(exe).rfind(|f| la(f)).unwrap_or_else(|| dans_path("codex.exe"))
 }
-static VUS: Mutex<(i64, Option<Programmes>)> = Mutex::new((0, None));
-/// claude, codex : leurs dossiers de réglages.
-pub fn programmes(claude: &Path, codex: &Path) -> Programmes {
-    if !faux().is_empty() { return Programmes { claude: node(), codex: node() }; }
-    let (t, vus) = verrou(&VUS).clone();
-    let p = vus.filter(|p| maintenant() - t <= 10 * 60_000 && (p.codex.is_empty() || la(&p.codex))).unwrap_or_else(|| {
-        let p = Programmes { claude: chercher_claude(), codex: chercher_codex() };
-        *verrou(&VUS) = (maintenant(), Some(p.clone()));
+static VU: Mutex<(i64, Option<String>)> = Mutex::new((0, None));
+/// Le programme de Codex, ou vide s'il manque ou n'est pas connecté. dossier : celui de ses réglages.
+pub fn codex(dossier: &Path) -> String {
+    if !faux().is_empty() { return node(); }
+    let (t, vu) = verrou(&VU).clone();
+    let exe = vu.filter(|p| maintenant() - t <= 10 * 60_000 && (p.is_empty() || la(p))).unwrap_or_else(|| {
+        let p = chercher_codex();
+        *verrou(&VU) = (maintenant(), Some(p.clone()));
         p
     });
-    let connecte = |exe, preuve: std::path::PathBuf| if preuve.exists() { exe } else { String::new() };
-    Programmes { claude: connecte(p.claude, claude.join(".credentials.json")), codex: connecte(p.codex, codex.join("auth.json")) }
+    if dossier.join("auth.json").exists() { exe } else { String::new() }
 }
 
 // ---------- Les limites ----------
@@ -73,10 +62,10 @@ pub fn environnement() -> Vec<(OsString, OsString)> {
     variables(|k| motif!(r"^(CLAUDE_CONFIG_DIR|CODEX_HOME)$", "i").test(k) || !motif!(r"^(claude|anthropic|codex|bureau_)|^(NODE_TEST_CONTEXT|NODE_OPTIONS|PORT)$", "i").test(k))
 }
 /// L'agent prêt à partir : son dossier, son environnement, sans fenêtre. Le faux prend sa place pendant les essais.
-pub(crate) fn commande(exe: &str, equipe: &str, args: &[String], dossier: &str) -> Command {
+pub(crate) fn commande(exe: &str, args: &[String], dossier: &str) -> Command {
     mesure::garder_ses_tuyaux();
     let mut c = Command::new(exe);
-    if !faux().is_empty() { c.args([faux(), equipe]); }
+    if !faux().is_empty() { c.args([faux(), "codex"]); }
     c.args(args).current_dir(dossier).env_clear().envs(environnement()).creation_flags(SANS_FENETRE).stdin(Stdio::piped());
     c
 }
@@ -112,8 +101,6 @@ pub struct Depart {
     pub etat: String,
     pub connu: bool,
     pub reponse: bool,
-    /// La conversation qu'il continue à part, parce que son app la tient ; vide sinon.
-    pub de: String,
     /// Lancé d'ici, avec tes accords. Sans lui ni `reponse`, il date de la 1.1.0 : il travaillait seul, même app fermée.
     pub direct: bool,
     /// La réponse, gardée tant qu'elle n'est pas arrivée.
@@ -130,7 +117,7 @@ impl Depart {
     pub fn lire(v: &Value) -> Option<Depart> {
         let (s, si) = (|c: &str| v[c].texte(), |c: &str| v[c].vrai().then(|| v[c].texte()));
         if !v["id"].vrai() || !v["sortie"].vrai() { return None; }
-        Some(Depart { id: s("id"), t: v["t"].n(), pid: v["pid"].n() as u32, nom: s("nom"), projet: s("projet"), equipe: s("equipe"), dossier: s("dossier"), lien: s("lien"), sortie: s("sortie"), etat: s("etat"), connu: v["connu"].vrai(), reponse: v["reponse"].vrai(), de: v["de"].s().into(), direct: v["direct"].vrai(), texte: si("texte"), echec: si("echec"), fin: v["fin"].n(), mot: si("mot") })
+        Some(Depart { id: s("id"), t: v["t"].n(), pid: v["pid"].n() as u32, nom: s("nom"), projet: s("projet"), equipe: s("equipe"), dossier: s("dossier"), lien: s("lien"), sortie: s("sortie"), etat: s("etat"), connu: v["connu"].vrai(), reponse: v["reponse"].vrai(), direct: v["direct"].vrai(), texte: si("texte"), echec: si("echec"), fin: v["fin"].n(), mot: si("mot") })
     }
     pub fn json(&self) -> Value {
         let mut r = json!({ "id": self.id, "t": self.t, "pid": self.pid, "nom": self.nom, "projet": self.projet, "equipe": self.equipe, "dossier": self.dossier });
@@ -140,7 +127,6 @@ impl Depart {
         mettre(true, "etat", json!(self.etat));
         mettre(self.connu, "connu", json!(true));
         mettre(self.reponse, "reponse", json!(true));
-        mettre(!self.de.is_empty(), "de", json!(self.de));
         mettre(self.direct, "direct", json!(true));
         mettre(self.texte.is_some(), "texte", json!(self.texte));
         mettre(self.echec.is_some(), "echec", json!(self.echec));
@@ -184,5 +170,5 @@ pub(crate) fn derniere_ligne(sortie: &str, explique: impl Fn(&str) -> bool) -> O
 pub fn panne(l: &Depart) -> String { derniere_ligne(&lire(&l.sortie), |x| motif!(r"error|erreur|limit|login|denied", "i").test(x)).unwrap_or_else(|| "L'agent n'a pas pu démarrer.".into()) }
 pub fn lien_de(l: &Depart) -> String {
     let n = l.id.split_once(':').map_or("", |x| x.1);
-    if l.equipe != "codex" { format!("claude://resume?session={n}") } else if l.connu { format!("codex://threads/{n}") } else { String::new() }
+    if l.connu { format!("codex://threads/{n}") } else { String::new() }
 }

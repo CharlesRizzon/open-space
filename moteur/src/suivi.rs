@@ -32,7 +32,7 @@ fn avec_etapes(mut q: Value, plan: &Value, milieu: bool) -> Value {
     q
 }
 /// `v` : { file : notes à lancer, absence, quota : celui de Codex, quotaClaude, choix : projet -> équipe, ia : celles choisies ou écartées, accueilVu, versionVue : celle dont tu connais les nouveautés,
-/// debut, notif, gestes : id -> { t, geste }, gardees : id -> tâche, actifs : agents vus au travail, relais : id -> { t, equipe, dossier }, messages : id -> { t, texte, rate }, à envoyer quand il aura fini, reprises : id -> { t, id : où elle continue }, faites : id -> tâche finie, sept jours }. Les projets ajoutés à la main sont dans `lieux`.
+/// debut, notif, gestes : id -> { t, geste }, gardees : id -> tâche, actifs : agents vus au travail, relais : id -> { t, equipe, dossier }, messages : id -> { t, texte, rate }, à envoyer quand il aura fini, faites : id -> tâche finie, sept jours }. Les projets ajoutés à la main sont dans `lieux`.
 pub struct Suivi {
     pub v: Value,
     pub departs: Vec<depart::Lien>, // agents démarrés d'ici ou à qui on a répondu d'ici
@@ -47,14 +47,16 @@ impl Suivi {
         for t in [j["themes"]["fun"].s(), j["themes"]["serieux"].s(), lire_theme(j["theme"].s())] { if THEMES.contains(&t) { themes[mode_de(t)] = t.into(); } }
         let ou = |v: &Value| if v.vrai() { v.clone() } else { Value::Null };
         let debut = j["debut"].as_f64().or_else(|| j["debut"].s().parse().ok()).unwrap_or(0.) as i64;
+        let mut messages = objet(&j["messages"]);
+        if let Some(m) = messages.as_object_mut() { m.retain(|id, _| !id.starts_with("claude:")); } // jusqu'à la 1.4.0, on écrivait aussi à Claude d'ici
         let v = json!({
             "file": j["file"].l().iter().filter(|n| n["id"].vrai() && n["texte"].vrai()).collect::<Vec<_>>(), "absence": ou(&j["absence"]), "quota": ou(&j["quota"]), "quotaClaude": ou(&j["quotaClaude"]),
             "choix": objet(&j["choix"]), "dernierProjet": j["dernierProjet"].texte(), "ia": objet(&j["ia"]), "ajoutes": [], "departs": [],
             "accueilVu": !ecrit.is_empty() && j["accueilVu"] != false, "versionVue": if motif!(r"^\d+\.\d+\.\d+$").test(j["versionVue"].s()) { j["versionVue"].s() } else { version }, "debut": if debut != 0 { debut } else { now - 24 * 60 * MIN },
             "notif": j["notif"] != false, "panneau": j["panneau"] != false, "theme": lire_theme(j["theme"].s()), "themes": themes, "son": if SONS.contains(&j["son"].s()) { j["son"].s() } else { "windows" }, "nomSon": j["nomSon"].s(), "chat": if CHATS.contains(&j["chat"].s()) { j["chat"].s() } else { CHATS[0] },
-            "gestes": objet(&j["gestes"]), "gardees": objet(&j["gardees"]), "actifs": objet(&j["actifs"]), "relais": objet(&j["relais"]), "messages": objet(&j["messages"]), "reprises": objet(&j["reprises"]), "faites": objet(&j["faites"]),
+            "gestes": objet(&j["gestes"]), "gardees": objet(&j["gardees"]), "actifs": objet(&j["actifs"]), "relais": objet(&j["relais"]), "messages": messages, "faites": objet(&j["faites"]),
         });
-        Suivi { v, departs: j["departs"].l().iter().filter_map(depart::Depart::lire).map(|d| depart::Lien::new(d.into())).collect(), ecrit }
+        Suivi { v, departs: j["departs"].l().iter().filter_map(depart::Depart::lire).filter(|d| d.equipe == "codex").map(|d| depart::Lien::new(d.into())).collect(), ecrit }
     }
     pub fn ecrire(&mut self) {
         let mut v = self.v.clone();
@@ -162,7 +164,7 @@ impl Moteur {
             if vieux || !presents.contains(&id) && (geste == "vu" || self.importe(&id)) { self.s().retirer("gardees", &id); }
         }
         let s = self.s();
-        for m in ["gestes", "relais", "messages", "reprises"] { s.table(m).retain(|_, g| now - g["t"].n() <= OUBLI); }
+        for m in ["gestes", "relais", "messages"] { s.table(m).retain(|_, g| now - g["t"].n() <= OUBLI); }
         s.ecrire();
         s.v["gardees"].as_object().into_iter().flat_map(|m| m.values()).filter_map(|q| {
             let (g, mut q) = (&s.v["gestes"][q["id"].s()], q.clone());
@@ -215,7 +217,7 @@ impl Moteur {
                 let dernier = agents.len() - 1;
                 let a = &mut agents[*i.get_or_insert(dernier)];
                 a.arretable = true;
-                a.provisoire = l.equipe == "codex" && !l.connu && !l.reponse;
+                a.provisoire = !l.connu && !l.reponse;
                 a.lien = if a.etat == "pause" { lien_de(&l) } else { String::new() };
                 if let Some(d) = repondre::accord_de(&l.id, false) { a.mettre("attend", "attend", d["titre"].s()); (a.depuis, a.demande) = (d["t"].n(), Some("accord")); }
                 else if (l.reponse || l.direct) && a.etat == "attend" { a.mettre("travail", "pense", "Lit ton choix"); } // sa session dit encore qu'il attend
@@ -227,42 +229,27 @@ impl Moteur {
                     i = None;
                 }
                 l.fin = now;
-                if !l.de.is_empty() && l.texte.is_some() && self.jamais_lue(&l) { // l'agent n'a pas pris la suite : tout revient à la conversation d'origine
-                    let (de, neuf) = (std::mem::take(&mut l.de), l.id.clone());
-                    agents.retain(|a| a.id != neuf);
-                    if l.etat == "fini" && l.echec.is_none() { l.echec = Some("Ta réponse n'est pas partie : Open Space s'est fermé trop tôt.".into()); }
-                    let s = self.suivi(now);
-                    for t in ["actifs", "gardees"] { s.retirer(t, &neuf); }
-                    for t in ["reprises", "gestes"] { s.retirer(t, &de); }
-                    s.table("reprises").insert(neuf, json!({ "t": now, "id": de }));
-                    i = agents.iter().position(|a| a.id == de);
-                    l.id = de;
-                }
                 l.mot = Some(l.echec.clone().unwrap_or_else(|| if l.reponse || l.direct { COUPE.into() } else { depart::panne(&l) }));
                 self.suivi(now).retirer("actifs", &l.id);
                 if i.is_none() && l.etat == "fini" { self.conclure(&mut l, now); }
                 let _ = std::fs::remove_file(&l.sortie); // sinon, effacé plus tard
             }
-            if let Some(a) = i.map(|i| &mut agents[i]).filter(|a| if a.equipe == "codex" { a.debut <= l.fin && (a.etat != "pause" || a.dit.is_none() || l.echec.is_some()) } else { l.echec.is_some() && l.texte.is_some() && a.etat != "travail" && a.dit.as_ref().filter(|_| a.etat == "pause").map_or(a.depuis, |d| d.t) <= l.t }) { // son journal ne dit pas qu'il s'est arrêté ; repris dans l'app, il a un nouveau début
+            if let Some(a) = i.map(|i| &mut agents[i]).filter(|a| a.debut <= l.fin && (a.etat != "pause" || a.dit.is_none() || l.echec.is_some())) { // son journal ne dit pas qu'il s'est arrêté ; repris dans l'app, il a un nouveau début
                 a.mettre("pause", "pause", "En pause");
                 (a.depuis, a.dit, a.coupe) = (l.fin, None, (l.etat != "arrete").then(|| Coupe { t: l.fin, texte: l.mot.clone().unwrap_or_default(), muet: false }));
             }
         }
     }
-    fn jamais_lue(&mut self, l: &depart::Depart) -> bool {
-        let journal = self.journal_claude(l.id.split_once(':').map_or("", |x| x.1));
-        !journal.and_then(|j| self.journaux.fin(&l.equipe, &j)).is_some_and(|f| f.demande > l.t - 2000)
-    }
     fn conclure(&mut self, l: &mut depart::Depart, now: i64) {
-        let claude = l.equipe == "claude";
         let n = l.id.split_once(':').map_or("", |x| x.1).to_string();
-        let journal = if claude { self.journal_claude(&n) } else { let _ = self.ouvrir_codex(); self.fil_codex(&n, ["rollout_path"]).map(|[j]| j).filter(|j| !j.is_empty()) }; // base occupée : sa sortie suffira
+        let _ = self.ouvrir_codex();
+        let journal = self.fil_codex(&n, ["rollout_path"]).map(|[j]| j).filter(|j| !j.is_empty()); // base occupée : sa sortie suffira
         let fin: Option<Fin> = journal.as_ref().and_then(|j| self.journaux.fin(&l.equipe, j));
         if (l.reponse || l.direct) && l.texte.is_some() && l.echec.is_none() {
             if fin.as_ref().is_some_and(|f| f.demande > l.t - 2000) { l.texte = None; } else { l.echec = Some(format!("{} : Open Space s'est fermé trop tôt.", if l.reponse { "Ta réponse n'est pas partie" } else { "L'agent n'a pas démarré" })); }
         }
         let coupe = fin.as_ref().is_some_and(|f| f.arretee != 0);
-        let dit = fin.as_ref().filter(|_| !coupe).and_then(|f| f.dit.as_ref().filter(|d| !claude || d.t >= f.demande).map(|d| (if f.fin != 0 { f.fin } else { d.t }, extrait(&d.texte, d.panne, f.carte.as_deref()))));
+        let dit = fin.as_ref().filter(|_| !coupe).and_then(|f| f.dit.as_ref().map(|d| (if f.fin != 0 { f.fin } else { d.t }, extrait(&d.texte, d.panne, f.carte.as_deref()))));
         let rate = |texte: String| json!({ "type": "question", "panne": true, "coupe": true, "t": now, "texte": texte });
         let suite = match (&l.echec, dit) {
             (Some(e), _) => rate(e.clone()),
@@ -330,11 +317,11 @@ mod essais {
     fn un_agent_qui_se_ferme_pendant_un_releve_laisse_sa_tache() {
         let mut p = std::process::Command::new("cmd").args(["/c", "exit"]).spawn().unwrap();
         p.wait().unwrap(); // gardé jusqu'au bout : son numéro ne passe à personne
-        let (id, now) = ("claude:essai-ferme-pendant-un-releve", js::maintenant());
-        let l: depart::Lien = depart::Lien::new(depart::Depart { id: id.into(), t: now - 5000, pid: p.id(), nom: "Essai".into(), equipe: "claude".into(), etat: "fini".into(), connu: true, direct: true, ..Default::default() }.into());
+        let (id, now) = ("codex:essai-ferme-pendant-un-releve", js::maintenant());
+        let l: depart::Lien = depart::Lien::new(depart::Depart { id: id.into(), t: now - 5000, pid: p.id(), nom: "Essai".into(), equipe: "codex".into(), etat: "fini".into(), connu: true, direct: true, ..Default::default() }.into());
         let mut m = moteur();
         let avant = m.suivi.replace(Suivi { v: json!({ "gardees": {}, "actifs": {}, "gestes": {} }), departs: vec![l], ecrit: String::new() });
-        let mut agents = vec![Agent { id: id.into(), pid: Some(p.id()), equipe: "claude".into(), etat: "travail", ..Default::default() }, Agent { id: "aide".into(), chef: Some(id.into()), ..Default::default() }];
+        let mut agents = vec![Agent { id: id.into(), pid: Some(p.id()), equipe: "codex".into(), etat: "travail", ..Default::default() }, Agent { id: "aide".into(), chef: Some(id.into()), ..Default::default() }];
         m.suivre_departs(&mut agents, now);
         let garde = m.suivi.as_ref().unwrap().v["gardees"][id].clone();
         m.suivi = avant;
