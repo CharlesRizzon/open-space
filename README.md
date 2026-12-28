@@ -173,7 +173,7 @@ Sous le nom de l'agent, l'étape en cours. Choisis-le pour voir toute la liste :
 
 ## Où on en est
 
-L'onglet donne une ligne par projet et un trait par tâche : finie, en cours, à toi, en panne ou en attente (à lancer, plus tard, en pause). « À toi » marque les projets où un agent attend quelque chose, toujours en haut. Un clic déplie le projet : ce qu'on te demande, avec « Répondre », puis ce qui avance. Les tâches en attente et finies ne donnent que leur nombre, un clic les montre.
+L'onglet donne une ligne par projet et un trait par tâche : finie, en cours, à toi, en panne ou en attente (à lancer, plus tard, en pause, ou arrêté en attendant autre chose). « À toi » marque les projets où un agent attend quelque chose, toujours en haut. Un clic déplie le projet : ce qu'on te demande, avec « Répondre », puis ce qui avance. Les tâches en attente et finies ne donnent que leur nombre, un clic les montre.
 
 - Un trait en cours se remplit avec les étapes de l'agent. Il reste uni si l'agent n'en tient pas, comme Codex.
 - Les tâches finies restent sept jours, même retirées de « Terminé ». Une question close par « Fait » compte comme finie. Elles partent si l'agent reprend. Au-delà de trois, elles ne font qu'un trait, avec leur nombre.
