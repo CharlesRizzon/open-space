@@ -2,6 +2,10 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
+## 1.5.2 · 28 décembre 2026
+
+- **Correction.** La recherche et « Ta semaine » retrouvent aussi les anciennes conversations de Codex, qu'il compresse au bout d'une semaine environ. Au premier lancement, l'index se complète tout seul, en arrière-plan.
+
 ## 1.5.1 · 28 décembre 2026
 
 - **Passer le relais, en un clic.** Pour Claude, une nouvelle conversation s'ouvre tout de suite dans le même dossier, avec le texte déjà écrit : relis-le et envoie-le. Plus rien à copier ni à coller. Le nouvel agent retrouve la suite dans l'ancienne conversation, puis te dit où on en est avant de modifier quoi que ce soit. Codex fait toujours son résumé d'abord, quand Open Space peut lui écrire.
