@@ -16,6 +16,7 @@ static class Programme
     static void Main(string[] args)
     {
         if (args is ["--poser", var cible, var pid] && int.TryParse(pid, out int n)) { ApplicationConfiguration.Initialize(); MiseAJour.Poser(cible, n); return; }
+        if (args is ["--rouvrir", var avant] && int.TryParse(avant, out int a)) try { using var p = Process.GetProcessById(a); p.WaitForExit(30_000); } catch (ArgumentException) { /* déjà fermée */ }
         DemoQuartier = args.Contains("--demo-quartier");
         DemoVillage = DemoQuartier || args.Contains("--demo-village");
         if (DemoVillage)
@@ -77,7 +78,7 @@ sealed partial class Fenetre : Form
     Process? moteur;
     bool fermeture; string theme = "geek";
     readonly NotifyIcon notif = new() { Text = "Open Space" };
-    int relances, attendent;
+    int relances, attendent; long dernierArret;
     string origine = "";
     readonly string cle = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)); // sans elle, le moteur ne répond pas : un autre programme du PC ne peut ni lire tes conversations, ni accepter à ta place
 
@@ -85,7 +86,7 @@ sealed partial class Fenetre : Form
     [StructLayout(LayoutKind.Sequential)] struct FLASHWINFO { public uint cbSize; public IntPtr hwnd; public uint dwFlags, uCount, dwTimeout; }
     [DllImport("user32.dll")] static extern bool FlashWindowEx(ref FLASHWINFO f);
 
-    // Juste après une mise à jour, tant que la page ne s'est pas affichée, la version est à l'essai : au premier échec elle se ferme avec un code d'erreur, et MiseAJour.Poser remet l'ancienne.
+    // Juste après une mise à jour, tant que la page n'a pas répondu dix secondes de suite, la version est à l'essai : au premier échec elle se ferme avec un code d'erreur, et MiseAJour.Poser remet l'ancienne.
     string? temoin; readonly long ouverte = Environment.TickCount64; // une fenêtre restée vide dix secondes, que tu fermes toi-même, compte aussi comme un échec
     void Vivante() { if (temoin == null) return; try { using var e = EventWaitHandle.OpenExisting(temoin); e.Set(); } catch (Exception x) when (x is WaitHandleCannotBeOpenedException or UnauthorizedAccessException or IOException) { /* personne n'attend plus */ } temoin = null; }
     void Renoncer(string message)
@@ -105,7 +106,7 @@ sealed partial class Fenetre : Form
         Load += async (_, _) => await Demarrer(); if (temoin != null) Load += async (_, _) => { await Task.Delay(MiseAJour.Patience); if (this.temoin != null) Renoncer(""); };
         presence.Tick += (_, _) => Presence(); presence.Start();
         Resize += (_, _) => { if (vue.CoreWebView2 is { } c) c.MemoryUsageTargetLevel = WindowState == FormWindowState.Minimized ? CoreWebView2MemoryUsageTargetLevel.Low : CoreWebView2MemoryUsageTargetLevel.Normal; }; // réduite, elle rend sa mémoire
-        FormClosing += (_, e) => { if (e.CloseReason != CloseReason.WindowsShutDown && !FermerQuandMeme("Fermer")) { e.Cancel = true; return; } if (this.temoin != null && Environment.TickCount64 - ouverte > 10_000) Environment.ExitCode = MiseAJour.Ratee;  fermeture = true; notif.Visible = false; notif.Dispose(); Memoriser(); ArreterMoteur(); };
+        FormClosing += (_, e) => { if (e.CloseReason != CloseReason.WindowsShutDown && !FermerQuandMeme("Fermer")) { e.Cancel = true; return; } if (this.temoin != null && Environment.TickCount64 - ouverte > 10_000) Environment.ExitCode = MiseAJour.Ratee;  FinirOuverture(); fermeture = true; notif.Visible = false; notif.Dispose(); Memoriser(); ArreterMoteur(); };
     }
 
     protected override void OnHandleCreated(EventArgs e)
@@ -190,10 +191,10 @@ sealed partial class Fenetre : Form
         c.NewWindowRequested += (_, e) => e.Handled = true;
         c.NavigationStarting += (_, e) => { if (origine == "" || !e.Uri.StartsWith(origine, StringComparison.Ordinal)) e.Cancel = true; };
         c.DocumentTitleChanged += (_, _) => Titre(c.DocumentTitle);
-        c.NavigationCompleted += (_, e) => { if (e.IsSuccess) Vivante(); if (e.IsSuccess && raccourci) c.PostWebMessageAsString("raccourci Ctrl + Alt + N"); };
+        c.NavigationCompleted += (_, e) => { if (e.IsSuccess && raccourci) c.PostWebMessageAsString("raccourci Ctrl + Alt + N"); };
         c.WebMessageReceived += (_, e) => { if (!e.Source.StartsWith(origine, StringComparison.Ordinal)) return; var m = e.TryGetWebMessageAsString(); if (m == "fini") Rendre(); };
         c.ContainsFullScreenElementChanged += (_, _) => PleinEcran(c.ContainsFullScreenElement);
-        LancerMoteur();
+        Surveiller(c); LancerMoteur();
     }
 
     void LancerMoteur()
@@ -218,11 +219,11 @@ sealed partial class Fenetre : Form
             if (d == "REDEMARRER") { SurFenetre(() => { if (!FermerQuandMeme("Mettre à jour")) return; entendu = MiseAJour.Lancer(); if (entendu) Close(); }); return; } // demandé avant de lancer la mise à jour, qui attend la fermeture
             if (d.StartsWith("VIVANTS ")) { if (int.TryParse(d[8..], out var n)) SurFenetre(() => vivants = n); return; }
             var m = Regex.Match(d, @"^PORT (\d+)$");
-            if (m.Success) SurFenetre(() => { absent = false; origine = $"http://localhost:{m.Groups[1].Value}/"; DonnerCle(vue.CoreWebView2.CookieManager); vue.CoreWebView2.Navigate(origine + (Programme.DemoVillage ? "?demo=village&theme=jeu&heure=17" + (Programme.DemoQuartier ? "&replie" : "") : "")); });
+            if (m.Success) SurFenetre(async () => { absent = false; origine = $"http://localhost:{m.Groups[1].Value}/"; DonnerCle(vue.CoreWebView2.CookieManager); if (mauvaises > 1 && !saine && temoin == null) { mauvaises = 0; await Sobre(); } vue.CoreWebView2.Navigate(origine + (Programme.DemoVillage ? "?demo=village&theme=jeu&heure=17" + (Programme.DemoQuartier ? "&replie" : "") : "")); });
         };
         p.Exited += (_, _) => SurFenetre(async () =>
         {
-            if (fermeture) return; vivants = 0;
+            if (fermeture) return; vivants = 0; pageDepuis = 0; long t = Environment.TickCount64; if (t - dernierArret > Oubli) relances = 0; dernierArret = t;
             if (++relances > 3) { Renoncer("Le moteur du bureau s'est arrêté.\n\n" + erreurs); return; }
             await Task.Delay(1000); if (!fermeture) LancerMoteur();
         });
@@ -489,7 +490,7 @@ static class MiseAJour
 {
     internal const string Page = "https://github.com/CharlesRizzon/open-space/releases/latest"; // la même adresse que dans maj.rs
     internal const int Ratee = 3; // le code de sortie d'une version qui n'a pas pu s'ouvrir
-    internal static readonly TimeSpan Patience = TimeSpan.FromSeconds(60); // au-delà, sans page affichée, elle est jugée en panne
+    internal static readonly TimeSpan Patience = TimeSpan.FromSeconds(90); // au-delà, sans page qui répond, elle est jugée en panne
     const string Exe = "Open Space.exe";
     static readonly string Dossier = Path.Combine(Fenetre.Donnees, "maj"), FichierPrete = Path.Combine(Dossier, "prete.txt");
     static string Ici => Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
@@ -512,7 +513,7 @@ static class MiseAJour
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException) { return false; }
     }
 
-    static void Demarrer(string exe, params string[] args) => Ouvrir(exe, args)?.Dispose();
+    internal static void Demarrer(string exe, params string[] args) => Ouvrir(exe, args)?.Dispose();
     static Process? Ouvrir(string exe, params string[] args)
     {
         var i = new ProcessStartInfo(exe) { WorkingDirectory = Path.GetDirectoryName(exe)!, UseShellExecute = false }; foreach (var a in args) i.ArgumentList.Add(a); return Process.Start(i);
@@ -537,7 +538,7 @@ static class MiseAJour
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* « --sans-maj » et « --apres-maj » évitent de tourner en rond */ }
     }
 
-    // Ouvre la version posée et attend que sa page s'affiche. Fermée avant sans erreur, c'est toi qui l'as fermée tout de suite : elle reste.
+    // Ouvre la version posée et attend que sa page réponde. Fermée avant sans erreur, c'est toi qui l'as fermée tout de suite : elle reste.
     static bool Demarre(string exe)
     {
         var nom = @"Local\LeBureau.Vivante." + Guid.NewGuid().ToString("N"); using var vivante = new EventWaitHandle(false, EventResetMode.ManualReset, nom);

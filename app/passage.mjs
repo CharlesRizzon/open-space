@@ -1,7 +1,8 @@
 // Essaie la mise à jour comme chez toi, avec les vraies apps, avant de publier : l'ancienne télécharge la nouvelle, la pose sur ton clic, et la nouvelle s'ouvre avec tes réglages.
-// Puis avec une nouvelle version en panne : l'ancienne doit revenir seule. Appelé par publier.mjs ; à la main : node app/passage.mjs <dossier de l'ancienne> <zip de la nouvelle>.
-// Deux fenêtres d'essai s'ouvrent. Tout reste dans un dossier jetable : ni tes réglages ni ton app installée ne sont touchés.
-import assert from 'node:assert/strict'; import crypto from 'node:crypto'; import fs from 'node:fs'; import http from 'node:http'; import os from 'node:os'; import path from 'node:path'; import { execFileSync, spawn } from 'node:child_process';
+// Puis avec une nouvelle version en panne : l'ancienne doit revenir seule. Appelé par publier.mjs ; à la main : node app/passage.mjs <dossier de l'ancienne> <zip de la nouvelle>, ou <dossier de l'app> seul pour les pannes.
+// essayerSecours casse ensuite la vraie app de quatre façons : elle doit se débloquer seule.
+// Des fenêtres d'essai s'ouvrent. Tout reste dans un dossier jetable : ni tes réglages ni ton app installée ne sont touchés.
+import assert from 'node:assert/strict'; import crypto from 'node:crypto'; import fs from 'node:fs'; import http from 'node:http'; import os from 'node:os'; import path from 'node:path'; import { execFileSync, spawn } from 'node:child_process'; import { setTimeout as dormir } from 'node:timers/promises';
 import { attendre, rejoindre } from '../tests/navigateur.mjs';
 const tar = path.join(process.env.SystemRoot, 'System32', 'tar.exe'), versionDe = app => fs.readFileSync(path.join(app, 'moteur', 'NOUVEAUTES.md'), 'utf8').match(/^## (\d+\.\d+\.\d+)/m)[1];
 const fichiers = d => fs.readdirSync(d, { recursive: true, withFileTypes: true }).filter(f => f.isFile()).map(f => path.relative(d, path.join(f.parentPath, f.name))).sort();
@@ -15,8 +16,32 @@ export async function essayerPassage(ancienne, zip, dire = console.log) {
     const casse = path.join(D, 'casse'), app = path.join(casse, 'Open Space'); fs.cpSync(neuve, app, { recursive: true }); fs.copyFileSync(path.join(process.env.SystemRoot, 'System32', 'where.exe'), path.join(app, 'moteur', 'moteur.exe')); // un moteur qui s'arrête aussitôt
     execFileSync(tar, ['-a', '-cf', path.join(casse, 'casse.zip'), 'Open Space'], { cwd: casse });
     await passer(path.join(D, 'mauvaise'), ancienne, app, path.join(casse, 'casse.zip'), false); dire(`une version en panne laisse sa place à la ${versionDe(ancienne)}`);
+    const figee = path.join(D, 'figee'), page = path.join(figee, 'Open Space'); fs.cpSync(neuve, page, { recursive: true }); fs.appendFileSync(path.join(page, 'moteur', 'bureau.js'), '\nsetTimeout(() => { for (;;); }, 3000);\n'); // elle s'ouvre, puis se fige
+    execFileSync(tar, ['-a', '-cf', path.join(figee, 'figee.zip'), 'Open Space'], { cwd: figee });
+    await passer(path.join(D, 'gelee'), ancienne, page, path.join(figee, 'figee.zip'), false); dire(`une version qui se fige laisse sa place à la ${versionDe(ancienne)}`);
   } finally { arreter(D); fs.rmSync(D, { recursive: true, force: true, maxRetries: 20, retryDelay: 300 }); }
 }
+
+export async function essayerSecours(app, dire = console.log) {
+  const D = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'open-space-secours-')));
+  const casse = path.join(D, 'casse'); fs.cpSync(app, casse, { recursive: true }); fs.appendFileSync(path.join(casse, 'moteur', 'jeu.js'), '\nimageJeu = () => { for (;;); };\n'); // le mode Jeu se fige, comme de la 1.7.0 à la 1.8.1
+  const preparer = (nom, source, theme) => {
+    const d = path.join(D, nom), donnees = path.join(d, 'donnees'), ou = path.join(d, 'app'); fs.cpSync(source, ou, { recursive: true }); fs.mkdirSync(donnees); fs.writeFileSync(path.join(donnees, 'taches.json'), JSON.stringify({ accueilVu: true, theme }));
+    const env = { ...process.env, BUREAU_DONNEES: donnees, CLAUDE_CONFIG_DIR: path.join(d, 'claude'), CODEX_HOME: path.join(d, 'codex'), BUREAU_ANTIGRAVITY: path.join(d, 'antigravity'), WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=0' }; delete env.BUREAU_MOTEUR;
+    return { d, ouvrir: () => spawn(path.join(ou, 'Open Space.exe'), [], { cwd: ou, env, stdio: 'ignore' }), theme: () => { try { return JSON.parse(fs.readFileSync(path.join(donnees, 'taches.json'), 'utf8')).theme; } catch { return ''; } }, ouvertures: () => { try { return +fs.readFileSync(path.join(donnees, 'ouverture.txt'), 'utf8'); } catch { return 0; } },
+      joindre: theme => attendre(async () => { let p; try { p = await rejoindre(path.join(donnees, 'WebView2', 'EBWebView')); await p.voir(`document.readyState === 'complete' && (document.documentElement.dataset.ton || document.documentElement.dataset.theme) === '${theme}'`, theme, 3000); return p; } catch { p?.quitter(); return null; } }, 'la page en ' + theme, 60_000) }; // l'app est peut-être en train de remplacer la page
+  };
+  const message = "document.getElementById('info').hidden ? '' : document.getElementById('info').textContent";
+  try {
+    await Promise.all([
+      (async () => { const a = preparer('figee', casse, 'jeu'); a.ouvrir(); await attendre(() => a.theme() === 'light', 'une page figée repart seule', 90_000); const p = await a.joindre('light'); await p.voir(`(${message}).includes('bloqué')`, 'elle dit pourquoi'); await attendre(() => !a.ouvertures(), 'elle va bien', 30_000); p.quitter(); dire('une page qui se fige repart seule, sur un thème sobre'); })(),
+      (async () => { const a = preparer('fermee', casse, 'jeu'); for (const n of [1, 2]) { a.ouvrir(); await attendre(() => a.ouvertures() === n, 'ouverture ' + n, 30_000); await dormir(5000); arreter(a.d); await attendre(() => !programmes(a.d).length, 'fermée'); } a.ouvrir(); await attendre(() => a.theme() === 'light', 'la troisième ouverture marche tout de suite', 15_000); (await a.joindre('light')).quitter(); dire('fermée deux fois pendant le blocage, elle se rouvre débloquée'); })(),
+      (async () => { const a = preparer('plantee', app, 'station'); a.ouvrir(); let p = await a.joindre('station'); p.envoyer('Page.crash').catch(() => {}); await dormir(4000); p.quitter(); p = await a.joindre('station'); assert.equal(await p.evaluer(message), ''); p.sain('après un plantage'); p.quitter(); dire('une page qui plante revient, avec le même thème'); })(),
+      (async () => { const a = preparer('muette', app, 'station'); a.ouvrir(); const p = await a.joindre('station'); await dormir(4000); const moteur = () => programmes(a.d).find(x => x.nom.endsWith('moteur.exe'))?.id, avant = moteur(); suspendre(avant); await attendre(() => { const m = moteur(); return m && m !== avant; }, 'un moteur bloqué est relancé', 90_000); p.quitter(); const q = await a.joindre('station'); await q.voir(`(${message}) === ''`, 'la page retrouve le moteur'); q.quitter(); dire('un moteur bloqué est relancé'); })(),
+    ]);
+  } finally { arreter(D); await dormir(500); fs.rmSync(D, { recursive: true, force: true, maxRetries: 20, retryDelay: 300 }); }
+}
+const suspendre = id => execFileSync('powershell.exe', ['-NoProfile', '-Command', "Add-Type -Name N -Namespace E -MemberDefinition '[DllImport(\"ntdll.dll\")] public static extern int NtSuspendProcess(IntPtr h);'; [void][E.N]::NtSuspendProcess((Get-Process -Id $env:ESSAI).Handle)"], { env: { ...process.env, ESSAI: String(id) } });
 
 // Les programmes lancés depuis ce dossier, et eux seuls. « doucement » demande à la fenêtre de se fermer, comme la croix.
 const programmes = d => JSON.parse(execFileSync('powershell.exe', ['-NoProfile', '-Command', "ConvertTo-Json @(Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($env:ESSAI, 'OrdinalIgnoreCase') } | ForEach-Object { @{ id = $_.Id; nom = $_.Path } })"], { env: { ...process.env, ESSAI: d + path.sep }, encoding: 'utf8' }) || '[]');
@@ -49,4 +74,4 @@ async function passer(D, ancienne, neuve, zip, bonne) {
   } finally { arreter(D); site.close(); site.closeAllConnections(); }
 }
 
-if (process.argv[1] === import.meta.filename) await essayerPassage(path.resolve(process.argv[2]), path.resolve(process.argv[3]));
+if (process.argv[1] === import.meta.filename) { if (process.argv[3]) await essayerPassage(path.resolve(process.argv[2]), path.resolve(process.argv[3])); else await essayerSecours(path.resolve(process.argv[2])); }
