@@ -89,6 +89,23 @@ pub fn lien_neuf(n: Neuf) -> String {
 pub fn tient(texte: &str) -> bool { longueur(texte) <= TEXTE_MAX && encoder_uri(texte).len() < LIEN_MAX - 1000 }
 
 // ---------- Relais ----------
+/// Le premier message de la nouvelle conversation quand l'ancienne ne peut pas recevoir de demande d'ici : où lire son journal, et son dernier message, dont la fin est gardée s'il est trop long.
+pub fn passation(nom: &str, journal: &str, dernier: &str) -> String {
+    let debut = format!("Relais d'une conversation précédente : « {nom} ». Continue sa tâche.
+
+Son journal : {journal}
+Il peut être très gros : ne le lis pas en entier. Pars de la fin, puis cherche mes messages. Retrouve ce que je veux obtenir, ce que j'ai décidé ou refusé, ce qui est fait, ce qui reste et ce qui a échoué.
+
+Vérifie ensuite l'état réel des fichiers. Avant de modifier quoi que ce soit, dis-moi en deux phrases où on en est.");
+    let (dernier, mut place) = (net(dernier), 6000);
+    while !dernier.is_empty() && place > 100 {
+        let bout = js::fin(dernier, place);
+        let t = format!("{debut}\n\nSon dernier message :\n\n{}{}", if bout.len() < dernier.len() { "[…] " } else { "" }, net(bout));
+        if tient(&t) { return t; }
+        place /= 2; // des signes longs à écrire dans un lien
+    }
+    debut
+}
 /// Le résumé demandé à l'ancienne conversation est lu dans sa réponse : plus besoin de le copier.
 pub fn resume_de(t: &str) -> Option<String> {
     let i = motif!(r"Relais d['’]une conversation précédente", "i").trouve(t)?.debut();
