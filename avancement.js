@@ -37,7 +37,7 @@
   }
   function tache(x) {
     if (aToi(x)) { const b = elt('button', 'a-repondre', x.bouton); b.dataset.id = x.id; b.setAttribute('aria-label', `${x.bouton} : ${x.nom}`); return elt('li', 'a-toi ' + x.etat, elt('p', '', elt('small', '', x.nom), elt('span', '', x.texte)), b); }
-    const b = elt('button', 'a-tache', elt('span', '', x.nom), x.quand && elt('small', '', x.quand)); b.dataset.id = x.id; b.title = { suivre: 'Suivre la conversation', relire: 'Relire la conversation', note: 'Modifier ou lancer' }[x.geste]; return elt('li', '', b);
+    const b = elt('button', 'a-tache', elt('span', '', x.nom), x.quand && elt('small', '', x.quand)); b.dataset.id = x.id; b.title = { suivre: 'Voir sa tâche', relire: 'Voir sa tâche', note: 'Modifier ou lancer' }[x.geste]; return elt('li', '', b);
   }
   function deplie(p) { // ce qui t'attend, puis ce qui avance. Le reste ne donne que son nombre.
     const replies = ['attente', 'fini'].filter(e => p.de(e).length), choix = elt('div', 'a-plis', ...replies.map(e => { const b = elt('button', '', dire(p.de(e).length, e)); b.dataset.pli = e; b.setAttribute('aria-expanded', plis.has(e)); return b; }));
@@ -71,7 +71,7 @@
     if (pli) { plis.has(pli) ? plis.delete(pli) : plis.add(pli); dessiner(); return; }
     if (t) { tous = !tous; dessiner(); return; }
     const x = lignes.get(id); if (!x) return;
-    if (x.geste === 'ouvrir') geste(x.id, 'ouvrir'); else if (/^(suivre|repondre)$/.test(x.geste)) suivreAgent(x.id); else if (x.geste === 'relire') suivreAgent(x.id, x); else { const n = travailVu.file.find(n => n.id === x.id); if (n) ouvrirLanceur(n); }
+    if (x.geste === 'ouvrir') geste(x.id, 'ouvrir'); else if (/^(suivre|repondre)$/.test(x.geste)) suivreAgent(x.id, null, x.geste === 'repondre'); else if (x.geste === 'relire') suivreAgent(x.id, x); else { const n = travailVu.file.find(n => n.id === x.id); if (n) ouvrirLanceur(n); }
   });
   parId('a-nouvelle').addEventListener('click', () => ouvrirLanceur());
 

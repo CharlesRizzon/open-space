@@ -1,4 +1,4 @@
-//! « Suivre » : le fil d'une conversation, relu à la fin de son journal. Ce que tu as écrit, ce que l'agent répond, et chacun de ses gestes : commandes, fichiers, recherches. Lecture seule.
+//! La conversation d'un agent. Au début de son journal, la demande qui l'a mis au travail ; à la fin, ce que tu as écrit, ce qu'il répond, et chacun de ses gestes : commandes, fichiers, recherches. Lecture seule.
 use crate::journaux::action_claude;
 use fiche::lire::{demande_de, en_texte};
 use machine::repondre::{detail_claude, nue};
@@ -132,19 +132,32 @@ pub fn completer(fil: &mut Value, gestes: &[Value]) {
     l.append(&mut r.l);
     for e in l { if let Some(o) = e.as_object_mut() { o.remove("id"); } }
 }
-/// `{ entrees, avant }` ; avant : la conversation commence plus haut. Les gestes gardent leur numéro, pour `completer`. Rien si le journal n'est pas lisible.
+fn relire(b: &[u8], entame: bool, equipe: &str) -> Fil {
+    let (evts, mut r): (Vec<Value>, _) = (journal::lignes(b, entame).filter_map(js::json).collect(), Fil::default());
+    match equipe {
+        "codex" => { let objets = evts.iter().any(|e| matches!(e["payload"]["item"]["type"].s(), "UserMessage" | "AgentMessage")); evts.iter().for_each(|e| r.codex(e, objets)); }
+        "antigravity" => evts.iter().flat_map(|e| antigravity::traduire(e, "")).for_each(|e| r.claude(&e)),
+        _ => evts.iter().for_each(|e| r.claude(e)),
+    }
+    r
+}
+/// Ta première demande : pourquoi il travaille. Ni une image seule, ni une commande de réglage. Vide si elle est trop loin.
+fn tache(f: &File, taille: u64, equipe: &str) -> String {
+    for n in PAS {
+        let Ok(b) = journal::morceau(f, 0, taille.min(n) as usize) else { break };
+        let r = relire(&b, false, equipe);
+        if let Some(e) = r.l.iter().find(|e| e["k"] == "moi" && e["texte"] != "Une image" && !motif!(r"^\/(clear|compact|model|effort|fast|config|status|usage|resume|login)\b").test(e["texte"].s())) { return e["texte"].texte(); }
+        if taille <= n { break; }
+    }
+    String::new()
+}
+/// `{ tache, entrees, avant }` ; avant : la conversation commence plus haut. Les gestes gardent leur numéro, pour `completer`. Rien si le journal n'est pas lisible.
 pub fn lire(fichier: &str, equipe: &str) -> Option<Value> {
     let f = File::open(fichier).ok()?;
     let (taille, mut r, mut avant) = (f.metadata().ok()?.len(), Fil::default(), false);
     for n in PAS {
         let de = taille.saturating_sub(n);
-        let evts: Vec<Value> = journal::lignes(&journal::morceau(&f, de, (taille - de) as usize).ok()?, de > 0).filter_map(js::json).collect();
-        (r, avant) = (Fil::default(), de > 0);
-        match equipe {
-            "codex" => { let objets = evts.iter().any(|e| matches!(e["payload"]["item"]["type"].s(), "UserMessage" | "AgentMessage")); evts.iter().for_each(|e| r.codex(e, objets)); }
-            "antigravity" => evts.iter().flat_map(|e| antigravity::traduire(e, "")).for_each(|e| r.claude(&e)),
-            _ => evts.iter().for_each(|e| r.claude(e)),
-        }
+        (r, avant) = (relire(&journal::morceau(&f, de, (taille - de) as usize).ok()?, de > 0, equipe), de > 0);
         if r.moi || de == 0 { break; }
     }
     if r.l.len() > MAX { // ta dernière demande reste, même quand l'agent a fait plus de gestes que ça depuis
@@ -152,13 +165,13 @@ pub fn lire(fichier: &str, equipe: &str) -> Option<Value> {
         if !r.l.iter().any(|e| e["k"] == "moi") && let Some(n) = coupes.iter().rposition(|e| e["k"] == "moi") { r.l.insert(0, coupes.swap_remove(n)); }
         avant = true;
     }
-    Some(json!({ "entrees": r.l, "avant": avant }))
+    Some(json!({ "tache": tache(&f, taille, equipe), "entrees": r.l, "avant": avant }))
 }
 
 #[cfg(test)]
 mod essais {
     use super::*;
-    fn relire(nom: &str, equipe: &str, l: &[Value]) -> Vec<Value> {
+    fn relu(nom: &str, equipe: &str, l: &[Value]) -> Vec<Value> {
         let f = std::env::temp_dir().join(format!("open-space-fil-{nom}-{}.jsonl", std::process::id()));
         std::fs::write(&f, l.iter().map(|e| format!("{e}\n")).collect::<String>()).unwrap();
         let mut r = lire(f.to_str().unwrap(), equipe).unwrap();
@@ -170,7 +183,7 @@ mod essais {
     fn resume(l: &[Value]) -> Vec<(&str, &str, &str)> { l.iter().map(|e| (e["k"].s(), e["texte"].s(), e["etat"].s())).collect() }
     #[test]
     fn claude_ses_messages_ses_gestes_et_les_tiens() {
-        let l = relire("claude", "claude", &[
+        let l = relu("claude", "claude", &[
             json!({ "type": "user", "message": { "content": "Corrige <system-reminder>x</system-reminder>" } }),
             json!({ "type": "assistant", "message": { "content": [{ "type": "thinking", "thinking": "…" }, { "type": "text", "text": "Je regarde." }, { "type": "tool_use", "id": "a", "name": "Bash", "input": { "command": "npm test" } }] } }),
             json!({ "type": "user", "message": { "content": [{ "type": "tool_result", "tool_use_id": "a", "is_error": true }] } }),
@@ -195,8 +208,19 @@ mod essais {
         assert_eq!((l.len(), l[0]["texte"].s(), l[1]["texte"].s(), &r["avant"]), (MAX + 1, "Corrige", "essai 50", &json!(true)));
     }
     #[test]
+    fn sa_tache_est_ta_premiere_demande() {
+        let f = std::env::temp_dir().join(format!("open-space-fil-tache-{}.jsonl", std::process::id()));
+        let moi = |s: &str| json!({ "type": "user", "message": { "content": s } });
+        let long = json!({ "type": "assistant", "message": { "content": [{ "type": "text", "text": "x".repeat(PAS[0] as usize) }] } });
+        let l = [moi("<command-name>/model</command-name>"), moi("Ajoute un menu"), long, moi("Et la doc")];
+        std::fs::write(&f, l.iter().map(|e| format!("{e}\n")).collect::<String>()).unwrap();
+        let r = lire(f.to_str().unwrap(), "claude").unwrap();
+        std::fs::remove_file(f).unwrap();
+        assert_eq!((r["tache"].s(), r["entrees"][0]["texte"].s()), ("Ajoute un menu", "Et la doc"));
+    }
+    #[test]
     fn refus_du_terminal_sans_exposer_sa_sortie() {
-        let l = relire("acces", "codex", &[json!({"type":"event_msg","payload":{"type":"item_completed","item":{
+        let l = relu("acces", "codex", &[json!({"type":"event_msg","payload":{"type":"item_completed","item":{
             "type":"CommandExecution","command":"npm test","status":"failed","exit_code":1,
             "aggregated_output":"browserType.launch: spawn EPERM\ninformation privée"
         }}})]);
@@ -208,11 +232,11 @@ mod essais {
         let message = |r: &str, s: &str| json!({ "type": "response_item", "payload": { "type": "message", "role": r, "content": [{ "text": s }] } });
         let objet = |i: Value| json!({ "type": "event_msg", "payload": { "type": "item_completed", "item": i } });
         let vieux = [message("user", "# AGENTS.md instructions"), message("user", "Va"), message("assistant", "Fait.")];
-        assert_eq!(resume(&relire("vieux", "codex", &vieux)), [("moi", "Va", ""), ("dit", "Fait.", "")]);
+        assert_eq!(resume(&relu("vieux", "codex", &vieux)), [("moi", "Va", ""), ("dit", "Fait.", "")]);
         let l = [message("user", "Va"), objet(json!({ "type": "UserMessage", "content": [{ "type": "text", "text": "Va" }] })), message("assistant", "Fait."), objet(json!({ "type": "AgentMessage", "content": [{ "text": "Fait." }] })),
             objet(json!({ "type": "CommandExecution", "command": ["powershell.exe", "-Command", "npm test"], "exit_code": 1, "status": "failed" })),
             objet(json!({ "type": "FileChange", "status": "completed", "changes": { "C:\\p\\a.js": { "type": "update", "unified_diff": "+y" } } }))];
-        let l = relire("neuf", "codex", &l);
+        let l = relu("neuf", "codex", &l);
         assert_eq!(resume(&l), [("moi", "Va", ""), ("dit", "Fait.", ""), ("fait", "npm test", "rate"), ("fait", "Écrit a.js", "")]);
         assert_eq!(l[3]["detail"], "C:\\p\\a.js\n+y");
     }

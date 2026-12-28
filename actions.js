@@ -1,4 +1,4 @@
-// Les gestes sur un agent de la pièce. Un clic le met en tête de la liste et montre sa conversation en direct (fil.js) ; un double-clic l'ouvre dans son app.
+// Les gestes sur un agent de la pièce. Un clic le met en tête de la liste et montre sa tâche (fil.js) ; un double-clic l'ouvre dans son app.
 // Chargé avant bureau.js, qui dessine la liste. Un sous-agent mène à la conversation de son chef.
 let enTete = null, clique = null; // enTete : l'agent cliqué dans la pièce, en haut de la liste tant qu'il est choisi ; clique : celui du dernier clic, pour le double-clic
 
