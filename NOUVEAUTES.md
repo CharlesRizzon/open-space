@@ -2,6 +2,11 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
+## 1.8.1 · 29 décembre 2026
+
+- **Mises à jour plus sûres.** Si une nouvelle version ne s'ouvre pas sur ton PC, Open Space remet tout seul la précédente, avec tes réglages.
+- **Une version retirée ne s'installe plus.** Si elle était téléchargée mais pas encore installée, Open Space l'oublie à sa prochaine vérification.
+
 ## 1.8.0 · 29 décembre 2026
 
 - **Tes tâches deviennent des quêtes.** Dans Réglages, ouvre « Apparence » et choisis « Jeu ». Tu arrives à la Taverne, un village en vue isométrique pour chaque projet. Fais glisser la carte pour te déplacer et zoome à la molette. « La Vallée » reste accessible en bas à gauche.
