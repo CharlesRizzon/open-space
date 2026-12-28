@@ -147,13 +147,14 @@ impl Moteur {
             let frais = |t: i64| t > s.debut() && now - t < OUBLI;
             let base = || json!({ "id": a.id, "nom": a.nom, "projet": a.projet, "equipe": a.equipe, "lien": a.lien });
             let q = if a.etat == "attend" { Some(avec(base(), json!({ "type": "question", "t": if a.depuis != 0 { a.depuis } else { now }, "texte": a.carte.as_ref().map_or(a.action.clone(), |c| court(c, 220)) }))) }
-                else if a.etat != "pause" || chefs.contains(a.id.as_str()) { None }
+                else if a.etat != "pause" || chefs.contains(a.id.as_str()) && a.coupe.is_some() { None }
                 else if let Some(c) = &a.coupe { frais(c.t).then(|| avec(base(), json!({ "type": "question", "panne": true, "coupe": true, "t": c.t, "texte": c.texte }))) }
                 else {
                     // La limite de lecture des journaux ne doit pas effacer une fin déjà suivie.
                     let gardee = &s.v["gardees"][&a.id];
                     a.dit.as_ref().filter(|d| frais(d.t) || gardee["type"] == "fini" && gardee["t"].n() == d.t)
                         .map(|d| { let e = extrait(&d.texte, d.panne, a.carte.as_deref()); avec(base(), dite(&e, d.t)) })
+                        .filter(|q| q["type"] == "question" || !chefs.contains(a.id.as_str())) // rien n'est fini tant que ses sous-agents travaillent, mais sa question n'attend pas
                 };
             match a.journal.as_ref().filter(|_| a.etat == "travail") {
                 Some(j) => { let x = json!({ "nom": a.nom, "projet": a.projet, "equipe": a.equipe, "lien": a.lien, "journal": j, "lance": a.lance }); s.table("actifs").insert(a.id.clone(), x); }
