@@ -2,6 +2,16 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
+## 1.5.0 · 28 décembre 2026
+
+- **Passer le relais, plus vite.** Quand une conversation devient longue et que l'agent s'est arrêté, le bouton est directement sur sa carte. Pour Codex, la demande de résumé est déjà écrite : relis-la et envoie-la. Pour Claude, elle est copiée, à coller dans sa conversation. Dès que le résumé est prêt, une nouvelle conversation s'ouvre avec lui, dans le même dossier. « Conversation neuve » est retiré.
+- **La zone AFK garde tout le monde.** Un agent qui a fini y reste jusqu'à ce que tu t'en occupes, sans limite de nombre ni de durée, même si tu fermes sa conversation ou redémarres Open Space. « Terminé » et « En attente » font pareil.
+- **Une question compte toujours.** Un agent dont le message finit par une question passe dans « À traiter », même sans boutons. S'il te demande de relire ou d'essayer, il va en zone AFK avec « À relire ». S'il attend qu'un autre agent ait fini, il est « En attente ».
+- **« Sans projet » reste choisi.** « Nouvelle tâche » s'en souvient, et ouvre Claude ou Codex sans reprendre le dernier dossier. Si leur fenêtre n'est pas reconnue, un message te dit quoi faire.
+- **La fenêtre d'un agent se ferme quand il quitte la pièce.** Elle reste si tu es en train de lui écrire.
+- **Bureau plus léger.** Avec beaucoup d'agents, les bulles demandent moins de travail au PC.
+- **Correction.** « Cette conversation n'a pas pu être lue » ne s'affiche plus quand Claude a changé de dossier en cours de route, ni quand Codex est fermé.
+
 ## 1.4.5 · 28 décembre 2026
 
 - **Plus de choix grisés pour Claude.** Quand Claude te propose des choix, la fenêtre de l'agent montre seulement sa question. « Ouvrir » mène à sa conversation, où tu réponds. Les cartes de Codex ne changent pas : tu y réponds toujours d'ici.
