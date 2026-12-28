@@ -43,6 +43,26 @@ function miseEnForme(texte) {
 }
 
 // ---------- La fenêtre ----------
+// Elle flotte : on la déplace par son titre, on l'agrandit par son coin, et le bureau reste utilisable derrière. Elle garde sa place jusqu'à la fermeture de l'app.
+let placeLecture = null; // { x, y }, en pixels dans la page
+const borner = (v, min, max) => Math.max(min, Math.min(max, v)), hautPage = () => document.body.getBoundingClientRect().top; // sous la barre du haut
+function placerLecture(x, y) { // son titre reste toujours attrapable
+  placeLecture = { x: borner(x, 96 - lecture.offsetWidth, innerWidth - 96), y: borner(y, hautPage(), innerHeight - 48) };
+  lecture.style.left = placeLecture.x + 'px'; lecture.style.top = placeLecture.y + 'px';
+}
+function rentrerLecture() { // entière à l'écran, quand son contenu change
+  if (!lecture.open) return; const { x, y } = placeLecture || { x: (innerWidth - lecture.offsetWidth) / 2, y: hautPage() + 24 };
+  placerLecture(borner(x, 0, Math.max(0, innerWidth - lecture.offsetWidth)), borner(y, hautPage(), Math.max(hautPage(), innerHeight - lecture.offsetHeight - 8)));
+}
+function montrerLecture() { if (!lecture.open) lecture.show(); rentrerLecture(); }
+addEventListener('resize', () => { if (lecture.open && placeLecture) placerLecture(placeLecture.x, placeLecture.y); });
+{
+  const tete = lecture.querySelector('.d-tete'); let prise = null;
+  tete.addEventListener('pointerdown', e => { if (e.button || e.target.closest('button')) return; prise = { x: e.clientX - placeLecture.x, y: e.clientY - placeLecture.y }; tete.setPointerCapture(e.pointerId); });
+  tete.addEventListener('pointermove', e => { if (prise) placerLecture(e.clientX - prise.x, e.clientY - prise.y); });
+  tete.addEventListener('lostpointercapture', () => { prise = null; });
+}
+lecture.addEventListener('keydown', e => { if (e.key !== 'Escape' || e.isComposing) return; e.preventDefault(); lecture.close(); }); // le navigateur ne le fait que pour les fenêtres qui bloquent la page
 function dessinerGestes() { // les boutons de la carte, sans « Lire »
   const q = lesTaches.find(q => q.id === lue), l = filDe === lue ? gestesFil(q) : q ? [...gestesDe(q).filter(([g]) => !/^(lire|accepter|refuser)$/.test(g)), ['suivre', 'Toute la conversation']] : [], bouton = ([g, t, a]) => { const b = elt('button', '', t); b.dataset.geste = g; if (a !== undefined) { b.dataset.valeur = a; if (a) b.title = 'Revient ' + retourA(a); } if (g === 'tardVu') b.setAttribute('aria-expanded', lectureTard); return b; };
   lectureGestes.replaceChildren(...l.map(bouton), ...(q && lectureTard ? [elt('div', 'gestes quand-tard', ...echeances(heure()).map(([t, a]) => bouton(['tard', t, a])))] : [])); lectureGestes.hidden = !l.length;
@@ -50,12 +70,12 @@ function dessinerGestes() { // les boutons de la carte, sans « Lire »
 async function lireReponse(id) {
   const q = lesTaches.find(q => q.id === id), n = ++lectureN; if (!q) return; quitterFil(); lue = id; lectureTard = false; lecture.style.setProperty('--projet', nuance(teinte(q.projet)));
   parId('i-titre').textContent = q.nom; parId('i-info').replaceChildren(elt('span', 'proj', q.projet), ` · ${nomIA(q.equipe)} · ${q.verification ? 'Vérification bloquée' : q.panne ? panneDe(q) : q.type === 'question' ? 'Te demande' : q.attente ? 'En attente' : 'Fini'} · ${passe(heure() - q.t)}`);
-  parId('i-demande').hidden = true; lectureCorps.replaceChildren(elt('p', 'i-note', 'Lecture…')); dessinerGestes(); if (!lecture.open) lecture.showModal(); poserReponse(id);
+  parId('i-demande').hidden = true; lectureCorps.replaceChildren(elt('p', 'i-note', 'Lecture…')); dessinerGestes(); montrerLecture(); poserReponse(id);
   let r; try { const x = DEMO ? null : await fetch('/api/lire?id=' + encodeURIComponent(id), { signal: AbortSignal.timeout(15000) }); r = DEMO ? lectureDemo(q) : x.ok ? await x.json() : null; } catch { r = null; } if (n !== lectureN || !lecture.open) return;
   const d = parId('i-demande'); d.hidden = !r?.demande; d.open = false; d.querySelector('summary span').textContent = (r?.demande || '').replace(/\s+/g, ' '); d.querySelector('p').textContent = r?.demande || '';
-  const questions = r?.accord ? r.accord.questions : r?.questions; if (r?.accord && !questions) { dessinerAccord(r.accord); return; }
-  if (questions) { lectureCorps.replaceChildren(...miseEnForme(r.texte || ''), poserCartes(questions, r.accord?.cle)); montrerCarte(cartes.n); if (document.activeElement !== champReponse) lectureCorps.focus({ preventScroll: true }); return; }
-  lectureCorps.replaceChildren(...(r?.texte ? miseEnForme(r.texte) : [r && q.panne && elt('p', '', q.texte), elt('p', 'i-note', r ? "Il n'a rien écrit depuis ta demande." : "Le message n'a pas pu être lu. Ouvre la conversation.")].filter(Boolean))); lectureCorps.scrollTop = 0; if (document.activeElement !== champReponse) lectureCorps.focus({ preventScroll: true });
+  const questions = r?.accord ? r.accord.questions : r?.questions; if (r?.accord && !questions) { dessinerAccord(r.accord); rentrerLecture(); return; }
+  if (questions) { lectureCorps.replaceChildren(...miseEnForme(r.texte || ''), poserCartes(questions, r.accord?.cle)); montrerCarte(cartes.n); rentrerLecture(); if (document.activeElement !== champReponse) lectureCorps.focus({ preventScroll: true }); return; }
+  lectureCorps.replaceChildren(...(r?.texte ? miseEnForme(r.texte) : [r && q.panne && elt('p', '', q.texte), elt('p', 'i-note', r ? "Il n'a rien écrit depuis ta demande." : "Le message n'a pas pu être lu. Ouvre la conversation.")].filter(Boolean))); rentrerLecture(); lectureCorps.scrollTop = 0; if (document.activeElement !== champReponse) lectureCorps.focus({ preventScroll: true });
 }
 lectureGestes.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; if (b.dataset.geste === 'tardVu') { lectureTard = !lectureTard; dessinerGestes(); lectureGestes.querySelector('[data-geste=tardVu]')?.focus(); return; }

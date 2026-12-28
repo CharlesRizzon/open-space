@@ -8,6 +8,7 @@ const tacheLue = () => lesTaches.find(q => q.id === reponseA);
 const modeReponse = () => { const f = filDe && filDe === reponseA ? filVu : null, q = tacheLue(); if (cartes?.cle) return (f || q)?.accord?.cle === cartes.cle ? 'choix' : ''; return f?.accord || q?.accord ? '' : f?.ici ? f.ecoute ? 'ici' : 'bientot' : f?.repondre || q?.repondre || ''; };
 
 function poserReponse(id) { // à l'ouverture de la fenêtre
+  if (id !== reponseA) abandonnerDictee(lecture); // ce qui se dictait était pour l'autre conversation
   reponseA = id; cartes = null; const q = tacheLue(); erreurReponse.textContent = ''; const b = brouillons.get(id); champReponse.value = (b?.t === q?.t ? b?.texte : null) ?? q?.brouillon ?? ''; suivreReponse(); if (!zoneReponse.hidden && (q?.type === 'question' || champReponse.value)) champReponse.focus({ preventScroll: true });
 }
 function suivreReponse() { // à chaque relevé : la conversation a pu s'ouvrir ou se fermer ailleurs
@@ -21,17 +22,18 @@ async function partirReponse() {
   if (c && !faite(c.reponses[c.n])) { erreurReponse.textContent = "Fais d'abord un choix, ou écris ta réponse."; return; } if (c && resteCarte() >= 0) { montrerCarte(resteCarte()); return; }
   const texte = c ? enMessage(c) : champReponse.value.trim(); if (!texte) { erreurReponse.textContent = "Écris d'abord ta réponse."; champReponse.focus(); return; }
   envoiReponse = true; erreurReponse.textContent = '';
+  const n = lectureN, la = () => n === lectureN || reponseA === id, rater = t => { if (la()) erreurReponse.textContent = t; }; // la fenêtre a pu passer à un autre agent pendant l'envoi
   try {
     if (mode === 'choix') { // ils lui reviennent comme s'il les avait posés dans son app
-      if (await envoyer('choisir', id, { cle: c.cle, reponses: c.reponses })) { cartesGardees.delete(id); brouillons.delete(id); if (filDe !== id && reponseA === id) lecture.close(); } else erreurReponse.textContent = "Ta réponse n'est pas partie. Il n'attend peut-être plus de réponse."; return;
+      if (await envoyer('choisir', id, { cle: c.cle, reponses: c.reponses })) { cartesGardees.delete(id); brouillons.delete(id); if (filDe !== id && reponseA === id) lecture.close(); } else rater("Ta réponse n'est pas partie. Il n'attend peut-être plus de réponse."); return;
     }
     if (mode === 'copie') {
       try { await navigator.clipboard.writeText(texte); } catch { erreurReponse.textContent = "Ta réponse n'a pas pu être copiée. Réessaie."; return; }
       const range = filConnu && !tacheLue() && !derniers.some(a => a.id === id); lecture.close(); range ? envoyer('ouvrirTrouve', id) : geste(id, 'ouvrir'); return; // le brouillon reste, au cas où
     }
-    if (await envoyer('repondre', id, texte)) { champReponse.value = ''; brouillons.delete(id); cartesGardees.delete(id); if (filDe === id) envoyeDuFil(texte); else if (reponseA === id) lecture.close(); }
-    else if (mode === 'ici') erreurReponse.textContent = "Il vient de finir. Renvoie ton message dans un instant.";
-    else erreurReponse.textContent = "Ta réponse n'est pas partie. Le dossier de la conversation n'existe peut-être plus.";
+    if (await envoyer('repondre', id, texte)) { if (la()) champReponse.value = ''; brouillons.delete(id); cartesGardees.delete(id); if (filDe === id) envoyeDuFil(texte); else if (reponseA === id) lecture.close(); }
+    else if (mode === 'ici') rater("Il vient de finir. Renvoie ton message dans un instant.");
+    else rater("Ta réponse n'est pas partie. Le dossier de la conversation n'existe peut-être plus.");
   } finally { envoiReponse = false; }
 }
 envoyerReponse.addEventListener('click', partirReponse);

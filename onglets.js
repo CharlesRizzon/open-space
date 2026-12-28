@@ -13,5 +13,5 @@ let ongletActif = 'bureau'; const VUES_ONGLETS = { bureau: { arriver: () => reve
     const i = onglets.indexOf(document.activeElement), n = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: onglets.length - 1 }[e.key]; if (n === undefined || i < 0) return;
     e.preventDefault(); const o = onglets[(n + onglets.length) % onglets.length]; allerOnglet(o.dataset.onglet); o.focus();
   });
-  addEventListener('keydown', e => { if (e.key !== 'Escape' || ongletActif === 'bureau' || document.querySelector('dialog[open]')) return; allerOnglet('bureau'); onglets[0].focus({ preventScroll: true }); });
+  addEventListener('keydown', e => { if (e.key !== 'Escape' || ongletActif === 'bureau' || document.querySelector('dialog:modal')) return; allerOnglet('bureau'); onglets[0].focus({ preventScroll: true }); });
 })();

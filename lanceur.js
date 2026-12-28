@@ -140,11 +140,11 @@ champ.addEventListener('input', expliquer);
 parId('l-saisie').addEventListener('click', e => { if (e.target === e.currentTarget) champ.focus(); }); // le vide à côté de « Dicter » fait partie du champ
 choixProjet.addEventListener('change', () => { chercherBase(); const e = equipes[projetChoisi()]; iaActives.includes(e) ? choisirEquipe(e) : expliquer(); });
 for (const b of lanceur.querySelectorAll('[data-equipe]')) b.addEventListener('click', () => choisirEquipe(b.dataset.equipe));
-for (const d of document.querySelectorAll('dialog')) { d.addEventListener('keydown', e => e.stopPropagation()); d.addEventListener('mousedown', e => { if (e.target === d && d !== accueil) d.close(); }); } // les touches de la caméra ne réagissent pas à ce qu'on écrit
+for (const d of document.querySelectorAll('dialog')) { d.addEventListener('keydown', e => { if (d !== lecture || !e.ctrlKey && e.key !== 'F11') e.stopPropagation(); }); d.addEventListener('mousedown', e => { if (e.target === d && d !== accueil && d !== lecture) d.close(); }); } // les touches de la caméra ne réagissent pas à ce qu'on écrit
 lanceur.addEventListener('close', () => { if (parRaccourci) window.chrome?.webview?.postMessage('fini'); parRaccourci = false; }); // l'app rend la main à la fenêtre d'avant
 parId('nouvelle').addEventListener('click', () => ouvrirLanceur());
 window.chrome?.webview?.addEventListener('message', e => {
-  if (e.data === 'nouvelle') { parRaccourci = true; document.querySelectorAll('dialog[open]').forEach(d => { if (d !== lanceur) d.close(); }); ouvrirLanceur(); }
+  if (e.data === 'nouvelle') { parRaccourci = true; document.querySelectorAll('dialog:modal').forEach(d => { if (d !== lanceur) d.close(); }); ouvrirLanceur(); }
   else if (String(e.data).startsWith('projet ')) projetAjoute(JSON.parse(e.data.slice(7)));
   else if (String(e.data).startsWith('raccourci ')) { const k = parId('nouvelle').querySelector('kbd'); k.textContent = e.data.slice(10); k.hidden = false; const r = parId('b-raccourci'); r.querySelector('kbd').textContent = e.data.slice(10); r.hidden = false; }
 });

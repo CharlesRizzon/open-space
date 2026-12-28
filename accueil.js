@@ -6,7 +6,7 @@ let etapeAccueil = 0, accueilDessine = '', accueilFerme = false, accueilRevu = f
 
 function suivreAccueil(a) {
   if (!a || accueilFerme) return; etatAccueil = a;
-  if (!accueil.open) { if (document.querySelector('dialog[open]')) return; allerEtape(0); accueil.showModal(); parId('b-suite').focus(); installerAccueil(!accueilRevu); } // la dictée : dictee.js
+  if (!accueil.open) { if (document.querySelector('dialog:modal')) return; allerEtape(0); accueil.showModal(); parId('b-suite').focus(); installerAccueil(!accueilRevu); } // la dictée : dictee.js
   const cle = JSON.stringify(a); if (cle !== accueilDessine) { accueilDessine = cle; dessinerAccueil(); } // une des apps vient de servir : la fenêtre se met à jour
 }
 function allerEtape(n) {
