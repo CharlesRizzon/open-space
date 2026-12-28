@@ -106,13 +106,15 @@ Les règles sont en haut de `moteur/fiche/src/relance.rs`.
 
 ## Suivre en direct
 
-Un clic sur un personnage, ou « Suivre » sur une ligne « En cours », montre sa conversation pendant qu'il travaille : tes messages, les siens, ses commandes et ses fichiers. Un clic sur une commande ou un fichier montre le détail. « Toute la conversation », dans « Lire », y mène aussi.
+Un clic sur un personnage, ou « Suivre » sur une ligne « En cours », montre où il en est : ta demande, son étape s'il tient une liste, ce qu'il fait et son dernier message. « Toute la conversation », dans « Lire », y mène aussi.
 
+- **Son travail** tient sur une ligne : la durée, les fichiers modifiés, les commandes, et les refus s'il y en a. Un clic la déplie : ses messages, ses commandes et ses fichiers, chacun avec son détail.
+- **Les échanges précédents** sont derrière un bouton, en haut. Un message écrit pendant qu'il travaille complète ta demande : il s'affiche avec elle.
 - **Un agent lancé d'ici**, ou à qui tu viens de répondre, s'affiche mot à mot. Tu peux lui écrire sans attendre qu'il ait fini : il lit ton message entre deux gestes. Ses demandes d'accord s'affichent sous son fil, avec « Accepter » et « Refuser ».
 - **Un agent lancé ailleurs** se suit par son journal. Ton message attend qu'il ait fini, puis part tout seul, même si tu fermes Open Space entre-temps : il partira au retour. « Reprendre » le remet dans le champ. S'il te demande quelque chose dans son app, le message attend aussi. Codex n'y note une commande qu'une fois finie : elle s'affiche donc avec ce retard.
 - Une fois l'agent arrêté, le champ sert à lui répondre, comme ci-dessous.
 - La fenêtre flotte, comme celle de « Lire » : déplace-la par son titre, agrandis-la par le coin en bas à droite. Le bureau reste utilisable derrière. Il n'y en a qu'une : un clic sur un autre personnage y montre sa conversation. Elle garde sa place jusqu'à la fermeture de l'app.
-- Le fil est relu à la fin du journal, seulement quand il a grandi (`moteur/src/fil.rs`), et dessiné par `fil.js`. Au-delà de 300 lignes ou de 8 Mo, le début se lit dans son app.
+- Le fil est relu à la fin du journal, seulement quand il a grandi (`moteur/src/fil.rs`), et dessiné par `fil.js`. Au-delà de 300 lignes ou de 8 Mo, le début se lit dans son app ; ta dernière demande reste, sauf au-delà de 8 Mo.
 
 ## Répondre sans ouvrir
 
