@@ -21,6 +21,8 @@ pub static ICI: LazyLock<PathBuf> = LazyLock::new(|| {
 /// BUREAU_DONNEES : pour essayer sans toucher aux vrais réglages.
 pub static ESSAI: LazyLock<bool> = LazyLock::new(|| env("BUREAU_DONNEES").is_some());
 pub static DONNEES: LazyLock<PathBuf> = LazyLock::new(|| env("BUREAU_DONNEES").map_or_else(|| Path::new(&env("LOCALAPPDATA").unwrap_or_else(js::temporaire)).join("LeBureau"), PathBuf::from));
+/// Là où l'app Codex range ses propres journaux.
+pub static LOCAL: LazyLock<PathBuf> = LazyLock::new(|| PathBuf::from(env("LOCALAPPDATA").unwrap_or_else(js::temporaire)));
 pub static CLAUDE: LazyLock<PathBuf> = LazyLock::new(|| env("CLAUDE_CONFIG_DIR").map_or_else(|| Path::new(&js::chez_moi()).join(".claude"), PathBuf::from));
 pub static CODEX: LazyLock<PathBuf> = LazyLock::new(|| env("CODEX_HOME").map_or_else(|| Path::new(&js::chez_moi()).join(".codex"), PathBuf::from));
 /// Une copie d'essai ne se met à jour que si on lui donne un faux GitHub.

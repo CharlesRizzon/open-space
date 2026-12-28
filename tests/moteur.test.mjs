@@ -9,7 +9,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as dormir } from 'node:timers/promises';
 import { MOTEUR } from './lancer.mjs';
 
-const D = fs.mkdtempSync(path.join(os.tmpdir(), 'open-space-')), claude = path.join(D, 'claude'), codex = path.join(D, 'codex'), appli = path.join(D, 'appdata'), boites = path.join(appli, 'Claude', 'claude-code-sessions', 'compte', 'orga'), donnees = path.join(D, 'donnees'), projet = path.join(D, 'x'), procs = [];
+const D = fs.mkdtempSync(path.join(os.tmpdir(), 'open-space-')), claude = path.join(D, 'claude'), codex = path.join(D, 'codex'), appli = path.join(D, 'appdata'), local = path.join(D, 'local'), boites = path.join(appli, 'Claude', 'claude-code-sessions', 'compte', 'orga'), donnees = path.join(D, 'donnees'), projet = path.join(D, 'x'), procs = [];
 for (const d of [path.join(claude, 'sessions'), path.join(claude, 'projects', 'p'), codex, donnees, boites]) fs.mkdirSync(d, { recursive: true });
 const h = (s = 0) => new Date(Date.now() - s * 1000).toISOString(), ecrire = (f, l) => fs.writeFileSync(f, l.map(x => JSON.stringify(x) + '\n').join('')), journal = id => path.join(claude, 'projects', 'p', id + '.jsonl');
 const vivant = () => { const p = spawn(process.execPath, ['-e', 'setInterval(()=>{},1e9)'], { stdio: 'ignore' }); procs.push(p); return p; };
@@ -20,7 +20,7 @@ const boite = (id, ask, apres = id) => fs.writeFileSync(path.join(boites, `local
 
 let moteur, port, notifs = [];
 async function demarrer() {
-  notifs = []; port = 0; moteur = spawn(...MOTEUR, { cwd: path.join(import.meta.dirname, '..'), env: { ...process.env, BUREAU_NODE: process.execPath, BUREAU_APP: '1', BUREAU_DONNEES: donnees, APPDATA: appli, CLAUDE_CONFIG_DIR: claude, CODEX_HOME: codex, BUREAU_ANTIGRAVITY: path.join(D, 'gemini', 'antigravity') }, stdio: ['pipe', 'pipe', 'inherit'] }); procs.push(moteur);
+  notifs = []; port = 0; moteur = spawn(...MOTEUR, { cwd: path.join(import.meta.dirname, '..'), env: { ...process.env, BUREAU_NODE: process.execPath, BUREAU_APP: '1', BUREAU_DONNEES: donnees, APPDATA: appli, LOCALAPPDATA: local, CLAUDE_CONFIG_DIR: claude, CODEX_HOME: codex, BUREAU_ANTIGRAVITY: path.join(D, 'gemini', 'antigravity') }, stdio: ['pipe', 'pipe', 'inherit'] }); procs.push(moteur);
   let r = ''; moteur.stdout.setEncoding('utf8').on('data', d => { r += d; const l = r.split('\n'); r = l.pop(); for (const x of l) if (x.startsWith('PORT ')) port = +x.slice(5); else if (x.startsWith('NOTIF ')) notifs.push(JSON.parse(x.slice(6))); });
   while (!port) await dormir(50);
 }
@@ -38,6 +38,10 @@ test('le moteur distingue fin, interruption, erreur et arrêt brutal', { timeout
   cx('cx-interrompu', [debut(60), message(50), [40, { type: 'turn_aborted', reason: 'interrupted' }]]);
   cx('cx-coupe', [debut(60), message(50), [40, { type: 'turn_aborted', reason: 'budget_limited' }]]);
   cx('cx-muet', [debut(2400), message(2300)]);
+  // Codex attend une autorisation dans son app : son journal se tait, seul celui de l'app le dit
+  cx('cx-accord', [debut(2400), message(2300)]);
+  const logs = path.join(local, 'Packages', 'OpenAI.Codex_x', 'LocalCache', 'Local', 'Codex', 'Logs', '2026', '12', '28'), app = p => path.join(logs, `codex-desktop-cb8d9005-eea3-4ea8-9b44-22ac7fa9ba8b-${p}-0.log`); fs.mkdirSync(logs, { recursive: true });
+  fs.writeFileSync(app('1-t0-i1-000029'), `${h(2290)} info [electron-message-handler] [windows-review-request] reveal requested conversationId=cx-accord hostId=local method=mcpServer/elicitation/request requestId=26 wasMinimized=true\n`);
   cx('cx-fini', [debut(60), message(50), [40, { type: 'task_complete' }]]);
   // une carte de Codex n'arrête pas son travail : elle compte jusqu'à ta réponse, même une fois le tour fini
   const carte = (s, n) => [[s, { type: 'function_call', name: 'request_user_input_async', call_id: n, arguments: JSON.stringify({ questions: [{ title: `Carte ${n} ?`, options: ['A', 'B'] }] }) }], [s, { type: 'function_call_output', call_id: n, output: '{"accepted":true}' }]], reponse = (s, n) => [s, { type: 'message', role: 'user', content: [{ text: `<send_user_message_question_reply>\n[{"questionItemId":"${n}"}]\n</send_user_message_question_reply>` }] }];
@@ -92,6 +96,8 @@ test('le moteur distingue fin, interruption, erreur et arrêt brutal', { timeout
   for (const n of ['sans-boutons', 'vieux-boutons', 'bilan-seul', 'bilan-archive', 'bilan-refuse']) await geste('claude:' + n, 'vu'); r = await releve(); // la zone AFK n'a que neuf places
   assert.deepEqual(['pose', 'planifie', 'demande', 'refuse'].map(n => { const a = r.agents.find(x => x.nom === n); return [a.etat, a.demande, n === 'refuse' ? '' : a.action]; }), [['attend', 'question', 'Te pose une question'], ['attend', 'plan', 'Attend ta validation du plan'], ['attend', 'accord', 'Attend ton accord'], ['travail', undefined, '']]);
   assert.ok(codexVu, 'Codex lu'); assert.equal(T('cx-fini').type, 'fini'); assert.equal(T('cx-interrompu'), undefined); assert.equal(T('cx-coupe').coupe, true); assert.match(T('cx-muet').texte, /Aucun signe/);
+  { const x = r.agents.find(x => x.nom === 'cx-accord'), q = T('cx-accord'); assert.deepEqual([x.etat, x.demande, q.type, q.panne, q.texte, q.repondre], ['attend', 'accord', 'question', undefined, "Attend ton autorisation dans l'app Codex", undefined]); assert.ok(Math.abs(q.t - (Date.now() - 2290_000)) < 60_000, 'depuis la demande'); }
+  fs.writeFileSync(app('2-t0-i1-000030'), `${h()} info [host-app-server-manager] Sending server response id=26 method=mcpServer/elicitation/request response={"action":"accept"}\n`); assert.ok(await jusque(async () => (await tache('cx-accord'))?.type !== 'question' || (await tache('cx-accord'))?.panne, 10), 'répondu : il n\'attend plus');
   assert.ok(r.agents.every(x => !('journal' in x) && !('coupe' in x)), 'aucun chemin envoyé à la page');
   assert.ok(!JSON.stringify(r).includes('Projets'));
   const pas = x => x.avancement.etapes.map(e => `${e.titre} ${e.etat}`); for (const x of [r.agents.find(x => x.nom === 'etapes'), T('etapes-question')]) assert.deepEqual(pas(x), ['Lire fait', 'Écrire cours', 'Publier reste']);

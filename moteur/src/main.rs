@@ -2,6 +2,7 @@
 //! Il lit ce que Claude, Codex et Antigravity laissent sur le disque et l'expose à la page.
 mod agents;
 mod boites;
+mod demandes;
 mod fiches;
 mod fil;
 mod gestes;
