@@ -31,6 +31,7 @@ struct Conversation {
     enfant: Mutex<Option<Arc<Mutex<Child>>>>,
     flux: Mutex<String>, // le message qu'il est en train d'écrire, avant qu'il soit dans son journal
     gestes: Mutex<Vec<Value>>, // ce que Codex a commencé : son journal ne l'écrit qu'une fois fini
+    plan: Mutex<Option<Value>>, // les étapes que Codex annonce : son journal n'en garde que le script
     codex: OnceLock<Arc<Codex>>,
     ajoute: AtomicBool, // un message est parti depuis sa dernière fin de tour
     pas: AtomicU32,     // ce que Claude a dit, et ce qu'on lui a écrit
@@ -49,6 +50,8 @@ pub fn flux(id: &str) -> Option<String> { let c = verrou(&EN_COURS).get(id).clon
 pub fn mode(id: &str) -> Option<String> { verrou(&EN_COURS).get(id).map(|c| c.mode.clone()) }
 /// Les gestes que Codex n'a pas finis, comme il les annonce, avec leur heure `t`.
 pub fn gestes(id: &str) -> Vec<Value> { let c = verrou(&EN_COURS).get(id).cloned(); c.map_or_else(Vec::new, |c| verrou(&c.gestes).clone()) }
+/// Les étapes de Codex dans son tour en cours, s'il en a annoncé.
+pub fn plan(id: &str) -> Option<Value> { let c = verrou(&EN_COURS).get(id).cloned()?; let l = verrou(&c.plan).clone(); l }
 /// À la fermeture d'Open Space : arrête les agents, et tout ce qu'ils ont lancé. Sans cet appel, Windows n'arrête que les agents.
 pub fn fermer() {
     let l: Vec<Lien> = verrou(&EN_COURS).values().map(|c| c.l.clone()).collect();
@@ -282,13 +285,19 @@ impl Conversation {
     }
 }
 fn pas_partie(reponse: bool, pourquoi: &str) -> String { format!("{} : {}", if reponse { "Ta réponse n'est pas partie" } else { "L'agent n'a pas démarré" }, court(pourquoi, 180)) }
+/// Avoir l'outil ne suffit pas : sans cette consigne, ni l'un ni l'autre ne tient sa liste.
+fn consigne_etapes(outil: &str) -> String { format!("Open Space montre à l'utilisateur ta liste d'étapes. Dès qu'une demande compte au moins trois étapes, tiens-la avec {outil} : écris toutes les étapes avant de commencer, avec des titres courts dans la langue de l'utilisateur, garde une seule étape en cours, et mets la liste à jour dès qu'une étape est finie. Pour une demande plus simple, n'en fais pas.") }
+/// Codex aime calculer sa liste dans un script gardé de côté : son journal ne dirait plus où il en est.
+const EN_CLAIR: &str = "À chaque appel, écris la liste complète en toutes lettres : tools.update_plan({plan:[{step:\"…\",status:\"completed\"},…]}). Jamais de store, load, map ni eval pour cette liste : Open Space la lit dans le script.";
 /// Ce que son mode ne permet pas passe par un accord, et ses questions à choix aussi.
 pub fn arguments(e: &Envoi, n: &str) -> Vec<String> {
-    if e.equipe != "claude" { return std::iter::once("app-server".into()).chain(sans_outils(e.config, !matches!(e.mode, "auto" | "danger-full-access"))).collect(); }
+    if e.equipe != "claude" { return ["app-server", "-c", "tools.update_plan.enabled=true"].map(String::from).into_iter().chain(sans_outils(e.config, !matches!(e.mode, "auto" | "danger-full-access"))).collect(); }
     let mut r = vec!["-p".to_string(), if e.neuf || !e.de.is_empty() { "--session-id" } else { "--resume" }.into(), n.into()];
     if let Some((_, de)) = e.de.split_once(':') { r.extend(["--resume", de, "--fork-session"].map(String::from)); }
     if e.neuf || !e.de.is_empty() { r.push(format!("--name={}", e.nom)); }
     r.extend(["--input-format", "stream-json", "--output-format", "stream-json", "--include-partial-messages", "--verbose", "--permission-mode", e.mode, "--permission-prompts", "host", "--permission-prompt-tool", "stdio"].map(String::from));
+    r.push("--allowedTools=TaskCreate,TaskUpdate,TaskList,TaskGet".into()); // sa liste d'étapes : sans son app, il n'en a pas si on ne la demande pas
+    r.push(format!("--append-system-prompt={}", consigne_etapes("TaskCreate et TaskUpdate")));
     r
 }
 pub fn id_neuf(equipe: &str) -> String { format!("{equipe}:{}", uuid::Uuid::new_v4()) }
@@ -311,7 +320,7 @@ pub fn envoyer(e: &Envoi, exe: &str, donnees: &Path) -> Option<Lien> {
     let sortie = ici.join(format!("{}.log", uuid::Uuid::new_v4())).to_string_lossy().into();
     let l: Lien = Arc::new(Mutex::new(Depart { id: e.id.into(), t: maintenant(), pid: 0, nom: e.nom.into(), projet: e.projet.into(), equipe: e.equipe.into(), dossier: e.dossier.into(), lien: e.lien.into(), sortie, etat: "cours".into(), connu: !e.neuf || e.equipe == "claude", reponse: !e.neuf, de: e.de.into(), direct: e.neuf, texte: Some(e.texte.into()), ..Depart::default() }));
     let (vers, a_dire) = channel::<Value>();
-    let c = Arc::new(Conversation { mode: e.mode.into(), l: l.clone(), accords: Mutex::default(), vers: Mutex::new(Some(vers)), enfant: Mutex::default(), flux: Mutex::default(), gestes: Mutex::default(), codex: OnceLock::new(), ajoute: AtomicBool::new(false), pas: AtomicU32::new(0) });
+    let c = Arc::new(Conversation { mode: e.mode.into(), l: l.clone(), accords: Mutex::default(), vers: Mutex::new(Some(vers)), enfant: Mutex::default(), flux: Mutex::default(), gestes: Mutex::default(), plan: Mutex::default(), codex: OnceLock::new(), ajoute: AtomicBool::new(false), pas: AtomicU32::new(0) });
     { let mut m = verrou(&EN_COURS); if m.contains_key(e.id) { return None; } m.insert(e.id.into(), c.clone()); }
     let n = e.id.split_once(':').map_or("", |x| x.1).to_string();
     let args = arguments(e, &n);
@@ -423,6 +432,7 @@ impl Codex {
         self.appeler(c, "initialize", json!({ "clientInfo": { "name": "open-space", "title": "Open Space", "version": "1" }, "capabilities": { "experimentalApi": true } }))?;
         c.dire(json!({ "method": "initialized" }));
         let mut droits = droits_codex(&e.mode);
+        if !e.consignes { droits["developerInstructions"] = format!("{} {EN_CLAIR}", consigne_etapes("update_plan")).into(); }
         if e.neuf {
             droits["cwd"] = e.dossier.as_str().into();
             let r = self.appeler(c, "thread/start", droits)?;
@@ -463,12 +473,12 @@ impl Codex {
         true
     }
 }
-struct Premier { neuf: bool, dossier: String, texte: String, mode: String }
+struct Premier { neuf: bool, dossier: String, texte: String, mode: String, consignes: bool } // consignes : l'utilisateur a déjà les siennes dans ses réglages, et les nôtres prendraient leur place
 fn parler_codex(c: Arc<Conversation>, fil: String, e: &Envoi) -> Recu {
     let x = Arc::new(Codex { attente: Mutex::new(Some(HashMap::new())), numero: AtomicI64::new(0), fil: Mutex::new(if e.neuf { String::new() } else { fil }), tour: Mutex::default(), tours: AtomicU32::new(0) });
     let _ = c.codex.set(x.clone());
     {
-        let (c, x, e) = (c.clone(), x.clone(), Premier { neuf: e.neuf, dossier: e.dossier.into(), texte: e.texte.into(), mode: e.mode.into() });
+        let (c, x, e) = (c.clone(), x.clone(), Premier { neuf: e.neuf, dossier: e.dossier.into(), texte: e.texte.into(), mode: e.mode.into(), consignes: e.config.parse::<toml::Table>().is_ok_and(|c| c.contains_key("developer_instructions")) });
         std::thread::spawn(move || if let Err(Some(p)) = x.commencer(&c, &e) { c.rater(&p); c.finir(FORCE); });
     }
     let (reponses, mut objets) = (Reponses(x), HashMap::<String, Value>::new());
@@ -505,7 +515,8 @@ fn parler_codex(c: Arc<Conversation>, fil: String, e: &Envoi) -> Recu {
             }
             "item/completed" => verrou(&c.gestes).retain(|g| g["id"] != p["item"]["id"]),
             "item/agentMessage/delta" => c.ecrit(p["delta"].s()),
-            "turn/started" => { *verrou(&x.tour) = p["turn"]["id"].texte(); x.tours.fetch_add(1, SeqCst); }
+            "turn/plan/updated" => *verrou(&c.plan) = Some(p["plan"].clone()),
+            "turn/started" => { *verrou(&c.plan) = None; *verrou(&x.tour) = p["turn"]["id"].texte(); x.tours.fetch_add(1, SeqCst); }
             "turn/completed" => {
                 verrou(&x.tour).clear();
                 verrou(&c.gestes).clear(); // interrompu, un geste ne dit pas sa fin

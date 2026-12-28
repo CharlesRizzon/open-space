@@ -1,9 +1,9 @@
 //! Les agents au travail, relus dans les traces que Claude, Codex et Antigravity laissent sur le disque.
-use crate::journaux::{FinClaude, arrondi};
+use crate::journaux::{FinClaude, arrondi, plan_codex};
 use crate::lieux::{HORS, net, projet};
 use crate::moteur::*;
 use crate::reglages::*;
-use machine::quota;
+use machine::{quota, repondre};
 use serde_json::{Value, json};
 use socle::annonces::{court, est_panne, finit_par_question};
 use socle::attente::Travail;
@@ -161,6 +161,7 @@ impl Moteur {
             }
             if !actif && sous { continue; } // un sous-agent qui a fini rentre chez lui
             let etat = if !actif { "pause" } else if fin.question().is_some() { "attend" } else { "travail" };
+            let plan = repondre::plan(&cle).map_or_else(|| fin.plan.avancement(), |l| plan_codex(&l).avancement()); // lancé d'ici, il l'annonce ; sinon, son journal
             let role = chemin.rsplit('/').next().unwrap_or("").replace('_', " ");
             let titre = motif!(r"<([\w-]+)>[\s\S]*?(<\/\1>|$)").remplace(if nom.is_empty() { &titre } else { &nom }, |_| String::new());
             agents.push(Agent {
@@ -173,6 +174,7 @@ impl Moteur {
                 dit: fin.dit.clone().map(|d| crate::journaux::Dit { t: if fin.fin != 0 { fin.fin } else { d.t }, ..d }), carte: fin.carte().map(|c| c.texte.clone()), lien: if sous { String::new() } else { format!("codex://threads/{id}") }, dossier: net(&cwd),
                 coupe: if actif { None } else if fin.en_tour { Some(Coupe { t: fin.ts, texte: MUET.into(), muet: true }) } else if fin.arret != 0 { Some(Coupe { t: fin.arret, texte: COUPE.into(), muet: false }) } else { None },
                 contexte: Some(if sous { Value::Null } else { let n = self.compter(&journal, r#""type":"compacted""#); contexte(fin.ctx, fin.limite, n) }), debut: fin.debut,
+                avancement: Some(if actif && !sous { plan.clone() } else { Value::Null }), plan,
                 chef: Some(&src["subagent"]["thread_spawn"]).filter(|t| t.vrai()).map(|t| format!("codex:{}", t["parent_thread_id"].texte())),
                 id: cle, journal: Some(journal), adresses: vec![if chemin.is_empty() { "/root".into() } else { chemin }], mots: fin.mots.clone(), ..Default::default()
             });

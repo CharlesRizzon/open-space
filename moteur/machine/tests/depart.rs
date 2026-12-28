@@ -12,7 +12,8 @@ fn sans_mode_automatique_chaque_agent_est_limite_au_dossier_du_projet() {
     let s = arguments(&Envoi { equipe: "claude", de: "claude:vieux", nom: "n", mode: "plan", ..Envoi::default() }, "neuf");
     assert_eq!(s[1..7], ["--session-id", "neuf", "--resume", "vieux", "--fork-session", "--name=n"], "tenue par son app, elle continue à part");
     let x = arguments(&Envoi { neuf: true, equipe: "codex", config: "[mcp_servers.unreal]\ncommand = \"x\"\n[mcp_servers.unreal.env]\nA = \"1\"\n[mcp_servers.\"a b\"]\n", ..Envoi::default() }, "");
-    assert_eq!(x[0], "app-server");
+    assert_eq!(x[..3], ["app-server", "-c", "tools.update_plan.enabled=true"], "il peut tenir sa liste d'étapes");
+    assert!(c.iter().any(|x| x == "--allowedTools=TaskCreate,TaskUpdate,TaskList,TaskGet"), "Claude aussi");
     for r in ["sandbox_workspace_write.writable_roots=[]", "sandbox_workspace_write.exclude_tmpdir_env_var=true", "mcp_servers={\"unreal\"={enabled=false},\"a b\"={enabled=false}}"] { assert_eq!(x.iter().filter(|y| *y == r).count(), 1, "{r}"); }
     let x = arguments(&Envoi { neuf: true, equipe: "codex", mode: "auto", config: "[mcp_servers.a]\n", ..Envoi::default() }, "");
     assert!(!x.iter().any(|y| y.starts_with("sandbox_workspace_write")) && x.iter().any(|y| y == "mcp_servers={\"a\"={enabled=false}}"), "en automatique, les mêmes dossiers que dans son app : {x:?}");

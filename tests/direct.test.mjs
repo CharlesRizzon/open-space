@@ -141,7 +141,7 @@ test('chacun part avec le mode choisi dans son app, relu à chaque départ', { t
   const choisir = (scope, agentMode) => b.prepare('INSERT OR REPLACE INTO settings VALUES (?, ?, ?)').run(scope, 'permission-selection-by-host-id:local', JSON.stringify({ kind: 'agent-mode', agentMode })), lu = async () => (await lire('projets')).modes.codex;
   assert.equal(await lu(), 'workspace-write', "la base fait foi, pas l'ancien fichier"); choisir('a', 'read-only'); assert.equal(await lu(), 'read-only'); choisir('a', 'guardian-approvals'); assert.equal(await lu(), 'auto'); choisir('b', 'full-access'); assert.equal(await lu(), 'workspace-write', 'deux comptes en désaccord : il demande'); choisir('b', 'guardian-approvals'); b.close();
   assert.equal(await modeDe('claude'), 'auto'); const x = recus().at(-1); assert.equal(x.args[x.args.indexOf('--permission-mode') + 1], 'auto');
-  fs.writeFileSync(path.join(D, 'autre'), ''); assert.equal(await modeDe('codex'), 'auto'); assert.deepEqual(JSON.parse(fs.readFileSync(path.join(D, 'depart.json'), 'utf8')), { sandbox: 'workspace-write', approvalPolicy: 'on-request', approvalsReviewer: 'auto_review', cwd: projet });
+  fs.writeFileSync(path.join(D, 'autre'), ''); assert.equal(await modeDe('codex'), 'auto'); const { developerInstructions, ...depart } = JSON.parse(fs.readFileSync(path.join(D, 'depart.json'), 'utf8')); assert.match(developerInstructions, /update_plan/); assert.deepEqual(depart, { sandbox: 'workspace-write', approvalPolicy: 'on-request', approvalsReviewer: 'auto_review', cwd: projet });
 });
 
 test("fermer Open Space arrête l'agent, et sa carte le dit au retour", { timeout: 60_000 }, async () => {
