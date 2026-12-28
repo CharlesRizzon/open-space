@@ -11,6 +11,9 @@ use std::fs::{self, File};
 use std::path::PathBuf;
 use std::sync::LazyLock;
 
+mod refus;
+pub use refus::{Refus, motif_refus, verifications_bloquees};
+
 // ---------- Commandes ----------
 #[derive(Clone, Debug, Default)]
 struct Morceau { texte: String, avant: &'static str, apres: &'static str }
@@ -357,6 +360,7 @@ impl Fichiers {
 pub struct Tour {
     pub fichiers: Fichiers,
     pub essais: Vec<Essai>,
+    pub refus: Vec<Refus>,
     /// Le nombre de commandes qui ont écrit on ne sait où.
     pub flou: usize,
     pub texte: String,
@@ -386,6 +390,7 @@ impl Tour {
     }
     /// Ce tour après `plein`, le dernier qui a changé quelque chose.
     fn prolonger(&mut self, plein: Tour) {
+        self.refus.extend(plein.refus);
         let mut essais = plein.essais;
         essais.append(&mut self.essais);
         self.essais = essais;
@@ -397,6 +402,7 @@ impl Tour {
 fn cumuler(plein: &mut Option<Tour>, mut r: Tour) {
     if !r.fichiers.is_empty() { *plein = Some(r); } else if let Some(p) = plein {
         p.essais.append(&mut r.essais);
+        p.refus.append(&mut r.refus);
         p.flou += r.flou;
         p.equipe.extend(r.equipe);
     }
@@ -467,6 +473,10 @@ fn lire_claude(evts: &[Value]) -> Tour {
         for b in c.l().iter().filter(|b| b["type"] == "tool_result") {
             let Some(u) = outils.remove(b["tool_use_id"].s()) else { continue };
             let (i, x, nom) = (&u["input"], &e["toolUseResult"], u["name"].s());
+            if b["is_error"].vrai() {
+                let commande = if matches!(nom, "Bash" | "PowerShell") { i["command"].s() } else { "" };
+                if refus::noter(&mut r, t, nom, &en_texte(&b["content"]), commande, cwd, false) { continue; }
+            }
             match nom {
                 "Edit" | "MultiEdit" | "Write" | "NotebookEdit" => if !b["is_error"].vrai() {
                     r.toucher(premier(&i["file_path"], &i["notebook_path"]), cwd, if nom == "Write" && x["type"] == "create" { Sorte::Cree } else { Sorte::Modifie }, t, retouche_claude(nom, i, x), vec![]);
@@ -530,8 +540,14 @@ fn lire_codex(evts: &[Value]) -> Tour {
                 r.toucher(deplace, "", Sorte::Cree, t, if a_hunks { geste } else { Some(Geste::Deplace) }, deja);
             }
         } else if i["type"] == "SubAgentActivity" && i["agent_thread_id"].vrai() && i["agent_path"] != "/root" { r.equipe.insert(i["agent_thread_id"].texte()); }
-        else if i["type"] == "CommandExecution" {
+        else if p["type"] == "item_completed" && i["status"] == "declined" && i["type"] != "CommandExecution" {
+            let outil = match i["type"].s() { "FileChange" => "Édition", "McpToolCall" => i["tool"].s(), _ => "Outil" };
+            refus::noter(&mut r, t, outil, "", "", "", true);
+        }
+        else if i["type"] == "CommandExecution" && p["type"] == "item_completed" {
             let (c, cwd) = (i["command"].as_array().map_or(&i["command"], |l| l.last().unwrap_or(&Value::Null)).s(), local(i["cwd"].s()));
+            let refuse = i["status"] == "declined";
+            if (refuse || i["exit_code"] != 0) && refus::noter(&mut r, t, "Terminal", i["aggregated_output"].s(), c, &cwd, refuse) { continue; }
             if ecrit(c) { r.flou += 1; }
             let mut l = essais_de(c);
             for (n, v) in juger(&l, i["exit_code"].as_i64(), i["aggregated_output"].s()).into_iter().enumerate() {
@@ -582,6 +598,7 @@ pub fn depuis(mut r: Tour, debut: i64) -> Tour {
         r.fichiers.poser(f, |_, _| {});
     }
     r.essais.retain(|e| e.t >= debut);
+    r.refus.retain(|e| e.t >= debut);
     r
 }
 pub fn equipe_claude(journal: &str, debut: i64) -> Vec<Tour> {
@@ -704,9 +721,11 @@ pub fn composer(tours: &[Tour], racines: &[String], relancable: impl Fn(&[Essai]
         if plusieurs && !g.dossier.is_empty() { o.insert("ou".into(), js::nom_de(g.dossier).into()); }
         o.into()
     }).collect();
-    json!({
+    let mut fiche = json!({
         "tour": moi.debut, "fichiers": l.iter().take(MAX).map(|x| ligne_de(x.f, racines)).collect::<Vec<_>>(), "total": l.len(), "flou": tours.iter().any(|r| r.flou > 0),
         "essais": essais, "nonLance": l.iter().any(|x| x.code) && !groupes.iter().any(|g| g.genre == "tests"),
         "reste": a_essayer(&moi.texte, &moi.recap), "equipe": tours.len() - 1, "partiel": !moi.entier, "ancien": moi.ancien,
-    })
+    });
+    refus::ajouter(&mut fiche, tours);
+    fiche
 }

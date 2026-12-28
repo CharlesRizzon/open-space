@@ -4,39 +4,62 @@
 let filDe = '', filVu = null, filN = 0, filEchos = [], filGestes = '', suiteFil = ''; // filDe : la conversation suivie, ou rien ; filEchos : tes messages pas encore dans son journal ; suiteFil : l'agent qui vient de partir
 const filDessine = [], filTete = elt('p', 'i-note'), filListe = elt('div', 'f-fil'), filFin = elt('div', 'f-fin'); let filFinVue = ''; // filDessine : la clé de chaque ligne à l'écran, pour ne redessiner que la suite
 
+// Indiquer les droits du lancement réel. Un journal externe ne donne aucun droit de pilotage.
+function droitsAgent(equipe, mode, ici, ecoute) {
+  if (!ici) return ['Suivi en lecture seule', "Open Space lit le journal. Gère les outils et les autorisations dans l’application de l’agent."];
+  const acces = { 'workspace-write': 'Écriture dans le projet', 'read-only': 'Lecture seule', acceptEdits: 'Modifications acceptées', plan: 'Planification', dontAsk: 'Sans demande d’accord', manual: 'Accords manuels', auto: 'Autorisations automatiques', bypassPermissions: 'Sans limites', 'danger-full-access': 'Accès complet' };
+  const titre = [acces[mode] || 'Mode inconnu', ecoute && 'Message possible'].filter(Boolean).join(' · ');
+  const outils = equipe === 'codex' ? 'Commandes et fichiers selon les droits Windows. Serveurs MCP, extensions et pilotage du navigateur et du PC désactivés dans Open Space.'
+    : 'Les règles locales de Claude s’appliquent aux outils.' + (mode === 'dontAsk' ? '' : ' Les questions à choix apparaissent ici.');
+  const accords = { dontAsk: ' Les actions exigeant un accord et les questions à choix sont refusées.', auto: ' Les autorisations se décident sans toi, comme dans son app.', bypassPermissions: ' Aucun accord ne t’est demandé.', 'danger-full-access': ' Rien ne t’est demandé.' };
+  return [titre, outils + (accords[mode] || ' Les demandes d’autorisation apparaissent ici.')];
+}
+function montrerCapacites(e, direct) {
+  const d = parId('l-droits');
+  d.hidden = !['codex', 'claude'].includes(e);
+  if (d.hidden) return;
+  const [titre, texte] = droitsAgent(e, modesApps[e], direct);
+  d.querySelector('summary').textContent = direct ? 'Démarrer ici · ' + titre : 'Ouvrir dans ' + nomIA(e);
+  d.querySelector('p').textContent = direct ? texte : "Les outils et les accords dépendent de l’application choisie. Open Space suit son journal en lecture seule.";
+}
 function ligneFil(e) {
   if (e.k === 'moi') return elt('div', 'f-moi', e.texte);
   if (e.k === 'dit') return elt('div', 'f-dit' + (e.etat === 'rate' ? ' rate' : ''), ...miseEnForme(e.texte));
-  const etat = { cours: 'en cours', rate: 'raté' }[e.etat], tete = [elt('span', '', e.texte), etat && elt('small', '', etat)], k = 'f-fait ' + (e.etat || '');
+  const etat = e.refus || { cours: 'en cours', rate: 'raté' }[e.etat], tete = [elt('span', '', e.texte), etat && elt('small', '', etat)], k = 'f-fait ' + (e.etat || '');
   return e.detail && e.detail !== e.texte ? elt('details', k, elt('summary', '', ...tete), elt('pre', '', e.detail)) : elt('p', k, ...tete);
 }
 function dessinerFil() {
+  const posees = filVu.accord ? filVu.accord.questions : !filEchos.length && filVu.questions, cle = filVu.accord?.cle;
   const f = filVu, q = lesTaches.find(q => q.id === filDe), a = derniers.find(a => a.id === filDe), bas = lectureCorps.scrollHeight - lectureCorps.scrollTop - lectureCorps.clientHeight < 60, actif = f.ici || a && a.etat !== 'pause';
   const dits = f.entrees.filter(e => e.k === 'moi').slice(-8).map(e => e.texte.trim()); filEchos = filEchos.filter(t => !dits.includes(t));
-  parId('i-info').replaceChildren(elt('span', 'proj', a?.projet || q?.projet || ''), ` · ${nomIA(filDe.split(':')[0])} · ${f.accord ? 'Attend ton accord' : actif ? a?.action || 'Démarre' : q ? `${q.panne ? panneDe(q) : q.type === 'question' ? 'Te demande' : 'Fini'} · ${passe(heure() - q.t)}` : 'En pause'}`);
+  parId('i-info').replaceChildren(elt('span', 'proj', a?.projet || q?.projet || ''), ` · ${nomIA(filDe.split(':')[0])} · ${f.accord?.questions ? 'Te pose une question' : f.accord ? 'Attend ton accord' : actif ? a?.action || 'Démarre' : q ? `${q.verification ? 'Vérification bloquée' : q.panne ? panneDe(q) : q.type === 'question' ? 'Te demande' : 'Fini'} · ${passe(heure() - q.t)}` : 'En pause'}`);
   if (a?.nom || q?.nom) parId('i-titre').textContent = a?.nom || q.nom;
+  const d = parId('i-droits'), [titre, texte] = droitsAgent(filDe.split(':')[0], f.mode, f.ici, f.ecoute);
+  d.hidden = !actif;
+  d.querySelector('summary').textContent = titre;
+  d.querySelector('p').textContent = texte;
   filTete.hidden = !f.avant; filTete.textContent = 'Le début est dans son app.';
   const cles = f.entrees.map(e => JSON.stringify(e)); let n = 0; while (n < cles.length && cles[n] === filDessine[n]) n++;
   if (n < filDessine.length || n < cles.length) {
     const ouverts = [...filListe.children].slice(n).map(x => !!x.open); while (filListe.children.length > n) filListe.lastChild.remove(); // un détail déplié le reste quand la commande finit
     filListe.append(...f.entrees.slice(n).map((e, i) => { const x = ligneFil(e); if (ouverts[i] && x.tagName === 'DETAILS') x.open = true; return x; })); filDessine.splice(0, Infinity, ...cles);
   }
-  const attente = [...new Set([f.attente, ...filEchos].filter(Boolean))], fin = JSON.stringify([f.vif, attente, f.accord?.cle, !actif && q?.panne && q.texte, !cles.length && !attente.length && !f.vif]);
+  const attente = [...new Set([f.attente, ...filEchos].filter(Boolean))], fin = JSON.stringify([f.vif, attente, cle, posees, !actif && q?.panne && q.texte, !cles.length && !attente.length && !f.vif]);
   if (fin !== filFinVue) {
-    filFinVue = fin; filFin.replaceChildren(...(f.vif ? [elt('div', 'f-dit vif', ...miseEnForme(f.vif))] : []), ...attente.map(t => elt('div', 'f-moi attente', t)), ...(f.accord ? [elt('p', 'i-accord', f.accord.titre), elt('pre', '', f.accord.detail)] : []), ...(!actif && q?.panne ? [elt('p', 'f-panne', q.texte)] : []), ...(!cles.length && !attente.length && !f.vif ? [elt('p', 'i-note', 'Rien à montrer pour le moment.')] : []));
+    filFinVue = fin; if (cartes && !(posees && cartes.marque === marqueCartes(posees, cle))) quitterCartes(); filFin.replaceChildren(...(f.vif ? [elt('div', 'f-dit vif', ...miseEnForme(f.vif))] : []), ...attente.map(t => elt('div', 'f-moi attente', t)), ...(posees ? [poserCartes(posees, cle)] : f.accord ? [elt('p', 'i-accord', f.accord.titre), elt('pre', '', f.accord.detail)] : []), ...(!actif && q?.panne ? [elt('p', 'f-panne', q.texte)] : []), ...(!cles.length && !attente.length && !f.vif ? [elt('p', 'i-note', 'Rien à montrer pour le moment.')] : [])); if (posees) montrerCarte(cartes.n);
   }
-  if (bas) lectureCorps.scrollTop = lectureCorps.scrollHeight;
+  if (bas && !cartes) lectureCorps.scrollTop = lectureCorps.scrollHeight;
   if (!actif && q?.panne && !champReponse.value && (q.brouillon || filEchos.length)) { champReponse.value = q.brouillon || filEchos.join('\n\n'); filEchos = []; } // pas parti : ton texte revient dans le champ
   const g = JSON.stringify(gestesFil(q)); if (g !== filGestes) { filGestes = g; dessinerGestes(); } suivreReponse();
 }
 function gestesFil(q) { // les boutons sous le fil
   const a = derniers.find(a => a.id === filDe), arret = (filVu?.ici || a?.arretable) && ['arreter', 'Arrêter'];
-  if (filVu?.accord) return [['accepter', 'Accepter', filVu.accord.cle], ['refuser', 'Refuser', filVu.accord.cle], arret].filter(Boolean);
+  if (filVu?.accord?.questions) return [arret].filter(Boolean); if (filVu?.accord) return [['accepter', 'Accepter', filVu.accord.cle], ['refuser', 'Refuser', filVu.accord.cle], arret].filter(Boolean);
   if (filVu?.ici) return [arret]; if (q) return gestesDe(q).filter(([g]) => g !== 'lire'); return [a?.ouvrable && ['ouvrir', motOuvrir(a.equipe)], arret].filter(Boolean);
 }
 async function suivreAgent(id) {
   id = ligneDe(id, derniers); const a = derniers.find(a => a.id === id), q = lesTaches.find(q => q.id === id), n = ++filN; lectureN++;
-  Object.assign(lecture.dataset, { fil: '1' }); filDe = lue = id; filVu = null; filEchos = []; filGestes = filFinVue = ''; filDessine.length = 0; filListe.replaceChildren(); filFin.replaceChildren(); lectureTard = false; filTete.hidden = false; filTete.textContent = 'Lecture…';
+  Object.assign(lecture.dataset, { fil: '1' }); filDe = lue = id; filVu = null; filEchos = []; filGestes = filFinVue = ''; filDessine.length = 0; filListe.replaceChildren(); filFin.replaceChildren(); lectureTard = false; filTete.hidden = false; filTete.textContent = 'Lecture…'; parId('i-droits').hidden = true;
   lecture.style.setProperty('--projet', nuance(teinte((a || q)?.projet || ''))); parId('i-titre').textContent = (a || q)?.nom || 'Nouvel agent'; parId('i-info').textContent = ''; parId('i-demande').hidden = true; lectureCorps.replaceChildren(filTete, filListe, filFin); lectureGestes.hidden = true;
   if (!lecture.open) lecture.showModal(); poserReponse(id); let premier = true, rates = 0;
   while (n === filN && lecture.open) {
@@ -44,7 +67,7 @@ async function suivreAgent(id) {
     if (n !== filN || !lecture.open) return;
     if (r) {
       const finit = filVu?.ici && !r.ici; rates = 0; if (r.id !== filDe) filDe = lue = reponseA = r.id; // Codex vient de choisir son numéro
-      filVu = r; dessinerFil(); if (premier) { lectureCorps.scrollTop = lectureCorps.scrollHeight; if (document.activeElement !== champReponse) (zoneReponse.hidden ? lectureCorps : champReponse).focus({ preventScroll: true }); } premier = false;
+      filVu = r; dessinerFil(); if (premier) { lectureCorps.scrollTop = lectureCorps.scrollHeight; if (cartes) voirCartes(); if (document.activeElement !== champReponse) (zoneReponse.hidden ? lectureCorps : champReponse).focus({ preventScroll: true }); } premier = false;
       if (finit && !DEMO) fetch('/api/agents').then(r => r.json()).then(recevoir).catch(() => {}); // sa carte arrive sans attendre le prochain relevé
     } else if (premier && ++rates > 2) { if (q) { lireReponse(id); return; } filTete.textContent = "Cette conversation n'a pas pu être lue. Ouvre-la dans son app."; }
     await new Promise(r => setTimeout(r, document.hidden ? 4000 : filVu?.ici || derniers.find(a => a.id === filDe)?.etat === 'travail' ? 600 : 2000));

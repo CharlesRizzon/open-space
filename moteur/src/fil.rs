@@ -53,7 +53,12 @@ impl Fil {
         } else if e["type"] == "user" {
             let mut rendus = c.l().iter().filter(|b| b["type"] == "tool_result").peekable();
             if rendus.peek().is_some() {
-                for b in rendus { if let Some(x) = self.l.iter_mut().rfind(|x| x["id"].vrai() && x["id"] == b["tool_use_id"]) { x["etat"] = if b["is_error"].vrai() { "rate" } else { "" }.into(); } }
+                for b in rendus {
+                    if let Some(x) = self.l.iter_mut().rfind(|x| x["id"].vrai() && x["id"] == b["tool_use_id"]) {
+                        x["etat"] = if b["is_error"].vrai() { "rate" } else { "" }.into();
+                        if b["is_error"].vrai() && let Some(m) = fiche::bilan::motif_refus(&en_texte(&b["content"])) { x["refus"] = m.into(); }
+                    }
+                }
                 return;
             }
             let s = en_texte(c);
@@ -95,7 +100,11 @@ impl Fil {
             "SubAgentActivity" => self.fait("equipe", "Fait travailler un sous-agent", "", rate, t),
             _ => {}
         }
-        if let Some(x) = self.l.get_mut(n) { x["id"] = i["id"].clone(); }
+        if let Some(x) = self.l.get_mut(n) {
+            x["id"] = i["id"].clone();
+            if i["status"] == "declined" { x["refus"] = "Accord refusé".into(); }
+            else if rate == "rate" && let Some(m) = fiche::bilan::motif_refus(i["aggregated_output"].s()) { x["refus"] = m.into(); }
+        }
     }
     /// Un geste que Codex vient d'annoncer, écrit comme il le sera dans son journal.
     fn annonce(&mut self, i: &Value) {
@@ -167,6 +176,15 @@ mod essais {
         ]);
         assert_eq!(resume(&l), [("moi", "Corrige", ""), ("dit", "Je regarde.", ""), ("fait", "npm test", "rate"), ("moi", "Et la doc", ""), ("fait", "Écrit a.js", "cours")]);
         assert!(l[4]["detail"].s().contains("- x\n+ y") && l[4].get("id").is_none());
+    }
+    #[test]
+    fn refus_du_terminal_sans_exposer_sa_sortie() {
+        let l = relire("acces", "codex", &[json!({"type":"event_msg","payload":{"type":"item_completed","item":{
+            "type":"CommandExecution","command":"npm test","status":"failed","exit_code":1,
+            "aggregated_output":"browserType.launch: spawn EPERM\ninformation privée"
+        }}})]);
+        assert_eq!(l[0]["refus"], "Accès ou lancement refusé");
+        assert!(!l[0].to_string().contains("privée"));
     }
     #[test]
     fn codex_chaque_message_une_seule_fois() {

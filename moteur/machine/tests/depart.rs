@@ -4,7 +4,7 @@ use socle::js::maintenant;
 use serde_json::json;
 
 #[test]
-fn chaque_agent_est_limite_au_dossier_du_projet() {
+fn sans_mode_automatique_chaque_agent_est_limite_au_dossier_du_projet() {
     let c = arguments(&Envoi { neuf: true, equipe: "claude", nom: "--dangerously-skip-permissions", mode: "acceptEdits", ..Envoi::default() }, "x");
     let apres = |x: &str| c[c.iter().position(|y| y == x).unwrap() + 1].clone();
     assert_eq!((apres("--session-id").as_str(), apres("--permission-mode").as_str(), apres("--permission-prompts").as_str()), ("x", "acceptEdits", "host"));
@@ -12,6 +12,8 @@ fn chaque_agent_est_limite_au_dossier_du_projet() {
     let x = arguments(&Envoi { neuf: true, equipe: "codex", config: "[mcp_servers.unreal]\ncommand = \"x\"\n[mcp_servers.unreal.env]\nA = \"1\"\n[mcp_servers.\"a b\"]\n", ..Envoi::default() }, "");
     assert_eq!(x[0], "app-server");
     for r in ["sandbox_workspace_write.writable_roots=[]", "sandbox_workspace_write.exclude_tmpdir_env_var=true", "mcp_servers={\"unreal\"={enabled=false},\"a b\"={enabled=false}}"] { assert_eq!(x.iter().filter(|y| *y == r).count(), 1, "{r}"); }
+    let x = arguments(&Envoi { neuf: true, equipe: "codex", mode: "auto", config: "[mcp_servers.a]\n", ..Envoi::default() }, "");
+    assert!(!x.iter().any(|y| y.starts_with("sandbox_workspace_write")) && x.iter().any(|y| y == "mcp_servers={\"a\"={enabled=false}}"), "en automatique, les mêmes dossiers que dans son app : {x:?}");
 }
 /// Codex accepte plusieurs écritures. Un serveur oublié resterait actif hors du bac à sable, un nom inconnu l'empêcherait de démarrer.
 #[test]

@@ -12,7 +12,8 @@ import { MOTEUR } from './lancer.mjs';
 const D = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'open-space-repondre-'))), claude = path.join(D, 'claude'), codex = path.join(D, 'codex'), donnees = path.join(D, 'donnees'), projet = path.join(D, 'Clients', 'Acme'), faux = path.join(D, 'faux.mjs'), procs = [];
 for (const d of [path.join(claude, 'sessions'), path.join(claude, 'projects', 'p'), codex, donnees, projet]) fs.mkdirSync(d, { recursive: true });
 fs.writeFileSync(path.join(claude, '.credentials.json'), '{}'); fs.writeFileSync(path.join(codex, 'auth.json'), '{}');
-// Il parle comme claude -p et codex app-server : « panne » se ferme sans lire, « lance » demande un accord, « long » attend sans finir.
+const CHOIX = { questions: [{ question: 'Quelle couleur ?', header: 'Couleur', multiSelect: false, options: [{ label: 'Rouge', description: 'vif' }, { label: 'Bleu', description: '' }] }, { question: 'Quels fruits ?', header: 'Fruits', multiSelect: true, options: [{ label: 'Pomme', description: '' }, { label: 'Kiwi', description: '' }] }] };
+// Il parle comme claude -p et codex app-server : « panne » se ferme sans lire, « lance » demande un accord, « choix » pose deux questions, « long » attend sans finir.
 fs.writeFileSync(faux, `import fs from 'node:fs'; import path from 'node:path'; import readline from 'node:readline';
 const [equipe, ...args] = process.argv.slice(2), C = process.env.CLAUDE_CONFIG_DIR, D = path.dirname(C), dire = o => console.log(JSON.stringify(o)), noter = o => fs.appendFileSync(path.join(D, 'recu.jsonl'), JSON.stringify({ equipe, cwd: process.cwd(), ...o }) + '\\n');
 const lignes = readline.createInterface({ input: process.stdin }); lignes.on('close', () => process.exit(0));
@@ -21,8 +22,9 @@ if (equipe === 'claude') {
   const finir = text => { const message = { model: 'claude-x', stop_reason: 'end_turn', content: [{ type: 'text', text }] }; ligne({ type: 'assistant', message }); dire({ type: 'assistant', message }); dire({ type: 'result', subtype: 'success', result: text }); };
   lignes.on('line', l => { const m = JSON.parse(l);
     if (m.type === 'user') { const t = m.message.content; if (t === 'panne') { console.error('Error: quota épuisé'); process.exit(1); } noter({ args, texte: t }); ligne({ type: 'user', message: m.message });
-      if (t === 'lance') dire({ type: 'control_request', request_id: 'r1', request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'npm test' } } }); else if (t !== 'long') finir('Reçu : ' + t + '.'); }
-    else if (m.type === 'control_response') { noter({ accord: m.response.response }); finir(m.response.response.behavior === 'allow' ? 'Lancé.' : 'Pas lancé.'); } });
+      if (t === 'lance') dire({ type: 'control_request', request_id: 'r1', request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'npm test' } } }); else if (t === 'choix') { const input = ${JSON.stringify(CHOIX)}; ligne({ type: 'assistant', message: { model: 'claude-x', stop_reason: 'tool_use', content: [{ type: 'text', text: 'Deux pistes.' }, { type: 'tool_use', id: 'q1', name: 'AskUserQuestion', input }] } }); dire({ type: 'control_request', request_id: 'r2', request: { subtype: 'can_use_tool', tool_name: 'AskUserQuestion', input } }); }
+      else if (t !== 'long') finir('Reçu : ' + t + '.'); }
+    else if (m.type === 'control_response') { noter({ accord: m.response.response }); ligne({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'q1', content: 'ok' }] } }); finir(m.response.response.behavior === 'allow' ? 'Lancé.' : 'Pas lancé.'); } });
 } else lignes.on('line', l => { const m = JSON.parse(l); noter({ methode: m.method, params: m.params, resultat: m.result });
   if (m.method === 'thread/resume' && fs.existsSync(path.join(D, 'tenue'))) dire({ id: m.id, error: { code: -1, message: 'thread x already has an active writer' } });
   else if (m.id !== undefined && m.method) dire({ id: m.id, result: {} });
@@ -62,6 +64,22 @@ test('Claude fermé : la réponse part, puis un accord se donne ou se refuse', {
   }
 });
 
+test('des cartes de choix se montrent, et tes choix reviennent à Claude', { timeout: 90_000 }, async () => {
+  await jusque(r => tache(r, 'claude:c1')?.repondre === 'direct'); assert.equal(await geste('claude:c1', 'repondre', 'choix'), 200); const q = await jusque(r => tache(r, 'claude:c1')?.accord && tache(r, 'claude:c1'));
+  assert.deepEqual([q.type, q.texte, q.accord.questions.length, q.repondre], ['question', 'Quelle couleur ? (et une autre question)', 2, undefined]);
+  const l = await lire('lire?id=claude:c1'); assert.equal(l.texte, 'Deux pistes.'); assert.deepEqual(l.accord.questions[0].choix, [{ nom: 'Rouge', detail: 'vif' }, { nom: 'Bleu', detail: '' }]);
+  const cle = q.accord.cle, reponses = [{ choix: ['Rouge'], texte: 'mais foncé' }, { choix: ['Pomme', 'Kiwi'], texte: '' }];
+  assert.equal(await geste('claude:c1', 'accepter', cle), 400); assert.equal(await geste('claude:c1', 'choisir', { cle, reponses: reponses.slice(1) }), 400, 'une question oubliée'); assert.equal(await geste('claude:c1', 'choisir', { cle: cle + 1, reponses }), 400);
+  assert.equal(await geste('claude:c1', 'choisir', { cle, reponses }), 200); await jusque(r => tache(r, 'claude:c1')?.texte === 'Lancé.'); assert.equal((await lire('lire?id=claude:c1')).questions, undefined, 'répondues'); assert.deepEqual(recus().at(-1).accord.updatedInput, { ...CHOIX, answers: { 'Quelle couleur ?': 'Rouge, mais foncé', 'Quels fruits ?': 'Pomme, Kiwi' } });
+});
+
+test('des cartes posées dans une autre app se montrent aussi', { timeout: 60_000 }, async () => {
+  fs.appendFileSync(path.join(claude, 'projects', 'p', 'c3.jsonl'), [{ type: 'user', timestamp: quand(0), cwd: projet, message: { role: 'user', content: 'Va' } }, { type: 'assistant', timestamp: quand(5), cwd: projet, message: { model: 'claude-x', stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 'q', name: 'AskUserQuestion', input: CHOIX }] } }].map(x => JSON.stringify(x)).join('\n') + '\n');
+  fs.writeFileSync(path.join(claude, 'sessions', 'c3.json'), JSON.stringify({ pid: occupe.pid, sessionId: 'c3', cwd: projet, name: 'c3', status: 'busy', startedAt: T0, entrypoint: 'claude-desktop', hostSessionId: 'local_c3' }));
+  const q = await jusque(r => tache(r, 'claude:c3')); assert.deepEqual([q.type, q.texte, q.repondre, q.accord], ['question', 'Quelle couleur ? (et une autre question)', 'copie', undefined]); assert.equal((await lire('lire?id=claude:c3')).questions.length, 2); assert.equal((await lire('fil?id=claude:c3')).questions.length, 2, 'dans son fil aussi');
+  fs.rmSync(path.join(claude, 'sessions', 'c3.json'));
+});
+
 test('une réponse qui ne part pas revient avec son texte', { timeout: 60_000 }, async () => {
   await jusque(r => tache(r, 'claude:c1')?.repondre === 'direct'); assert.equal(await geste('claude:c1', 'repondre', 'panne'), 200); const q = await jusque(r => tache(r, 'claude:c1')?.panne && tache(r, 'claude:c1'));
   assert.equal(q.texte, "Ta réponse n'est pas partie : Error: quota épuisé"); assert.equal(q.brouillon, 'panne'); assert.equal(q.repondre, 'direct');
@@ -79,4 +97,7 @@ test('Codex : en direct avec ses limites, ou par sa file quand il est ouvert ail
   await jusque(r => tache(r, 'codex:x1')?.repondre === 'direct'); assert.equal(await geste('codex:x1', 'repondre', 'oui'), 200); q = await jusque(r => tache(r, 'codex:x1')?.accord && tache(r, 'codex:x1')); assert.equal(q.texte, 'Ton accord pour lancer : npm test');
   const r = recus().findLast(x => x.methode === 'thread/resume'); assert.deepEqual([r.params.threadId, r.params.sandbox, r.params.approvalPolicy], ['x1', 'read-only', 'on-request']);
   ligne({ type: 'task_started' }); assert.equal(await geste('codex:x1', 'accepter', q.accord.cle), 200); ligne(dit('Les tests passent.')); ligne({ type: 'task_complete' }); await jusque(r => tache(r, 'codex:x1')?.texte === 'Les tests passent.'); assert.deepEqual(recus().at(-1).resultat, { decision: 'accept' });
+  // posée dans son app : une réponse mise dans la file attendrait derrière la question
+  await jusque(r => tache(r, 'codex:x1')?.repondre === 'direct'); ligne({ type: 'task_started' }); ligne({ type: 'function_call', name: 'request_user_input', call_id: 'q', arguments: JSON.stringify({ questions: [{ id: 'a', header: 'Suite', question: 'On publie ?', options: [{ label: 'Oui', description: '' }] }] }) });
+  q = await jusque(r => tache(r, 'codex:x1')?.type === 'question' && tache(r, 'codex:x1')); assert.deepEqual([q.texte, q.repondre], ['On publie ?', 'copie']); assert.equal((await lire('lire?id=codex:x1')).questions[0].choix[0].nom, 'Oui'); assert.equal(await geste('codex:x1', 'repondre', 'Oui'), 400);
 });

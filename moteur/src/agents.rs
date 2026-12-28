@@ -78,7 +78,8 @@ impl Moteur {
             let attend = fin.filter(|f| etat == "pause" && f.tour == 0).and_then(|f| f.fond.attendu(now, s["startedAt"].n()));
             let dit = fin.and_then(|f| f.dit.clone().filter(|d| d.t >= f.demande));
             let hote = Some(s["hostSessionId"].s()).filter(|h| s["entrypoint"] == "claude-desktop" && motif!(r"^local_[\w-]+$").test(h));
-            let carte = fin.filter(|f| etat == "pause" && f.tour == 0).and_then(|f| f.carte().or_else(|| self.boites.question(hote?, &f.dernier)));
+            let carte = fin.filter(|f| etat == "pause" && f.tour == 0).and_then(|f| f.carte().map(|c| (c, None)).or_else(|| self.boites.question(hote?, &f.dernier).map(|(q, c)| (q, Some(c)))));
+            let (carte, choix) = carte.map_or((None, None), |(q, c)| (Some(q), c));
             let panne = dit.as_ref().is_some_and(|d| d.panne || est_panne(&d.texte));
             let bientot = etat == "pause" && hote.is_some() && carte.is_none() && !panne && fin.is_some_and(|f| f.tour == 0) && dit.as_ref().is_some_and(|d| now - d.t < BOITE && finit_par_question(&d.texte)); // ni fini, ni en attente : on le saura quand l'app aura dessiné ses boutons
             if attend.is_some() && carte.is_none() && !panne || bientot { etat = "travail"; }
@@ -98,7 +99,7 @@ impl Moteur {
                 demande: fin.filter(|_| etat == "attend").map(FinClaude::attendu),
                 action, projet: projet(&dossier), modele: fin.map_or(String::new(), |f| f.modele.clone()), origine: origine(entree).into(),
                 depuis: ["statusUpdatedAt", "updatedAt", "startedAt"].iter().map(|c| s[c].n()).find(|t| *t != 0).unwrap_or(0), lance: s["startedAt"].n(),
-                dit, carte, journal: journal.clone(), coupe: fin.filter(|f| etat == "pause" && f.tour != 0).map(|f| Coupe { t: f.tour, texte: COUPE.into(), muet: false }),
+                dit, carte, choix, journal: journal.clone(), coupe: fin.filter(|f| etat == "pause" && f.tour != 0).map(|f| Coupe { t: f.tour, texte: COUPE.into(), muet: false }),
                 lien: hote.map_or(String::new(), |h| format!("claude://claude.ai/epitaxy/{h}")), dossier,
                 avancement: Some(fin.filter(|_| etat != "pause").map_or(Value::Null, |f| f.plan.avancement())), contexte: Some(contexte),
                 adresses: vec![s["hostSessionId"].texte(), format!("uds:{}", s["messagingSocketPath"].s()), s["name"].texte()], mots: fin.map_or(vec![], |f| f.mots.clone()), ..Default::default()
@@ -159,14 +160,14 @@ impl Moteur {
                 continue;
             }
             if !actif && sous { continue; } // un sous-agent qui a fini rentre chez lui
-            let etat = if !actif { "pause" } else if fin.question() { "attend" } else { "travail" };
+            let etat = if !actif { "pause" } else if fin.question().is_some() { "attend" } else { "travail" };
             let role = chemin.rsplit('/').next().unwrap_or("").replace('_', " ");
             let titre = motif!(r"<([\w-]+)>[\s\S]*?(<\/\1>|$)").remplace(if nom.is_empty() { &titre } else { &nom }, |_| String::new());
             agents.push(Agent {
                 equipe: "codex".into(), etat,
                 nom: if !surnom.is_empty() { surnom + &if role.is_empty() { role } else { format!(" · {role}") } } else { court(if titre.is_empty() { "Session Codex" } else { &titre }, 70) },
                 genre: if etat == "travail" { fin.action.0 } else { etat },
-                action: match etat { "pause" => "En pause".into(), "attend" => "Te pose une question".into(), _ => fin.action.1.clone() },
+                action: match etat { "pause" => "En pause".into(), "attend" => fin.question().unwrap_or("").into(), _ => fin.action.1.clone() },
                 projet: projet(&cwd), modele, origine: if sous { "Sous-agent".into() } else if auteur.is_empty() { "Codex".into() } else { auteur },
                 depuis: match etat { "pause" if fin.fin != 0 => fin.fin, "attend" => fin.carte().map_or(fin.ts, |c| c.t), "pause" => fin.ts, _ => 0 },
                 dit: fin.dit.clone().map(|d| crate::journaux::Dit { t: if fin.fin != 0 { fin.fin } else { d.t }, ..d }), carte: fin.carte().map(|c| c.texte.clone()), lien: if sous { String::new() } else { format!("codex://threads/{id}") }, dossier: net(&cwd),

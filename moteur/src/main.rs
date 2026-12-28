@@ -8,6 +8,7 @@ mod gestes;
 mod http;
 mod journaux;
 mod lieux;
+mod modes;
 mod moteur;
 mod paroles;
 mod releve;

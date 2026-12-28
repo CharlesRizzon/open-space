@@ -15,3 +15,13 @@ li:is(:hover:not(.lache),:has(:focus-visible),.vise)>.ouvres>.ouvre{opacity:1}li
 :root[data-theme=serieux] #x-detail .gestes [data-geste=suivre]{background:var(--fort);box-shadow:none;color:var(--fort-texte)}:root[data-theme=serieux] #x-detail .gestes [data-geste=suivre]:hover{background:var(--fort-survol)}:root[data-theme=serieux] #x-detail>.gestes [data-geste=suivre]~[data-geste=ouvrir]{background:none;box-shadow:inset 0 0 0 1px var(--rail);color:var(--lien)}
 /* « Démarrer » passe devant « Ouvrir dans … » quand l'agent peut partir d'ici */
 #lanceur .l-bas #l-demarrer{background:var(--fort);color:var(--fort-texte)}#lanceur .l-bas #l-demarrer:hover{background:var(--fort-survol)}#lanceur .l-bas:has(#l-demarrer:not([hidden])) #l-lancer{background:var(--bouton);color:var(--bouton-texte)}#lanceur .l-bas:has(#l-demarrer:not([hidden])) #l-lancer:hover{background:var(--bouton-survol)}
+#l-base,.droits{font-size:13px;line-height:1.45;color:var(--texte2);overflow-wrap:anywhere}
+#l-base,#l-droits{margin:10px 20px 0}
+#lanceur{overflow-y:auto;scrollbar-width:thin}
+@media(max-height:800px){#lanceur:has(#l-base:not([hidden])) #l-texte{min-height:70px;max-height:18vh}}
+#l-base.alerte{color:var(--alerte-texte);background:var(--manque);padding:10px 12px;border-radius:10px}
+#l-base select{display:block;width:100%;margin-top:7px;padding:7px;border:1px solid var(--trait);border-radius:7px;background:var(--carte);color:var(--texte);font:inherit}
+.droits summary{cursor:pointer;font-weight:600}.droits p{margin:5px 0;color:var(--doux)}
+#lire:not([data-fil]) #i-droits{display:none}
+#i-droits{margin:0 20px 10px}.fiche .blocage,.fiche .blocage i{color:var(--alerte-texte);font-weight:600}
+.f-fait.rate small{max-width:60%;overflow-wrap:anywhere}

@@ -32,6 +32,7 @@ pub struct Agent {
     pub debut: i64,
     pub dit: Option<Dit>,
     pub carte: Option<String>, // la question de la carte à boutons que son app te montre
+    pub choix: Option<Value>, // ses boutons, quand son journal ne les a pas
     pub coupe: Option<Coupe>,
     pub journal: Option<String>,
     pub lien: String,
@@ -43,6 +44,7 @@ pub struct Agent {
     pub contexte: Option<Value>,
     pub relais: Option<&'static str>,
     pub arretable: bool,
+    pub provisoire: bool, // Codex n'a pas encore donné le numéro de la conversation
     pub conso: Option<Value>,
     pub logiciels: Option<Value>,
     pub adresses: Vec<String>, // les noms sous lesquels ses collègues lui écrivent
@@ -72,6 +74,7 @@ impl Agent {
         for (c, v) in textes { if let Some(v) = v { poser(c, v.as_str().into()); } }
         for (c, v) in [("avancement", &self.avancement), ("contexte", &self.contexte), ("conso", &self.conso), ("logiciels", &self.logiciels)] { if let Some(v) = v { poser(c, v.clone()); } }
         if self.arretable { poser("arretable", true.into()); }
+        if self.provisoire { poser("provisoire", true.into()); }
         if let Some(d) = self.demande { poser("demande", d.into()); }
         if let Some(r) = self.relais { poser("relais", r.into()); }
         poser("ouvrable", (!self.lien.is_empty()).into());

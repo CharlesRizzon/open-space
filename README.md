@@ -35,7 +35,13 @@ Le dépôt doit être public : sinon GitHub répond qu'il n'y a rien, et personn
 
 ## À traiter ou terminé
 
-« À traiter », la pastille et « Rien ne t'attend » ne comptent que les agents qui attendent quelque chose : une carte à boutons, un accord, ou une panne. Les autres vont dans « Terminé » et disparaissent au bout d'un jour, même si leur message finit par une question : sans boutons, la tâche est faite.
+Quand Open Space détecte une vérification bloquée chez Claude ou Codex, la tâche rejoint **À traiter**. Le bilan explique le blocage et garde l’historique des refus. Un autre essai avec un résultat sur la même cible peut lever le blocage. Cette détection dépend du journal disponible et des formulations reconnues dans la réponse finale.
+
+Dans **Nouvelle tâche**, déplie les droits pour voir les limites de chaque agent. Le fil montre le mode transmis au lancement et signale les refus reconnus. Une conversation suivie depuis une autre application reste en lecture seule pendant son exécution.
+
+Pour les nouveaux départs de Claude et Codex, le moteur compare le dépôt du projet à la branche principale connue localement, sans contacter Git. S’il manque des commits, choisis explicitement le dossier de départ. Le menu propose la copie courante et les copies Git imbriquées à la révision principale. Leurs éventuelles modifications locales sont conservées. Pour une copie externe, ajoute son dossier comme projet. Une réponse dans un fil existant reste dans son dossier d’origine.
+
+« À traiter », la pastille et « Rien ne t'attend » tiennent compte des cartes à boutons, des accords, des pannes et des vérifications bloquées. Les autres tâches vont dans « Terminé » et disparaissent au bout d’un jour. Un simple point d’interrogation en fin de message ne suffit pas à déclencher une alerte.
 
 Les cartes reconnues (`moteur/socle/src/cartes.rs`) :
 
@@ -92,7 +98,7 @@ Les règles sont en haut de `moteur/fiche/src/relance.rs`.
 
 « Lire », sur une carte « À traiter », « Plus tard » ou une tâche terminée ouverte d'un clic, montre le dernier message entier de l'agent, mis en forme, avec ta demande au-dessus (un clic la déplie). Lire ne range rien. Les autres boutons de la carte sont en bas de la fenêtre.
 
-- Une question posée avec des choix, ou un plan à valider, s'affiche à la suite du message.
+- Un plan à valider s'affiche à la suite du message. Une question posée avec des choix devient des cartes, à choisir là (voir « Répondre sans ouvrir »).
 - L'adresse d'un lien se lit au survol.
 - Le message est lu dans le journal au moment du clic (`moteur/fiche/src/lire.rs`), et mis en forme par la page (`lire.js`).
 
@@ -112,7 +118,8 @@ Un clic sur un personnage, ou « Suivre » sur une ligne « En cours », montre 
 - **Codex** : si la conversation est ouverte dans son app, la réponse passe par sa file et part en dix secondes environ. Au bout d'une minute et demie sans départ, la carte revient et le dit.
 - **Claude** : si la conversation est ouverte ailleurs, le bouton devient « Copier et ouvrir », à coller avec `Ctrl + V`. Deux programmes dans la même conversation la couperaient en deux. L'app Claude garde ses conversations ouvertes longtemps après leur fin : ce cas est fréquent.
 - **Accords** : si l'agent veut dépasser ses limites, sa carte le demande, avec « Accepter » et « Refuser ». Une demande trop longue pour la carte s'accepte dans la fenêtre, où elle est entière. Un accord ne vaut que pour cette demande.
-- **Limites** : Claude garde le mode de la conversation, « plan » compris ; « sans limites » devient « modifications acceptées ». Codex garde son bac à sable, écriture ou lecture seule, sans ses serveurs MCP ni ses extensions : pour eux, passe par « Ouvrir ». Ses accords passent par toi, pas par son relecteur automatique (`approvalsReviewer`).
+- **Cartes de choix** : quand l'agent propose des choix, ses cartes sont dans la fenêtre, avec leurs explications, une question à la fois. Le champ sert à répondre autre chose, ou à préciser. À un agent lancé d'ici, tes choix reviennent directement. Si la question est posée dans une autre app, ils deviennent un message, à coller là-bas. Codex ne propose des choix qu'en mode plan. Un agent Claude en mode « sans demande d'accord » n'en a pas : il écrit ses questions dans son message. Lecture : `moteur/socle/src/questions.rs`.
+- **Limites** : la conversation garde son mode, « plan », lecture seule et « sans limites » compris. Si Codex est en approbation automatique dans son app, son relecteur (`approvalsReviewer`) donne aussi ses accords ici ; sinon, ils passent par toi. Il n'a ni ses serveurs MCP ni ses extensions : pour eux, passe par « Ouvrir ».
 - **Une réponse qui ne part pas** revient sur la carte, avec la raison. Ton texte est toujours dans le champ.
 - **Fermer Open Space arrête l'agent** à qui tu viens de répondre, car il lui transmet tes accords. L'app te prévient avant de se fermer, et sa carte le dit au retour.
 
@@ -214,7 +221,7 @@ Ces liens n'envoient rien : seul « Démarrer » lance l'agent. Liens utilisés 
 
 Avec un projet et Claude ou Codex, l'agent part sans ouvrir son app, et sa conversation s'affiche (« Suivre en direct »). Depuis une autre app, par `Ctrl + Alt + N`, il part et tu y restes. Une tâche gardée part de la même façon avec « Lancer avec… ».
 
-- **Limites** : il modifie le dossier du projet sans demander. Pour en sortir, il attend ton accord. Claude (`acceptEdits`) le demande aussi pour les commandes que tes réglages n'autorisent pas déjà. Codex (`workspace-write`) lance ses commandes dans son bac à sable, sans ses serveurs MCP ni ses extensions.
+- **Autorisations** : il part avec le mode choisi dans son app, relu à chaque départ (`moteur/src/modes.rs`). En automatique, rien ne t'est demandé d'habitude ; en accès complet, il n'a pas de limites ici non plus. Pour Claude, c'est `permissions.defaultMode` dans `~/.claude/settings.json` ; pour Codex, le mode de son app, sinon `config.toml`. Sans choix, il modifie le dossier du projet et demande ton accord pour le reste. Codex n'a ni ses serveurs MCP ni ses extensions.
 - **Pendant qu'il travaille** : « Arrêter » remplace « Ouvrir », car l'app Claude refuse une conversation en cours ailleurs. Ce qu'il a déjà modifié reste.
 - **Fermer Open Space l'arrête**, mise à jour comprise : l'app le dit avant, et tu peux annuler. Sa conversation reste, et peut reprendre.
 - **À la fin** : « Ouvrir » reprend la conversation dans son app, par `claude://resume?session=…` ou `codex://threads/…`. S'il n'a pas pu démarrer, la carte dit pourquoi, avec ton texte.
@@ -365,7 +372,7 @@ Les fichiers en `.rs` sont ceux du moteur, dans `moteur/`. Les autres sont ceux 
 - `moteur/machine/src/conso.rs`, `mesure.rs` : la part de CPU et de GPU de chaque agent.
 - `moteur/socle/src/attente.rs` : le travail qu'un agent attend après avoir rendu la main.
 - `moteur/socle/src/annonces.rs` : ce que dit un message, et quand le notifier.
-- `moteur/socle/src/cartes.rs`, `moteur/src/boites.rs` : les cartes à boutons de Claude et de Codex.
+- `moteur/socle/src/cartes.rs`, `moteur/src/boites.rs` : les cartes à boutons de Claude et de Codex ; `moteur/socle/src/questions.rs` : leurs choix.
 - `moteur/archives/src/recherche.rs`, `recherche.js` : l'index des conversations et la recherche.
 - `moteur/archives/src/memoire.rs`, `memoire.js` : la vue mémoire, par projet. Lecture seule.
 - `index.html`, `bureau.js`, `dessin.js` : la page et ses dessins.

@@ -17,13 +17,51 @@ const SANS_FENETRE: u32 = 0x0800_0000; // CREATE_NO_WINDOW
 
 /// La sortie de Git, ou rien s'il échoue, s'il tarde ou s'il en dit trop.
 fn git(dossier: &str, args: &[&str]) -> Option<String> {
-    let mut p = Command::new("git").args(["--no-optional-locks", "-C", dossier]).args(args).env("GIT_OPTIONAL_LOCKS", "0").env("GIT_TERMINAL_PROMPT", "0").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).creation_flags(SANS_FENETRE).spawn().ok()?;
+    commande_git(dossier, args, 30)
+}
+fn commande_git(dossier: &str, args: &[&str], secondes: u64) -> Option<String> {
+    let mut p = Command::new("git").args(["--no-optional-locks", "-C", dossier]).args(args).env("GIT_OPTIONAL_LOCKS", "0").env("GIT_TERMINAL_PROMPT", "0").env("GIT_NO_LAZY_FETCH", "1").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).creation_flags(SANS_FENETRE).spawn().ok()?;
     let (sortie, (dire, rendu)) = (p.stdout.take()?, mpsc::channel());
     std::thread::spawn(move || { let mut b = vec![]; let r = sortie.take(SORTIE_MAX as u64 + 1).read_to_end(&mut b); let _ = dire.send(r.map(|_| b)); });
-    match rendu.recv_timeout(Duration::from_secs(30)) {
+    match rendu.recv_timeout(Duration::from_secs(secondes)) {
         Ok(Ok(b)) if b.len() <= SORTIE_MAX => p.wait().ok()?.success().then(|| String::from_utf8_lossy(&b).into_owned()),
         _ => { let _ = p.kill(); let _ = p.wait(); None }
     }
+}
+/// Au départ d'une tâche, comparer à la branche principale connue sur cette machine.
+/// Aucun fetch ni changement de branche. Une copie hors projet doit être ajoutée par le sélecteur Windows.
+pub fn retard(d: &str) -> Option<Value> {
+    let racine = Path::new(d);
+    if !racine.join(".git").exists() { return None; }
+    let lire = |args: &[&str]| commande_git(d, args, 2);
+    let noms = ["refs/remotes/origin/HEAD", "refs/remotes/origin/main", "refs/remotes/origin/master", "refs/heads/main", "refs/heads/master"];
+    let refs = lire(&[&["for-each-ref", "--format=%(refname)%09%(objectname)%09%(symref)"][..], &noms].concat())?;
+    let (nom, cible) = noms.iter().find_map(|r| refs.lines().find_map(|l| {
+        let (n, reste) = l.split_once('\t')?;
+        let (sha, lien) = reste.split_once('\t')?;
+        (*r == n).then_some((if lien.is_empty() { n } else { lien }, sha))
+    }))?;
+    let reference = nom.trim_start_matches("refs/remotes/").trim_start_matches("refs/heads/");
+    let liste = lire(&["worktree", "list", "--porcelain", "-z"])?;
+    let ici = racine.canonicalize().ok()?;
+    let mut courant = None;
+    let mut copies = vec![];
+    for bloc in liste.split("\0\0") {
+        let champ = |k: &str| bloc.split('\0').find_map(|l| l.strip_prefix(k));
+        let (Some(dossier), Some(revision)) = (champ("worktree "), champ("HEAD ")) else { continue };
+        let dossier = dossier.replace('/', "\\");
+        let principal = dossier.eq_ignore_ascii_case(d);
+        if !principal && (revision != cible || champ("locked").is_some() || !Path::new(&dossier).starts_with(racine) || !Path::new(&dossier).join(".git").is_file()) { continue; }
+        let Ok(reel) = Path::new(&dossier).canonicalize() else { continue };
+        if !reel.starts_with(&ici) { continue; }
+        let branche = champ("branch refs/heads/").unwrap_or("HEAD détachée");
+        let choix = json!({ "branche": branche, "revision": revision, "dossier": dossier, "racine": d, "cible": cible });
+        if reel == ici { courant = Some(choix); } else { copies.push(choix); }
+    }
+    let courant = courant?;
+    if courant["revision"] == cible { return None; }
+    let manque = lire(&["rev-list", "--count", &format!("HEAD..{cible}")])?.trim().parse::<usize>().ok()?;
+    (manque > 0).then(|| json!({ "reference": reference, "manque": manque, "courant": courant, "copies": copies }))
 }
 /// Un projet peut réunir plusieurs dépôts, rangés côte à côte dans son dossier. Une copie de travail (`.git` est un fichier) appartient à un dépôt déjà compté.
 pub fn depots_de(dossier: &str) -> Vec<String> {

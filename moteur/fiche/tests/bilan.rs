@@ -1,6 +1,6 @@
 mod commun;
 use commun::*;
-use fiche::bilan::{a_essayer, composer, equipe_claude, essais_de, juger, lire_tour};
+use fiche::bilan::{Etat, a_essayer, composer, equipe_claude, essais_de, juger, lire_tour, verifications_bloquees};
 use serde_json::{Value, json};
 
 fn etats(commande: &str, code: Option<i64>, sortie: &str) -> Vec<&'static str> { juger(&essais_de(commande), code, sortie).into_iter().map(|e| e.nom()).collect() }
@@ -49,6 +49,62 @@ fn ce_qui_reste_a_essayer_vient_des_phrases_de_l_agent() {
     assert_eq!(a_essayer("C'est corrigé.\n\nIl reste à tester la manette. Le son n'a pas été vérifié.", ""), ["Il reste à tester la manette.", "Le son n'a pas été vérifié."]);
     assert!(a_essayer("J'ai compilé une copie pour vérifier. Tout passe. Rien ne reste à tester.", "").is_empty());
     assert_eq!(a_essayer("C'est prêt.", "Relance l’app pour voir le menu."), ["Relance l’app pour voir le menu."]);
+}
+#[test]
+fn refus_claude_commandes_non_lancees_et_outils_groupes() {
+    let d = Dossier::neuf("refus-claude");
+    let refus = |id| rendu(id, "Permission for this tool use was denied. This session has no approval surface.", json!({}), true);
+    let recherche = |id| outil(id, "Grep", json!({ "path": sous("secret") }));
+    let b = fiche(&d.journal("c.jsonl", &[
+        moi("Vérifie"), recherche("a"), refus("a"), refus("a"), recherche("b"), refus("b"),
+        outil("c", "Bash", json!({ "command": "cargo build --manifest-path secret/Cargo.toml" })), refus("c"),
+        dit("J’ai écrit la correction, mais je n’ai pas pu la compiler."),
+    ]), "claude");
+    assert_eq!(b["essais"], json!([]));
+    assert_eq!(b["refus"][0]["outil"], "Bash");
+    assert_eq!(b["refus"][1], json!({"outil":"Grep","motif":"Aucun moyen de demander ton accord","n":2}));
+    assert_eq!(b["bloque"], json!(["J’ai écrit la correction, mais je n’ai pas pu la compiler.", "cargo build · Aucun moyen de demander ton accord"]));
+    assert!(!b.to_string().contains("secret"));
+}
+#[test]
+fn codex_refus_et_reprise_sur_la_bonne_cible() {
+    let d = Dossier::neuf("refus-codex");
+    let commande = |c: &str, sortie: &str| json!({"payload":{"type":"item_completed","item":{"type":"CommandExecution","command":["pwsh","-Command",c],"cwd":P,"exit_code":1,"aggregated_output":sortie}}});
+    let f = d.journal("x.jsonl", &[
+        commande("node --test a.js", "browserType.launch: spawn EPERM"),
+        json!({"payload":{"type":"custom_tool_call_output","output":[{"text":"browserType.launch: spawn EPERM"}]}}),
+        commande("git status", "sandbox denied"),
+        commande("npm run build", "Exit code 1"),
+        json!({"payload":{"type":"message","role":"assistant","content":[{"text":"Je n'ai pas pu lancer les tests."}]}}),
+    ]);
+    let mut r = lire_tour(&f, "codex", false, "").unwrap();
+    let essai = |nom| {
+        let mut e = essais_de(nom).remove(0);
+        e.dossier = P.into();
+        e.relance = true;
+        e.etat = Etat::Reussi;
+        e.t = i64::MAX;
+        e
+    };
+    r.essais.push(essai("node --test b.js"));
+    let b = composer(&[r.clone()], &[], |_| false);
+    assert_eq!(b["refus"], json!([{"outil":"Terminal","motif":"Accès ou lancement refusé","n":2}]));
+    assert_eq!(b["bloque"].as_array().unwrap().len(), 2);
+    assert_eq!(b["essais"][0]["etat"], "echoue");
+    r.essais.push(essai("node --test a.js"));
+    let b = composer(&[r], &[], |_| false);
+    assert!(b["bloque"].is_null());
+    assert_eq!(b["reste"], json!([]));
+    assert_eq!(b["refus"][0]["n"], 2);
+}
+#[test]
+fn distinguer_une_verification_bloquee_d_un_conseil_et_d_une_reprise() {
+    for s in ["Je n'ai pas pu lire tes conversations pour vérifier.", "Le rendu visuel reste à vérifier.", "Tests non exécutés", "I couldn't run the tests."] {
+        assert_eq!(verifications_bloquees(s), [s]);
+    }
+    for s in ["Tu peux tester la manette.", "Tout passe.", "Je n’ai pas pu lancer les tests au début, mais ils passent maintenant.", "Je n’ai pas pu publier.", "> Tests bloqués"] {
+        assert!(verifications_bloquees(s).is_empty(), "{s}");
+    }
 }
 #[test]
 fn claude_seulement_le_dernier_tour_sous_agents_compris_sans_chemin_complet() {
