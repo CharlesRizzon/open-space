@@ -8,10 +8,10 @@ const tacheLue = () => lesTaches.find(q => q.id === reponseA);
 const modeReponse = () => { const f = filDe && filDe === reponseA ? filVu : null, q = tacheLue(); if (cartes?.cle) return (f || q)?.accord?.cle === cartes.cle ? 'choix' : ''; return f?.accord || q?.accord ? '' : f?.ici ? f.ecoute ? 'ici' : 'bientot' : f?.repondre || q?.repondre || ''; };
 
 function poserReponse(id) { // à l'ouverture de la fenêtre
-  reponseA = id; cartes = null; const q = tacheLue(); erreurReponse.textContent = ''; const b = brouillons.get(id); champReponse.value = (b?.t === q?.t ? b?.texte : null) ?? q?.brouillon ?? ''; suivreReponse(); if (!zoneReponse.hidden && (q?.type === 'question' || champReponse.value)) champReponse.focus({ preventScroll: true });
+  reponseA = id; cartes = null; oublierModele(); const q = tacheLue(); erreurReponse.textContent = ''; const b = brouillons.get(id); champReponse.value = (b?.t === q?.t ? b?.texte : null) ?? q?.brouillon ?? ''; suivreReponse(); if (!zoneReponse.hidden && (q?.type === 'question' || champReponse.value)) champReponse.focus({ preventScroll: true });
 }
 function suivreReponse() { // à chaque relevé : la conversation a pu s'ouvrir ou se fermer ailleurs
-  if (!lecture.open) return; const q = tacheLue(), mode = modeReponse(), copie = mode === 'copie', equipe = reponseA.split(':')[0]; zoneReponse.hidden = !mode; if (cartes) suivreCartes(q); if (!mode) return;
+  if (!lecture.open) return; const q = tacheLue(), mode = modeReponse(), copie = mode === 'copie', equipe = reponseA.split(':')[0]; zoneReponse.hidden = !mode; montrerModeleReponse(reponseA, mode); if (cartes) suivreCartes(q); if (!mode) return;
   const vide = cartes ? cartes.questions[cartes.n].choix.length ? 'Autre réponse, ou une précision' : 'Ta réponse' : /^(ici|bientot|apres)$/.test(mode) ? "Écris-lui pendant qu'il travaille" : 'Ta réponse'; if (champReponse.placeholder !== vide) champReponse.placeholder = vide; envoyerReponse.disabled = mode === 'bientot';
   const t = cartes && resteCarte() >= 0 ? 'Suivante' : copie ? `Copier et ${motOuvrir(equipe).replace('Ouvrir', 'ouvrir')}` : 'Envoyer', aide = mode === 'bientot' ? 'Il démarre : tu pourras lui écrire dans un instant.' : mode === 'apres' ? `Il travaille dans ${nomIA(equipe)}. Ton message partira dès qu'il aura fini.` : mode === 'suite' ? "Il continue ici, avec tout ce qu'il sait déjà. La conversation ouverte dans Claude s'arrête là." : !copie ? '' : equipe === 'antigravity' ? 'Antigravity ne reçoit pas de texte d\'ici : colle ta réponse avec Ctrl + V.' : equipe === 'codex' && !cartes ? 'Le programme de Codex est introuvable : colle ta réponse dans son app avec Ctrl + V.' : `Cette conversation est ouverte dans ${nomIA(equipe)} : colle ta réponse là-bas avec Ctrl + V.`;
   if (envoyerReponse.textContent !== t) envoyerReponse.textContent = t; if (parId('i-aide').textContent !== aide) parId('i-aide').textContent = aide;
@@ -29,7 +29,7 @@ async function partirReponse() {
       try { await navigator.clipboard.writeText(texte); } catch { erreurReponse.textContent = "Ta réponse n'a pas pu être copiée. Réessaie."; return; }
       const range = filConnu && !tacheLue() && !derniers.some(a => a.id === id); lecture.close(); range ? envoyer('ouvrirTrouve', id) : geste(id, 'ouvrir'); return; // le brouillon reste, au cas où
     }
-    if (await envoyer('repondre', id, texte)) { champReponse.value = ''; brouillons.delete(id); cartesGardees.delete(id); if (filDe === id) envoyeDuFil(texte); else if (reponseA === id) lecture.close(); }
+    const choix = modeleReponse(); if (await envoyer('repondre', id, choix.modele || choix.effort ? { texte, ...choix } : texte)) { champReponse.value = ''; oublierModele(); brouillons.delete(id); cartesGardees.delete(id); if (filDe === id) envoyeDuFil(texte); else if (reponseA === id) lecture.close(); }
     else if (mode === 'ici') erreurReponse.textContent = "Il vient de finir. Renvoie ton message dans un instant.";
     else erreurReponse.textContent = "Ta réponse n'est pas partie. Le dossier de la conversation n'existe peut-être plus.";
   } finally { envoiReponse = false; }

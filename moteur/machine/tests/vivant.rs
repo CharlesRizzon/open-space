@@ -36,13 +36,13 @@ fn moteur(nom: &str) -> PathBuf {
 fn chez() -> PathBuf { std::env::var_os("ESSAI").unwrap().into() }
 fn partir(d: &Path, equipe: &str, texte: &str) -> (String, Lien) {
     let (id, dossier) = (repondre::id_neuf(equipe), d.join("Clients\\Acmé"));
-    let e = Envoi { neuf: true, de: "", id: &id, nom: "Range \"les sons\" \\", projet: "Acmé", equipe, dossier: dossier.to_str().unwrap(), lien: "", texte, mode: if equipe == "claude" { "acceptEdits" } else { "workspace-write" }, config: "" };
+    let e = Envoi { neuf: true, de: "", id: &id, nom: "Range \"les sons\" \\", projet: "Acmé", equipe, dossier: dossier.to_str().unwrap(), lien: "", texte, mode: if equipe == "claude" { "acceptEdits" } else { "workspace-write" }, config: "", ..Envoi::default() };
     let l = envoyer(&e, "node", &d.join("donnees")).unwrap();
     (id, l)
 }
 fn dire(d: &Path, id: &str, texte: &str) -> Option<Lien> {
     let (equipe, dossier) = (id.split(':').next().unwrap(), d.join("Clients\\Acmé"));
-    envoyer(&Envoi { neuf: false, de: "", id, nom: "n", projet: "p", equipe, dossier: dossier.to_str().unwrap(), lien: "", texte, mode: if equipe == "claude" { "auto" } else { "read-only" }, config: "" }, "node", &d.join("donnees"))
+    envoyer(&Envoi { neuf: false, de: "", id, nom: "n", projet: "p", equipe, dossier: dossier.to_str().unwrap(), lien: "", texte, mode: if equipe == "claude" { "auto" } else { "read-only" }, config: "", ..Envoi::default() }, "node", &d.join("donnees"))
 }
 fn fini(l: &Lien) -> Value { jusque("fin", || (!repondre::en_vie(l)).then(|| l.lock().unwrap().json())) }
 
@@ -150,6 +150,7 @@ fn moteur_claude() {
     c.args([FAUX, "claude"]);
     quota::interroger(c, move |q| ok.send(q).unwrap());
     assert_eq!(recu.recv().unwrap()["f"], json!([{ "nom": "", "minutes": 300, "reste": 88, "fin": 1893456000000i64 }]));
+    assert_eq!(machine::modeles::claude(), (vec![json!({ "id": "a", "nom": "A 1", "reel": "claude-a-1", "autre": false, "efforts": ["low", "high"] })], "claude-a-1".into()), "ses modèles viennent avec");
     println!("JUSQU'AU BOUT");
 }
 

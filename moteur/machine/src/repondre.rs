@@ -1,6 +1,7 @@
 //! « Lancer » et « Répondre » : ta demande part à l'agent sans ouvrir son app, et tu peux lui écrire pendant qu'il travaille. Il garde le mode choisi dans son app : en automatique, il ne te demande rien.
 //! L'agent vit avec Open Space, qui lui transmet tes accords : fermer l'app l'arrête. Codex déjà ouvert ailleurs reçoit la réponse par sa file. Une conversation que l'app de Claude tient déjà continue ici à part, sous un autre numéro : à deux dans la même, ils la couperaient.
 use crate::depart::{self, Depart, Lien, sans_outils};
+use crate::modeles::Choix;
 use crate::{mesure, verrou};
 use serde_json::{Value, json};
 use socle::annonces::court;
@@ -241,6 +242,9 @@ pub struct Envoi<'a> {
     pub lien: &'a str,
     pub texte: &'a str,
     pub mode: &'a str,
+    /// Vides : ceux de son app, ou de la conversation.
+    pub modele: &'a str,
+    pub effort: &'a str,
     pub config: &'a str,
 }
 impl Conversation {
@@ -289,6 +293,7 @@ pub fn arguments(e: &Envoi, n: &str) -> Vec<String> {
     if let Some((_, de)) = e.de.split_once(':') { r.extend(["--resume", de, "--fork-session"].map(String::from)); }
     if e.neuf || !e.de.is_empty() { r.push(format!("--name={}", e.nom)); }
     r.extend(["--input-format", "stream-json", "--output-format", "stream-json", "--include-partial-messages", "--verbose", "--permission-mode", e.mode, "--permission-prompts", "host", "--permission-prompt-tool", "stdio"].map(String::from));
+    for (o, v) in [("--model", e.modele), ("--effort", e.effort)] { if !v.is_empty() { r.extend([o.into(), v.into()]); } }
     r
 }
 pub fn id_neuf(equipe: &str) -> String { format!("{equipe}:{}", uuid::Uuid::new_v4()) }
@@ -425,6 +430,7 @@ impl Codex {
         let mut droits = droits_codex(&e.mode);
         if e.neuf {
             droits["cwd"] = e.dossier.as_str().into();
+            if !e.choix.modele.is_empty() { droits["model"] = e.choix.modele.as_str().into(); }
             let r = self.appeler(c, "thread/start", droits)?;
             let n = r["thread"]["id"].texte();
             if n.is_empty() { return Err(Some("Codex n'a pas ouvert de conversation".into())); }
@@ -435,17 +441,23 @@ impl Codex {
             (droits["threadId"], droits["excludeTurns"]) = (fil.as_str().into(), true.into());
             if let Err(x) = self.appeler(c, "thread/resume", droits) {
                 if !x.as_deref().is_some_and(|m| motif!(r"active writer", "i").test(m)) { return Err(x); }
+                if !e.choix.est_vide() { return Err(Some("cette conversation est ouverte dans Codex, son modèle se choisit là-bas".into())); } // sa file ne prend que du texte
                 self.appeler(c, "thread/queue/add", json!({ "threadId": fil, "clientUserMessageId": uuid::Uuid::new_v4().to_string(), "input": entree(&e.texte) }))?; // ouverte ailleurs : elle partira de là-bas
                 { let mut l = verrou(&c.l); l.etat = "file".into(); l.texte = None; }
                 c.finir(FORCE);
                 return Ok(());
             }
         }
-        self.tour_neuf(c, &e.texte)?;
+        self.tour_neuf(c, &e.texte, &e.choix)?;
         c.lue();
         Ok(())
     }
-    fn tour_neuf(&self, c: &Conversation, texte: &str) -> Result<Value, Option<String>> { let fil = verrou(&self.fil).clone(); self.appeler(c, "turn/start", json!({ "threadId": fil, "input": entree(texte) })) }
+    /// Codex garde le modèle et l'effort pour les tours suivants.
+    fn tour_neuf(&self, c: &Conversation, texte: &str, choix: &Choix) -> Result<Value, Option<String>> {
+        let mut p = json!({ "threadId": verrou(&self.fil).clone(), "input": entree(texte) });
+        for (k, v) in [("model", &choix.modele), ("effort", &choix.effort)] { if !v.is_empty() { p[k] = v.as_str().into(); } }
+        self.appeler(c, "turn/start", p)
+    }
     /// Dans le tour en cours, sinon dans un nouveau : il a pu finir entre-temps.
     fn ajouter(self: Arc<Self>, c: Arc<Conversation>, texte: &str) -> bool {
         self.tours.fetch_add(1, SeqCst); // d'abord : la fin en attente est annulée
@@ -455,7 +467,7 @@ impl Codex {
             let (fil, tour) = (verrou(&self.fil).clone(), verrou(&self.tour).clone());
             let ajoute = !tour.is_empty() && self.appeler(&c, "turn/steer", json!({ "threadId": fil, "expectedTurnId": tour, "input": entree(&texte) })).is_ok();
             if ajoute { return; }
-            if let Err(e) = self.tour_neuf(&c, &texte) {
+            if let Err(e) = self.tour_neuf(&c, &texte, &Choix::default()) {
                 verrou(&c.l).echec = Some(format!("Ton dernier message n'est pas parti : {}", court(e.as_deref().unwrap_or("Codex s'est fermé"), 180)));
                 c.finir(FORCE);
             }
@@ -463,12 +475,12 @@ impl Codex {
         true
     }
 }
-struct Premier { neuf: bool, dossier: String, texte: String, mode: String }
+struct Premier { neuf: bool, dossier: String, texte: String, mode: String, choix: Choix }
 fn parler_codex(c: Arc<Conversation>, fil: String, e: &Envoi) -> Recu {
     let x = Arc::new(Codex { attente: Mutex::new(Some(HashMap::new())), numero: AtomicI64::new(0), fil: Mutex::new(if e.neuf { String::new() } else { fil }), tour: Mutex::default(), tours: AtomicU32::new(0) });
     let _ = c.codex.set(x.clone());
     {
-        let (c, x, e) = (c.clone(), x.clone(), Premier { neuf: e.neuf, dossier: e.dossier.into(), texte: e.texte.into(), mode: e.mode.into() });
+        let (c, x, e) = (c.clone(), x.clone(), Premier { neuf: e.neuf, dossier: e.dossier.into(), texte: e.texte.into(), mode: e.mode.into(), choix: Choix { modele: e.modele.into(), effort: e.effort.into() } });
         std::thread::spawn(move || if let Err(Some(p)) = x.commencer(&c, &e) { c.rater(&p); c.finir(FORCE); });
     }
     let (reponses, mut objets) = (Reponses(x), HashMap::<String, Value>::new());

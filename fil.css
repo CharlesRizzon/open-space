@@ -25,3 +25,5 @@ li:is(:hover:not(.lache),:has(:focus-visible),.vise)>.ouvres>.ouvre{opacity:1}li
 #lire:not([data-fil]) #i-droits{display:none}
 #i-droits{margin:0 20px 10px}.fiche .blocage,.fiche .blocage i{color:var(--alerte-texte);font-weight:600}
 .f-fait.rate small{max-width:60%;overflow-wrap:anywhere}
+/* Le modèle et l'effort (modeles.js) */
+.m-choix{display:flex;flex-wrap:wrap;gap:8px;min-width:0}.m-choix[hidden]{display:none}.m-choix select{height:36px;max-width:100%;padding:0 8px;border:1px solid var(--trait);border-radius:10px;background:var(--carte);color:var(--texte);font:inherit;font-size:13.5px;cursor:pointer}.m-choix select:hover{background:var(--survol)}.m-choix select:focus-visible{outline:2px solid var(--texte);outline-offset:1px}.m-choix select[hidden]{display:none}.m-choix :is(option,optgroup){background:var(--carte);color:var(--texte)}#l-modele .m-choix{padding:2px 0}#i-modele{margin:8px 20px 0}#i-modele select{height:32px;font-size:13px}
