@@ -51,6 +51,16 @@ test.after(async () => { for (const p of procs) p.kill(); await dormir(800); fs.
 
 test('il part, se suit en direct, reçoit un message, finit et se reprend dans son app', { timeout: 90_000 }, async () => {
   await demarrer(); moteur.stdin.write(JSON.stringify({ geste: 'ajouterProjet', valeur: projet }) + '\n'); await dormir(300);
+  const sans = { texte: '', projet: '', equipe: 'codex' };
+  assert.equal(await geste('', 'lancer', { ...sans, projet: 'Acme' }), 200);
+  assert.equal(await geste('', 'lancer', sans), 200);
+  assert.deepEqual(liens.splice(0), ['codex://threads/new?path=' + encodeURIComponent(projet), 'codex://threads/new']);
+  const choix = await lire('projets'); assert.equal(choix.dernier, ''); assert.equal(choix.iaSansProjet, 'codex');
+  await geste('', 'noter', sans);
+  const note = (await lire('agents')).file[0]; assert.equal(note.projet, '');
+  assert.equal(await geste('', 'lancer', { ...sans, projet: 'Acme', equipe: 'claude' }), 200);
+  assert.equal(await geste(note.id, 'lancerNote'), 200);
+  assert.deepEqual(liens.splice(0), ['claude://code/new?folder=' + encodeURIComponent(projet), 'codex://threads/new']);
   for (const v of [{ texte: '', projet: 'Acme' }, { texte: 'x', projet: '' }, { texte: 'x', projet: 'Absent' }, { texte: 'x', projet: 'Acme', equipe: 'gemini' }, { texte: 'x', projet: 'Acme', equipe: 'claude' }]) assert.equal(await geste('', 'demarrer', v), 400, JSON.stringify(v));
   await geste('', 'noter', { texte: 'Range "les sons"\n& tout', projet: 'Acme', equipe: 'codex' }); await geste('', 'noter', { texte: 'Sans projet', projet: '', equipe: 'codex' }); await geste('', 'noter', { texte: 'Pour Claude', projet: 'Acme', equipe: 'claude' }); const { file } = await lire('agents'); assert.deepEqual(file.map(n => n.direct), [true, undefined, undefined]);
   const r = await envoyer(file[0].id, 'lancerNote'), { suivre } = await r.json(); assert.match(suivre, /^codex:[\da-f-]{36}$/); assert.equal((await lire('agents')).file.length, 2);
