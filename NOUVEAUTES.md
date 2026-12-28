@@ -2,12 +2,19 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
+## 1.4.4 · 28 décembre 2026
+
+- **Un clic sur un agent dit pourquoi il travaille.** Sa fenêtre montre ta première demande et ses étapes, rien de plus. Le fil de ses messages, de ses commandes et de ses fichiers est retiré : il se lit dans son app. Son dernier message s'affiche seulement s'il attend ta réponse, ou si tu lui réponds.
+- **Écrire à Codex, sur demande.** Le champ s'ouvre avec « Lui écrire » ou « Répondre », en bas de la fenêtre.
+- **Plus de « Suivre » dans la liste.** Le bouton n'apparaît plus au survol des tâches en cours : clique sur le personnage. En mode Sérieux, il reste dans le détail, à droite.
+- **« Nouvelle tâche » va droit au but.** Choisis le projet et l'IA, puis « Ouvrir dans Claude » ou « Garder pour plus tard ». Ta demande s'écrit dans l'app. Codex s'ouvre aussi dans la sienne. Les tâches déjà gardées restent, avec leur texte.
+- **Plus de dictée.** Open Space ne télécharge plus de modèle à l'installation et n'utilise plus le micro. Si tu l'avais, supprime le dossier `%LOCALAPPDATA%\LeBureau\dictee` pour récupérer jusqu'à 2,8 Go.
+- **Codex garde ses outils.** Lancé d'ici en automatique ou en accès complet, il a ses serveurs MCP, ses extensions et le pilotage du navigateur et du PC, comme dans son app. Si un outil MCP attend ton accord, sa carte le demande.
+
 ## 1.4.3 · 28 décembre 2026
 
 - **« Lire » est retiré.** Pour voir le dernier message d'un agent, clique sur son personnage : « Suivre » le montre, avec ta demande. « Répondre » et les cartes de choix s'ouvrent aussi dans « Suivre ». Dans « Où on en est », une tâche de Claude qui t'attend propose « Ouvrir ».
 - **Plus d'étapes dans la liste des tâches.** La barre au-dessus de l'agent dit où il en est. La liste entière reste dans « Suivre ».
-- **« Nouvelle tâche » va droit au but.** Choisis le projet et l'IA, puis « Ouvrir dans Claude » ou « Garder pour plus tard ». Ta demande s'écrit dans l'app. Codex s'ouvre aussi dans la sienne. Les tâches déjà gardées restent, avec leur texte.
-- **Plus de dictée.** Open Space ne télécharge plus de modèle à l'installation et n'utilise plus le micro. Si tu l'avais, supprime le dossier `%LOCALAPPDATA%\LeBureau\dictee` pour récupérer jusqu'à 2,8 Go.
 - **La zone AFK, seulement pour ceux qui ont fini.** Ceux dont le travail attend une relecture ou ton essai y sont aussi, avec « À relire ». Un agent qui attend autre chose, comme ton accord, reste à son bureau avec un café. « Plus tard » le fait partir tout de suite, et il revient au rappel.
 
 ## 1.4.2 · 28 décembre 2026
