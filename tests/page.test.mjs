@@ -22,6 +22,17 @@ test('le jour et la nuit suivent le soleil, été comme hiver', () => {
   } finally { if (avant === undefined) delete process.env.TZ; else process.env.TZ = avant; }
 });
 
+test('le village de Taverne a une place pour chacun, dans toutes les fenêtres', () => {
+  const lire = f => fs.readFileSync(path.join(import.meta.dirname, '..', f), 'utf8'), fenetre = { clientWidth: 1600, clientHeight: 960 };
+  const c = vm.createContext({ scene: fenetre, innerWidth: 1600, HABITS: {}, GARDE: {}, U: 122, hash: () => 7, trajet: l => l.map(([x, y]) => ({ x, y })), NX: 0, NY: 0, bureaux: [], coins: [], meubles: [], forme_: null, COULOIR: 0, AFK: null, ENTREE: null });
+  vm.runInContext(lire('taverne.js'), c); const monde = vm.runInContext('HABITS.taverne.monde', c);
+  for (const [w, h] of [[1600, 960], [1000, 700], [2500, 1000], [700, 900]]) for (const equipes of [[['A', 1]], [['A', 7], ['B', 3], ['C', 1]], Array.from({ length: 12 }, (_, i) => ['P' + i, 2])]) for (const afk of [0, 3, 25]) {
+    Object.assign(fenetre, { clientWidth: w, clientHeight: h }); const f = monde.calculer(equipes, afk); monde.amenager(f); const { bureaux, coins, NX, NY } = c;
+    for (const [nom, n] of equipes) assert.equal(bureaux.filter(b => b.equipe === nom).length, n, nom); assert.ok(coins.length >= afk && coins.length === f.places, `${coins.length} places pour ${afk}`);
+    for (const p of [...bureaux, ...coins]) { assert.ok(p.x > 0 && p.x < NX && p.y > 0 && p.y < NY); p.t.slice(1).forEach((b, i) => assert.ok(Math.abs(b.x - p.t[i].x) < 1e-9 || Math.abs(b.y - p.t[i].y) < 1e-9, 'il suit la route, sans couper à travers champs')); assert.deepEqual({ ...p.t.at(-1) }, { ...c.ENTREE.at(-1) }); }
+  }
+});
+
 test("chaque blocage a sa pose, et l'attente se voit après 10 puis 30 minutes", () => {
   const lire = f => fs.readFileSync(path.join(import.meta.dirname, '..', f), 'utf8'), { patience, poseSignal, enPanne, VISAGES, ICONES_SIGNAL, aLeurPoste } = vm.runInNewContext(`const JAUNE = '';${lire('signaux.js').replace("'use strict';", '')};${lire('bureau.js').match(/^function aLeurPoste[\s\S]*?^}/m)[0]};({ patience, poseSignal, enPanne, VISAGES, ICONES_SIGNAL, aLeurPoste })`);
   const now = 1e12, a = (min, x) => ({ etat: 'attend', signal: 'question', depuis: now - min * 60000, ...x });

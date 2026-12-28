@@ -16,6 +16,7 @@ const age = j => j.t0 === null ? -1 : vrai - j.t0, enVol = () => jets.some(j => 
 const teteDe = p => { const [x, y] = sommet(p); return [x, y + look(p.d).haut * .96 + 8]; }; // en pixels de base, le centre de la tête
 const mainDe = (p, leve) => { const [x, y] = teteDe(p), s = p.auBureau && p.but.mi ? -1 : 1; return p.auBureau ? [x + s * (leve ? 100 : 76), y + (leve ? -8 : -56)] : [x + 58, y + (leve ? 20 : -30)]; };
 function parTerre(q) { // une place libre au sol, à côté de lui
+  if (HABIT.monde) return [q.x - .55, q.y + .1];
   const mi = !!q.but?.mi, dans = (x, y, b, e = .12) => x > b[0] - e && x < b[1] + e && y > b[2] - e && y < b[3] + e;
   const libre = ([x, y]) => x > .2 && y > .2 && x < NX - .2 && y < NY - .2 && !meubles.some(m => dans(x, y, m.b)) && !bureaux.some(b => dans(x, y, b.mi ? [b.x + .62, b.x + 1.42, b.y - 1, b.y + 1.18] : [b.x - 1, b.x + 1.18, b.y + .62, b.y + 1.42]));
   const l = [[.85, -.5], [1.05, -.2], [.8, .5], [.5, .85], [-.85, .6]].map(([a, b]) => mi ? [q.x + b, q.y + a] : [q.x + a, q.y + b]); return l.find(libre) || l[0];
