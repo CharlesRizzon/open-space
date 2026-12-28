@@ -15,6 +15,7 @@ fn main() {
         let taille = 8 + u32::from_le_bytes(corps[son + 4..son + 8].try_into().unwrap()) as usize;
         let suite = String::from_utf8(corps[son + taille..].to_vec()).unwrap(); // les champs après le son
         let champ = |nom: &str| suite.split(&format!("name=\"{nom}\"\r\n\r\n")).nth(1).map_or("", |s| s.split("\r\n--").next().unwrap()).to_string();
+        if champ("prompt").contains("Lenteur") { std::thread::sleep(std::time::Duration::from_secs(1)); }
         let texte = format!("  prompt={}\\n wav={taille} vad={} options={options} pid={} un petit robot ", champ("prompt"), champ("vad"), std::process::id());
         let _ = r.respond(Response::from_string(format!("{{\"text\":\"{texte}\"}}")));
     }
