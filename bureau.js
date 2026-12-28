@@ -386,7 +386,7 @@ const decale = v => Math.abs(v.K - K) > 1e-6 || Math.abs(v.CX - CX) > .01 || Mat
 function peindreDecor(w, h, z, x, y) { const c = document.createElement('canvas'); c.width = w; c.height = h; g = c.getContext('2d'); g.setTransform(z, 0, 0, z, x * z, y * z); OX = OY = 0; if (!eteinte) enseignes = new Map(); decor(); g = null; return c; }
 function recadrer() { const v = cadre(); if (v.K !== K) images.clear(); ({ K, CX, CY } = v); fond = peindreDecor(cv.width, cv.height, K * DPR, CX, CY); ancien = null; pannes.clear(); }
 function dimensionner(anime) {
-  if (!NX || SERIEUX) return; const w = scene.clientWidth, h = scene.clientHeight; if (!w || !h) return; const avant = fond && { fond, K, CX, CY, DPR, vue: vue || { K, CX, CY } }; DPR = devicePixelRatio || 1;
+  if (!NX || SERIEUX || JEU) return; const w = scene.clientWidth, h = scene.clientHeight; if (!w || !h) return; const avant = fond && { fond, K, CX, CY, DPR, vue: vue || { K, CX, CY } }; DPR = devicePixelRatio || 1;
   const cw = Math.round(w * DPR), ch = Math.round(h * DPR); if (cv.width !== cw) cv.width = cw; if (cv.height !== ch) cv.height = ch; cv.style.width = w + 'px'; cv.style.height = h + 'px';
   if (!fond) cam.m = marge(); cible.z = Math.min(cible.z, zMax()); apercu = null; images.clear(); recadrer();
   const d = ciel = toile.createRadialGradient(cw / 2, ch / 2, 0, cw / 2, ch / 2, Math.max(cw, ch) * .7); HABIT.ciel.forEach((k, i) => d.addColorStop(i, selon(...k)));
@@ -653,7 +653,7 @@ function zones(avant, apres) { // rectangles à repeindre, sans chevauchement
 const pas = () => { const l = [...persos.values()]; if (vigile) l.push(vigile); return tr || spectres.length || enVol() || !vue || decale(vue) || cam.z !== cible.z || cam.m !== marge() || cible.x !== null || l.some(p => p.route.length || p.pose < FONDU) ? 0 : !l.length && !remue ? 500 : 100; };
 let sieste = 0; const reveiller = () => { if (sieste) { clearTimeout(sieste); sieste = 0; requestAnimationFrame(boucle); } }; // un geste de la souris n'attend pas la prochaine image
 const CADENCE = 12, geste_ = () => performance.now() - touche < 400; // en ms. En mouvement, on dort un peu puis on prend la prochaine image : 60 par seconde environ. Un écran à 240 Hz ferait tout repeindre quatre fois trop
-function boucle(t) { if (SERIEUX) { sieste = -1; return; } image_(t); const n = pas() || (geste_() ? 0 : CADENCE); if (n) sieste = setTimeout(reveiller, n); else requestAnimationFrame(boucle); } // la molette et le glisser suivent l'écran ; au repos : dix images par seconde
+function boucle(t) { if (SERIEUX) { sieste = -1; return; } if (JEU) { sieste = setTimeout(reveiller, imageJeu(t)); return; } image_(t); const n = pas() || (geste_() ? 0 : CADENCE); if (n) sieste = setTimeout(reveiller, n); else requestAnimationFrame(boucle); } // la molette et le glisser suivent l'écran ; au repos : dix images par seconde
 function fondre(a, e, v) { // image de transition : a est l'ancienne vue, v la vue de la caméra, e va de 0 à 1
   const w = cv.width, h = cv.height, o = a.vue, m = (p, q) => (p + (q - p) * e) * DPR, k = m(o.K, v.K), X = m(o.CX * o.K, v.CX * v.K), Y = m(o.CY * o.K, v.CY * v.K);
   if (!tampon) { tampon = document.createElement('canvas'); tampon.width = w; tampon.height = h; } const c = tampon.getContext('2d'), cadrer = n => { const q = k / n.K / DPR; c.setTransform(q, 0, 0, q, X - n.CX * k, Y - n.CY * k); };
@@ -811,7 +811,7 @@ function panneau(agents, taches) {
 }
 // Un geste part au serveur, qui renvoie la liste à jour.
 let minuteur = 0; const defaire = document.getElementById('defaire');
-let sonDemo = 'windows', chatDemo = new URLSearchParams(location.search).get('chat') || 'siamois', themeDemo = new URLSearchParams(location.search).get('theme') || 'geek', themesDemo = { fun: 'geek', serieux: 'dark' };
+let sonDemo = 'windows', chatDemo = new URLSearchParams(location.search).get('chat') || 'siamois', themeDemo = new URLSearchParams(location.search).get('theme') || 'geek', themesDemo = { fun: 'geek', serieux: 'dark', jeu: 'jeu' };
 async function geste(id, g, valeur) {
   const q = lesTaches.find(q => q.id === id);
   if (g === 'relais' && q?.repondre === 'direct') return suivreAgent(id, null, true, true);
@@ -836,11 +836,11 @@ function montrerSons(son = 'windows', nom = '') {
   if (foyer) zone.querySelector(`[data-son="${foyer}"]`)?.focus();
   }
 }
-// Deux modes. Fun : une pièce par thème (HABITS), toutes sur le même plan et avec les mêmes places, seuls les dessins et les couleurs changent. Sérieux : light et dark, un tableau sans pièce (serieux.js, serieux.css), seules les couleurs changent. Le serveur se souvient du thème choisi dans chaque mode.
-const boutonsTheme = document.querySelectorAll('[data-theme-choix]'), boutonsMode = document.querySelectorAll('[data-mode-choix]'), modeDe = t => /^(light|dark)$/.test(t) ? 'serieux' : 'fun';
+// Trois modes. Fun : une pièce par thème (HABITS), toutes sur le même plan et avec les mêmes places, seuls les dessins et les couleurs changent. Sérieux : light et dark, un tableau sans pièce (serieux.js, serieux.css), seules les couleurs changent. Jeu : une carte où l'on se promène (jeu.js, jeu.css). Le serveur se souvient du thème choisi dans chaque mode.
+const boutonsTheme = document.querySelectorAll('[data-theme-choix]'), boutonsMode = document.querySelectorAll('[data-mode-choix]'), modeDe = t => /^(light|dark)$/.test(t) ? 'serieux' : t === 'jeu' ? 'jeu' : 'fun';
 function habiller(t) {
   const serieux = modeDe(t) === 'serieux'; if (!serieux && !Object.hasOwn(HABITS, t)) t = 'geek'; const habit = HABITS[t] || HABITS.geek, clair = habit.page === 'claire' || t === 'light', racine = document.documentElement; for (const b of boutonsTheme) b.setAttribute('aria-pressed', b.dataset.themeChoix === t); for (const b of boutonsMode) b.setAttribute('aria-pressed', b.dataset.modeChoix === modeDe(t)); const nom = serieux ? 'serieux' : t, ton = serieux ? t : ''; if (habit === HABIT && serieux === SERIEUX && clair === CLAIR && racine.dataset.theme === nom && (racine.dataset.ton || '') === ton) return;
-  const changer = () => { /* la pièce se refait comme à l'ouverture */ const piece = !serieux && !SERIEUX; HABIT = habit; SERIEUX = serieux; CLAIR = clair; racine.dataset.theme = nom; if (ton) racine.dataset.ton = ton; else delete racine.dataset.ton; for (const m of [looks, portraits, bulles, images]) m.clear(); panneauVu = ''; plier(replie); if (!piece) { fond = apercu = forme_ = tr = vigile = null; spectres = []; persos.clear(); premier = true; } else if (fond) { dimensionner(); panneau(derniers, lesTaches); } };
+  const changer = () => { /* la pièce se refait comme à l'ouverture */ const enJeu = nom === 'jeu', piece = !serieux && !SERIEUX && !enJeu && !JEU; HABIT = habit; SERIEUX = serieux; CLAIR = clair; racine.dataset.theme = nom; if (ton) racine.dataset.ton = ton; else delete racine.dataset.ton; for (const m of [looks, portraits, bulles, images]) m.clear(); panneauVu = ''; plier(replie); if (!piece) { fond = apercu = forme_ = tr = vigile = null; spectres = []; persos.clear(); premier = true; entrerJeu(enJeu); } else if (fond) { dimensionner(); panneau(derniers, lesTaches); } };
   changer();
 }
 for (const b of boutonsTheme) b.addEventListener('click', () => geste('', 'theme', b.dataset.themeChoix)); for (const b of boutonsMode) b.addEventListener('click', () => geste('', 'mode', b.dataset.modeChoix));
@@ -880,8 +880,8 @@ cv.addEventListener('click', e => { if (glisse) { glisse = false; return; } cons
 cv.addEventListener('dblclick', e => { clique ? ouvrirAgent(clique) : sous(e) || recentrer(); });
 cv.addEventListener('wheel', e => { e.preventDefault(); const r = cv.getBoundingClientRect(); zoomer(Math.exp(-Math.max(-240, Math.min(240, e.deltaY * (e.deltaMode ? 32 : 1))) * .0016), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
 const bouger = () => { touche = performance.now(); document.getElementById('recentrer').hidden = cible.z === 1 && Math.hypot(cible.x ?? cam.x, cible.y ?? cam.y) < 1; reveiller(); };
-function zoomer(f, x = (scene.clientWidth - marge()) / 2, y = scene.clientHeight / 2) { const c = cadre(); cible.x = cible.y = null; cible.z = Math.max(.5, Math.min(zMax(), cible.z * f)); ancre = { x, y, wx: x / c.K - c.CX, wy: y / c.K - c.CY }; bouger(); }
-function recentrer() { ancre = null; cible.z = 1; cible.x = cible.y = 0; bouger(); }
+function zoomer(f, x = (scene.clientWidth - marge()) / 2, y = scene.clientHeight / 2) { if (JEU) return zoomerJeu(f); const c = cadre(); cible.x = cible.y = null; cible.z = Math.max(.5, Math.min(zMax(), cible.z * f)); ancre = { x, y, wx: x / c.K - c.CX, wy: y / c.K - c.CY }; bouger(); }
+function recentrer() { if (JEU) return zoomerJeu(); ancre = null; cible.z = 1; cible.x = cible.y = 0; bouger(); }
 for (const [id, f] of [['plus', () => zoomer(1.35)], ['moins', () => zoomer(1 / 1.35)], ['recentrer', recentrer]]) document.getElementById(id).addEventListener('click', f);
 addEventListener('keydown', e => { if (SERIEUX || ongletActif !== 'bureau' || e.ctrlKey || e.altKey || e.metaKey) return; if (e.key === '+' || e.key === '=') zoomer(1.35); else if (e.key === '-') zoomer(1 / 1.35); else if (e.key === '0') recentrer(); });
 
@@ -908,7 +908,7 @@ const info = document.getElementById('info'); let finSignal = 0;
 function signaler(texte) { info.hidden = false; info.textContent = texte; finSignal = Date.now() + 8000; } // le prochain relevé, trois secondes plus tard au plus, ne l'efface pas
 function recevoir(d) {
   suivreRelais(d);
-  decalage = d.heure - Date.now(); derniers = d.agents; lesTaches = d.taches; notifs = d.notif; for (const [p, r] of d.couleurs || []) rangs.set(p, r); habiller(d.theme); suivreTravail(d); veiller(d); if (d.ouvrir) d.ouvrir.startsWith('https:') ? window.open(d.ouvrir, '_blank', 'noopener') : location.href = d.ouvrir; if (d.suivre) suiteFil = d.suivre; if (premier && d.panneau === false) plier(true); const piece = aLeurPoste(d.agents, d.taches); if (!SERIEUX) { placer(piece); surveiller(d.vigile); discuter(d.paroles); } veilleVue = d.vigile?.surveille || []; panneau(d.agents, d.taches); if (SERIEUX) { mesurer(d.agents); dessinerVues(); } suivreReponse(); suivreSortie(piece); window.suivreAvancement?.();
+  decalage = d.heure - Date.now(); derniers = d.agents; lesTaches = d.taches; notifs = d.notif; for (const [p, r] of d.couleurs || []) rangs.set(p, r); habiller(d.theme); suivreTravail(d); veiller(d); if (d.ouvrir) d.ouvrir.startsWith('https:') ? window.open(d.ouvrir, '_blank', 'noopener') : location.href = d.ouvrir; if (d.suivre) suiteFil = d.suivre; if (premier && d.panneau === false) plier(true); const piece = aLeurPoste(d.agents, d.taches); if (JEU) jouer(piece, d); else if (!SERIEUX) { placer(piece); surveiller(d.vigile); discuter(d.paroles); } veilleVue = d.vigile?.surveille || []; panneau(d.agents, d.taches); if (SERIEUX) { mesurer(d.agents); dessinerVues(); } suivreReponse(); suivreSortie(piece); window.suivreAvancement?.();
   suivreMaj(d.maj); muet.hidden = d.notif; for (const b of document.querySelectorAll('.interrupteur:not([data-ia])')) b.setAttribute('aria-checked', d.notif); document.getElementById('g-sons').hidden = !d.notif; montrerSons(d.son, d.nomSon); montrerChats(d.chat);
   if (Date.now() >= finSignal) info.hidden = !d.erreurs.length, info.textContent = d.erreurs.length ? `Lecture impossible. ${d.erreurs.join(' ; ')}` : '';
 }

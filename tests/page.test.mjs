@@ -139,3 +139,20 @@ test("la fenêtre d'un agent se ferme quand il quitte la pièce", () => {
   const ecrit = { zoneReponse: { hidden: false }, champReponse: { value: 'Oui' } }; assert.equal(essai([['a'], []], ecrit), true, 'ta réponse en cours'); assert.equal(essai([['a'], []], { ...ecrit, filRelais: true }), false, 'la demande de relais est écrite par la page');
   assert.equal(essai([['a'], []], { filEchos: ['Oui'] }), true, 'ta réponse vient de partir');
 });
+
+// La Vallée, sans dessin : ce que gagne une partie, et ce que le clavier ne fait jamais.
+function vallee() {
+  const rien = () => {}, touches = {}, gestes = [], fetchs = [], ids = {}, E = () => { const l = {}, x = { hidden: false, dataset: {}, style: {}, l, append: rien, prepend: rien, replaceChildren: rien, setAttribute: rien, focus: rien, contains: () => false, querySelector: () => null, addEventListener: (n, f) => { l[n] = f; }, getContext: () => ({}), getBoundingClientRect: () => ({ left: 0, top: 0 }), clientWidth: 1600, clientHeight: 1000, offsetWidth: 0, width: 0, height: 0 }; return x; };
+  const faits = [], c = { console, performance: { now: () => 1000 }, Path2D: class {}, Image: class {}, document: { body: { dataset: {} }, activeElement: null, querySelector: () => null, createElement: E }, elt: (n, k) => { const x = E(); faits.push(x); if (k) x.classe = k; x.balise = n; return x; }, parId: id => ids[id] ||= E(), addEventListener: (n, f) => { touches[n] = f; }, ResizeObserver: class { observe() {} }, setTimeout: f => { f(); return 0; }, clearTimeout: rien, devicePixelRatio: 1, innerWidth: 1600, replie: true, DEMO: false, CALME: true, K: .5, DPR: 1, images: new Map(), LUM: { cle: '' }, fetch: async (u, o) => { fetchs.push(JSON.parse(o.body)); },
+    CHAPEAUX: { nu: { haut: 90 } }, HABITS: { taverne: {} }, TEINTS: [[]], TIFS: [[], [], [], [], []], manieDe: () => rien, reveiller: rien, hash: s => [...s].reduce((a, b) => a + b.charCodeAt(0), 0), enPanne: a => a.signal === 'panne', nomCourt: a => a.nom, nomIA: e => e, portrait: () => '', gestesDe: () => [['ouvrir', 'Ouvrir'], ['vu', 'Retirer']], dessinIcone: rien, travailVu: { file: [] }, geste: (...a) => gestes.push(a), suivreAgent: (...a) => gestes.push(a), lesTaches: [] };
+  c.scene = c.parId('scene'); vm.createContext(c); vm.runInContext(source('jeu.js') + ';globalThis.T = { jouer: (...a) => jouer(...a), entrer: v => entrerJeu(v) };', c); c.T.entrer(true);
+  return { ...c.T, touches, gestes, fetchs, carte: faits.find(x => x.balise === 'section'), pierres: () => fetchs.at(-1)?.valeur.pierres.Acme ?? 0 };
+}
+test('un coffre donne ses pierres une seule fois, et le clavier ne lance aucune action', () => {
+  const v = vallee(), a = { id: 'a', nom: 'Menu', projet: 'Acme', equipe: 'codex', etat: 'pause', genre: 'pause', action: '' }, q = { id: 'a', type: 'fini', t: 5000, texte: 'Fini' };
+  v.jouer([a], { taches: [q], jeu: { pierres: { Acme: 2 }, pris: {} } }); assert.equal(v.fetchs.length, 0, 'rien de gagné en arrivant');
+  v.jouer([], { taches: [] }); assert.equal(v.pierres(), 5); v.jouer([a], { taches: [q] }); v.jouer([], { taches: [] }); assert.equal(v.pierres(), 5, 'après « Annuler », pas deux fois');
+  const e = (code, key = code) => v.touches.keydown({ code, key, preventDefault() {}, target: { closest: () => null } }); v.jouer([a], { taches: [q] });
+  for (const k of ['KeyE', 'Enter', 'Space', 'KeyE', 'KeyE', 'Space', 'Enter', 'KeyW', 'KeyE']) e(k); assert.deepEqual(v.gestes, []);
+  v.carte.hidden = true; e('KeyE'); assert.equal(v.carte.hidden, false, 'E ouvre la carte de ce qui est à côté'); e('Escape'); assert.equal(v.carte.hidden, true);
+});

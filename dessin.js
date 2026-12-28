@@ -351,6 +351,10 @@ const feu = (n, devant, f) => image(`feu|${n}|${devant}|${f}`, ...(n < 2 ? [180,
   const lueur = (x, y, z, r) => { const [a, b] = P(x, y, z), d = g.createRadialGradient(a, b, 0, a, b, r); d.addColorStop(0, 'rgba(255,120,40,1)'); d.addColorStop(1, 'rgba(255,90,20,0)'); g.save(); g.globalAlpha = (HABIT.claire ? .3 : .42) + .06 * Math.sin(f / 4 * Math.PI); g.fillStyle = d; g.fill(rond(a, b, r)); g.restore(); };
   const fumee = (x, y, z, h, r) => { const [a, b] = P(x, y, z); for (const j of [2, 1, 0]) { const e = (f / 8 + j) / 3; plein(rond(a - e * 60 + Math.sin(e * 7) * 9, b - e * h, r * (.5 + e)), HABIT.fumee, .34 * Math.sin(Math.PI * e)); } };
   const etincelles = (x, y, z, l, h, m) => { const [a, b] = P(x, y, z); for (let j = 0; j < m; j++) { const e = (f / 8 + j * .37) % 1; plein(rond(a + Math.sin(j * 2.4) * l + Math.sin(e * 6 + j) * 6, b - e * h, 3.4 * (1 - e) + .8), j % 2 ? '#ff9d3a' : '#ffd98a', 1 - e * .6); } };
+  if (HABIT.gens) { // pas de tour d'ordinateur : un brasier au pied de l'établi, à son coin droit
+    if (!devant) return; const k = [0, .8, 1, 1.35][n]; lueur(1, 1.34, .2, 70 * k + 20); if (n > 1) fumee(1, 1.34, .9 * k, 120, 22 * k);
+    F([[1.02, 1.3, 0, 40, 84], ...(n > 1 ? [[.84, 1.42, 0, 30, 58], [1.18, 1.2, 0, 28, 54]] : []), ...(n > 2 ? [[.66, 1.5, 0, 24, 40], [1, 1.46, 0, 34, 66]] : [])].map(([x, y, z, w, h]) => [x, y, z, w * k, h * k])); etincelles(1, 1.34, .4, 24 * k, 130 * k, n * 2 + 1); return;
+  }
   if (!devant) { lueur(0, 1, ZB, 200); fumee(-.75, .95, 1.75, 120, 30); F([[1.1, .68, ZB, 34, 78], [.86, .67, ZB, 28, 58], [-.2, .67, ZB, 28, 50], [-.45, .67, ZB, 32, 70], [-.7, .68, ZB, 38, 104], [-.94, .72, ZB, 44, 132], [-.97, .98, ZB, 38, 104], [-.97, 1.2, ZB, 34, 86]]); return; }
   if (n === 1) { lueur(.7, 1.36, .55, 72); F([[.83, 1.36, .5, 20, 40], [.62, 1.36, .46, 27, 62]]); etincelles(.7, 1.36, .7, 18, 90, 3); return; }
   const k = n > 2 ? 1.15 : 1; lueur(.72, 1.36, .5, 118 * k); if (n < 3) fumee(.7, 1.36, 1.45, 110, 24);
