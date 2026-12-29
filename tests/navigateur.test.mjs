@@ -8,7 +8,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { setTimeout as dormir } from 'node:timers/promises';
 import { MOTEUR } from './lancer.mjs';
-import { attendre, ouvrirEdge } from './navigateur.mjs';
+import { ANIMEE, attendre, ouvrirEdge } from './navigateur.mjs';
 
 const D = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'open-space-navigateur-'))), ici = path.join(import.meta.dirname, '..'), html = fs.readFileSync(path.join(ici, 'index.html'), 'utf8');
 const THEMES = [...new Set([...html.matchAll(/data-theme-choix="?([a-z]+)/g)].map(m => m[1]))].concat('jeu');
@@ -123,7 +123,7 @@ async function positionsVallee() {
 test('Jeu : tous les agents restent dans la Vallée quand on change de projet ou construit', { timeout: 60_000 }, async t => {
   // Comparer les positions au pixel près sans le balancement des combattants.
   await p.envoyer('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
-  t.after(() => p.envoyer('Emulation.setEmulatedMedia', { features: [] }));
+  t.after(() => p.envoyer('Emulation.setEmulatedMedia', { features: ANIMEE }));
   await p.aller(`http://localhost:${port}/?demo=village&theme=jeu`);
   const ici = await positionsVallee();
   assert.equal(await p.evaluer("document.querySelector('.v-carte')"), null);

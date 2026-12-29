@@ -1,18 +1,21 @@
 // Pilote une vraie page, sans dépendance : dans Edge, livré avec Windows, ou dans la fenêtre de l'app (même moteur d'affichage).
 // Tout ce qui casse dans la page est retenu dans « erreurs » : exception, fichier introuvable, demande refusée.
-import assert from 'node:assert/strict'; import fs from 'node:fs'; import path from 'node:path'; import { spawn } from 'node:child_process'; import { setTimeout as dormir } from 'node:timers/promises';
+import assert from 'node:assert/strict'; import fs from 'node:fs'; import path from 'node:path'; import { execFileSync, spawn } from 'node:child_process'; import { setTimeout as dormir } from 'node:timers/promises';
 
 export async function attendre(f, quoi, ms = 15_000) { const fin = Date.now() + ms; for (;;) { const r = await f(); if (r) return r; if (Date.now() > fin) throw new Error(`Rien après ${ms / 1000} s : ${quoi}`); await dormir(50); } }
 
 const EDGE = [process.env['ProgramFiles(x86)'], process.env.ProgramFiles].filter(Boolean).map(d => path.join(d, 'Microsoft', 'Edge', 'Application', 'msedge.exe')).find(f => fs.existsSync(f));
+export const ANIMEE = [{ name: 'prefers-reduced-motion', value: 'no-preference' }];
 /** Edge, sans fenêtre, avec un profil jetable dans « dossier ». */
 export async function ouvrirEdge(dossier) {
   if (!EDGE) throw new Error("Edge est introuvable : la page ne peut pas être essayée.");
-  const edge = spawn(EDGE, ['--headless=new', '--mute-audio', '--remote-debugging-port=0', `--user-data-dir=${dossier}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--window-size=1500,860', 'about:blank'], { stdio: 'ignore' });
-  const page = await rejoindre(dossier); return { ...page, fermer: async () => {
+  const edge = spawn(EDGE, ['--headless=new', '--mute-audio', '--remote-debugging-port=0', `--user-data-dir=${dossier}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--disable-background-networking', '--disable-component-update', '--window-size=1500,860', 'about:blank'], { stdio: 'ignore' });
+  const page = await rejoindre(dossier); await page.envoyer('Emulation.setEmulatedMedia', { features: ANIMEE }); // Windows Server coupe les animations : la page se jouerait autrement qu'ici
+  return { ...page, fermer: async () => {
     const fini = new Promise(r => edge.once('exit', r)); page.envoyer('Browser.close').catch(() => {});
     // Le délai de secours ne doit pas retenir Node cinq secondes si Edge a déjà quitté.
-    await Promise.race([fini, dormir(5000, undefined, { ref: false })]); edge.kill();
+    await Promise.race([fini, dormir(5000, undefined, { ref: false })]);
+    if (edge.exitCode === null) try { execFileSync('taskkill.exe', ['/PID', String(edge.pid), '/T', '/F'], { stdio: 'ignore' }); } catch { /* fermé entre-temps */ } // avec ses programmes, qui garderaient son dossier
   } };
 }
 /** La page d'un navigateur déjà lancé avec « --remote-debugging-port=0 », qui écrit son port dans son dossier. */

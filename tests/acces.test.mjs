@@ -1,5 +1,5 @@
 // Qui peut parler au moteur : la fenêtre de l'app, avec sa clé, et personne d'autre.
-import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import http from 'node:http'; import os from 'node:os'; import path from 'node:path'; import { spawn } from 'node:child_process'; import { setTimeout as dormir } from 'node:timers/promises';
+import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import http from 'node:http'; import net from 'node:net'; import os from 'node:os'; import path from 'node:path'; import { execFileSync, spawn } from 'node:child_process'; import { setTimeout as dormir } from 'node:timers/promises';
 import { MOTEUR } from './lancer.mjs';
 
 const D = fs.mkdtempSync(path.join(os.tmpdir(), 'open-space-acces-')), procs = [], CLE = 'a1'.repeat(32);
@@ -25,4 +25,13 @@ test('sans clé, dans un navigateur : ni autre site, ni autre hôte, et des scri
   for (const s of ['cross-site', 'same-site']) assert.equal(await etat('/api/agents', { 'Sec-Fetch-Site': s }), 403, s); assert.equal(await etat('/', { Host: 'evil.example:' + port }), 403);
   const a = await demander(port, '/'), b = await demander(port, '/'), nonce = r => r.h['content-security-policy'].match(/script-src 'self' 'nonce-(\w{32})';/)[1];
   assert.notEqual(nonce(a), nonce(b)); assert.ok(a.t.includes('<script nonce="' + nonce(a) + '">')); assert.ok(!a.t.includes('<script>')); assert.match(a.h['content-security-policy'], /default-src 'none'/);
+});
+// Un navigateur ouvre six connexions d'un coup et les garde. Juste après un démarrage, sur peu de cœurs, certaines n'étaient jamais servies : la page restait figée.
+test('la première page reçoit toutes ses réponses, même sur un petit PC', { timeout: 60_000 }, async () => {
+  const deja = procs.length, ports = await Promise.all(Array.from({ length: 8 }, (_, i) => demarrer({ BUREAU_DONNEES: path.join(D, 'donnees-' + i) })));
+  execFileSync('powershell.exe', ['-NoProfile', '-Command', `Get-Process -Id ${procs.slice(deja).map(p => p.pid)} | ForEach-Object { $_.ProcessorAffinity = 3 }`]);
+  for (const port of ports) {
+    const l = [], une = () => new Promise(oui => { const s = net.connect(port, '127.0.0.1', () => s.write('GET /index.html HTTP/1.1\r\nHost: localhost\r\n\r\n')), t = setTimeout(() => oui(false), 3000); l.push(s); s.on('error', () => {}).once('data', () => { clearTimeout(t); oui(true); }); });
+    const servies = await Promise.all(Array.from({ length: 6 }, une)); for (const s of l) s.destroy(); assert.deepEqual(servies, Array(6).fill(true));
+  }
 });

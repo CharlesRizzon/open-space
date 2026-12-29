@@ -1,0 +1,82 @@
+# Tout ce qu'une version doit réussir, sans rien publier : ni « --publier », ni droit d'écrire sur le dépôt.
+# Les longs essais tournent en même temps que la fabrication, chacun sur sa machine.
+name: Version à blanc
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['app/publier.mjs', 'app/passage.mjs', 'app/numero-essai.mjs', '.github/workflows/fabrication.yml']
+permissions:
+  contents: read
+concurrency:
+  group: fabrication-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  essais:
+    name: Essais, ${{ matrix.nom }}
+    runs-on: windows-2025
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include: # « le reste » prend tout ce que les autres ne nomment pas : un nouvel essai ne s'oublie pas
+          - { nom: boutons, choix: "grep -E '/boutons'" }
+          - { nom: thèmes, choix: "grep -E '/(navigateur|vrai)'" }
+          - { nom: le reste, choix: "grep -vE '/(boutons|navigateur|vrai)'" }
+    defaults:
+      run:
+        shell: bash
+        working-directory: Projets/open-space # rangé comme chez toi : un essai vérifie que ce dossier est reconnu comme un projet
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, path: Projets/open-space }
+      - uses: actions/setup-node@v7
+        with: { node-version: 26 }
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            Projets/open-space/moteur/target
+          key: version-${{ hashFiles('Projets/open-space/moteur/Cargo.lock') }}
+      - name: Fabriquer le moteur de l'app
+        run: node app/moteur.mjs
+      - name: Essais
+        run: BUREAU_MOTEUR="$(cygpath -w "$PWD/app/bin/fabrique/moteur/moteur.exe")" node --test --test-concurrency=1 --test-timeout=600000 $(ls tests/*.test.mjs | ${{ matrix.choix }})
+  regles:
+    name: Règles du moteur
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            moteur/target
+          key: regles-${{ hashFiles('moteur/Cargo.lock') }}
+      - run: cargo test --locked --workspace
+        working-directory: moteur
+  app:
+    name: App et mise à jour
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 26 }
+      - uses: actions/setup-dotnet@v6
+        with: { dotnet-version: 9.0.x }
+      - name: Donner un numéro d'essai, jamais envoyé
+        run: node app/numero-essai.mjs
+      # GitHub lance tout en administrateur, et WebView2 ignore alors WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS (MicrosoftEdge/WebView2Feedback, 5645).
+      # Seule une règle de la machine compte encore. Celle-ci est jetable : ne fais jamais ça sur un vrai PC.
+      - name: Laisser l'essai piloter la page de l'app
+        run: |
+          $cle = 'HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item -Path $cle -Force | Out-Null
+          New-ItemProperty -Path $cle -Name 'Open Space.exe' -Value '--remote-debugging-port=0 --mute-audio' -PropertyType String | Out-Null
+      - name: Fabriquer l'app et essayer sa mise à jour
+        run: node app/publier.mjs --essais-a-part
+        env:
+          GH_TOKEN: ${{ github.token }}

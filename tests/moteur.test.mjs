@@ -125,6 +125,7 @@ test('le moteur distingue fin, interruption, erreur et arrêt brutal', { timeout
   for (const [id, l] of Object.entries(attentes)) { const p = patients[id] = vivant(); l.at(-1).uuid = id; ecrire(journal(id), l); session(id, p, 'idle'); const s = path.join(claude, 'sessions', p.pid + '.json'); fs.writeFileSync(s, JSON.stringify({ ...JSON.parse(fs.readFileSync(s)), startedAt: Date.now() - 120_000 })); }
   // après un redémarrage du PC, un autre programme a repris le numéro de cette session : elle n'est pas là
   const repris = vivant(); session('repris', repris, 'busy'); { const s = path.join(claude, 'sessions', repris.pid + '.json'); fs.writeFileSync(s, JSON.stringify({ ...JSON.parse(fs.readFileSync(s)), procStart: String((Date.now() - 3600_000 + 11_644_473_600_000) * 1e4) })); }
+  fs.copyFileSync(process.execPath, path.join(D, 'codex.exe')); procs.push(spawn(path.join(D, 'codex.exe'), ['-e', 'setInterval(()=>{},1e9)'], { stdio: 'ignore' })); // ses conversations ne se lisent que si Codex est ouvert
   await demarrer(); let r = await releve(); const codexVu = r.agents.some(x => x.equipe === 'codex') || r.taches.some(x => x.equipe === 'codex');
   assert.deepEqual(r.vigile.surveille.map(s => [s.id, s.verifie, s.refus]), [['claude:refuse', true, true], ['claude:refuse-arrete', false, true], ['claude:second', false, true]]);
   assert.deepEqual(r.paroles.map(p => [p.de, p.a]), [['claude:parle', 'claude:ecoute']]); assert.ok(!JSON.stringify(r).includes('Un secret'));
