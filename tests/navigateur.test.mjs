@@ -338,15 +338,46 @@ test('la fenêtre d’un agent se colle à la liste, garde la place choisie, mon
   }
   await visiter('geek'); await p.evaluer("void suivreAgent(derniers.find(a => mediasDemo(a.id).total > 4).id)"); await p.voir("lecture.open && lectureCorps.querySelectorAll('.medias:not([hidden]) .media').length === 4", 'ses images');
   await p.cliquer('#i-corps .media'); await p.voir(ouverte('visionneuse'), 'une image en grand'); await p.cliquer('#v-fermer'); await p.voir(fermee('visionneuse') + ' && lecture.open', 'la fenêtre de suivi reste'); await p.cliquer('#i-fermer');
-  await visiter('light'); await p.evaluer("void suivreAgent('demo0')"); await p.voir('lecture.open && !!filVu', 'en Sérieux'); await p.evaluer("document.querySelector('#panneau > header').id = 'essai-vide'"); const h = await p.evaluer("(() => { const r = parId('essai-vide').getBoundingClientRect(); return { x: r.left + r.width / 3, y: r.top + 12 }; })()"); await clic(h.x, h.y); await dormir(200); assert.equal(await p.evaluer(ouverte('lire')), true, 'en Sérieux : un clic dans le vide ne la ferme pas');
-  await p.cliquer('#i-fermer'); await p.evaluer('choisi && choisir(choisi)'); await p.cliquer('#listes .urgent li:not(.vise) > .gestes [data-geste=suivre]'); await p.voir("lecture.open && !!filVu && lesTaches.some(q => q.id === filDe && q.type === 'question')", 'en Sérieux : « Suivi » sur une carte à traiter');
-  assert.equal(await p.evaluer("[...document.querySelectorAll('#listes [data-geste=suivre]')].every(b => b.textContent === 'Suivi')"), true);
-  for (const type of ['cours', 'question']) { // « Suivi » est dans le détail, en cours ou à traiter ; ouverte, la fenêtre suit la ligne choisie
-    const id = await p.evaluer(type === 'cours' ? "derniers.find(a => a.etat === 'travail' && a.id !== filDe && !a.chef).id" : "lesTaches.find(q => q.type === 'question' && q.geste !== 'tard' && !q.accord).id");
-    await p.evaluer(`choisir('${id}')`); await p.voir(`filDe === '${id}' && !!filVu`, 'en Sérieux : ' + type); await p.cliquer('#i-fermer'); await p.voir(fermee('lire'), 'fermée'); await p.cliquer('#x-detail [data-geste=suivre]'); await p.voir(`lecture.open && filDe === '${id}'`, 'en Sérieux : « Suivi », ' + type);
-  }
-  await p.cliquer('#i-fermer');
   await bien('fenêtre de suivi');
+});
+
+test('en Sérieux, un seul panneau à droite suit la ligne choisie, et répond sur place', { timeout: 60_000 }, async t => {
+  t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride')); await p.envoyer('Emulation.setDeviceMetricsOverride', { width: 1500, height: 820, deviceScaleFactor: 1, mobile: false });
+  const ligne = id => `#listes .corps[data-id="${id}"]`, sur = id => p.voir(`lecture.open && !!filVu && filDe === '${id}' && choisi === filDe && document.querySelector('#listes li.vise > .corps')?.dataset.id === filDe`, 'le panneau et la ligne : ' + id), lu = () => p.evaluer('lecture.innerText'), choix = async sel => { await p.evaluer(`document.querySelector(${JSON.stringify(sel)}).scrollIntoView({ block: 'center' })`); await p.cliquer(sel); }; // au milieu : l'en-tête du tableau reste en haut
+  for (const theme of ['light', 'dark']) {
+    await p.aller('about:blank'); await visiter(theme);
+    const [cours, autre, question, fini] = await p.evaluer("(() => { const libres = derniers.filter(a => a.etat === 'travail' && a.equipe === 'claude' && a.avancement && !a.chef && !lesTaches.some(q => q.id === a.id)); return [libres[0].id, libres[1].id, lesTaches.find(q => q.type === 'question' && !q.panne && q.geste !== 'tard').id, lesTaches.find(q => q.type === 'fini' && !q.attente && q.geste !== 'tard').id]; })()");
+    assert.equal(await p.evaluer("document.querySelectorAll('[data-geste=suivre]').length"), 0, theme + ' : plus de « Suivi »');
+    await choix(ligne(cours)); await sur(cours); assert.equal(await p.evaluer('document.activeElement.dataset.id'), cours, theme + ' : le clavier reste dans la liste');
+    const cadre = await p.evaluer("(() => { const r = lecture.getBoundingClientRect(), l = parId('panneau').getBoundingClientRect(); return [Math.round(innerWidth - r.right), Math.round(innerHeight - r.bottom), Math.round(r.left - l.right), Math.round(r.top - hautPage())]; })()"); assert.deepEqual(cadre, [0, 0, 0, 0], theme + ' : ancré à droite, à côté du tableau');
+    const texte = await lu(); for (const mot of [/En cours/, /Demande de départ/, /Épingler un critère/, /Étape \d+ sur \d+/, /Ouvrir/]) assert.match(texte, mot, theme);
+    await choix(ligne(autre)); await sur(autre);
+    // sa question, son bilan et ses boutons sont au même endroit
+    await choix(ligne(question)); await sur(question); assert.deepEqual(await p.evaluer("[...lectureGestes.querySelectorAll('button')].map(b => b.textContent)"), ['Ouvrir', 'Plus tard', 'Fait']);
+    await p.cliquer('#i-gestes [data-geste=tardVu]'); await p.voir("lectureGestes.querySelectorAll('[data-geste=tard]').length > 2", 'les échéances'); await p.touche('Escape', 'Escape'); assert.deepEqual(await p.evaluer("[lecture.open, lectureGestes.querySelectorAll('[data-geste=tard]').length]"), [true, 0], theme + ' : Échap ferme d’abord les échéances');
+    // un texte commencé garde le panneau et la ligne sur le même agent
+    await p.evaluer("montrerCritere(filDe, '', true); filCritere.querySelector('textarea').value = 'Un texte commencé'"); await choix(ligne(autre)); await p.evaluer(`montrer('${cours}')`); await p.cliquer('#x-vues [data-vue="Terminé"]'); await dormir(200);
+    assert.deepEqual(await p.evaluer("[lecture.open, filDe, choisi, vueListe, filCritere.querySelector('textarea')?.value]"), [true, question, question, '', 'Un texte commencé'], theme + ' : rien ne bouge');
+    await p.evaluer("montrerCritere(filDe, '')"); await p.evaluer("info.hidden = true; finSignal = 0");
+    await choix(ligne(question)); await p.voir(fermee('lire') + ' && choisi === null', theme + ' : un second clic le ferme');
+    await choix(ligne(fini)); await sur(fini); await p.voir("lecture.querySelector('[data-fiche=valider]')?.checkVisibility()", theme + ' : le bilan'); await p.touche('Escape', 'Escape'); await p.voir(fermee('lire') + ' && choisi === null', theme + ' : Échap le ferme');
+    await choix(ligne(cours)); await sur(cours); await p.cliquer('#i-fermer'); await p.voir(fermee('lire') + ' && choisi === null', theme + ' : la croix aussi');
+    // les autres onglets le cachent, et il revient ; une vue le ferme
+    await choix(ligne(cours)); await sur(cours); await p.cliquer('#ouvrir-avancement'); assert.equal(await p.evaluer('lecture.checkVisibility({ visibilityProperty: true })'), false, 'caché dans Projets'); await p.cliquer('#ouvrir-bureau'); assert.equal(await p.evaluer('lecture.checkVisibility({ visibilityProperty: true })'), true);
+    await p.cliquer('#x-vues [data-vue="À lancer"]'); await p.voir(fermee('lire'), 'une vue le ferme'); assert.deepEqual(await p.evaluer("[zoneNotes.querySelectorAll('li').length, travailVu.file.length > 3, !!zoneNotes.querySelector('.plus'), [...zoneNotes.querySelectorAll('.n-corps')].every(b => b.querySelector('.n-etat')?.textContent)]"), [await p.evaluer('travailVu.file.length'), true, false, true], theme + ' : « À lancer » montre tout, et ce que chaque tâche attend');
+    await p.cliquer('#x-vues [data-vue=""]');
+    // l'agent parti, son panneau aussi
+    await choix(ligne(cours)); await sur(cours); await p.evaluer(`window.vraieDemo3 = demo; demo = () => { const d = vraieDemo3(); d.agents = d.agents.filter(a => a.id !== '${cours}'); return d; }; relever()`); await p.voir(fermee('lire') + ' && choisi === null', theme + ' : l’agent parti'); await p.evaluer('demo = vraieDemo3; relever()');
+    await bien(theme + ' : le panneau');
+  }
+  // un accord et un choix se donnent sur la carte ou dans le panneau, comme en Fun
+  await p.evaluer("window.envois = []; { const vrai = geste; geste = (id, g, v) => /^(accepter|refuser)$/.test(g) ? envois.push([g, v]) : vrai(id, g, v); } window.vraieDemo4 = demo; demo = () => { const d = vraieDemo4(), q = d.taches.find(q => q.type === 'question' && !q.panne); q.accord = window.choix ? { cle: 8, questions: questionsDemo } : { cle: 7, titre: 'Ton accord', detail: 'npm test', entier: true }; return d; }; relever()");
+  await p.voir("!!document.querySelector('#listes [data-geste=accepter]')", 'l’accord'); assert.deepEqual(await p.evaluer("[...document.querySelector('#listes [data-geste=accepter]').parentNode.children].map(b => b.textContent)"), ['Accepter', 'Refuser', 'Voir']);
+  await p.cliquer('#listes [data-geste=accepter]'); await p.cliquer('#listes [data-geste=repondre]'); await p.voir("lecture.open && !!filVu?.accord && choisi === filDe", 'sa demande'); await p.cliquer('#i-gestes [data-geste=refuser]'); assert.deepEqual(await p.evaluer('envois'), [['accepter', 7], ['refuser', 7]]); await p.cliquer('#i-fermer');
+  await p.evaluer('window.choix = true; relever()'); await p.voir("document.querySelector('#listes [data-geste=repondre]')?.textContent === 'Choisir'", 'ses questions'); await p.cliquer('#listes [data-geste=repondre]'); await p.cliquer('#i-cartes [data-choix="0"]'); await p.cliquer('#i-envoyer'); await p.voir("document.querySelector('#i-cartes [aria-current]').textContent === 'Touches'", 'la question suivante');
+  // en changeant de mode, il ne reste pas ouvert au milieu de la pièce
+  await p.evaluer("habiller('geek')"); await p.voir(fermee('lire'), 'en Fun, fermé'); await p.evaluer("void suivreAgent('demo0')"); await p.voir('lecture.open && !!filVu', 'la fenêtre de Fun'); assert.deepEqual(await p.evaluer("[lecture.lastElementChild.id, lecture.offsetWidth, detailTete.checkVisibility()]"), ['i-gestes', 620, false], 'elle flotte de nouveau');
+  await bien('le panneau de Sérieux');
 });
 
 test('la fenêtre de suivi se cache dans Projets et revient intacte au bureau', { timeout: 60_000 }, async t => {

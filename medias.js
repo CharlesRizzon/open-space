@@ -30,7 +30,7 @@ function poserMedias(zone) {
   for (const li of zone.querySelectorAll('li.vise, li.tache')) {
     const id = li.querySelector(':scope > .corps')?.dataset.id; if (!id) continue; let d = bandes.get(id);
     if (!d) { if (bandes.size > 60) bandes.clear(); d = nouvelleBande(); bandes.set(id, d); }
-    const hote = hoteDe(li); if (d.bande.parentNode !== hote) hote.insertBefore(d.bande, hote.querySelector(':scope > :is(.relais, .gestes, .sous)'));
+    if (d.bande.parentNode !== li) li.insertBefore(d.bande, li.querySelector(':scope > :is(.relais, .gestes, .sous)'));
     chargerMedias(id, d);
   }
 }
