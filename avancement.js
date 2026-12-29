@@ -21,7 +21,10 @@
       }));
       if (!noms.length && q) navigation.append(elt('span','a-indication','Aucun projet correspondant.'));
     }
-    for (const b of navigation.querySelectorAll('button')) b.setAttribute('aria-pressed', b.dataset.projet === fichesProjets.nom);
+    for (const b of navigation.querySelectorAll('button')) {
+      b.setAttribute('aria-pressed', b.dataset.projet === fichesProjets.nom);
+      b.style.setProperty('--projet', couleurProjet(b.dataset.projet));
+    }
     fichesProjets.montrer();
   }
   window.afficherProjet = nom => {

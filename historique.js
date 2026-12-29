@@ -184,6 +184,7 @@ const fichesProjets = (() => {
       const b = bouton('', 'a-conversation', 'fil-' + c.id);
       b.disabled = !c.ouvrable;
       b.title = [c.nom, c.t && new Date(c.t).toLocaleString('fr-FR'), c.demandes && pluriel(c.demandes, 'demande'), c.ouvrable ? 'Ouvrir dans ' + nomIA(c.equipe) : 'Ouverture indisponible'].filter(Boolean).join(' · ');
+      b.style.setProperty('--projet', couleurProjet(c.projet));
       b.append(elt('span','a-bulle'),elt('span', 'a-nom-fil', c.nom || 'Sans titre', !nom && elt('small','',c.projet)), elt('small', '', [nomIA(c.equipe), c.pannes && pluriel(c.pannes, 'panne')].filter(Boolean).join(' · ')), elt('time', '', quand(c.t)), elt('span', 'a-fleche', c.ouvrable ? '↗' : ''));
       return semaine && nom ? elt('li', 'a-marquable', b, marquerReprise(c)) : elt('li', '', b);
     });
@@ -268,6 +269,7 @@ const fichesProjets = (() => {
       if (!depots.length || !presents.has(projet)) continue;
       const b = elt('button','',elt('b','',projet),elt('span','',...etatsProjet(depots,gitVu.find(g=>g.projet===projet))),elt('span','','›'));
       b.dataset.bilan = projet;
+      b.style.setProperty('--projet', couleurProjet(projet));
       b.onclick = () => afficherProjet(projet);
       liste.append(b);
     }
@@ -279,7 +281,7 @@ const fichesProjets = (() => {
     const liste = suiviProjets.get(nom) || [];
     // Le moteur n’affiche ce module qu’après vérification du dépôt « Open Space ».
     const special = nom === 'Open Space' && !parId('versions').hidden;
-    const cle = JSON.stringify([revision,nom,special,suiviLu,nom ? liste : [...suiviProjets],gitVu]);
+    const cle = JSON.stringify([revision,CLAIR,nom,special,suiviLu,nom ? liste : [...suiviProjets],gitVu]);
     if (cle === dernier) return;
     if (document.activeElement?.matches('#a-historique .motif-reprise')) return; // une liste ouverte ne se referme pas toute seule
     dernier = cle;

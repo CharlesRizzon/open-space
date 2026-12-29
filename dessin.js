@@ -121,6 +121,7 @@ function teinte(p) {
   if (!rangs.has(p)) { const pris = new Set(rangs.values()); let i = 0; while (pris.has(i)) i++; rangs.set(p, i); }
   return PALETTE[rangs.get(p) % PALETTE.length];
 }
+const couleurProjet = nom => nuance(rangs.has(nom) ? teinte(nom) : GRIS); // comme au bureau, sans réserver une couleur à un projet qui n'y est jamais passé
 const HAUTEUR = { antenne: 107, chat: 97, lapin: 108, antennes: 101, ours: 88, casquette: 97, bonnet: 116, casque: 90, crete: 102, lisse: 72 };
 const CHAPEAUX = {}; // ceux des autres habits : { haut, derriere(l, dos), devant(l, dos) }, autour de la tête comme les coiffes d'ici
 // yeux : [tracé, épaisseur], puis bouche
