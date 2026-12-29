@@ -9,7 +9,7 @@ export const ANIMEE = [{ name: 'prefers-reduced-motion', value: 'no-preference' 
 /** Edge, sans fenêtre, avec un profil jetable dans « dossier ». */
 export async function ouvrirEdge(dossier) {
   if (!EDGE) throw new Error("Edge est introuvable : la page ne peut pas être essayée.");
-  const edge = spawn(EDGE, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${dossier}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--window-size=1500,860', 'about:blank'], { stdio: 'ignore' });
+  const edge = spawn(EDGE, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${dossier}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--disable-background-networking', '--disable-component-update', '--window-size=1500,860', 'about:blank'], { stdio: 'ignore' });
   const page = await rejoindre(dossier); await page.envoyer('Emulation.setEmulatedMedia', { features: ANIMEE }); // Windows Server coupe les animations : la page se jouerait autrement qu'ici
   return { ...page, fermer: async () => { const fini = new Promise(r => edge.once('exit', r)); page.envoyer('Browser.close').catch(() => {}); await Promise.race([fini, dormir(5000)]); if (edge.exitCode === null) try { execFileSync('taskkill.exe', ['/PID', String(edge.pid), '/T', '/F'], { stdio: 'ignore' }); } catch { /* fermé entre-temps */ } } }; // avec ses programmes, qui garderaient son dossier
 }

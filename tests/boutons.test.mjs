@@ -75,7 +75,8 @@ test('accueil, notifications coupées, remarques sur les changements', { timeout
   } finally { await p.fermer(); }
 });
 
-test('tous les boutons répondent', { timeout: 900_000, concurrency: 5 }, async t => {
+const PETITE = !!process.env.GITHUB_ACTIONS; // quatre Edge à la fois figent la machine de GitHub, sans carte graphique : deux, et plus de temps en tout
+test('tous les boutons répondent', { timeout: PETITE ? 1_800_000 : 900_000, concurrency: PETITE ? 2 : 5 }, async t => {
   await Promise.all([['Fun', 'geek'], ['Sérieux', 'light'], ['Jeu', 'jeu'], ['Vallée en récolte manuelle', 'jeu', p => p.cliquer('.v-auto')]].map(([nom, theme, preparer]) => t.test(nom, () => explorer(nom, theme, preparer))));
   assert.deepEqual(IDS.filter(id => !atteints.has(id) && !AILLEURS[id]), [], 'boutons que rien n\'atteint');
 });
