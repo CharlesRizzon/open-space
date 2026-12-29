@@ -192,6 +192,19 @@ test('Jeu : tous les agents sont dans la clairière, chaque projet devant son ch
   } finally { await p.envoyer('Emulation.clearDeviceMetricsOverride'); }
 });
 
+test('Jeu : Atelier reste à gauche de Nouvelle quête avec ou sans raccourci', async () => {
+  await clairiere();
+  for (const raccourci of [false, true]) {
+    const [ecart, decalage] = await p.evaluer(`(() => {
+      const quete = parId('nouvelle');
+      Object.assign(quete.querySelector('kbd'), { textContent: 'Ctrl + Alt + N', hidden: ${!raccourci} });
+      const a = parId('ouvrir-atelier').getBoundingClientRect(), q = quete.getBoundingClientRect();
+      return [Math.round(q.left - a.right), a.top - q.top];
+    })()`);
+    assert.deepEqual([ecart, decalage], [12, 0], raccourci ? 'avec raccourci' : 'sans raccourci');
+  }
+});
+
 test('Jeu : le coup final rapporte des spores, l’Atelier les dépense, et rien ne reste en Fun', { timeout: 60_000 }, async () => {
   await clairiere(); const spores = () => p.evaluer("+document.querySelector('#panneau .bourse').textContent"), avant = await spores();
   await p.cliquer('#listes li.or [data-geste=coupFinal]'); await p.voir(`+document.querySelector('#panneau .bourse').textContent === ${avant + 60}`, '60 spores de plus'); await p.voir("!champis.has('Delta')", 'le champignon est parti');

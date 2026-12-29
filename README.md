@@ -472,7 +472,7 @@ La fiche estime l'ampleur du travail. Un résultat rapporte 20 spores, 40 à par
 
 ### L'Atelier
 
-Ouvre-le avec le bouton « Atelier » ou en cliquant sur l'établi près du feu. Choisis une équipe, puis améliore son arme, sa coiffe et sa tenue, sur trois niveaux. Toute l'équipe porte ce que tu choisis, et tu peux remettre une pièce déjà acquise. « Mage », « Guerrier » et « Savant » changent seulement l'aperçu. L'équipement change l'allure et la taille des sorts, jamais le travail des agents.
+Ouvre-le avec le bouton « Atelier », à gauche de « Nouvelle quête », ou en cliquant sur l'établi près du feu. Choisis une équipe, puis améliore son arme, sa coiffe et sa tenue, sur trois niveaux. Toute l'équipe porte ce que tu choisis, et tu peux remettre une pièce déjà acquise. « Mage », « Guerrier » et « Savant » changent seulement l'aperçu. L'équipement change l'allure et la taille des sorts, jamais le travail des agents.
 
 | | Niveau 2 | Niveau 3 |
 | --- | --- | --- |
