@@ -2,6 +2,13 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
+## 1.12.0 · 29 décembre 2026
+
+- **Des notifications plus rapides.** Quand un agent finit ou te pose une question, tu es prévenu deux à trois secondes après, même si d'autres agents travaillent. Une fin pouvait attendre deux minutes. Elle arrive sans son tant que d'autres travaillent, et celles qui se suivent de près restent groupées.
+- **Où tu as laissé chaque projet.** « Où on en est » montre sous chaque projet sa dernière tâche finie, ce qu'il te reste à essayer et ce qu'il y a à envoyer, à récupérer ou à commiter. « Rien en cours » remplace « Fini ».
+- **Moins de bruit dans « Où on en est » et « Semaine ».** Les essais qu'un agent lance dans le dossier temporaire de Windows n'y sont plus. « Où on en est » les montre encore s'ils t'attendent.
+- **Mémoire plus juste.** Un sujet de Codex qui cite plusieurs dossiers est rangé dans chacun de leurs projets. Le poids lu au démarrage par Claude compte aussi les fichiers inclus par « @chemin ».
+
 ## 1.11.0 · 29 décembre 2026
 
 - **Deux nouveaux thèmes en mode Fun.** « Labo » est un laboratoire de recherche, avec blouses blanches, fioles et microscopes. « Planque » est l’arrière-boutique d’un dealer de weed, avec ses plants, ses bocaux et ses sachets. Choisis-les dans Réglages, « Apparence ».
