@@ -5,6 +5,7 @@ La version la plus récente en haut. Son numéro est celui de l'app.
 **À la prochaine version**
 
 - **L'agent arrive après l'envoi.** Dans Claude et Codex, écrire ou effacer ton premier message ne fait plus venir d'agent au bureau ni dans la liste « En attente ».
+- **Plus de carré dans la chambre.** Avec le style Geek, déplacer la chambre ne fait plus apparaître un bout de carré à gauche du mur.
 
 ## 1.14.0 · 29 décembre 2026
 
