@@ -1,5 +1,5 @@
 //! Les publications GitHub des projets et les changements d'Open Space.
-//! Seule écriture : la fusion d'une PR d'Open Space, après vérification de la révision.
+//! Lecture seule : envoyer, fusionner et publier se demandent à un agent.
 use serde_json::{Value, json};
 use socle::js::Lire;
 use std::collections::{HashMap, HashSet};
@@ -43,7 +43,6 @@ const ATTENTE: &str = r#"query=query($compte: String!, $nom: String!, $branche: 
 }"#;
 const REQUETE: &str = r#"query=query {
   repository(owner:"CharlesRizzon", name:"open-space") {
-    viewerPermission
     latestRelease { tagName description tagCommit { oid } }
     ref(qualifiedName:"refs/heads/main") { target { oid } }
     refs(refPrefix:"refs/heads/", first:100) {
@@ -72,8 +71,6 @@ fn expliquer(message: &[u8]) -> String {
     if m.contains("rate limit") || m.contains("http 429") { "Limite de GitHub atteinte. Réessaie plus tard." }
     else if m.contains("auth login") || m.contains("http 401") || m.contains("bad credentials") { "Connecte GitHub CLI avec gh auth login." }
     else if m.contains("http 403") || m.contains("http 404") { "Accès refusé. Vérifie ton compte GitHub et tes droits sur ce dépôt." }
-    else if m.contains("http 409") { "La branche a changé. Actualise le suivi avant de confirmer." }
-    else if m.contains("http 405") || m.contains("http 422") { "GitHub refuse la fusion. Vérifie la PR et ses contrôles." }
     else { "GitHub ne répond pas. Vérifie la connexion et GitHub CLI." }.into()
 }
 
@@ -129,8 +126,6 @@ fn depot(api: &mut impl FnMut(&[&str]) -> Reponse) -> Reponse {
     }
     Ok(d)
 }
-
-fn ecriture(d: &Value) -> bool { matches!(d["viewerPermission"].s(), "ADMIN" | "MAINTAIN" | "WRITE") }
 
 fn etat(p: &Value) -> (&'static str, &'static str) {
     let statut = p["mergeStateStatus"].s();
@@ -324,26 +319,10 @@ fn suivi(api: &mut impl FnMut(&[&str]) -> Reponse) -> Reponse {
     let main = d["ref"]["target"]["oid"].s();
     let mut changements = en_attente(&d)?;
     changements.extend(a_publier(api, DEPOT, base, main)?);
-    Ok(json!({"publiee":publiee, "base":base, "publication":publication["description"].s(), "main":main, "ecriture":ecriture(&d), "changements":changements}))
+    Ok(json!({"publiee":publiee, "base":base, "publication":publication["description"].s(), "main":main, "changements":changements}))
 }
 
 pub fn relever() -> Reponse { suivi(&mut github) }
-
-fn fusion(api: &mut impl FnMut(&[&str]) -> Reponse, numero: u64, sha: &str) -> Result<String, String> {
-    if numero == 0 || !revision(sha) { return Err("PR ou révision incorrecte.".into()); }
-    let d = depot(api)?;
-    if !ecriture(&d) { return Err("Ton compte GitHub ne peut pas fusionner cette PR.".into()); }
-    let p = d["pullRequests"]["nodes"].l().iter().find(|p| p["number"] == numero).ok_or("Cette PR n’est plus ouverte vers main.")?;
-    if p["headRefOid"] != sha { return Err("La branche a changé. Actualise le suivi avant de confirmer.".into()); }
-    let (statut, raison) = etat(p);
-    if statut != "prete" { return Err(raison.into()); }
-    // GitHub vérifie encore la tête dans la requête d'écriture elle-même. Aucun passage en force.
-    let r = api(&[&format!("{DEPOT}/pulls/{numero}/merge"), "--method", "PUT", "-f", &format!("sha={sha}"), "-f", "merge_method=merge"])?;
-    if r["merged"] != true || !revision(r["sha"].s()) { return Err("Fusion non confirmée. Actualise le suivi.".into()); }
-    Ok(r["sha"].s().to_owned())
-}
-
-pub fn fusionner(numero: u64, sha: &str) -> Result<String, String> { fusion(&mut github, numero, sha) }
 
 #[cfg(test)]
 mod tests {
@@ -354,7 +333,7 @@ mod tests {
 
     fn donnees() -> Value {
         json!({"data":{"repository":{
-            "viewerPermission":"WRITE", "ref":{"target":{"oid":MAIN}},
+            "ref":{"target":{"oid":MAIN}},
             "latestRelease":{"tagName":"v1.13.0","tagCommit":{"oid":BASE},"description":"Notes"},
             "refs":{"totalCount":3,"nodes":[
                 {"name":"dictee","compare":{"behindBy":1},"target":{"oid":TETE}},
@@ -497,20 +476,7 @@ mod tests {
     }
 
     #[test]
-    fn versions_fusion_uniquement_apres_verification_et_sous_condition_de_sha() {
-        let mut appels = 0;
-        let s = fusion(&mut |args| {
-            appels += 1;
-            if appels == 1 { assert_eq!(args, ["graphql", "-f", REQUETE]); return Ok(donnees()); }
-            assert_eq!(args, [format!("{DEPOT}/pulls/42/merge").as_str(), "--method", "PUT", "-f", &format!("sha={TETE}"), "-f", "merge_method=merge"]);
-            Ok(json!({"merged":true,"sha":MAIN}))
-        }, 42, TETE);
-        assert_eq!(s.unwrap(), MAIN);
-        assert_eq!(appels, 2);
-    }
-
-    #[test]
-    fn versions_fusion_refusee_sans_ecriture() {
+    fn versions_pr_prete_seulement_si_tout_est_verifie() {
         for (chemin, valeur) in [
             ("baseRefName",json!("autre")),("state",json!("CLOSED")),("isDraft",json!(true)),
             ("mergeStateStatus",json!("BEHIND")),("mergeStateStatus",json!("BLOCKED")),
@@ -522,13 +488,11 @@ mod tests {
             ("commits/nodes/0/commit/statusCheckRollup",Value::Null),
         ] {
             let mut v = donnees();
-            *v.pointer_mut(&format!("/data/repository/pullRequests/nodes/0/{chemin}")).unwrap() = valeur;
-            assert!(fusion(&mut |args| { assert_eq!(args[0],"graphql"); Ok(v.clone()) }, 42, TETE).is_err(), "{chemin}");
+            let p = &mut v["data"]["repository"]["pullRequests"]["nodes"][0];
+            assert_eq!(etat(p).0, "prete");
+            *p.pointer_mut(&format!("/{chemin}")).unwrap() = valeur;
+            assert_ne!(etat(p).0, "prete", "{chemin}");
         }
-        let mut v = donnees();
-        v["data"]["repository"]["viewerPermission"] = json!("READ");
-        assert!(fusion(&mut |args| { assert_eq!(args[0],"graphql"); Ok(v.clone()) }, 42, TETE).is_err());
-        assert!(fusion(&mut |_| panic!("aucun appel"), 42, "sha tronqué").is_err());
     }
 
     #[test]
