@@ -1,5 +1,5 @@
 //! Les agents au travail, relus dans les traces que Claude, Codex et Antigravity laissent sur le disque.
-use crate::journaux::{FinClaude, arrondi, plan_codex};
+use crate::journaux::{Action, FinClaude, arrondi, plan_codex};
 use crate::lieux::{HORS, net, projet};
 use crate::moteur::*;
 use crate::reglages::*;
@@ -25,6 +25,10 @@ const SEUIL_CLAUDE: i64 = 367_000;
 fn attente(x: &Travail) -> String {
     if x.reveil { "Attend avant de reprendre".into() } else if x.quoi.is_empty() { "Attend la fin d'un travail".into() } else if motif!("^(attend|wait)", "i").test(&x.quoi) { court(&x.quoi, 90) } else { court(&format!("Attend : {}", x.quoi), 90) }
 }
+/// Au premier plan, une attente courte ne compte pas : il changerait de liste à chaque commande. `vu` : la dernière ligne de son journal.
+fn patiente_depuis(genre: &str, vu: i64, now: i64) -> bool { genre == "cafe" && now - vu >= MIN }
+/// Un sous-agent reçoit sa consigne de son chef, pas de toi.
+fn d_un_sous_agent(a: Action) -> Action { if a.1 == "Lit ton message" { (a.0, "Lit sa consigne".into()) } else { a } }
 fn origine(s: &str) -> &str { match s { "claude-desktop" => "App Claude", "cli" => "Terminal", "claude-vscode" => "VS Code", "sdk-ts" | "sdk-py" | "sdk-cli" => "SDK Anthropic", "" => "Claude", s => s } }
 /// niveau : 0 à l'aise, 1 commence à faire beaucoup, 2 à changer. Volontairement tôt, bien avant le résumé automatique : il s'agit d'inciter à repartir d'une conversation neuve.
 /// Chaque résumé perd des détails, donc les résumés comptent aussi.
@@ -76,7 +80,8 @@ impl Moteur {
             let mut etat = if statut.is_empty() || statut == "idle" { "pause" } else if motif!("wait|perm|input|block", "i").test(statut) { "attend" } else { "travail" };
             // Claude peut ouvrir la session dès la frappe, avant la première demande.
             if etat == "pause" && !s["promptedAt"].vrai() && fin.is_none() { continue; }
-            let genre_vu = fin.map_or("", |f| f.action.0);
+            let vue = fin.map(|f| f.maintenant(now));
+            let genre_vu = vue.as_ref().map_or("", |a| a.0);
             if etat == "travail" && genre_vu == "attend" { etat = "attend"; }
             // Il a rendu la main, mais un travail lancé en arrière-plan tourne encore et le fera reprendre : il n'a pas fini. Une carte, une question ou une panne passe avant.
             let attend = fin.filter(|f| etat == "pause" && f.tour == 0).and_then(|f| f.fond.attendu(now, s["startedAt"].n()));
@@ -93,8 +98,8 @@ impl Moteur {
             let action = match (etat, attend) {
                 ("pause", _) => "En pause".into(),
                 ("travail", Some(a)) => attente(a),
-                ("attend", _) => match fin { Some(f) if genre_vu == "attend" => f.action.1.clone(), Some(f) if f.attendu() == "accord" => "Attend ton accord".into(), _ => "Attend ta réponse".into() },
-                _ => fin.map_or("Réfléchit".into(), |f| f.action.1.clone()),
+                ("attend", _) => match fin { Some(_) if genre_vu == "attend" => vue.map_or(String::new(), |a| a.1), Some(f) if f.attendu() == "accord" => "Attend ton accord".into(), _ => "Attend ta réponse".into() },
+                _ => vue.map_or("Réfléchit".into(), |a| a.1),
             };
             let entree = s["entrypoint"].s();
             let dossier = net(s["cwd"].s());
@@ -102,6 +107,7 @@ impl Moteur {
             agents.push(Agent {
                 id: format!("claude:{id}"), pid: Some(s["pid"].n() as u32), equipe: "claude".into(), nom: if s["name"].vrai() { s["name"].texte() } else { "Session Claude".into() }, etat,
                 genre: if etat != "travail" { etat } else if attend.is_some() { "cafe" } else if genre_vu.is_empty() { "pense" } else { genre_vu },
+                attente: etat == "travail" && (attend.is_some() || fin.is_some_and(|f| patiente_depuis(genre_vu, f.ts, now))),
                 demande: fin.filter(|_| etat == "attend").map(FinClaude::attendu),
                 action, projet: projet(&dossier), modele: fin.map_or(String::new(), |f| f.modele.clone()), origine: origine(entree).into(),
                 depuis: ["statusUpdatedAt", "updatedAt", "startedAt"].iter().map(|c| s[c].n()).find(|t| *t != 0).unwrap_or(0), lance: s["startedAt"].n(),
@@ -126,8 +132,9 @@ impl Moteur {
             if now - fin.ts > SILENCE_MAX { self.finis.insert(p, now + 30_000); continue; }
             if fin.rendu() { continue; }
             self.garder(fin.refus, vec![id.clone(), chef.clone()], now);
+            let (genre, action) = d_un_sous_agent(fin.maintenant(now));
             agents.push(Agent {
-                adresses: vec![id[7..].into()], mots: fin.mots.clone(), id, equipe: "claude".into(), nom: [&meta["description"], &meta["agentType"]].into_iter().find(|v| v.vrai()).map_or("Sous-agent".into(), |v| v.texte()), etat: "travail", genre: fin.action.0, action: fin.action.1.clone(),
+                adresses: vec![id[7..].into()], mots: fin.mots.clone(), id, equipe: "claude".into(), nom: [&meta["description"], &meta["agentType"]].into_iter().find(|v| v.vrai()).map_or("Sous-agent".into(), |v| v.texte()), etat: "travail", genre, action,
                 projet: projet(s["cwd"].s()), modele: fin.modele.clone(), origine: "Sous-agent".into(), chef: Some(chef.clone()), ..Default::default()
             });
         }
@@ -178,14 +185,16 @@ impl Moteur {
             }
             if !actif && sous { continue; } // un sous-agent qui a fini rentre chez lui
             let etat = if !actif { "pause" } else if accord.is_some() || fin.question().is_some() { "attend" } else { "travail" };
+            let vue = if sous { d_un_sous_agent(fin.maintenant(now)) } else { fin.maintenant(now) };
             let plan = repondre::plan(&cle).map_or_else(|| fin.plan.avancement(), |l| plan_codex(&l).avancement()); // lancé d'ici, il l'annonce ; sinon, son journal
             let role = chemin.rsplit('/').next().unwrap_or("").replace('_', " ");
             let titre = motif!(r"<([\w-]+)>[\s\S]*?(<\/\1>|$)").remplace(if nom.is_empty() { &titre } else { &nom }, |_| String::new());
             agents.push(Agent {
                 equipe: "codex".into(), etat,
                 nom: if !surnom.is_empty() { surnom + &if role.is_empty() { role } else { format!(" · {role}") } } else { court(if titre.is_empty() { "Session Codex" } else { &titre }, 70) },
-                genre: if etat == "travail" { fin.action.0 } else { etat },
-                action: match etat { "pause" => "En pause".into(), "attend" if accord.is_some() => AUTORISATION.into(), "attend" => fin.question().unwrap_or("").into(), _ => fin.action.1.clone() },
+                attente: etat == "travail" && patiente_depuis(vue.0, fin.ts, now),
+                genre: if etat == "travail" { vue.0 } else { etat },
+                action: match etat { "pause" => "En pause".into(), "attend" if accord.is_some() => AUTORISATION.into(), "attend" => fin.question().unwrap_or("").into(), _ => vue.1 },
                 demande: accord.map(|_| "accord"),
                 projet: projet(&cwd), modele, origine: if sous { "Sous-agent".into() } else if auteur.is_empty() { "Codex".into() } else { auteur },
                 depuis: match etat { "pause" if fin.fin != 0 => fin.fin, "attend" => accord.unwrap_or_else(|| fin.carte().map_or(fin.ts, |c| c.t)), "pause" => fin.ts, _ => 0 },
@@ -220,10 +229,12 @@ impl Moteur {
             let etat = if milieu && !pose && pas.attend { "attend" } else if actif || attend.is_some() && !demande.as_ref().is_some_and(|d| extrait(&d.texte, d.panne, None).question) { "travail" } else { "pause" };
             if sous && etat == "pause" { continue; } // un sous-agent qui a fini rentre chez lui
             let panne = etat == "pause" && !pas.erreur.is_empty();
+            let vue = if sous { d_un_sous_agent(fin.maintenant(now)) } else { fin.maintenant(now) };
             agents.push(Agent {
                 id: format!("antigravity:{}", c.id), equipe: "antigravity".into(), nom: court(if c.nom.is_empty() { "Session Antigravity" } else { &c.nom }, 70), etat,
-                genre: if etat != "travail" { etat } else if attend.is_some() { "cafe" } else { fin.action.0 },
-                action: match (etat, attend) { ("pause", _) => "En pause".into(), ("attend", _) => "Attend ton accord ou ta réponse".into(), (_, Some(a)) => attente(a), _ => fin.action.1.clone() },
+                attente: etat == "travail" && (attend.is_some() || patiente_depuis(vue.0, fin.ts, now)),
+                genre: if etat != "travail" { etat } else if attend.is_some() { "cafe" } else { vue.0 },
+                action: match (etat, attend) { ("pause", _) => "En pause".into(), ("attend", _) => "Attend ton accord ou ta réponse".into(), (_, Some(a)) => attente(a), _ => vue.1 },
                 projet: projet(&c.cwd), modele: fin.modele.clone(), origine: if sous { "Sous-agent" } else { "Antigravity" }.into(), depuis: if etat == "travail" { 0 } else { fin.ts },
                 dit: if panne { Some(crate::journaux::Dit { t: vu, texte: pas.erreur, panne: true }) } else if milieu { None } else { demande },
                 lien: if sous { String::new() } else { antigravity::LIEN.into() }, dossier: net(&c.cwd), journal: Some(c.journal),
