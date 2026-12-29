@@ -34,11 +34,13 @@ function astres(w, h, graine, fond) { // étoiles, lune et soleil, derrière la 
 const chem = d => typeof d === 'string' ? new Path2D(d) : d;
 const rr = (x, y, w, h, r = 4) => { const p = new Path2D(); p.roundRect(x, y, w, h, r); return p; };
 const rond = (x, y, a, b = a, r = 0) => { const p = new Path2D(); p.ellipse(x, y, a, b, r, 0, 7); return p; };
-const plein = (d, k, a = 1) => { g.save(); g.globalAlpha *= a; g.fillStyle = k; g.fill(chem(d)); g.restore(); };
-function ligne(d, w, k) { g.save(); g.lineCap = g.lineJoin = 'round'; g.strokeStyle = k; g.lineWidth = w; g.stroke(chem(d)); g.restore(); }
+// TON : la gamme de l'habit en cours (neons.js). Elle repeint matières et meubles, jamais les néons, les écrans ni les personnages.
+let TON = null; const ton = k => TON ? TON(k) : k, sansTon = f => { const t = TON; TON = null; try { return f(); } finally { TON = t; } };
+const plein = (d, k, a = 1) => { g.save(); g.globalAlpha *= a; g.fillStyle = ton(k); g.fill(chem(d)); g.restore(); };
+function ligne(d, w, k) { g.save(); g.lineCap = g.lineJoin = 'round'; g.strokeStyle = ton(k); g.lineWidth = w; g.stroke(chem(d)); g.restore(); }
 // aplat d'ombre, puis le même aplat clair décalé vers la lumière
 function forme(d, clair, ombre, dx = -7, dy = -6, dans) {
-  const p = chem(d); g.save(); g.fillStyle = ombre || clair; g.fill(p);
+  const p = chem(d); clair = ton(clair); ombre = ombre && ton(ombre); g.save(); g.fillStyle = ombre || clair; g.fill(p);
   if (ombre || dans) { g.clip(p); if (ombre) { g.save(); g.translate(dx, dy); g.fillStyle = clair; g.fill(p); g.restore(); } if (dans) dans(); }
   g.restore(); return p;
 }
@@ -55,7 +57,7 @@ function boite(x0, x1, y0, y1, z0, z1, h, ga, dr, r) {
 // X : mur du fond droit · Y : mur du fond gauche (vers nous) · YR : même mur, lisible · SOL : à plat
 const PLANS = { X: [KX, KY, 0, 1], Y: [-KX, KY, 0, 1], YR: [KX, -KY, 0, 1], SOL: [KX, KY, -KX, KY] };
 function plan(type, x, y, z, f) { const [ox, oy] = P(x, y, z); g.save(); g.transform(...PLANS[type], ox, oy); f(); g.restore(); }
-function neon(d, k, w = 7, force = 1) {
+function neon(d, k, w = 7, force = 1) { if (TON) return sansTon(() => neon(d, k, w, force));
   if (ETEINT) { ligne(d, w, melange(k, '#17123f', .74)); ligne(d, w * .42, melange(k, '#17123f', .5)); return; }
   const p = chem(d), e = g.getTransform(), z = Math.hypot(e.a, e.b); g.save(); g.lineCap = g.lineJoin = 'round'; g.globalCompositeOperation = 'lighter'; g.strokeStyle = g.shadowColor = k;
   for (const [b, a, q] of [[60, .5, 1.2], [26, .7, 1]]) { g.shadowBlur = b * force * z; g.globalAlpha = a; g.lineWidth = w * q; g.stroke(p); } g.restore(); ligne(p, w, k); ligne(p, w * .42, '#fff4fb');
@@ -74,11 +76,12 @@ const nuance = k => CLAIR ? melange(k, '#101820', .42) : melange(k, '#ffffff', .
 
 // ---------- Images prêtes à poser (redessinées quand la taille change) ----------
 const LUMINEUX = /^(ecran|feu|halo|duel|reunion|horloge|vif|mlampadaire)/, eclairer = () => { voiler(HABIT.nuit[0], HABIT.nuit[1] * (1 - LUM.jour)); voiler(HABIT.jour[0], HABIT.jour[1] * LUM.jour); voiler('#ff8c46', .1 * LUM.dore); }; // meubles et personnages prennent la lumière de l'heure, sauf ce qui éclaire
+const VIFS = /^([dbckl]|cafe|eff|manie|ecranSignal|chat|halo|horloge)\||^(feu|vif|petale|halo|etincelle)/; // ce que TON ne repeint pas
 const images = new Map(); let K = .4, DPR = 1;
 function image(cle, w, h, ox, oy, f) {
   let s = images.get(cle); if (s) return s;
   const c = document.createElement('canvas'), z = K * DPR; c.width = Math.ceil(w * z); c.height = Math.ceil(h * z);
-  const av = [g, OX, OY]; g = c.getContext('2d'); OX = OY = 0; g.scale(z, z); g.translate(ox, oy); g.save(); f(); g.restore(); if (!LUMINEUX.test(cle)) eclairer(); [g, OX, OY] = av;
+  const av = [g, OX, OY]; g = c.getContext('2d'); OX = OY = 0; g.scale(z, z); g.translate(ox, oy); g.save(); const t = TON; TON = HABIT.da && !VIFS.test(cle) ? HABIT.da.ton : null; try { f(); } finally { TON = t; } g.restore(); if (!LUMINEUX.test(cle)) eclairer(); [g, OX, OY] = av;
   s = { cle, c, w, h, ox, oy }; if (images.size > 900) images.clear(); images.set(cle, s); return s;
 }
 
@@ -127,7 +130,7 @@ const looks = new Map();
 // Le gardien n'est d'aucun projet : uniforme marine, coque acier, regard en visière, écusson.
 const ACIER = '#c3d0f5', GARDE = { id: 'garde', garde: true, coque: ['#dbe2f7', '#7681b4'], peau: ['#e6ebfa', '#7681b4'], pull: ['#46538f', '#1d2350', '#5b6aad'], jean: ['#2c3466', '#151a3c'], accent: ACIER, coiffe: 'casquette', haut: HAUTEUR.casquette, casque: false, carre: true, yeux: 7, bouche: 2 }, ECUSSON = 'M0 -17 C7 -11 13 -11 17 -11 C17 5 11 14 0 20 C-11 14 -17 5 -17 -11 C-13 -11 -7 -11 0 -17Z';
 function look(a) {
-  if (a.gardien) return HABIT.gens ? GARDIEN : GARDE;
+  if (a.gardien) return HABIT.gens && !HABIT.da ? GARDIEN : GARDE;
   const cle = a.id + '|' + teinte(a.projet); if (looks.has(cle)) return looks.get(cle);
   const h = hash(a.id), n = (m, d) => Math.floor(h / d) % m, coiffe = HABIT.coiffes[n(HABIT.coiffes.length, 311)];
   const k = teinte(a.projet), coque = [melange(k, '#ffffff', .45), melange(k, '#2a1a60', .32)]; // tout le robot est à la couleur du projet : tête claire, pull vif, pantalon sombre

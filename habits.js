@@ -11,9 +11,9 @@ const au = (graine, n) => hash(graine + '/' + n) % 1000 / 1000;
 
 // Le canapé, en quatre morceaux. T : la caisse, C : les coussins, chacun [dessus, face gauche, face droite].
 const banquettes = (T, C, r = 10, sous) => ({
-  canape: [620, 520, 230, 260, () => { auSol(-.1, 3.5, -.1, 1.25, 20); boite(0, 3.4, -.1, .25, .1, 1.02, ...T, r); boite(0, 3.4, .2, 1.05, .1, .42, ...T, r); for (let i = 0; i < 3; i++) boite(.3 + i * .95, 1.2 + i * .95, .22, 1.03, .4, .53, ...C, 12); boite(-.05, .28, -.1, 1.08, .1, .7, ...T, r); sous?.(1.05); }],
+  canape: [620, 520, 230, 260, () => { auSol(-.1, 3.5, -.1, 1.25, 20); boite(0, 3.4, -.1, .25, .1, 1.02, ...T, r); boite(0, 3.4, .2, 1.05, .1, .42, ...T, r); for (let i = 0; i < 3; i++) boite(.3 + i * .95, 1.2 + i * .95, .22, 1.03, .4, .53, ...C, 12); boite(-.05, .28, -.1, 1.08, .1, .7, ...T, r); sous?.(1.05); arete([[.05, 1.08, .08], [3.35, 1.08, .08]]); }],
   canapeDos: [620, 520, 230, 260, () => { auSol(-.05, 3.5, -.05, 1.35, 20); boite(0, 3.4, 0, .9, .1, .42, ...T, r); for (let i = 0; i < 3; i++) boite(.3 + i * .95, 1.2 + i * .95, .03, .85, .4, .53, ...C, 12); boite(-.05, .28, 0, 1.12, .1, .7, ...T, r); }],
-  dossier: [620, 520, 230, 260, () => { boite(3.14, 3.47, 0, 1.12, .1, .7, ...T, r); boite(0, 3.42, .84, 1.15, .1, 1.02, ...T, r); sous?.(1.15, true); }],
+  dossier: [620, 520, 230, 260, () => { boite(3.14, 3.47, 0, 1.12, .1, .7, ...T, r); boite(0, 3.42, .84, 1.15, .1, 1.02, ...T, r); sous?.(1.15, true); arete([[.08, 1.16, .1], [3.36, 1.16, .1]]); }],
   accoudoir: [200, 260, 100, 170, () => boite(3.14 - 3.3, 3.47 - 3.3, -.5, .68, .1, .7, ...T, r)],
 });
 const fauteuilDe = (i, T, C, r = 10, plus) => image('fauteuilDe' + i, 330, 320, 160, 235, () => { // une place, face à nous
@@ -32,15 +32,15 @@ const iconeEcran = (genre, miroir, f) => { const on = ICONES[genre]; if (on) pla
 // Le grand écran de la partie à deux : f 0 en veille, 1 à 12 pendant qu'on joue. o : meuble(), cadre, veille(), scene(f, R)
 const ecranSur = (f, o) => image('duel' + f, 420, 500, 205, 330, () => {
   auSol(-1.25, 1.35, -.2, .5, 14); o.meuble(); boite(-1.22, 1.22, -.08, .06, .68, 1.98, ...o.cadre, o.r || 6); o.avant?.(f);
-  plan('X', -1.13, .07, 1.91, () => { g.save(); g.clip(rr(0, 0, 276, 142, 5)); f ? o.scene(f, (x, y, w, h, k) => { g.fillStyle = k; g.fillRect(x, y, w, h); }) : o.veille(); g.restore(); plein('M20 0 H70 L20 142 H0 V60Z', '#fff', .06); }); o.apres?.(f);
+  plan('X', -1.13, .07, 1.91, () => { g.save(); g.clip(rr(0, 0, 276, 142, 5)); sansTon(() => f ? o.scene(f, (x, y, w, h, k) => { g.fillStyle = k; g.fillRect(x, y, w, h); }) : o.veille()); g.restore(); plein('M20 0 H70 L20 142 H0 V60Z', '#fff', .06); }); arete([[-1.22, .07, .68], [-1.22, .07, 1.98], [1.22, .07, 1.98], [1.22, .07, .68], [-1.22, .07, .68]], 1, f ? 1 : .3); o.apres?.(f);
 });
 // La boisson : un meuble bas, ce qui la sert dessus, et la tasse. f : 0 au repos, 1 à 3 pendant que ça coule. o : corps, plateau, face(), machine(z, f), jet, froid
 const buvetteDe = (f, o) => image('cafe' + f, 230, 420, 110, 320, () => {
-  const N = .92; auSol(-.42, .5, -.35, .52, 8); boite(-.42, .42, -.35, .4, 0, N, ...o.corps, 4); if (o.face) plan('X', -.42, .4, N - .02, o.face); boite(-.45, .45, -.37, .44, N, N + .08, ...o.plateau, 4); o.machine(N + .08, f);
+  const N = .92; auSol(-.42, .5, -.35, .52, 8); boite(-.42, .42, -.35, .4, 0, N, ...o.corps, 4); if (o.face) plan('X', -.42, .4, N - .02, o.face); boite(-.45, .45, -.37, .44, N, N + .08, ...o.plateau, 4); arete([[-.44, .45, N - .02], [.44, .45, N - .02]], 1); o.machine(N + .08, f);
   const [x, y] = P(-.02, .22, N + .1); if (f) ligne(`M${x} ${y - 50} V${y - 22}`, 4, o.jet); godet(x, y - 11); if (f && !o.froid) for (const q of [-5, 5]) ligne(`M${x + q} ${y - 26 - f * 5} q-5 -7 0 -12 q5 -6 0 -11`, 2.6, HABIT.vapeur);
 });
 // La cuisine de la grande salle, et la petite : armoire(), puis un plan de travail. poser(places) : ce qu'il porte, à ces y.
-const cuisines = o => { const plan_ = (fin, n) => { boite(0, .8, 1.05, fin, 0, .92, ...o.corps, 4); const l = (fin - 1.05) / n; for (let i = 0; i < n; i++) plan('YR', .8, 1.05 + (i + 1) * l - .03, .88, () => o.porte(l * U - 8, 94)); boite(-.02, .86, 1.03, fin + .04, .92, 1, ...o.plateau, 4); };
+const cuisines = o => { const plan_ = (fin, n) => { boite(0, .8, 1.05, fin, 0, .92, ...o.corps, 4); const l = (fin - 1.05) / n; for (let i = 0; i < n; i++) plan('YR', .8, 1.05 + (i + 1) * l - .03, .88, () => o.porte(l * U - 8, 94)); boite(-.02, .86, 1.03, fin + .04, .92, 1, ...o.plateau, 4); arete([[.87, 1.08, .9], [.87, fin, .9]]); };
   return { cuisine: [560, 580, 480, 310, () => { o.armoire(); plan_(3.7, 3); o.poser([1.55, 2.2, 2.55, 3.2]); }], cuisinette: [420, 500, 330, 310, () => { o.armoire(); plan_(2.36, 2); o.poser([1.5, 1.95, 2.2]); }] }; };
 function dormeurDe(l) { const [x, y] = P(.85, .72, .98); forme(`M${x - 56} ${y + 96} C${x - 58} ${y + 40} ${x - 30} ${y + 34} ${x} ${y + 34} C${x + 34} ${y + 34} ${x + 58} ${y + 44} ${x + 56} ${y + 100}Z`, l.pull[0], l.pull[1], -8, -6); g.save(); g.translate(x, y); g.rotate(-.1); tete(l, 'fermes'); g.restore(); }
 // Le lit de la chambre : tête au mur du fond, x 0..1.7, y 0..3.05. l : celui qui y dort. o : bois, matelas, oreiller, couverture (trois faces), revers, dessus(), avant()
@@ -67,11 +67,12 @@ const DEHORS = [['#0d1433', '#7f9bcf', '#5a5a9c', '#7fbbe8'], ['#2c3a6e', '#ffd9
 // o : socle, sol, dalles(), melange (vers quoi pâlissent les tapis), coin { c, bord, nom, k }, murs [gauche, droit], chant, bouts [gauche, droit], paroi(mur, l, h), plinthe [gauche, droite], bandeau, lampe,
 // fenetre(mur, c) devant chaque bureau et sur les murs libres, entre(mur, c) entre deux bureaux, clou(mur, c) : la pièce maîtresse, porte(l, h), nom(texte, taille, couleur), fin(infos)
 function piece(o) {
+  if (HABIT.da) o = neonise(o); // voir neons.js
   const CH = forme_.type === 'chambre', PT = forme_.type === 'petit', D = forme_.droit, G = forme_.gauche;
   boite(-.14, NX + .08, -.14, NY + .08, -.34, 0, ...o.socle, 10); const sol = face([[0, 0, 0], [NX, 0, 0], [NX, NY, 0], [0, NY, 0]], o.sol); g.save(); g.clip(sol); o.dalles?.(); g.restore();
   const tapis = o.tapis || ((x0, x1, y0, y1, c, bord) => { face([[x0, y0, 0], [x1, y0, 0], [x1, y1, 0], [x0, y1, 0]], c, 14); ligne(chemin([P(x0 + .1, y0 + .1), P(x1 - .1, y0 + .1), P(x1 - .1, y1 - .1), P(x0 + .1, y1 - .1)], 10), 4, bord); });
   const ilots = [...D.ilots.map(i => [i, false, RANGS[D.rangs - 1] + 1.53]), ...G.ilots.map(i => [i, true, RANGS[G.rangs - 1] + 1.75])], F = o.force || [.72, .35];
-  for (const [i, mi, fin] of ilots) { const k = teinte(i.nom), c = melange(k, o.melange, F[0]), q = melange(k, o.melange, F[1]), a = i.a - 1.15, b = i.b + 1.2; mi ? tapis(.2, fin, a, b, c, q) : tapis(a, b, .15, fin, c, q); }
+  for (const [i, mi, fin] of ilots) { const k = teinte(i.nom), c = melange(k, o.melange, F[0]), q = melange(k, HABIT.da ? c : o.melange, F[1]), a = i.a - 1.15, b = i.b + 1.2; mi ? tapis(.2, fin, a, b, c, q) : tapis(a, b, .15, fin, c, q); }
   if (CH) { const k = teinte(D.ilots[0].nom); plan('SOL', 3.35, 4.35, 0, () => { plein(rond(0, 0, 148), melange(k, o.melange, F[0])); ligne(rond(0, 0, 134), 5, melange(k, o.melange, F[1])); }); }
   else { (o.coin.sol || tapis)(AFK.x - .1, NX - .15, AFK.y - .05, NY - .15, o.coin.c, o.coin.bord); plan('SOL', PT ? (NX - 1.1) / 2 : (AFK.x + NX) / 2, NY - (PT ? .4 : .5), 0, () => (o.coin.ecrire || o.nom)(o.coin.nom, PT ? 42 : 56, o.coin.k)); }
   o.ausol?.({ CH, PT, sol, ilots });

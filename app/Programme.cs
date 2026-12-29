@@ -135,15 +135,15 @@ sealed partial class Fenetre : Form
         {
             "light" => (Color.FromArgb(237, 241, 241), Color.FromArgb(169, 183, 184), true),
             "dark" => (Color.FromArgb(15, 20, 22), Color.FromArgb(74, 90, 94), false),
-            "office" => (Color.FromArgb(230, 235, 240), Color.FromArgb(154, 165, 177), true),
-            "taverne" => (Color.FromArgb(26, 17, 12), Color.FromArgb(138, 90, 44), false),
-            "station" => (Color.FromArgb(10, 16, 25), Color.FromArgb(62, 110, 140), false),
-            "jardin" => (Color.FromArgb(235, 230, 216), Color.FromArgb(168, 158, 128), true),
-            "ile" => (Color.FromArgb(217, 238, 238), Color.FromArgb(110, 165, 168), true),
+            "office" => (Color.FromArgb(7, 9, 14), Color.FromArgb(86, 97, 130), false),
+            "taverne" => (Color.FromArgb(14, 4, 6), Color.FromArgb(138, 59, 42), false),
+            "station" => (Color.FromArgb(3, 5, 18), Color.FromArgb(35, 82, 168), false),
+            "jardin" => (Color.FromArgb(4, 13, 11), Color.FromArgb(110, 90, 80), false),
+            "ile" => (Color.FromArgb(8, 7, 28), Color.FromArgb(124, 58, 146), false),
             "jeu" => (Color.FromArgb(228, 237, 210), Color.FromArgb(150, 170, 110), true),
-            "usine" => (Color.FromArgb(19, 20, 21), Color.FromArgb(156, 69, 34), false),
-            "labo" => (Color.FromArgb(226, 238, 241), Color.FromArgb(120, 172, 178), true),
-            "planque" => (Color.FromArgb(24, 16, 13), Color.FromArgb(63, 122, 74), false),
+            "usine" => (Color.FromArgb(7, 7, 14), Color.FromArgb(83, 90, 120), false),
+            "labo" => (Color.FromArgb(3, 13, 19), Color.FromArgb(42, 127, 146), false),
+            "planque" => (Color.FromArgb(11, 5, 15), Color.FromArgb(109, 47, 102), false),
             _ => (Fond, Color.FromArgb(143, 91, 255), false),
         };
         BackColor = fond; vue.DefaultBackgroundColor = fond;
