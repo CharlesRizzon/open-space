@@ -62,7 +62,7 @@ fn main() {
     maj();
     let port = serveur.server_addr().to_ip().map_or(*PORT, |a| a.port());
     if *APP { dire(&format!("THEME {}\nPORT {port}", moteur().s().v["theme"].s())) } else { dire(&format!("Open Space est ouvert : http://localhost:{port}")) }
-    thread::spawn(|| loop { releve::surveiller_machine(); thread::sleep(Duration::from_secs(if machine::travail::machine(None).is_empty() { 30 } else { 15 })) }); // on ne serre que quand Unreal travaille, pour annoncer vite la fin
+    thread::spawn(|| loop { releve::surveiller_machine(); thread::sleep(Duration::from_secs(if machine::travail::machine(None).is_empty() { 30 } else { 15 })) }); // on ne serre que quand Unreal travaille, pour actualiser vite la disponibilité du PC
     if *APP {
         thread::spawn(|| { thread::sleep(Duration::from_secs(20)); chercheur().indexer() }); // l'index est prêt avant la première recherche
         thread::spawn(|| { // les notifications ne dépendent pas de la page, ralentie par Windows quand elle est cachée

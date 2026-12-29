@@ -7,11 +7,10 @@ fn q(id: &str, sorte: &str) -> Value { json!({ "id": id, "t": T, "type": sorte, 
 fn question(id: &str) -> Value { q(id, "question") }
 fn fini(id: &str) -> Value { q(id, "fini") }
 fn avec(mut v: Value, c: &str, x: impl Into<Value>) -> Value { v[c] = x.into(); v }
-fn lance() -> Annonceur { let mut a = Annonceur::default(); a.annoncer(&[], T - 1000, false, false); a } // l'app est déjà ouverte
-trait Court { fn a(&mut self, l: &[Value], dt: i64) -> Option<Annonce>; fn occupe(&mut self, l: &[Value], dt: i64) -> Option<Annonce>; }
+fn lance() -> Annonceur { let mut a = Annonceur::default(); a.annoncer(&[], T - 1000, false); a } // l'app est déjà ouverte
+trait Court { fn a(&mut self, l: &[Value], dt: i64) -> Option<Annonce>; }
 impl Court for Annonceur {
-    fn a(&mut self, l: &[Value], dt: i64) -> Option<Annonce> { self.annoncer(l, T + dt, false, false) }
-    fn occupe(&mut self, l: &[Value], dt: i64) -> Option<Annonce> { self.annoncer(l, T + dt, true, false) }
+    fn a(&mut self, l: &[Value], dt: i64) -> Option<Annonce> { self.annoncer(l, T + dt, false) }
 }
 fn ids(m: Option<Annonce>) -> Vec<String> { m.map_or(vec![], |m| m.taches.iter().map(|x| x["id"].as_str().unwrap().into()).collect()) }
 
@@ -98,14 +97,26 @@ fn une_question_part_apres_le_delai_de_calme_avec_le_son_une_seule_fois() {
 #[test]
 fn un_agent_reparti_aussitot_n_est_pas_annonce() { let mut a = lance(); a.a(&[question("a")], 0); a.a(&[], CALME - 1); assert_eq!(a.a(&[], CALME), None); }
 #[test]
-fn une_fin_part_aussitot_sans_bruit_quand_des_agents_travaillent_et_les_suivantes_se_groupent() {
+fn une_fin_part_aussitot_avec_le_son_et_les_suivantes_se_groupent() {
     let (mut a, mut l) = (lance(), vec![fini("a")]);
-    a.occupe(&l, 0); assert!(a.en_suspens());
-    let m = a.occupe(&l, CALME).unwrap();
-    assert_eq!((m.sorte, m.son, ids(Some(m.clone()))), (Sorte::Fini, false, vec!["a".into()])); assert!(!a.en_suspens());
-    l.extend([fini("b"), fini("c")]); a.occupe(&l, CALME + 1000); assert_eq!(a.occupe(&l, CALME + ECART - 1), None);
-    assert_eq!(ids(a.occupe(&l, CALME + ECART)), ["b", "c"]);
-    assert_eq!(a.occupe(&l, 10 * 60_000), None);
+    a.a(&l, 0); assert!(a.en_suspens());
+    let m = a.a(&l, CALME).unwrap();
+    assert_eq!((m.sorte, m.son, ids(Some(m.clone()))), (Sorte::Fini, true, vec!["a".into()])); assert!(!a.en_suspens());
+    l.extend([fini("b"), fini("c")]); a.a(&l, CALME + 1000); assert_eq!(a.a(&l, CALME + ECART - 1), None);
+    let groupe = a.a(&l, CALME + ECART).unwrap();
+    assert!(groupe.son);
+    assert_eq!(ids(Some(groupe)), ["b", "c"]);
+    assert_eq!(a.a(&l, 10 * 60_000), None);
+}
+#[test]
+fn les_attentes_seules_restent_silencieuses_une_fin_dans_le_groupe_sonne() {
+    let attente = avec(fini("a"), "attente", "J’attends un autre agent.");
+    for (l, son) in [(vec![attente.clone()], false), (vec![attente, fini("b")], true)] {
+        let mut a = lance();
+        a.a(&l, 0);
+        let m = a.a(&l, CALME).unwrap();
+        assert_eq!((m.sorte, m.son, m.taches), (Sorte::Fini, son, l));
+    }
 }
 #[test]
 fn la_fin_du_dernier_agent_part_tout_de_suite_avec_le_son() { let (mut a, l) = (lance(), [fini("a")]); a.a(&l, 0); let m = a.a(&l, CALME).unwrap(); assert_eq!((m.sorte, m.son), (Sorte::Fini, true)); }
@@ -117,7 +128,7 @@ fn une_question_n_attend_pas_les_fins_qui_suivent_sans_la_recouvrir() {
 #[test]
 fn une_fin_rangee_ou_reprise_entre_temps_est_oubliee() {
     let (mut a, l) = (lance(), [fini("a"), fini("b")]);
-    a.occupe(&l, 0); assert_eq!(a.occupe(&[avec(l[0].clone(), "geste", "vu")], CALME), None); assert_eq!(a.occupe(&[], CALME + ECART), None);
+    a.a(&l, 0); assert_eq!(a.a(&[avec(l[0].clone(), "geste", "vu")], CALME), None); assert_eq!(a.a(&[], CALME + ECART), None);
 }
 #[test]
 fn un_seul_rappel_au_bout_de_30_minutes() {
@@ -129,7 +140,7 @@ fn un_seul_rappel_au_bout_de_30_minutes() {
 #[test]
 fn pas_de_rappel_pendant_l_absence_il_part_au_retour_groupe() {
     let (mut a, l) = (lance(), [question("a"), question("b")]);
-    a.a(&l, 0); a.a(&l, CALME); assert_eq!(a.annoncer(&l, T + 5 * RAPPEL, false, true), None); assert_eq!(ids(a.a(&l, 5 * RAPPEL + 5000)), ["a", "b"]);
+    a.a(&l, 0); a.a(&l, CALME); assert_eq!(a.annoncer(&l, T + 5 * RAPPEL, true), None); assert_eq!(ids(a.a(&l, 5 * RAPPEL + 5000)), ["a", "b"]);
 }
 #[test]
 fn ni_rappel_pour_une_fin_ni_pour_ce_qui_est_mis_de_cote() {
