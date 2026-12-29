@@ -94,6 +94,7 @@
 .v-avance::-webkit-progress-bar{border-radius:6px;background:#372d2017}
 .v-avance::-webkit-progress-value{border-radius:6px;background:#719c55}
 .en-village #listes li>.etapes{margin:4px 12px 12px 66px}
+.tache .v-avance{grid-column:1/-1}.en-village #listes .tache>.etapes{margin:0 14px 12px}
 .en-village .a-tester .act,.en-village .v-prime{color:var(--fort);font-weight:600}
 .en-village .v-prime{margin:5px 0}
 .en-village .fiche [data-fiche=valider]{color:var(--fort);font-weight:650}
