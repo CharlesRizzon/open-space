@@ -121,7 +121,10 @@ Clique sur le personnage, sur son nom dans « Où on en est » ou sur « Voir la
 **Épingler un critère de réussite** garde ce que tu veux vérifier pour cette conversation. Tu peux le modifier ou le retirer. Il reste sur ce PC, dans les données d’Open Space, sans être envoyé à l’agent. À la fin, le bilan apparaît dans la même fenêtre.
 
 - **S’il attend quelque chose de toi**, son dernier message ou ses questions apparaissent sous les étapes. « Ouvrir » mène à la conversation dans son app.
-- La fenêtre flotte. Déplace-la par son titre, agrandis-la par le coin en bas à droite. Le bureau reste utilisable derrière. Il n'y en a qu'une : un clic sur un autre personnage y montre la sienne. Elle garde sa place jusqu'à la fermeture de l'app. Tu peux rouvrir une fiche immédiatement après en avoir fermé une.
+- **Sa place.** Elle s’ouvre collée à gauche de la liste. Déplace-la par son titre, agrandis-la par le coin en bas à droite. Sa nouvelle place est gardée, même après un redémarrage, et suit le bord de l’app le plus proche. Ramène-la près de la liste pour qu’elle s’y recolle (`placeParDefaut` et `garderPlace`, dans `lire.js` ; `fenetre`, dans `taches.json`).
+- **Un clic dans le vide la ferme**, et désélectionne l’agent. Elle reste si tu as commencé à y écrire (`fermerFil`, dans `fil.js`).
+- **Ses photos et vidéos** sont en bas de la fenêtre, comme sur sa carte.
+- Le bureau reste utilisable derrière. Il n'y en a qu'une : un clic sur un autre personnage y montre la sienne. Tu peux rouvrir une fiche immédiatement après en avoir fermé une.
 - **Quand l'agent quitte la pièce**, sa fenêtre se ferme (`suivreSortie`, dans `fil.js`), sauf si tu es en train de remplir une carte de choix ou de consulter un message retiré de la file.
 - La demande est lue au début du journal, dans ses 8 premiers Mo ; le reste à la fin, seulement quand il a grandi (`moteur/src/fil.rs`). La page n'en montre que l'utile (`fil.js`).
 - Codex compresse ses conversations au bout d’une semaine environ (`.jsonl.zst`). Open Space les lit aussi, en mémoire, sans rien écrire : seulement leurs 8 premiers et 8 derniers Mo (`ouvrir`, dans `moteur/socle/src/journal.rs`). La recherche et les images qu’elles citent (`avancer`, dans `moteur/fiche/src/medias.rs`) demandent de les lire en entier, une seule fois.
@@ -196,7 +199,7 @@ Trois essais ouvrent la vraie page dans Edge, sans fenêtre ni son. Une erreur d
 - `tests/vrai.test.mjs` montre de fausses conversations lues par le vrai moteur, dans chaque thème, avec leurs changements, leurs images, la mémoire, la recherche et la semaine.
 ## Ouvrir une conversation
 
-Dans la pièce, un double-clic sur un personnage ouvre sa conversation. Un clic montre sa tâche, le met en haut de la liste, avec ses boutons, et ouvre la barre si elle est cachée (`actions.js`). Un clic à côté le remet à sa place. Un sous-agent mène à la conversation de son chef.
+Dans la pièce, un double-clic sur un personnage ouvre sa conversation. Un clic montre sa tâche, le met en haut de la liste, avec ses boutons, et ouvre la barre si elle est cachée (`actions.js`). Un clic à côté le remet à sa place et ferme sa fenêtre. Un sous-agent mène à la conversation de son chef.
 
 Dans la liste, l'agent choisi a la même carte qu'une demande « À traiter », même en cours ou en pause (`enCarte`, dans `bureau.js`). Le mode Sérieux garde sa ligne, avec le détail à droite. Sur les autres agents en cours ou en pause, « Ouvrir » apparaît au survol. « Ouvrir » ne range rien. Il manque pour les sessions sans lien, comme celles du terminal.
 
@@ -359,7 +362,7 @@ Une notification annonce la fin d'Unreal, si ça a duré plus d'une minute.
 
 ## Photos et vidéos
 
-Les photos et vidéos qu'un agent a créées, modifiées ou regardées apparaissent en vignettes sous sa ligne : toujours sur une carte « À traiter », et sur l'agent choisi ailleurs. Un clic les ouvre en grand. Flèches pour passer de l'une à l'autre, molette pour zoomer là où pointe la souris, clic gauche maintenu pour déplacer la photo, simple clic pour passer de la taille réelle à la photo entière. Au clavier : `+`, `-` et `0`. « Ouvrir le dossier » montre le fichier dans l'Explorateur.
+Les photos et vidéos qu'un agent a créées, modifiées ou regardées apparaissent en vignettes sous sa ligne : toujours sur une carte « À traiter », et sur l'agent choisi ailleurs. Elles sont aussi dans sa fenêtre. Un clic les ouvre en grand. Flèches pour passer de l'une à l'autre, molette pour zoomer là où pointe la souris, clic gauche maintenu pour déplacer la photo, simple clic pour passer de la taille réelle à la photo entière. Au clavier : `+`, `-` et `0`. « Ouvrir le dossier » montre le fichier dans l'Explorateur.
 
 - Les chemins viennent du journal : outils et messages de l'agent, et de ses sous-agents. Un fichier vu seulement dans le résultat d'une commande ne compte que s'il a été créé ou modifié pendant la conversation.
 - Un fichier supprimé ou déplacé n'apparaît plus. Une image collée dans la conversation, sans fichier, n'apparaît pas.

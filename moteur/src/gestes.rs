@@ -255,6 +255,12 @@ impl Moteur {
                 garder(self, true)
             }
             "jeu" => { if !valeur.is_object() { return false; } self.s().v["jeu"] = lire_jeu(valeur); garder(self, true) }
+            "fenetre" => {
+                let place = lire_fenetre(valeur);
+                if place.is_null() && !valeur.is_null() { return false; }
+                self.s().v["fenetre"] = place;
+                garder(self, true)
+            }
             "villages" => {
                 let ok = self.s().garder_villages(valeur);
                 garder(self, ok)

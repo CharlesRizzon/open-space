@@ -61,12 +61,19 @@ test('les villages restent distincts après relance du moteur', { timeout: 30_00
   await sauver('villages', { Acme: Écho, ['__proto__']: Acme }, 400);
   jeu.pierres.Acme++;
   assert.deepEqual((await sauver('jeu', jeu)).villages, { Acme, Écho });
+  // La place de la fenêtre d’un agent, refusée si elle est abîmée.
+  const fenetre = { cote: 'droite', x: 396, y: 40 };
+  assert.equal((await lire()).fenetre, null);
+  assert.deepEqual((await sauver('fenetre', fenetre)).fenetre, fenetre);
+  await sauver('fenetre', { ...fenetre, cote: 'haut' }, 400);
   await arreter();
   assert.deepEqual(JSON.parse(fs.readFileSync(fichier, 'utf8')).villages, { Acme, Écho });
   await demarrer();
   const retour = await lire();
   assert.deepEqual(retour.villages, { Acme, Écho });
   assert.deepEqual(retour.jeu, jeu);
+  assert.deepEqual(retour.fenetre, fenetre);
+  assert.equal((await sauver('fenetre', null)).fenetre, null);
   // Le retour à la récolte automatique retire la réserve.
   delete Écho.reserve;
   assert.deepEqual((await sauver('villages', { Écho })).villages, { Acme, Écho });
