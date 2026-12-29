@@ -1,0 +1,29 @@
+# Fabrique une version et essaie sa mise à jour, sans rien publier : ni « --publier », ni droit d'écrire sur le dépôt.
+name: Fabrication à blanc
+on:
+  pull_request:
+    paths: ['app/**', '.github/workflows/fabrication.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: fabrication-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  fabrication:
+    name: App et mise à jour
+    runs-on: windows-2025
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 26 }
+      - uses: actions/setup-dotnet@v6
+        with: { dotnet-version: 9.0.x }
+      - name: Donner un numéro d'essai, jamais envoyé
+        run: node app/numero-essai.mjs
+      - name: Fabriquer et essayer
+        run: node app/publier.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}

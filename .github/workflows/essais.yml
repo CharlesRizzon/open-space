@@ -1,0 +1,28 @@
+# Les essais de chaque PR : les règles du moteur, puis le vrai moteur et la page.
+name: Essais
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: essais-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  essais:
+    name: Moteur et page
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 26 }
+      - name: Essais des règles
+        working-directory: moteur
+        run: cargo test --locked --workspace
+      - name: Fabriquer le moteur
+        working-directory: moteur
+        run: cargo build --locked --release
+      - name: Essais du vrai moteur et de la page
+        run: node --test --test-timeout=600000 tests/
