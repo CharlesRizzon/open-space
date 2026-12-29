@@ -789,12 +789,14 @@ function panneau(agents, taches) {
   const attendSes = q => ({ ...tache(q), k: 'travail', mode: 'ouverts', quand: nomIA(q.equipe), act: 'Attend ses sous-conversations', gestes: [], suivable: true, ouvre: !!q.lien });
   const resume = q => [q.attente, q.controles, q.valide ? 'Validé par toi' : !q.attente && 'Travail rendu'].filter(Boolean).join(' · ');
   const fait = q => vise === q.id || /^(envoye|pret)$/.test(q.relais) ? tache(q) : { id: q.id, ctx: q.contexte, k: q.attente ? 'fait attente' : 'fait', projet: q.projet, equipe: q.equipe, nom: q.nom, mode: 'content', quand: passe(heure() - q.t), act: resume(q), gestes: [] };
+  // Choisi, un agent en cours ou en pause prend la carte d'une demande : même cadre, mêmes places, ses boutons en bas. Le mode Sérieux a son détail à droite.
+  const enCarte = (l, a) => SERIEUX || vise !== a.id ? l : { ...l, carte: true, k: 'tache' + (a.etat === 'pause' ? '' : ' ' + a.etat), quand: `${actif(a) ? 'En cours' : absent()} · ${passe(heure() - a.depuis)}`, act: actif(a) ? l.act : '', gestes: a.ouvrable ? [['ouvrir', motOuvrir(a.equipe)]] : a.arretable ? [['arreter', 'Arrêter']] : [], ouvre: false, arretable: false };
   const familles = new Map(); for (const x of [...taches, ...chefs]) { const c = x.parent || x.id; if (!familles.has(c)) familles.set(c, []); familles.get(c).push(x); }
   const statut = x => { const s = etatDe(x); return s === 'question' ? x.verification ? 'Vérification bloquée' : x.panne ? panneDe(x) : 'Te demande' : s === 'cours' ? x.etat === 'pause' ? 'Attend son équipe' : x.action : s === 'attente' ? 'En attente' : s === 'fini' ? `Fini · ${passe(heure() - x.t)}` : s === 'tard' ? 'Plus tard' : absent(); };
   const groupes = [...familles].map(([c, l]) => { // le sujet de la carte : celui que tu as choisi ; sinon la conversation principale, sauf si seule une autre te demande quelque chose
     l.sort((a, b) => RANG.indexOf(etatDe(a)) - RANG.indexOf(etatDe(b)) || (a.t || 0) - (b.t || 0)); const chef = l.find(x => x.id === c), etat = etatDe(l[0]), defaut = chef && (etat !== 'question' || etatDe(chef) === 'question') ? chef : l[0], x = l.find(x => x.id === vise) || defaut;
     const autres = l.filter(y => y !== x).sort((a, b) => (b.id === c) - (a.id === c)), montres = autres.filter((y, i) => i < 4 || etatDe(y) === 'question');
-    const ligne = !x.type ? agent(x) : etat === 'cours' && x.type === 'fini' && x.geste !== 'tard' && vise !== x.id ? attendSes(x) : x.type === 'fini' && x.geste !== 'tard' ? fait(x) : tache(x);
+    const ligne = !x.type ? enCarte(agent(x), x) : etat === 'cours' && x.type === 'fini' && x.geste !== 'tard' && vise !== x.id ? attendSes(x) : x.type === 'fini' && x.geste !== 'tard' ? fait(x) : tache(x);
     return { etat, defaut, haut: !SERIEUX && !!enTete && !!choisi && x.id === vise && l.some(y => y.id === ligneDe(enTete, agents)), ligne: { ...ligne, neuf: neufs.has(x.id), sous: montres.map(y => ({ id: y.id, neuf: neufs.has(y.id), nom: y.nom, etat: etatDe(y), statut: statut(y), chef: y.id === c })), reste: autres.length - montres.length, par: chef || !x.parent ? '' : x.parentNom } };
   });
   const haut = groupes.find(g => g.haut), prend = (s, f) => groupes.filter(g => g.etat === s && g !== haut).sort((a, b) => f(a.defaut, b.defaut)).map(g => g.ligne), parAge = (a, b) => (a.t || 0) - (b.t || 0), urgent = prend('question', parAge), nUrgent = urgent.length + (haut?.etat === 'question'), faits = prend('fini', (a, b) => parAge(b, a)), finiVus = toutFini ? faits.length : Math.min(faits.length, Math.max(3, faits.findIndex(x => x.id === vise) + 1)); // l'agent choisi est toujours visible
@@ -815,9 +817,9 @@ function panneau(agents, taches) {
     const sec = e('section', k), h2 = e('h2', '', titre), ul = e('ul', ''); h2.append(e('span', '', n || '')); sec.dataset.liste = titre; if (k === 'en-tete' || k === 'urgent' && !SERIEUX) sec.setAttribute('aria-label', titre); else sec.append(h2); // le nombre à traiter est déjà en titre
     ul.append(...l.map(x => {
       const li = e('li', x.k + (vise === x.id ? ' vise' : '') + (lache && (x.id === lache || x.sous.some(y => y.id === lache)) ? ' lache' : '')), b = e('button', 'corps'); li.style.setProperty('--projet', nuance(teinte(x.projet))); b.type = 'button'; b.dataset.id = x.id; b.setAttribute('aria-expanded', vise === x.id);
-      const im = e('img', 'tete'), taf = x.gestes.length > 0, act = e('span', 'act', taf ? x.act : ''), pr = e('span', 'proj', taf ? `${x.projet} · ${nomIA(x.equipe)}` : x.projet); if (!SERIEUX) im.src = portrait(x); im.alt = '';
+      const im = e('img', 'tete'), taf = x.carte || x.gestes.length > 0, act = e('span', 'act', taf ? x.act : ''), pr = e('span', 'proj', taf ? `${x.projet} · ${nomIA(x.equipe)}` : x.projet); if (!SERIEUX) im.src = portrait(x); im.alt = '';
       if (!taf) act.append(pr, aTester.has(x.id)?' · À tester · '+aTester.get(x.id):` ${x.act}`); b.append(...(SERIEUX ? cellules(x) : [im, ...(taf ? [pr] : []), nomme('nom', x.nom, x.neuf), e('span', 'quand', x.quand), act, ...(x.ctx?.niveau && (!x.relais || x.relais === 'attendre') ? [longueur(x.ctx, x.relais)] : [])])); li.append(b);
-      if (village && x.av?.total && !taf && x.k==='travail') {
+      if (village && x.av?.total && (x.carte || !taf) && /\btravail$/.test(x.k)) {
         const av=elt('progress','v-avance');
         av.max=x.av.total; av.value=x.av.fait||0; av.setAttribute('aria-label',x.nom);
         b.querySelector('.quand').textContent=av.value+'/'+av.max+' étapes';
@@ -827,7 +829,7 @@ function panneau(agents, taches) {
       if (!SERIEUX && /^(relais|envoye|pret)$/.test(x.relais)) li.append(relais(x));
       if (x.gestes.length) { const d = e('div', 'gestes'); d.append(...x.gestes.map(([g, t, v]) => { const y = e('button', '', t); y.type = 'button'; y.dataset.id = x.id; y.dataset.geste = g; if (v) y.dataset.valeur = v; if (g === 'tardVu') y.setAttribute('aria-expanded', tardVu === x.id); return y; })); li.append(d); }
       if (tardVu === x.id && x.gestes.some(([g]) => g === 'tardVu')) { const d = e('div', 'gestes quand-tard'); d.append(...echeances(heure()).map(([t, a]) => { const y = e('button', '', t); y.type = 'button'; y.dataset.id = x.id; y.dataset.geste = 'tard'; y.dataset.valeur = a; if (a) y.title = 'Revient ' + retourA(a); return y; })); li.append(d); }
-      const bouton = x.ouvre ? ['ouvrir', motOuvrir(x.equipe), x.equipe === 'antigravity' ? 'Ouvrir Antigravity' : `Ouvrir ${x.nom}`] : x.arretable && ['arreter', 'Arrêter', `Arrêter ${x.nom}`]; // en cours ou en pause : visible au survol, ou sur l'agent choisi. Démarré d'ici, son app ne peut pas encore l'ouvrir
+      const bouton = x.ouvre ? ['ouvrir', motOuvrir(x.equipe), x.equipe === 'antigravity' ? 'Ouvrir Antigravity' : `Ouvrir ${x.nom}`] : x.arretable && ['arreter', 'Arrêter', `Arrêter ${x.nom}`]; // en cours ou en pause : visible au survol ; choisi, il l'a dans sa carte. Démarré d'ici, son app ne peut pas encore l'ouvrir
       if (bouton) { const [g, t, l] = bouton, d = e('div', 'ouvres'), y = e('button', 'ouvre', t); y.type = 'button'; y.dataset.id = x.id; y.dataset.geste = g; y.setAttribute('aria-label', l); d.append(y); li.append(d); }
       if (x.sous.length || x.par) {
         const d = e('div', 'sous'); if (x.par) d.append(e('p', '', `Lancée par « ${x.par} »`));
