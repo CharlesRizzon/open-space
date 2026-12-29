@@ -116,20 +116,6 @@ pub fn repondre(mut q: Request) {
             let r = crate::livraison::traiter(&d).unwrap_or_else(|e| json!({"erreur":e}));
             rendre_json(q, &r)
         }
-        // Ramener la branche ouverte d'un projet à ce que son dépôt distant a déjà. Le moteur n'attend pas : Git peut prendre son temps.
-        "/api/avancer" if post => {
-            if !chez_nous || !lire_entete(&q, "Content-Type").starts_with("application/json") { return rendre(q, 403, "", ""); }
-            let Some(b) = corps(&mut q, 10_000) else { return rendre(q, 413, "", "") };
-            let projet = serde_json::from_slice::<Value>(&b).unwrap_or_default()["projet"].texte();
-            let dossier = moteur().dossier_de(&projet);
-            let r = match dossier {
-                None => Err("Ce projet est introuvable.".into()),
-                Some(_) if machine::travail::machine(None).iter().any(|t| t["projet"] == projet.as_str()) => Err(format!("Unreal travaille sur {projet}. Attends qu'il ait fini.")),
-                Some(d) => git::avancer(&d),
-            };
-            mesurer();
-            rendre_json(q, &match r { Ok(()) => json!({ "ok": true }), Err(e) => json!({ "ok": false, "erreur": e }) });
-        }
         "/api/tache" if post => {
             if !chez_nous || !lire_entete(&q, "Content-Type").starts_with("application/json") { return rendre(q, 403, "", ""); }
             let Some(b) = corps(&mut q, 100_000) else { return rendre(q, 413, "", "") };

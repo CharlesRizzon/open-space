@@ -39,13 +39,8 @@ async function chercherBase() {
   oublierBase(); const n = baseN, projet = projetChoisi(); if (!projet || DEMO) return;
   let r = null; try { r = await (await fetch('/api/base?projet=' + encodeURIComponent(projet), { signal: AbortSignal.timeout(15000) })).json(); } catch {}
   if (n !== baseN || !r) return;
-  const { courant, copies, manque, reference, avancer } = r; bases = copies;
+  const { courant, copies, manque, reference } = r; bases = copies;
   encartBase.append(elt('span', '', `Ce projet est sur « ${courant.branche} », en retard de ${manque} commit${manque > 1 ? 's' : ''} sur ${reference}. L'agent partira de là${copies.length ? ', sauf si tu choisis une copie à jour' : ''}.`));
-  if (avancer) {
-    const b = elt('button', '', 'Mettre le projet à jour'); b.title = "Rien de ce que tu as modifié n'est écrasé";
-    b.addEventListener('click', async () => { b.disabled = true; b.textContent = 'Mise à jour…'; erreurLanceur.textContent = ''; const erreur = await avancerProjet(projet); if (n !== baseN) return; if (!erreur) return chercherBase(); b.disabled = false; b.textContent = 'Mettre le projet à jour'; erreurLanceur.textContent = erreur; });
-    encartBase.append(b);
-  }
   if (copies.length) {
     const select = elt('select'); select.setAttribute('aria-label', 'Dossier de départ'); select.add(new Option(`Rester sur ${courant.branche}`, ''));
     copies.forEach(({ dossier, branche }, i) => { const o = new Option(`${dossier.slice(courant.dossier.length + 1)} · ${branche}`, i); o.title = dossier; select.add(o); });
@@ -111,12 +106,12 @@ function expliquer() {
 async function copierPourGemini(texte) { try { await navigator.clipboard.writeText(texte); return true; } catch { return false; } }
 async function ouvrirLanceur(note = null) {
   if (lanceur.open && !note) return;
-  noteOuverte = note; erreurLanceur.textContent = ''; parId('l-titre').textContent = note ? 'Modifier la tâche' : enJeu() ? 'Nouvelle quête' : 'Nouvelle tâche'; parId('l-garder').textContent = note ? 'Enregistrer' : 'Garder pour plus tard';
+  noteOuverte = note; erreurLanceur.textContent = ''; parId('l-titre').textContent = note?.id ? 'Modifier la tâche' : enJeu() ? 'Nouvelle quête' : 'Nouvelle tâche'; parId('l-garder').textContent = note?.id ? 'Enregistrer' : 'Garder pour plus tard';
   if (!lanceur.open) lanceur.showModal();
   if (!await chargerProjets(note ? note.projet : null)) return;
   choixProjet.querySelector('input:checked')?.focus(); // les flèches changent de projet, Entrée ouvre
 }
-const lireProjets = async () => DEMO ? { dernier: 'Projet A', ia: iaDemo, projets: [...new Set(derniers.map(a => a.projet))].filter(p => p !== 'Hors projet').map((nom, i) => ({ nom, equipe: '', claude: true, codex: true, antigravity: !(i % 2) })) } : (await fetch('/api/projets', { signal: AbortSignal.timeout(8000) })).json();
+const lireProjets = async () => DEMO ? { dernier: 'Projet A', ia: iaDemo, projets: [...new Set([...derniers.map(a => a.projet), 'Open Space'])].filter(p => p !== 'Hors projet').map((nom, i) => ({ nom, equipe: '', claude: true, codex: true, antigravity: !(i % 2) })) } : (await fetch('/api/projets', { signal: AbortSignal.timeout(8000) })).json();
 function projetInitial(voulu, vise, d, noms) {
   if (voulu !== null) return noms.includes(voulu) ? voulu : '';
   if (vise === 'Hors projet' || vise === '' || (d.dernier === '' && d.iaSansProjet)) return '';

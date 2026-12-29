@@ -1,8 +1,10 @@
-//! Une seule opération GitHub à la fois. La page confirme une sélection de la dernière
-//! lecture, jamais un dépôt, un dossier ou une commande de son choix.
-use crate::{maj, moteur::moteur, preparation, versions};
+//! Le suivi des versions d'Open Space : une seule lecture de GitHub à la fois, et la date prévue, gardée sur ce PC.
+//! Aucune écriture dans Git ni sur GitHub. La page prépare une demande, un agent fait le reste.
+use crate::{maj, moteur::moteur, versions};
+use archives::git::commande_git;
 use serde_json::{Value, json};
 use socle::js::{self, Lire};
+use std::path::Path;
 use std::sync::{Mutex, atomic::{AtomicBool, Ordering}};
 
 static EN_COURS: AtomicBool = AtomicBool::new(false);
@@ -12,31 +14,17 @@ impl Drop for Operation {
     fn drop(&mut self) { EN_COURS.store(false, Ordering::Release); }
 }
 
-fn selection(v: &Value, d: &Value) -> Result<Vec<(u64,String)>, String> {
-    let l = d["pr"].l();
-    if !(1..=20).contains(&l.len()) { return Err("Choisis entre 1 et 20 PR.".into()); }
-    let mut choix = vec![];
-    for x in l {
-        let n = x["numero"].as_u64().filter(|n| *n > 0).ok_or("Numéro de PR inconnu.")?;
-        let sha = x["sha"].s();
-        if choix.iter().any(|(i,_)| *i == n) || !v["changements"].l().iter().any(|p|
-            p["type"] == "pr" && p["numero"] == n && p["sha"] == sha && p["etat"] == "prete") {
-            return Err(format!("La PR #{n} n’est plus dans la sélection disponible. Actualise les versions."));
-        }
-        choix.push((n, sha.to_owned()));
-    }
-    Ok(choix)
+fn origine(url: &str) -> bool {
+    let s = url.trim().trim_end_matches('/').to_ascii_lowercase();
+    let nom = s.strip_suffix(".git").unwrap_or(&s);
+    matches!(nom, "https://github.com/charlesrizzon/open-space" | "git@github.com:charlesrizzon/open-space" | "ssh://git@github.com/charlesrizzon/open-space")
 }
 
-fn fusionner(l: Vec<(u64,String)>, f: impl Fn(u64,&str) -> Result<String,String>) -> Value {
-    let mut faites = vec![];
-    for (n, sha) in l {
-        match f(n, &sha) {
-            Ok(_) => faites.push(n),
-            Err(e) => return json!({"fusionnees":faites,"erreur":format!("Arrêt sur la PR #{n}. {e} Actualise avant de réessayer.")}),
-        }
-    }
-    json!({"fusionnees":faites})
+fn depot(dossier: &str) -> bool {
+    let d = Path::new(dossier);
+    d.is_absolute() && d.join(".git").exists()
+        && !["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE"].iter().any(|k| std::env::var_os(k).is_some())
+        && commande_git(dossier, &["remote", "get-url", "--all", "origin"], 30).is_some_and(|s| origine(&s))
 }
 
 pub fn traiter(d: &Value) -> Result<Value,String> {
@@ -44,7 +32,7 @@ pub fn traiter(d: &Value) -> Result<Value,String> {
     let _operation = Operation;
     let geste = d["geste"].s();
     let dossier = moteur().dossier_de("Open Space");
-    let Some(dossier) = dossier.filter(|p| preparation::depot(p)) else { return Ok(json!({"absent":true})); };
+    if !dossier.is_some_and(|p| depot(&p)) { return Ok(json!({"absent":true})); }
     let dernier = || DERNIER.lock().unwrap_or_else(|e| e.into_inner());
     if geste == "lire" {
         *dernier() = None;
@@ -69,21 +57,7 @@ pub fn traiter(d: &Value) -> Result<Value,String> {
         s.ecrire();
         return Ok(json!({"echeance":date}));
     }
-    if d["confirme"] != true || v["ecriture"] != true { return Err("Confirmation ou droit d’écriture manquant.".into()); }
-    *dernier() = None; // même après un délai dépassé, ne jamais répéter une fusion sur le même affichage
-    match geste {
-        "fusionner" => Ok(fusionner(selection(&v,d)?, versions::fusionner)),
-        "preparer" => {
-            if !v["changements"].l().iter().any(|p| matches!(p["type"].s(),"fusion"|"commit")) { return Err("Rien à publier depuis la dernière version.".into()); }
-            let frais = versions::relever()?;
-            if frais["main"] != v["main"] || frais["publiee"] != v["publiee"] || frais["ecriture"] != true {
-                return Err("Le contenu de la version a changé. Actualise puis relis les notes.".into());
-            }
-            let chemin = preparation::preparer(&dossier,v["main"].s(),v["publiee"].s(),d["version"].s(),d["notes"].s())?;
-            Ok(json!({"chemin":chemin}))
-        }
-        _ => Err("Action inconnue.".into())
-    }
+    Err("Action inconnue.".into())
 }
 
 #[cfg(test)]
@@ -105,21 +79,11 @@ mod tests {
         println!("Copie {}, dernière publication {}, {} changements", v["installee"],v["publiee"],v["changements"].l().len());
     }
     #[test]
-    fn livraison_refuse_un_ancien_commit_et_une_pr_bloquee() {
-        let v = json!({"changements":[{"type":"pr","etat":"prete","numero":42,"sha":"a"},{"type":"pr","etat":"conflit","numero":43,"sha":"b"}]});
-        for (n,s) in [(42,"nouveau"),(43,"b"),(44,"a")] {
-            assert!(selection(&v,&json!({"pr":[{"numero":n,"sha":s}]})).is_err());
-        }
-        let p = json!({"numero":42,"sha":"a"});
-        assert_eq!(selection(&v,&json!({"pr":[p]})).unwrap(),vec![(42,"a".to_owned())]);
-        assert!(selection(&v,&json!({"pr":[p,p]})).is_err());
-    }
-    #[test]
-    fn livraison_arret_sur_le_premier_echec() {
-        let r = fusionner(vec![(1,"a".into()),(2,"b".into()),(3,"c".into())], |n,_| match n {
-            1 => Ok("fusion".into()), 2 => Err("Conflit".into()), _ => panic!("troisième PR envoyée")
-        });
-        assert_eq!(r["fusionnees"],json!([1]));
-        assert!(r["erreur"].s().contains("#2"));
+    fn livraison_reconnait_seulement_le_depot_d_open_space() {
+        assert!(origine("git@github.com:CharlesRizzon/open-space.git\n"));
+        assert!(origine("https://github.com/CharlesRizzon/open-space"));
+        assert!(!origine("https://github.com/CharlesRizzon/open-space-archive.git"));
+        assert!(!origine("https://github.com.evil.test/CharlesRizzon/open-space.git"));
+        assert!(!origine("https://github.com/CharlesRizzon/open-space.git\nhttps://exemple.test"));
     }
 }

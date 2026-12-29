@@ -41,10 +41,11 @@ Le bouton apparaît quand l’app connaît le projet « Open Space » et que son
 Le détail donne la version installée, la version publiée et ses notes. La flèche ↓ signale une version à installer. La mise à jour automatique de l’app reste indépendante.
 
 - **Publication prévue** enregistre une date facultative sur ce PC. Seule une date dépassée donne un retard. La publication suivante rend cette date caduque.
-- **Fusionner** propose les PR prêtes, individuellement ou par groupe de 20 au plus. Relis les numéros et les branches avant de confirmer. L’app vérifie à nouveau les droits, la révision, les contrôles et les conflits avant chaque fusion sur GitHub. Une PR de texte seul peut être prête sans essai GitHub. Un refus arrête le groupe et laisse les fusions déjà faites en place. Le dossier principal ne change pas de branche.
-- **Préparer la version** reprend les titres déjà dans main. Choisis une nouveauté ou des corrections seules, relis les notes et valide la création. L’app vérifie à nouveau main et la dernière publication, récupère main si nécessaire et crée la branche locale `version-X.Y.Z` dans `.claude/worktrees/version-X.Y.Z` avec son fichier `NOUVEAUTES.md`. Une préparation existante est conservée. Aucun commit ni envoi automatique. Pour publier, continue à l’étape 2 ci-dessous.
+- **Préparer la version** ouvre « Nouvelle tâche » sur Open Space. Choisis l’IA : la conversation s’ouvre avec la demande déjà écrite, il ne reste qu’à l’envoyer. L’agent vérifie que le travail terminé est commité, poussé et fusionné, complète ce qui manque, écrit les notes et lance les vérifications. Il te montre le numéro et les notes, puis attend ton accord avant de publier. La demande cite les nombres et les numéros de PR vus dans l’app, jamais leurs titres (`demandeVersion`, dans `versions.js`).
 
-Pour essayer sans GitHub, lance `"Open Space.exe" --demo-versions`. Le profil et les agents sont isolés, les fusions et la création de fichiers sont simulées.
+L’app ne pousse, ne récupère et ne fusionne rien elle-même, ici comme dans tes autres projets.
+
+Pour essayer sans GitHub, lance `"Open Space.exe" --demo-versions`. Le profil, les agents et le suivi sont simulés.
 
 ### Publier une version
 
@@ -66,7 +67,7 @@ Un simple rappel comme « La phase 2 reste en attente de ton feu vert » laisse 
 
 Quand Open Space détecte une vérification bloquée chez Claude ou Codex, la tâche rejoint **À traiter**. Le bilan explique le blocage et garde l’historique des refus. Un autre essai avec un résultat sur la même cible peut lever le blocage. Cette détection dépend du journal disponible et des formulations reconnues dans la réponse finale.
 
-Pour une nouvelle tâche de Claude ou de Codex, le moteur compare le dépôt du projet à la branche principale connue localement, sans rien télécharger. Si la branche du projet est en retard, « Nouvelle tâche » le dit, sans bloquer, et propose de la mettre à jour. Sinon, l'agent part de là, sauf si tu choisis une des copies Git imbriquées à la révision principale. Une copie qui a changé entre-temps est refusée, jamais remplacée par une autre. Leurs éventuelles modifications locales sont conservées. Pour une copie externe, ajoute son dossier comme projet. Une réponse dans un fil existant reste dans son dossier d’origine.
+Pour une nouvelle tâche de Claude ou de Codex, le moteur compare le dépôt du projet à la branche principale connue localement, sans rien télécharger. Si la branche du projet est en retard, « Nouvelle tâche » le dit, sans bloquer. L'agent part de là, sauf si tu choisis une des copies Git imbriquées à la révision principale. Une copie qui a changé entre-temps est refusée, jamais remplacée par une autre. Leurs éventuelles modifications locales sont conservées. Pour une copie externe, ajoute son dossier comme projet. Une réponse dans un fil existant reste dans son dossier d’origine.
 
 « À traiter », la pastille et « Rien ne t'attend » tiennent compte des questions, des cartes à boutons, des accords, des pannes et des vérifications bloquées. Les autres tâches restent dans « Terminé » ou « En attente » jusqu'à ce que tu les traites ou que l'agent reprenne. Un message qui finit par une question compte, même sans boutons, chez tous les agents (`question_finale`, dans `moteur/socle/src/annonces.rs`). Une phrase de ses deux derniers paragraphes qui te demande quelque chose compte aussi, même sans point d'interrogation (`demande`, au même endroit) : « J'attends ton retour avant d'aller plus loin », « Dis-moi quand c'est fait ». Une question posée plus haut, ou citée entre guillemets, ne compte pas. Un accord déjà donné, une aide facultative (« s'il manque, dis-le-moi ») et une demande qu'une autre conversation te fait elle-même non plus.
 
@@ -166,13 +167,13 @@ Dans **Projets** et **Réglages → Projets**, chaque dépôt a deux indications
 
 Dans l’app Windows, tant que l’une de ces vues est visible, le moteur vérifie les publications environ toutes les minutes, un dépôt à la fois. Il utilise GitHub CLI pour les adresses GitHub.com reconnues sur `origin` et compare la publication à la branche par défaut du dépôt. Les fusions GitHub classiques comptent une fois. Les autres commits, y compris les fusions par écrasement ou rebasage, sont indiqués séparément. Si la comparaison échoue, le nombre est omis. En cas de panne, la dernière publication connue porte la mention « à vérifier ». Sur les autres hébergeurs, l’app indique le tag de version local le plus proche quand elle en trouve un, sans en déduire une publication. Le suivi des autres projets est en lecture seule.
 
-En haut à gauche, par projet : les commits à envoyer, ceux à récupérer et les fichiers à commiter. Un projet où tout est en ordre n'y est pas, un projet sans dépôt distant non plus. Au survol, le détail par dépôt et par branche.
+Dans **Projets**, chaque dépôt dit aussi ce qui reste à faire. Tout est en lecture seule : pour envoyer, récupérer ou fusionner, demande-le à un agent.
 
 - **À envoyer** : ce qu'aucun dépôt distant n'a, sur la branche ouverte et dans les copies de travail des agents.
-- **À récupérer** : une PR fusionnée sur GitHub n'arrive pas toute seule dans ton dossier. « Mettre à jour » avance la branche ouverte, ici ou dans « Nouvelle tâche ». Jamais de fusion ni d'écrasement : si un fichier modifié ici change aussi là-bas, ou si la branche a ses propres commits, rien ne bouge et la raison s'affiche. Pendant qu'Unreal travaille sur le projet, il faut attendre.
+- **À récupérer** : une PR fusionnée sur GitHub n'arrive pas toute seule dans ton dossier.
 - **À commiter** : les fichiers modifiés ou nouveaux du dossier principal. Ceux des copies de travail n'y sont pas : un agent est souvent dessus.
 
-Fenêtre affichée, Open Space demande à chaque dépôt distant ce qu'il a de nouveau toutes les cinq minutes (`git fetch`, avec tes accès Git, sans jamais demander de mot de passe). S'il ne répond pas, le survol le dit, et il réessaie un quart d'heure plus tard. Un commit ou un envoi fait ici est vu en quelques secondes, un fichier modifié en une minute environ (`moteur/archives/src/git.rs`).
+Fenêtre affichée, Open Space demande à chaque dépôt distant ce qu'il a de nouveau toutes les cinq minutes (`git fetch`, avec tes accès Git, sans jamais demander de mot de passe). S'il ne répond pas, l'état passe à « À vérifier », et il réessaie un quart d'heure plus tard. Un commit ou un envoi fait ici est vu en quelques secondes, un fichier modifié en une minute environ (`moteur/archives/src/git.rs`).
 
 ## Journal de la semaine
 
@@ -261,7 +262,7 @@ La liste des tâches ne montre pas les étapes. La fenêtre de l'agent les donne
 
 **Tous les projets** réunit le suivi des dépôts et les conversations de tous les projets, du dernier échange au plus ancien. Sélectionne un projet en haut ou clique sur sa ligne dans le suivi. Quand les projets sont nombreux, tu peux les filtrer par nom. Sans Git, la fiche ne montre que les conversations.
 
-- **Versions** distingue la branche du dossier et la dernière publication. Pour un dépôt GitHub reconnu, le tableau montre les branches sans PR, les PR ouvertes et les changements fusionnés ou envoyés directement depuis la dernière publication. Le compteur « PR à publier » ne compte que les fusions reconnues. Les données se mettent à jour automatiquement. Si la liste est partielle, le tableau le signale. Les commandes de fusion, de préparation et le suivi de l’installation sont réservés au dépôt d’Open Space. Clique sur la dernière version pour lire ses notes.
+- **Versions** distingue la branche du dossier et la dernière publication. Pour un dépôt GitHub reconnu, le tableau montre les branches sans PR, les PR ouvertes et les changements fusionnés ou envoyés directement depuis la dernière publication. Le compteur « PR à publier » ne compte que les fusions reconnues. Les données se mettent à jour automatiquement. Si la liste est partielle, le tableau le signale. « Préparer la version » et le suivi de l’installation sont réservés au dépôt d’Open Space. Clique sur la dernière version pour lire ses notes.
 
 - **Conversations** reprend l’index local de Claude, Codex et Antigravity, au-delà des sept jours du bilan. La liste donne le titre, le logiciel et la date du dernier échange, par pages de huit, du plus récent au plus ancien. Les flèches changent de page. Clique sur une conversation pour l’ouvrir dans son logiciel quand un lien existe. Antigravity ouvre son application. Une conversation sans lien reste lisible dans la liste. Pendant l’indexation, les résultats se complètent automatiquement.
 - **Détail** ouvre l’activité Git du dépôt sélectionné. Dans **Commits**, les 15 dernières révisions indiquent le titre, l’auteur, la date du commit, son identifiant court et sa présence sur la branche distante suivie. Un commit peut exister ailleurs sur une autre branche. **À récupérer** montre jusqu’à 10 commits distants absents du dossier. Les dates sont celles des commits. Git ne fournit pas ici la date de leur envoi.
@@ -516,7 +517,7 @@ Les fichiers en `.rs` sont ceux du moteur, dans `moteur/`. Les autres sont ceux 
 - `moteur/fiche/src/relance.rs` : relancer un essai.
 - `moteur/fiche/src/lire.rs`, `lire.js` : le dernier message entier d'un agent.
 - `moteur/archives/src/git.rs`, `moteur/src/publications.rs`, `veille.js` : l'état de Git et les publications par projet.
-- `moteur/src/versions.rs`, `livraison.rs`, `preparation.rs`, `versions.js` et `versions.css` suivent les PR et préparent les notes de la prochaine version.
+- `moteur/src/versions.rs`, `livraison.rs`, `versions.js` et `versions.css` suivent les PR et préparent la demande de la prochaine version.
 - `onglets.js` : les blocs du haut.
 - `avancement.js`, `historique.js`, `avancement.css` : « Projets », son historique et l'allure des étapes. Le moteur garde encore sept jours de tâches finies (`retenir_faites`, dans `moteur/src/suivi.rs`), mais la page ne les affiche plus.
 - `moteur/archives/src/semaine.rs`, `semaine.js` : le journal de la semaine.
