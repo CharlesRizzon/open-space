@@ -22,12 +22,12 @@ test.after(async () => { await p?.fermer(); moteur?.kill(); await dormir(500); f
 
 const ouverte = id => `document.getElementById('${id}').open`, fermee = id => `!document.getElementById('${id}').open`;
 // Une erreur pendant un relevé n'arrive pas jusqu'à la console : la page dit seulement qu'elle a perdu la connexion.
-const habille = t => /^(light|dark|jeu-clair)$/.test(t) ? `document.documentElement.dataset.ton === '${t}'` : `document.documentElement.dataset.theme === '${t}'`;
+const habille = t => /^(light|dark|brume|jeu-clair)$/.test(t) ? `document.documentElement.dataset.ton === '${t}'` : `document.documentElement.dataset.theme === '${t}'`;
 const bien = async ou => { p.sain(ou); assert.equal(await p.evaluer(`document.getElementById('info').hidden ? '' : document.getElementById('info').textContent`), '', ou); };
 async function visiter(theme) {
   await p.aller(`http://localhost:${port}/?demo&theme=${theme}`);
   await p.voir(`${habille(theme)} && !!document.querySelector('#listes li')`, `${theme} : la liste des agents`);
-  if (!/^(light|dark)$/.test(theme)) await p.voir(`(() => { const c = document.getElementById('jeu'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, vues = new Set(); for (let i = 0; i < d.length; i += 4 * 997) vues.add(d[i] << 16 | d[i + 1] << 8 | d[i + 2]); return vues.size > 20; })()`, `${theme} : la pièce est dessinée`);
+  if (!/^(light|dark|brume)$/.test(theme)) await p.voir(`(() => { const c = document.getElementById('jeu'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, vues = new Set(); for (let i = 0; i < d.length; i += 4 * 997) vues.add(d[i] << 16 | d[i + 1] << 8 | d[i + 2]); return vues.size > 20; })()`, `${theme} : la pièce est dessinée`);
   await bien(theme);
 }
 
@@ -402,6 +402,42 @@ test('en Sérieux, un seul panneau à droite suit la ligne choisie, et répond s
   await p.evaluer("habiller('geek')"); await p.voir("!SERIEUX", 'en Fun'); await dormir(300); assert.deepEqual(await place(), [true, id, id, 'i-gestes', 404, true, false], 'en Fun, à la place de la liste');
   await p.evaluer("habiller('dark')"); await p.voir("SERIEUX", 'en Sérieux'); await dormir(300); assert.deepEqual(await place(), [true, id, id, 'i-reponse', 420, false, true], 'en Sérieux, à côté du tableau');
   await bien('le panneau de Sérieux');
+});
+
+test('Brume : trois blocs, et une demande à la fois', { timeout: 60_000 }, async t => {
+  t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride')); const taille = (width, height) => p.envoyer('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }); await taille(1500, 860);
+  await p.aller('about:blank'); await visiter('brume'); await p.voir("!!document.querySelector('#listes > .br-appel')", 'les trois blocs');
+  const demandes = () => p.evaluer("[...document.querySelectorAll('.br-appel .corps')].map(b => b.dataset.id)"), nombres = () => p.evaluer("[...document.querySelectorAll('.br-tete strong')].map(x => +x.textContent)"), plein = id => p.voir(`lecture.open && lecture.classList.contains('br-plein') && filDe === '${id}' && lecture.offsetWidth === innerWidth && document.activeElement === lectureCorps`, 'en plein écran : ' + id);
+  // chaque bloc a son nombre, et toutes les autres listes viennent au centre
+  const [a, b, c, ...reste] = await demandes(); assert.ok(c && !reste.length, 'trois demandes'); assert.deepEqual(await nombres(), await p.evaluer("[aTraiter.size, listesVues[1][1].length, listesVues.find(l => l[0] === 'Terminé')[4]]"));
+  assert.deepEqual(await p.evaluer("[...document.querySelectorAll('.br-projet')].map(g => [...new Set([...g.querySelectorAll('.proj')].map(x => x.textContent))].join()).every((n, i, l) => n && !n.includes(',') && l.indexOf(n) === i)"), true, 'un groupe par projet');
+  for (const v of ['À lancer', 'En attente', 'Plus tard', 'En pause', 'En cours']) { await p.cliquer(`#x-vues [data-vue="${v}"]`); assert.deepEqual(await p.evaluer("[...document.querySelectorAll('.br-cours section:not(.x-cache)')].map(s => s.id === 'notes' ? 'À lancer' : s.dataset.liste).concat(document.querySelector('#x-vues [aria-pressed=true]').dataset.vue)"), (await p.evaluer(`[...document.querySelectorAll('.br-cours section')].some(s => (s.id === 'notes' ? 'À lancer' : s.dataset.liste) === '${v}')`)) ? [v, v] : [v], v); assert.deepEqual((await demandes()).length, 3, v + ' : les demandes restent là'); }
+  // une demande prend l'écran ; Échap ramène aux trois blocs
+  await p.cliquer(`.br-appel .corps[data-id="${b}"]`); await plein(b); assert.equal(await p.evaluer("parId('i-rang').textContent"), '2 sur 3 à traiter'); assert.deepEqual(await p.evaluer("[...document.querySelectorAll('#br-suite .br-autre')].map(x => x.dataset.id)"), [a, c]);
+  await p.touche('ArrowRight', 'ArrowRight'); await plein(c); await p.touche('ArrowLeft', 'ArrowLeft'); await plein(b); await p.cliquer(`#br-suite .br-autre[data-id="${a}"]`); await plein(a); await p.touche('Escape', 'Escape'); await p.voir(fermee('lire') + ' && choisi === null', 'Échap');
+  // Entrée montre la première ; « Plus tard » et « Fait » mènent à la suivante, puis aux blocs quand il n'y en a plus
+  await p.evaluer("document.activeElement.blur(); window.gestes = []; { const vrai = geste; geste = (id, g, v) => { gestes.push([id, g]); return g === 'ouvrir' ? undefined : vrai(id, g, v); }; }");
+  await p.touche('Enter', 'Enter'); await plein(a); await p.touche('Enter', 'Enter'); assert.deepEqual(await p.evaluer('gestes'), [[a, 'ouvrir']]);
+  await p.touche('p', 'KeyP'); await p.voir("document.activeElement.dataset.geste === 'tard'", 'les échéances'); await p.touche('Escape', 'Escape'); assert.equal(await p.evaluer("lecture.open && !lectureTard"), true, 'Échap ferme d’abord les échéances');
+  await p.evaluer('lectureCorps.focus()'); await p.touche('p', 'KeyP'); await p.evaluer('document.activeElement.click()'); await plein(b); await p.touche('t', 'KeyT'); await plein(c);
+  // un texte commencé garde ses touches, et la demande
+  await p.evaluer("montrerCritere(filDe, '', true)"); await p.touche('t', 'KeyT'); await p.touche('ArrowLeft', 'ArrowLeft'); assert.deepEqual(await p.evaluer("[filDe, gestes.length]"), [c, 3]); await p.evaluer("montrerCritere(filDe, ''); lectureCorps.focus()");
+  await p.touche('t', 'KeyT'); await p.voir(fermee('lire') + " && document.querySelector('.br-appel').classList.contains('vide')", 'plus rien à traiter'); assert.equal(await p.evaluer("document.querySelector('.br-appel .br-vide').checkVisibility()"), true); assert.deepEqual(await p.evaluer('gestes'), [[a, 'ouvrir'], [a, 'tard'], [b, 'vu'], [c, 'vu']]);
+  await bien('Brume, une à la fois');
+  // un agent en cours s'ouvre à droite, sans cacher les demandes ; choisi ailleurs, sa liste revient au centre
+  await p.evaluer("document.querySelector('.br-cours li.pause, .br-projet .corps').click()"); await p.voir("lecture.open && !lecture.classList.contains('br-plein') && lecture.offsetWidth < 500 && parId('i-fermer').checkVisibility()", 'le volet'); await p.cliquer('#i-fermer');
+  await p.cliquer('#x-vues [data-vue="À lancer"]'); await p.evaluer("montrer(listesVues[1][1].at(-1).id)"); await p.voir("(() => { const r = document.querySelector('.br-cours li.vise')?.getBoundingClientRect(), z = document.querySelector('.br-cours .br-corps').getBoundingClientRect(); return !!r && r.height > 0 && r.top >= z.top - 1 && r.bottom <= z.bottom + 1; })()", 'sa ligne se voit'); await p.cliquer('#i-fermer');
+  // une tâche finie se valide depuis sa carte
+  const fini = await p.evaluer("document.querySelector('.br-valider').dataset.id"), n = (await nombres())[2]; await p.cliquer('.br-valider'); await p.voir(`lesTaches.find(q => q.id === '${fini}').valide && !document.querySelector('.br-valider[data-id="${fini}"]')`, 'validée'); assert.equal((await nombres())[2], n - 1); assert.equal(await p.evaluer('lecture.open'), false);
+  await bien('Brume, les blocs');
+  // la question passe devant le reste du message
+  await p.evaluer("filFin.replaceChildren(elt('div', 'f-dit', elt('p', '', 'J’ai fini.'), elt('p', '', 'Je garde la version A ?'), elt('p', '', 'Merci.'))); mettreEnAvant()"); assert.equal(await p.evaluer("filFin.querySelector('.br-question').textContent"), 'Je garde la version A ?');
+  // petite fenêtre : rien ne déborde, tout reste atteignable
+  for (const [l, h] of [[1100, 700], [744, 512]]) {
+    await taille(l, h); await p.aller('about:blank'); await visiter('brume'); assert.deepEqual(await p.evaluer("['x-vues', 'nouvelle', 'quotas', 'pc'].filter(id => { const r = [...parId(id).children].findLast(x => x.checkVisibility()).getBoundingClientRect(); return !r.width || r.right > innerWidth || r.bottom > innerHeight; })"), [], l + ' px'); await p.cliquer('.br-fini .corps'); await p.voir(ouverte('lire'), l + ' px : la fiche'); await p.cliquer('#i-fermer'); await p.cliquer('.br-appel .corps'); await p.voir("lecture.classList.contains('br-plein')", l + ' px : plein écran'); await p.cliquer('#i-retour'); await p.voir(fermee('lire'), 'le retour'); await bien(l + ' px');
+  }
+  // Light et Dark gardent leurs trois panneaux
+  await taille(1500, 860); await p.evaluer("geste('', 'theme', 'light')"); await p.voir(habille('light') + " && !document.querySelector('.br-bloc') && !!document.querySelector('#listes > .urgent')", 'retour à Light'); assert.equal(await p.evaluer("!!parId('br-suite').checkVisibility()"), false); await bien('Light après Brume');
 });
 
 test('la fiche se cache dans Projets et revient intacte au bureau', { timeout: 60_000 }, async t => {
