@@ -2,6 +2,15 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
+## 1.22.0 · 29 décembre 2026
+
+- **Un arbre grandit dans la clairière du mode Jeu.** Il pousse avec toutes les spores que tu as gagnées, même dépensées, et tes anciennes validations comptent. En grandissant, il ouvre quatre décors : Automne, Hiver, Cerisiers et Les Profondeurs. Clique sur l’arbre pour voir la prochaine étape et choisir ton décor.
+- **Des maîtres à vaincre.** Un champignon géant flotte au-dessus de la clairière. Chaque résultat que tu valides le blesse, et sa défaite rapporte un butin en spores. Tes anciennes validations l’ont peut-être déjà vaincu.
+- **L’équipement sert enfin à quelque chose.** Chaque pièce achetée à l’Atelier ajoute 1 à la force de l’équipe, même si tu ne la portes pas. Une équipe tout équipée frappe sept fois plus fort.
+- **Chaque classe a ses propres sorts.** Le mage tire un projectile, le guerrier lance des lames, le savant fait surgir le sort sous sa cible. Une meilleure arme les agrandit. Les agents se partagent les trois classes à parts égales, donc certains en changent.
+- **L’Atelier est plus clair.** Un héros y joue le sort choisi avec l’équipement de l’équipe. Deux nouveaux onglets, « Clairière » et « Maître », montrent l’arbre et le combat.
+- **Open Space demande environ deux fois moins de calcul en arrière-plan** quand beaucoup d’agents sont affichés, et lit beaucoup moins le disque. L’ouverture de Codex ou une conversation archivée peut apparaître jusqu’à 3 secondes plus tard.
+
 ## 1.21.0 · 29 décembre 2026
 
 - **Tout le suivi d’un agent est dans un seul panneau, à droite.** Clique sur un agent, dans la pièce ou dans la liste : sa fiche montre sa demande, ses étapes, son bilan, ses photos et ses boutons. En Fun et en Jeu, elle prend la place de la liste. « Toutes les tâches », Échap ou un clic dans le vide y ramènent. Des flèches passent d’un agent à l’autre, et un bouton élargit la fiche.

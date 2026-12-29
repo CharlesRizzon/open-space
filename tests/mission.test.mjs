@@ -68,8 +68,8 @@ test('Critère local, validation limitée au rendu et reprises distinctes par se
   await demarrer();
   const q = async () => (await lire('agents')).taches.find(x => x.id === id);
   const exploits = async () => (await lire('agents')).exploits;
-  const un = { valides: 1, aujourdhui: 1, coffres: 1, points: 1 };
-  const annule = { valides: 0, aujourdhui: 0, coffres: 1, points: 0 };
+  const un = { valides: 1, aujourdhui: 1, coffres: 1, points: 1, degats: 1 };
+  const annule = { valides: 0, aujourdhui: 0, coffres: 1, points: 0, degats: 0 };
   const primeFixee = (q, n) => assert.deepEqual([q.prime, q.primeFixee, q.estimationEnCours], [n, true, undefined]);
   assert.deepEqual(await exploits(), {});
   assert.equal((await q()).valide, undefined);
@@ -111,10 +111,10 @@ test('Critère local, validation limitée au rendu et reprises distinctes par se
   await arreter();
   const ancien = JSON.parse(fs.readFileSync(fichier));
   const entree = ancien.registreValidations[id + '|' + fin];
-  assert.deepEqual(Object.keys(entree).sort(), ['date', 'prime', 'projet', 'valide']);
+  assert.deepEqual(Object.keys(entree).sort(), ['date', 'force', 'prime', 'projet', 'valide']);
   assert.equal(entree.prime, 1);
   // Un registre d'avant les primes reste à un point malgré un bilan désormais plus riche.
-  delete entree.prime;
+  delete entree.prime; delete entree.force;
   ancien.gardees[id].etapesFaites = 3;
   fs.writeFileSync(fichier, JSON.stringify(ancien));
   await demarrer();
@@ -135,7 +135,7 @@ test('Critère local, validation limitée au rendu et reprises distinctes par se
   assert.equal((await lire('fil?id=' + id)).critere, undefined);
   primeFixee(await agir('validerResultat', { t: fin + 1000, oui: true, prime: 1 }), 2);
   await agir('validerResultat', { t: fin, oui: true }, 'claude:sans');
-  const deux = { valides: 2, aujourdhui: 2, coffres: 3, points: 3 };
+  const deux = { valides: 2, aujourdhui: 2, coffres: 3, points: 3, degats: 3 };
   assert.deepEqual(await exploits(), { Demo: deux, 'Hors projet': un });
   primeFixee(await agir('validerResultat', { t: fin + 1000, oui: false }), 2);
   assert.deepEqual(await exploits(), { Demo: { ...un, coffres: 3 }, 'Hors projet': un });
