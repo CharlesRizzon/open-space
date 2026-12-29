@@ -5,7 +5,7 @@ let g = null, OX = 0, OY = 0;
 const U = 122, KX = .87, KY = .5, AX = U * KX, AY = U * KY;
 const P = (x, y, z = 0) => [OX + (x - y) * AX, OY + (x + y) * AY - z * U];
 const ROSE = '#ff3f9f', CYAN = '#3fdcff', AMBRE = '#ffb45e', VIOLET = '#8d6bff', VERT = '#63f2a0', JAUNE = '#ffd75a', ORANGE = '#ff7d42', NUIT = '#0b0820';
-// Chaque pièce du mode Fun a son habit : ses réglages, et ses dessins quand ils remplacent ceux de Geek, qui sont ici. Les autres habits sont dans office.js, taverne.js, station.js, jardin.js, ile.js et usine.js.
+// Chaque pièce du mode Fun a son habit : ses réglages, et ses dessins quand ils remplacent ceux de Geek, qui sont ici. Les autres habits sont dans office.js, taverne.js, station.js, jardin.js, ile.js, usine.js, labo.js et planque.js.
 // tete, teteDos, auPoste, etabli, manie : des gens et leur métier à la place des robots et de leur PC, voir gens.js. page : 'claire' ou rien. claire : la pièce est claire, sans halo au sol. sobre : ni « Zzz » ni gestes de joueur. nuit, jour : la teinte que prend la pièce à cette heure, et sa force. ciel : le fond autour, au milieu puis au bord, voir `selon`.
 const HABITS = { geek: { ombre: ['#0a0720', 1], nuit: ['#cfdcff', 0], jour: ['#cfdcff', .1], ciel: [['#17123a', '#54305e', '#3f5296'], ['#06050f', '#1f1030', '#1b2452']], fumee: '#8d84bd', vapeur: 'rgba(255,255,255,.62)', absent: 'AFK', coiffes: ['antenne', 'chat', 'lapin', 'antennes', 'ours', 'casquette', 'bonnet', 'casque', 'crete'],
   horloge: { z: 3.03, genre: 'neon', r: 12, boitier: ['#5a469c', '#8d75d8', '#2c2258'], ecran: '#0c0a24', chiffre: '#3fdcff', date: '#ff9fd0' } } };
