@@ -2,6 +2,10 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
+## 1.16.1 · 29 décembre 2026
+
+- **Mode Jeu** — Le bouton « Atelier » et ton compteur de spores restent visibles à gauche de « Nouvelle quête », même quand le raccourci Ctrl + Alt + N s’affiche.
+
 ## 1.16.0 · 29 décembre 2026
 
 - **Projets** remplace « Où on en est ». Retrouve les conversations de tous tes projets ou sélectionne un seul projet pour consulter son historique. Le suivi des agents reste accessible dans **Tâches**.
