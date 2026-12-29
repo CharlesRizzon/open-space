@@ -2,7 +2,7 @@
 // Puis avec une nouvelle version en panne : l'ancienne doit revenir seule. Appelé par publier.mjs ; à la main : node app/passage.mjs <dossier de l'ancienne> <zip de la nouvelle>, ou <dossier de l'app> seul pour les pannes.
 // essayerSecours casse ensuite la vraie app de quatre façons : elle doit se débloquer seule, sans couper un agent au travail.
 // Les fenêtres d'essai s'ouvrent hors de l'écran (BUREAU_DISCRET), sauf celles d'une ancienne version qui ne sait pas le faire. Tout reste dans un dossier jetable : ni tes réglages ni ton app installée ne sont touchés.
-import assert from 'node:assert/strict'; import crypto from 'node:crypto'; import fs from 'node:fs'; import http from 'node:http'; import os from 'node:os'; import path from 'node:path'; import { execFileSync, spawn } from 'node:child_process'; import { setTimeout as dormir } from 'node:timers/promises';
+import assert from 'node:assert/strict'; import crypto from 'node:crypto'; import fs from 'node:fs'; import http from 'node:http'; import os from 'node:os'; import path from 'node:path'; import { execFile, execFileSync, spawn } from 'node:child_process'; import { setTimeout as dormir } from 'node:timers/promises'; import { promisify } from 'node:util';
 import { attendre, rejoindre } from '../tests/navigateur.mjs';
 const tar = path.join(process.env.SystemRoot, 'System32', 'tar.exe'), versionDe = app => fs.readFileSync(path.join(app, 'moteur', 'NOUVEAUTES.md'), 'utf8').match(/^## (\d+\.\d+\.\d+)/m)[1];
 const fichiers = d => fs.readdirSync(d, { recursive: true, withFileTypes: true }).filter(f => f.isFile()).map(f => path.relative(d, path.join(f.parentPath, f.name))).sort();
@@ -35,7 +35,7 @@ export async function essayerSecours(app, dire = console.log) {
   try {
     await Promise.all([
       (async () => { const a = preparer('figee', casse, 'jeu'); a.ouvrir(); await attendre(() => a.theme() === 'light', 'une page figée repart seule', 90_000); const p = await a.joindre('light'); await p.voir(`(${message}).includes('bloqué')`, 'elle dit pourquoi'); await attendre(() => !a.ouvertures(), 'elle va bien', 30_000); p.quitter(); dire('une page qui se fige repart seule, sur un thème sobre'); })(),
-      (async () => { const a = preparer('fermee', casse, 'jeu'); for (const n of [1, 2]) { a.ouvrir(); await attendre(() => a.ouvertures() === n, 'ouverture ' + n, 30_000); await dormir(5000); arreter(a.d); await attendre(() => !programmes(a.d).length, 'fermée'); } a.ouvrir(); await attendre(() => a.theme() === 'light', 'la troisième ouverture marche tout de suite', 15_000); (await a.joindre('light')).quitter(); dire('fermée deux fois pendant le blocage, elle se rouvre débloquée'); })(),
+      (async () => { const a = preparer('fermee', casse, 'jeu'); for (const n of [1, 2]) { const f = a.ouvrir(); await attendre(() => a.ouvertures() === n, 'ouverture ' + n, 30_000); await dormir(5000); couper(f.pid); await attendre(() => !programmes(a.d).length, 'fermée'); } assert.deepEqual([a.theme(), a.ouvertures()], ['jeu', 2], "l'essai a fermé l'app trop tard : elle s'était déjà débloquée"); a.ouvrir(); await attendre(() => a.theme() === 'light', 'la troisième ouverture marche tout de suite', 15_000); (await a.joindre('light')).quitter(); dire('fermée deux fois pendant le blocage, elle se rouvre débloquée'); })(),
       (async () => { const a = preparer('plantee', app, 'station'); a.ouvrir(); let p = await a.joindre('station'); p.envoyer('Page.crash').catch(() => {}); await dormir(4000); p.quitter(); p = await a.joindre('station'); assert.equal(await p.evaluer(message), ''); p.sain('après un plantage'); p.quitter(); dire('une page qui plante revient, avec le même thème'); })(),
       (async () => { const a = preparer('muette', app, 'station'); a.ouvrir(); const p = await a.joindre('station'); await discrete(a.d, p); await dormir(4000); const moteur = () => programmes(a.d).find(x => x.nom.endsWith('moteur.exe'))?.id, avant = moteur(); suspendre(avant); await attendre(() => { const m = moteur(); return m && m !== avant; }, 'un moteur bloqué est relancé', 90_000); p.quitter(); const q = await a.joindre('station'); await q.voir(`(${message}) === ''`, 'la page retrouve le moteur'); q.quitter(); dire('un moteur bloqué est relancé'); })(),
       (async () => {
@@ -70,7 +70,7 @@ const geler = (id, quoi) => execFileSync('powershell.exe', ['-NoProfile', '-Comm
 
 // Aucune fenêtre d'essai à l'écran, ni devant ton travail, et la page dessine quand même : sinon l'essai ne vaudrait rien.
 async function discrete(d, p) {
-  const l = JSON.parse(execFileSync('powershell.exe', ['-NoProfile', '-Command', FENETRES], { env: { ...process.env, ESSAI: programmes(d).map(x => x.id).join(' ') }, encoding: 'utf8' }));
+  const l = JSON.parse((await promisify(execFile)('powershell.exe', ['-NoProfile', '-Command', FENETRES], { env: { ...process.env, ESSAI: programmes(d).map(x => x.id).join(' ') } })).stdout); // sans bloquer les autres essais, qui comptent les secondes
   assert.ok(l.length, "la fenêtre d'essai est introuvable"); assert.deepEqual(l.filter(f => f.vue || f.devant), [], "une fenêtre d'essai gêne à l'écran");
   const images = await p.evaluer("new Promise(r => { let n = 0; const i = () => { n++; requestAnimationFrame(i); }; requestAnimationFrame(i); setTimeout(() => r(document.visibilityState === 'visible' ? n : 0), 2000); })"); assert.ok(images > 10, `hors de l'écran, la page ne dessine plus (${images} images en 2 s)`);
 }
@@ -81,6 +81,7 @@ $e = [System.Windows.Forms.SystemInformation]::VirtualScreen; $ids = $env:ESSAI 
 
 // Les programmes lancés depuis ce dossier, et eux seuls. « doucement » demande à la fenêtre de se fermer, comme la croix.
 const programmes = d => JSON.parse(execFileSync('powershell.exe', ['-NoProfile', '-Command', "ConvertTo-Json @(Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($env:ESSAI, 'OrdinalIgnoreCase') } | ForEach-Object { @{ id = $_.Id; nom = $_.Path } })"], { env: { ...process.env, ESSAI: d + path.sep }, encoding: 'utf8' }) || '[]');
+const couper = id => execFileSync('taskkill.exe', ['/PID', String(id), '/T', '/F'], { stdio: 'ignore' }); // tout de suite, sans chercher ses programmes : un PC chargé y met des secondes
 function arreter(d, doucement) { for (const p of programmes(d)) if (!doucement || p.nom.endsWith('Open Space.exe')) try { execFileSync('taskkill.exe', ['/PID', String(p.id), ...(doucement ? [] : ['/T', '/F'])], { stdio: 'ignore' }); } catch { /* déjà fermé */ } }
 
 async function passer(D, ancienne, neuve, zip, bonne) {
