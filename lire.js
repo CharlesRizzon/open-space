@@ -43,24 +43,37 @@ function miseEnForme(texte) {
 }
 
 // ---------- La fenêtre ----------
-// Elle flotte : on la déplace par son titre, on l'agrandit par son coin, et le bureau reste utilisable derrière. Elle garde sa place jusqu'à la fermeture de l'app.
+// Elle flotte : on la déplace par son titre, on l'agrandit par son coin, et le bureau reste utilisable derrière.
+// Sans place choisie, elle se colle à gauche de la liste. Déplacée, elle garde sa place, même après un redémarrage (« fenetre », dans suivi.rs).
 let placeLecture = null; // { x, y }, en pixels dans la page
+let placeGardee; // { cote, x, y } : x depuis le bord gauche ou droit, le plus proche, et y sous la barre du haut ; null : collée à la liste ; undefined : pas encore lue
 const borner = (v, min, max) => Math.max(min, Math.min(max, v)), hautPage = () => document.body.getBoundingClientRect().top; // sous la barre du haut
 function placerLecture(x, y) { // son titre reste toujours attrapable
   placeLecture = { x: borner(x, 96 - lecture.offsetWidth, innerWidth - 96), y: borner(y, hautPage(), innerHeight - 48) };
   lecture.style.left = placeLecture.x + 'px'; lecture.style.top = placeLecture.y + 'px';
 }
+function placeParDefaut() { // offsetLeft : la place de la liste une fois son animation finie
+  const voisin = document.body.dataset.onglet && document.body.dataset.onglet !== 'bureau' ? null : SERIEUX ? !detail.hidden && detail : parId(replie ? 'deplier' : 'panneau');
+  const bord = !voisin?.offsetWidth ? innerWidth : SERIEUX ? voisin.getBoundingClientRect().left : voisin.offsetParent.getBoundingClientRect().left + voisin.offsetLeft;
+  return { x: Math.max(8, bord - 16 - lecture.offsetWidth), y: hautPage() + (SERIEUX ? 80 : 16) }; // en Sérieux, sous le titre et la recherche
+}
+const placeVoulue = () => !placeGardee ? placeParDefaut() : { x: placeGardee.cote === 'droite' ? innerWidth - placeGardee.x - lecture.offsetWidth : placeGardee.x, y: hautPage() + placeGardee.y };
+function garderPlace() { // lâchée tout près de la liste, elle s'y recolle
+  const { x, y } = placeLecture, d = placeParDefaut(), droite = innerWidth - x - lecture.offsetWidth;
+  placeGardee = Math.abs(x - d.x) <= 24 && Math.abs(y - d.y) <= 24 ? null : { cote: droite < x ? 'droite' : 'gauche', x: Math.round(Math.min(x, droite)), y: Math.round(y - hautPage()) };
+  if (!placeGardee) rentrerLecture(); envoyer('fenetre', '', placeGardee);
+}
 function rentrerLecture() { // entière à l'écran, quand son contenu change
-  if (!lecture.open) return; const { x, y } = placeLecture || { x: (innerWidth - lecture.offsetWidth) / 2, y: hautPage() + 24 };
+  if (!lecture.open) return; const { x, y } = placeVoulue();
   placerLecture(borner(x, 0, Math.max(0, innerWidth - lecture.offsetWidth)), borner(y, hautPage(), Math.max(hautPage(), innerHeight - lecture.offsetHeight - 8)));
 }
 function montrerLecture() { if (!lecture.open) lecture.show(); rentrerLecture(); }
-addEventListener('resize', () => { if (lecture.open && placeLecture) placerLecture(placeLecture.x, placeLecture.y); });
+addEventListener('resize', rentrerLecture);
 {
-  const tete = lecture.querySelector('.d-tete'); let prise = null;
-  tete.addEventListener('pointerdown', e => { if (e.button || e.target.closest('button')) return; prise = { x: e.clientX - placeLecture.x, y: e.clientY - placeLecture.y }; tete.setPointerCapture(e.pointerId); });
-  tete.addEventListener('pointermove', e => { if (prise) placerLecture(e.clientX - prise.x, e.clientY - prise.y); });
-  tete.addEventListener('lostpointercapture', () => { prise = null; });
+  const tete = lecture.querySelector('.d-tete'); let prise = null, bouge = false;
+  tete.addEventListener('pointerdown', e => { if (e.button || e.target.closest('button')) return; prise = { x: e.clientX - placeLecture.x, y: e.clientY - placeLecture.y, x0: e.clientX, y0: e.clientY }; bouge = false; tete.setPointerCapture(e.pointerId); });
+  tete.addEventListener('pointermove', e => { if (!prise || !bouge && Math.hypot(e.clientX - prise.x0, e.clientY - prise.y0) < 5) return; bouge = true; placerLecture(e.clientX - prise.x, e.clientY - prise.y); });
+  tete.addEventListener('lostpointercapture', () => { prise = null; if (bouge && lecture.open) garderPlace(); bouge = false; });
 }
 lecture.addEventListener('keydown', e => { if (e.key !== 'Escape' || e.isComposing) return; e.preventDefault(); lecture.close(); }); // le navigateur ne le fait que pour les fenêtres qui bloquent la page
 function dessinerGestes() {

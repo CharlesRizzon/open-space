@@ -196,6 +196,33 @@ test('Jeu : un agent se survole, se clique et s’ouvre comme en Fun', { timeout
   assert.equal(vu.jeu, vu.geek, 'les mêmes cartes dans les deux modes');
 });
 
+test('la fenêtre d’un agent se colle à la liste, garde la place choisie, montre ses images et se ferme d’un clic dans le vide', { timeout: 90_000 }, async t => {
+  t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride')); await p.envoyer('Emulation.setDeviceMetricsOverride', { width: 1500, height: 820, deviceScaleFactor: 1, mobile: false });
+  const souris = (type, x, y) => p.envoyer('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 }), clic = async (x, y) => { for (const t of ['mousePressed', 'mouseReleased']) await souris(t, x, y); };
+  const cadre = () => p.evaluer("(() => { const r = lecture.getBoundingClientRect(), l = parId('panneau').offsetLeft, h = hautPage(); return { x: r.left, y: r.top - h, droite: r.right, bas: r.bottom, ecart: l - r.right }; })()");
+  const glisser = async (dx, dy) => { const { x, y } = await p.evaluer("(() => { const r = parId('i-titre').getBoundingClientRect(); return { x: r.left + 5, y: r.top + 8 }; })()"); await souris('mousePressed', x, y); await souris('mouseMoved', x + dx / 2, y + dy / 2); await souris('mouseMoved', x + dx, y + dy); await souris('mouseReleased', x + dx, y + dy); await dormir(100); };
+  const ouvrir = async () => { await p.evaluer("void suivreAgent('demo0')"); await p.voir("lecture.open && !!filVu", 'la fenêtre'); }, vide = "(() => { const r = scene.getBoundingClientRect(); const libre = (x, y) => document.elementFromPoint(x, y)?.tagName === 'CANVAS' && (!JEU ? !sous({ clientX: x, clientY: y }) : (parId('j-carte').dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y })), parId('j-carte').style.cursor === 'grab')); for (let y = r.bottom - 40; y > r.top; y -= 20) for (let x = r.left + 340; x < r.left + 1000; x += 20) if (libre(x, y)) return { x, y }; })()";
+  for (const theme of ['geek', 'jeu']) {
+    await p.aller('about:blank'); await visiter(theme); await dormir(500);
+    await ouvrir(); let r = await cadre(); assert.deepEqual([Math.round(r.ecart), Math.round(r.y)], [16, 16], theme + ' : collée à la liste');
+    await p.evaluer("choisir('demo0')"); const v = await p.evaluer(vide); await clic(v.x, v.y); await p.voir(fermee('lire') + ' && choisi === null', theme + ' : un clic dans le vide la ferme et ne choisit plus personne');
+    // un clic sur un agent puis aussitôt dans le vide : elle ne s'ouvre pas après coup
+    await p.evaluer("cliquerAgent('demo0'); cliquerAgent(null)"); await dormir(500); assert.equal(await p.evaluer(ouverte('lire')), false, theme + ' : pas après coup');
+    await ouvrir(); await glisser(-300, 150); r = await cadre(); assert.ok(r.ecart > 300 && r.y > 150, theme + ' : déplacée ' + JSON.stringify(r)); assert.equal(await p.evaluer(ouverte('lire')), true, theme + ' : la déplacer ne la ferme pas');
+    await p.cliquer('#i-fermer'); await p.voir(fermee('lire'), 'fermée'); await ouvrir(); assert.deepEqual(await cadre(), r, theme + ' : elle revient à sa place');
+    await glisser(r.ecart - 16 - 10, 16 - r.y + 10); r = await cadre(); assert.deepEqual([Math.round(r.ecart), Math.round(r.y), await p.evaluer('placeGardee')], [16, 16, null], theme + ' : lâchée près de la liste, elle s’y recolle');
+    await p.evaluer('plier(true)'); r = await cadre(); assert.ok(r.ecart < 0 && r.droite < 1500, theme + ' : elle suit la liste repliée'); await p.evaluer('plier(false)'); await dormir(500);
+    // l'agrandir par son coin, et relâcher hors de la fenêtre, ne la ferme pas
+    r = await cadre(); await souris('mousePressed', r.droite - 4, r.bas - 4); await souris('mouseMoved', r.droite - 80, r.bas + 40); await souris('mouseReleased', r.droite - 120, r.bas + 60); await dormir(100); assert.equal(await p.evaluer(ouverte('lire')), true, theme + ' : agrandie');
+    await p.evaluer("montrerCritere(filDe, '', true); filCritere.querySelector('textarea').value = 'Un texte commencé'"); await clic(v.x, v.y); await dormir(100); assert.equal(await p.evaluer(ouverte('lire')), true, theme + ' : un texte commencé la retient');
+    await p.cliquer('#i-fermer'); await bien(theme + ' : fenêtre');
+  }
+  await visiter('geek'); await p.evaluer("void suivreAgent(derniers.find(a => mediasDemo(a.id).total > 4).id)"); await p.voir("lecture.open && lectureCorps.querySelectorAll('.medias:not([hidden]) .media').length === 4", 'ses images');
+  await p.cliquer('#i-corps .media'); await p.voir(ouverte('visionneuse'), 'une image en grand'); await p.cliquer('#v-fermer'); await p.voir(fermee('visionneuse') + ' && lecture.open', 'la fenêtre de suivi reste'); await p.cliquer('#i-fermer');
+  await visiter('light'); await p.evaluer("void suivreAgent('demo0')"); await p.voir('lecture.open && !!filVu', 'en Sérieux'); await p.evaluer("document.querySelector('#panneau > header').id = 'essai-vide'"); const h = await p.evaluer("(() => { const r = parId('essai-vide').getBoundingClientRect(); return { x: r.left + r.width / 3, y: r.top + 12 }; })()"); await clic(h.x, h.y); await p.voir(fermee('lire'), 'en Sérieux : un clic dans le vide');
+  await bien('fenêtre de suivi');
+});
+
 test('Jeu : les bulles, le feu, le gardien, les liens, les boules de papier et l’horloge de Fun', { timeout: 60_000 }, async () => {
   const image = d => `[...images.keys()].some(k => k.startsWith('${d}'))`, aller = async demo => { await p.aller('about:blank'); await p.aller(`http://localhost:${port}/?demo=${demo}&theme=jeu`); await p.voir("images.has('panneauMissions')", demo); };
   await aller('feu'); for (const d of ['feu|', 'horloge|', 'd|gardien']) await p.voir(image(d), d);
