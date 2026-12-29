@@ -35,7 +35,7 @@ L'app regarde la dernière version publiée sur GitHub 30 secondes après son ou
 ### Publier une version
 
 1. Ajouter la version en haut de `NOUVEAUTES.md` : `## 1.1.0 · 3 janvier 2027`, puis ce qui change, écrit pour ceux qui s'en servent. C'est le seul endroit où le numéro s'écrit : l'app et la page GitHub le lisent là.
-2. Commiter sur `main` et envoyer.
+2. Commiter sur une branche, puis la fusionner dans `main` par une PR. Mettre à jour le `main` d'ici.
 3. `node app/publier.mjs` lance les essais, fabrique l'app depuis ce commit, vérifie qu'elle démarre, puis essaie la vraie mise à jour, sans rien envoyer. Compter cinq à dix minutes. Au premier échec, rien ne part. Avec `--publier`, il l'envoie ensuite sur GitHub, avec les notes. Il faut `gh` connecté.
 
 L'essai de la mise à jour (`app/passage.mjs`) part de la dernière version publiée. Elle télécharge la nouvelle, la pose sur un clic, et la nouvelle doit s'ouvrir avec les mêmes réglages et les mêmes tâches gardées. Il recommence avec une version en panne, puis avec une version qui se fige : l'ancienne doit revenir. Il provoque ensuite quatre pannes dans la nouvelle, qui doit se débloquer seule sans couper un agent au travail (« Si l'app se bloque »). Les fenêtres d'essai s'ouvrent hors de l'écran, sans toucher à ton app ni à tes réglages, et l'essai échoue si l'une d'elles se voit. Seule une ancienne version d'avant `BUREAU_DISCRET` se montre encore.
