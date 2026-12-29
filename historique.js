@@ -265,7 +265,8 @@ const fichesProjets = (() => {
     const noms = ['Écran de pause','Relecture du combat','Sons des salles','Animations de parade','Options de difficulté','Essai du tutoriel','Réglages de la caméra','Options graphiques','Décor de la vallée','Plan de la première mission'];
     const nomsProjets = demoVersions ? ['Open Space','ÉCHO','Shuren','Notes'] : [...new Set(['Projet A','Projet B','Projet K',...derniers.filter(a => !a.essai).map(a => a.projet)])];
     const projets = nomsProjets.map((nom,i) => ({nom,nombre:i===0 ? demoVersions ? 12 : 10 : i===1 ? 3 : 2,t:Date.now()-(i+1)*3600000}));
-    if (!demoVersions) projets.push({nom:'Sans activité',nombre:0,t:0});
+    // Le bouton Versions de la démo ouvre Open Space, même sans conversation.
+    if (!demoVersions) projets.push({nom:'Sans activité',nombre:0,t:0}, {nom:'Open Space',nombre:0,t:0});
     const sujets = {
       'Open Space':['Suivi des versions par projet','Ajuster les thèmes du bureau','Déplacement de la chambre','Filtres du journal','Organiser les onglets','Conversations archivées','Mode silencieux','Paramètres des agents','Recherche rapide','Raccourcis du bureau','Barre de titre','Préparer la version'],
       'ÉCHO':['Éclairage des galeries','Portée du grappin','Décor de la vallée'],
