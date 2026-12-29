@@ -373,7 +373,7 @@ Une fenêtre d'accueil installe le bureau en quatre étapes (`accueil.js`) :
 
 Chaque choix s'applique et s'enregistre tout de suite. Un clic à côté ne ferme pas la fenêtre ; la croix ou Échap passe le reste. Elle revient à chaque ouverture tant qu'on ne l'a pas fermée. « Revoir l'accueil », dans « Réglages », la rouvre. Pour l'essayer sans rien enregistrer : `?demo&accueil`.
 
-Les aperçus sont dans `apercus/`. Quand un thème change, `node app/apercus.mjs` les refait.
+Les aperçus sont dans `apercus/`. Quand un thème change, `node app/apercus.mjs` les refait. Ajoute un nom de thème pour ne refaire que le sien.
 
 ## Pendant ton absence
 
@@ -467,7 +467,7 @@ Les réglages et les tâches ne changent pas, sauf le thème.
 
 ## Thèmes
 
-Il y a trois modes : « Fun », « Sérieux » et « Jeu », décrit plus bas. Le mode « Fun » a neuf thèmes, qui changent le décor, les meubles, les tenues et les couleurs : « Geek » (salle d'arcade), « Office » (bureaux sobres), « Taverne », « Station » (en orbite), « Jardin japonais », « Île », « Usine », « Labo » (laboratoire de recherche) et « Planque » (l'arrière-boutique d'un dealer de weed). Le plan et les places des agents sont les mêmes. Dans Geek et Office, les agents travaillent sur PC. Dans les sept autres, ils ont un métier : leur établi montre ce qu'ils font. Tous partagent le style de Geek : des robots à visage-écran, une pièce sombre à toute heure, des arêtes et une enseigne en néon. Mode « Sérieux » : la pièce et les personnages disparaissent. « Light » et « Dark » sont le même logiciel sobre, en clair ou en sombre, en trois panneaux : les listes à gauche, les conversations au milieu, le détail à droite. Ce qui t'attend est en cartes, en haut : le message, puis « Ouvrir ». Le reste tient sur une ligne : l'état, le nom, le projet, l'activité, l'avancement (une case par étape), la charge du PC et la durée ; ses boutons viennent au survol. Une seule couleur d'interface, celle de la visière du logo : les autres disent l'état d'un agent ou son projet. Les titres et les chiffres sont en Bahnschrift, livrée avec Windows. Un clic ouvre le détail à droite : le message, les tests, les fichiers, les images et les conversations liées. Échap le ferme. Mêmes gestes, et rien n'est dessiné en arrière-plan. Chaque mode se souvient de son thème. Le choix est gardé dans `taches.json`, et la barre de titre de l'app suit. Pour essayer sans rien enregistrer : `?demo&theme=taverne`, ou un autre nom de `THEMES`.
+Il y a trois modes : « Fun », « Sérieux » et « Jeu », décrit plus bas. « Sérieux » et « Jeu » ont chacun un thème « Light » et un thème « Dark ». Le mode « Fun » a neuf thèmes, qui changent le décor, les meubles, les tenues et les couleurs : « Geek » (salle d'arcade), « Office » (bureaux sobres), « Taverne », « Station » (en orbite), « Jardin japonais », « Île », « Usine », « Labo » (laboratoire de recherche) et « Planque » (l'arrière-boutique d'un dealer de weed). Le plan et les places des agents sont les mêmes. Dans Geek et Office, les agents travaillent sur PC. Dans les sept autres, ils ont un métier : leur établi montre ce qu'ils font. Tous partagent le style de Geek : des robots à visage-écran, une pièce sombre à toute heure, des arêtes et une enseigne en néon. Mode « Sérieux » : la pièce et les personnages disparaissent. « Light » et « Dark » sont le même logiciel sobre, en clair ou en sombre, en trois panneaux : les listes à gauche, les conversations au milieu, le détail à droite. Ce qui t'attend est en cartes, en haut : le message, puis « Ouvrir ». Le reste tient sur une ligne : l'état, le nom, le projet, l'activité, l'avancement (une case par étape), la charge du PC et la durée ; ses boutons viennent au survol. Une seule couleur d'interface, celle de la visière du logo : les autres disent l'état d'un agent ou son projet. Les titres et les chiffres sont en Bahnschrift, livrée avec Windows. Un clic ouvre le détail à droite : le message, les tests, les fichiers, les images et les conversations liées. Échap le ferme. Mêmes gestes, et rien n'est dessiné en arrière-plan. Chaque mode se souvient de son thème. Le choix est gardé dans `taches.json`, et la barre de titre de l'app suit. Pour essayer sans rien enregistrer : `?demo&theme=taverne`, ou un autre nom de `THEMES`.
 
 Un thème Fun est un « habit » : une entrée de `HABITS`, avec ses dessins, ses couleurs et ses tenues. Ce qu'il ne définit pas vient de Geek (`dessin.js`). Taverne, Station, Jardin, Île, Usine, Labo et Planque partagent la charpente de `habits.js` (pièce, bureaux, canapé, lit, cuisine), et n'apportent que leurs matières et leurs détails. `animer`, appelé dans `decor`, ajoute au décor un élément qui bouge. `neons.js` leur donne le style de Geek : dans `DA`, chaque univers a sa gamme de couleurs, ses deux néons, ses coiffes et son enseigne. Toutes les matières passent dans cette gamme au moment du dessin (`ton`, dans `dessin.js`), sauf les néons, les écrans et les flammes. `neons.css` met la page aux mêmes couleurs. Le mode Jeu n'est pas concerné. Le début de `habits.js` dit ce qu'il faut toucher pour en ajouter un. Le jaune reste réservé aux agents qui t'attendent. Un nouveau meuble dans `dessin.js` doit avoir son équivalent dans chaque thème.
 
@@ -475,14 +475,14 @@ Dans Taverne, Station, Jardin, Île, Usine, Labo et Planque, l'activité de l'ag
 
 ## Mode Jeu
 
-Le mode Jeu montre une clairière, la nuit. Comme en mode Fun, tu vois les agents de tous tes projets en même temps, y compris les sous-agents. Chaque projet a son enseigne et combat son champignon géant.
+Le mode Jeu montre une clairière : en plein jour avec le thème « Light », la nuit avec « Dark », quelle que soit l'heure. Comme en mode Fun, tu vois les agents de tous tes projets en même temps, y compris les sous-agents. Chaque projet a son enseigne et combat son champignon géant.
 
 - **La taille du champignon** suit le nombre d'étapes des tâches en cours du projet : petit, costaud dès 4, gros dès 8, roi avec sa couronne dès 12. Un agent sans liste d'étapes compte pour une.
 - **Sa vie** est ce qu'il reste à faire. Chaque étape finie lui en enlève. Tant qu'un agent y travaille, il lui reste au moins un point de vie.
 - **Le sort** dit ce que fait l'agent : feu pour écrire du code, foudre pour une commande, givre pour lire, runes pour réfléchir, sève pour chercher en ligne, lame pour tester.
 - **Le camp** accueille autour du feu les agents en pause.
 
-Tout ce que montre et permet la pièce du mode Fun marche aussi ici : c'est le même moteur, dans `bureau.js`. Le mode Jeu est un habit comme les autres (`HABITS.jeu`, dans `jeu.js`), avec sa propre disposition et ses propres dessins. Une nouveauté de la pièce y arrive donc toute seule. Les étiquettes ne couvrent jamais l'enseigne d'une équipe quand une autre place existe.
+Tout ce que montre et permet la pièce du mode Fun marche aussi ici : c'est le même moteur, dans `bureau.js`. Le mode Jeu est un habit comme les autres (dans `jeu.js` : `HABITS.jeu` pour Dark, `HABITS['jeu-clair']` pour Light), avec sa propre disposition et ses propres dessins. Light reprend tout de Dark : `JOUR` y remplace chaque couleur de la nuit, et les couleurs de la page sont au début de `jeu.css`. Une nouvelle couleur sombre du décor ou d'un meuble s'ajoute donc aussi à `JOUR`. Une nouveauté de la pièce y arrive donc toute seule. Les étiquettes ne couvrent jamais l'enseigne d'une équipe quand une autre place existe.
 
 ### Le coup final et les spores
 
@@ -502,7 +502,7 @@ Ouvre-le avec le bouton « Atelier », à gauche de « Nouvelle quête », ou en
 
 Les spores sont communes à tous les projets et se recalculent à partir des validations (`exploits`). Seul l'équipement est enregistré, par projet, dans `taches.json` (clé `jeu.atelier`, geste `jeu`, `lire_jeu` dans `moteur/src/suivi.rs`). Les pierres et les villages de l'ancienne Vallée y restent gardés, sans être affichés.
 
-Pour l'essayer sans rien enregistrer, ouvre `?demo=clairiere&theme=jeu`. Dans la fenêtre Windows, après fabrication, lance `"Open Space.exe" --demo-jeu`. Ajoute `--essai-jetable` pour partir d'un profil neuf.
+Pour l'essayer sans rien enregistrer, ouvre `?demo=clairiere&theme=jeu`, ou `theme=jeu-clair`. Dans la fenêtre Windows, après fabrication, lance `"Open Space.exe" --demo-jeu`. Ajoute `--essai-jetable` pour partir d'un profil neuf.
 
 ## Où est quoi
 

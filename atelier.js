@@ -22,8 +22,8 @@ function suivreBourse(d) {
   for (const z of document.querySelectorAll('.bourse')) if (z.textContent !== String(bourse)) z.textContent = bourse;
   if (parId('atelier').open) dessinerAtelier();
 }
-function vetirJeu(on) { // à l'entrée et à la sortie du mode Jeu
-  parId('nom-nouvelle').textContent = on ? 'Nouvelle quête' : 'Nouvelle tâche'; travailDessine = ''; champis.clear(); adieux.clear(); degats.clear();
+function vetirJeu(on, avant) { // à l'entrée et à la sortie du mode Jeu, et quand il passe de Light à Dark
+  parId('nom-nouvelle').textContent = on ? 'Nouvelle quête' : 'Nouvelle tâche'; travailDessine = atelierVu = ''; dessins.clear(); if (!on || !avant) { champis.clear(); adieux.clear(); degats.clear(); }
   if (on) for (const z of document.querySelectorAll('.spore')) z.src = imageDe('spore', 40, 40, () => { g.translate(20, 20); grain(20); });
   else if (parId('atelier').open) parId('atelier').close();
 }
@@ -54,9 +54,9 @@ function ligneCombat(p, c) {
 }
 // Les quotas sont des fioles de mana : le niveau dit ce qu'il reste, l'encoche ce qu'il resterait avec un usage régulier.
 const fiole = (pct, k, temps) => imageDe(['fiole', Math.round(pct / 4), k, temps == null ? '' : Math.round(temps / 4)].join(), 40, 50, () => {
-  g.translate(40, 98); const d = 'M-12 -88 H12 V-62 C36 -52 40 -14 24 -2 Q0 6 -24 -2 C-40 -14 -36 -52 -12 -62Z', y = -4 - 58 * pct / 100; plein(d, '#0d0a2a'); g.save(); g.clip(new Path2D(d));
-  if (pct) { eclaire(0, -20, 60, k, .6); plein(`M-44 8 V${y} Q-20 ${y - 7} 0 ${y} T44 ${y} V8Z`, k); plein(`M-44 ${y} Q-20 ${y - 7} 0 ${y} T44 ${y} V${y + 7} Q20 ${y + 12} 0 ${y + 6} T-44 ${y + 7}Z`, melange(k, '#ffffff', .5)); } if (temps != null) ligne(`M10 ${-4 - 58 * temps / 100} H40`, 4, '#ffffff'); g.restore();
-  ligne(d, 4.5, '#cfc6f5'); ligne('M-20 -40 Q-24 -26 -20 -16', 4, '#ffffff'); ligne('M-13 -92 H13', 10, '#a86a5c');
+  g.translate(40, 98); const d = 'M-12 -88 H12 V-62 C36 -52 40 -14 24 -2 Q0 6 -24 -2 C-40 -14 -36 -52 -12 -62Z', y = -4 - 58 * pct / 100; plein(d, CLAIR ? '#ebe6f6' : '#0d0a2a'); g.save(); g.clip(new Path2D(d));
+  if (pct) { eclaire(0, -20, 60, k, .6); plein(`M-44 8 V${y} Q-20 ${y - 7} 0 ${y} T44 ${y} V8Z`, k); plein(`M-44 ${y} Q-20 ${y - 7} 0 ${y} T44 ${y} V${y + 7} Q20 ${y + 12} 0 ${y + 6} T-44 ${y + 7}Z`, melange(k, '#ffffff', .5)); } if (temps != null) ligne(`M10 ${-4 - 58 * temps / 100} H40`, 4, CLAIR ? '#3b2f66' : '#ffffff'); g.restore();
+  ligne(d, 4.5, CLAIR ? '#8d82b8' : '#cfc6f5'); ligne('M-20 -40 Q-24 -26 -20 -16', 4, '#ffffff'); ligne('M-13 -92 H13', 10, '#a86a5c');
 }, .5);
 function mana(l, lignes, alertes) {
   const f = lignes.map((p, i) => { const q = l[i], x = elt('div', ['fiole', p.className].filter(Boolean).join(' '), img('', fiole(q.reste, { moyen: '#ff9d4a', bas: '#ff6374' }[q.niveau] || '#8d6bff', q.temps), 40, 50), elt('b', '', `${q.reste} %`), elt('span', '', p.children[0].textContent), elt('small', '', p.lastChild.textContent)); x.title = p.title; return x; });

@@ -2,12 +2,13 @@
 // ---------- Mode Jeu : la Clairière ----------
 // La pièce du mode Fun, en plein air : mêmes agents, même caméra, mêmes bulles (bureau.js). Chaque projet a son rond et son champignon.
 // Plus le projet a d'étapes, plus le champignon est gros ; chaque étape finie lui enlève de la vie. Le sort dit ce que fait l'agent.
-// L'équipement, les spores et les panneaux sont dans atelier.js. Pour voir : ?demo=clairiere&theme=jeu.
+// L'équipement, les spores et les panneaux sont dans atelier.js. Pour voir : ?demo=clairiere&theme=jeu, ou theme=jeu-clair.
+// Dark est la nuit, Light le plein jour : mêmes dessins et mêmes places. De jour, `peint` remplace les matières de la nuit par celles de JOUR, et les lueurs se posent sans blanchir.
 const DORE = '#ffd75a', SORTS = { code: 'feu', terminal: 'foudre', outil: 'foudre', lit: 'givre', web: 'seve', pense: 'rune', equipe: 'rune', parle: 'rune' }, LUEURS = { feu: '#ff8a3a', foudre: '#7fe9ff', givre: '#9fc4ff', rune: '#b79bff', seve: '#63f2a0', lame: '#ffffff' };
 const ESPECES = { rose: ['#b0409a', '#5f2270', '#ffd3ee', '#ff3f9f'], rouge: ['#e0455f', '#7c1f4c', '#ffe3d6', '#ff6a5a'], bleu: ['#3a6fe0', '#22307c', '#c9f2ff', '#3fdcff'], vert: ['#2fa58a', '#17505e', '#d6ffd9', '#63f2a0'], or: ['#e09a3a', '#7c4320', '#fff2c4', '#ffb45e'] };
 const TAILLES = [[12, 'Roi amanite'], [8, 'Gros champi'], [4, 'Champi costaud'], [0, 'Petit champi']], MAX_RENDU = 36e5; // un travail rendu garde son champignon K.-O. une heure ; ensuite, il reste dans la liste
 const especeDe = p => Object.keys(ESPECES)[hash('champi' + p) % 5], sortDe = a => /\b(test|essai|vérifi|contrôl)/i.test(a.action || '') && /^(terminal|outil)$/.test(a.genre) ? 'lame' : SORTS[a.genre] || '';
-const enJeu = () => !SERIEUX && HABIT === HABITS.jeu;
+const enJeu = () => !SERIEUX && HABIT.calculer === calculerClairiere;
 
 // ---------- Les champignons de chaque projet ----------
 const champis = new Map(), adieux = new Map(), degats = new Map(); // projet -> { total, pv, ko, titre } ; ceux qui s'en vont, et la vie qu'ils viennent de perdre
@@ -25,10 +26,20 @@ function suivreChampis(agents, taches) {
   champis.clear(); for (const [p, c] of l) champis.set(p, c);
 }
 
+// ---------- Le plein jour ----------
+const JOUR = {
+  '#1b1436': '#b8926e', '#1f1845': '#a37d5b', '#151035': '#8d6a4b', '#1d4a4c': '#8fcb76', '#3a2a63': '#b98d68', '#2a1f4d': '#9c7352', '#4a3780': '#d3ab86', '#1f1742': '#7f5b3f', // l'île et sa terre
+  '#1b5450': '#a8d98b', '#1f625a': '#b9e39c', '#184a4a': '#98cd7d', '#2f8f78': '#5fa850', '#2f2a5c': '#cdb283', '#43397c': '#ecd9ae', '#4a3576': '#efdcb4', // l'herbe, les chemins, le camp
+  '#8574d6': '#e3c193', '#5b4aa6': '#cba274', '#40337d': '#ab8357', '#6d5cbb': '#f3e8d2', '#493b8c': '#d3bd98', '#332868': '#b39a75', // le bois et la pierre
+  '#a86a5c': '#d9a46f', '#5a3350': '#a8744a', '#4a2a44': '#8d5e3a', '#7a4a52': '#a8744a', '#17123f': '#565a72', '#4a3f8c': '#8088a8', '#1d1845': '#555b7a',
+  '#2fa58a': '#66bd6c', '#17595e': '#3c8a55', '#3f8fb8': '#86cb6a', '#1f4a78': '#559f4c', '#38b896': '#4fae80', '#1a6a63': '#2f7f62', // les sapins
+}, CHAIR = { '#d9cdfb': '#fff5e2', '#7565b5': '#dcbd98', '#a48fe0': '#f0d6b2', '#5b4aa6': '#c39a72' }; // le pied des champignons
+const peint = (carte, f) => { if (!CLAIR) return f(); const t = TON; TON = k => carte[k] || k; try { return f(); } finally { TON = t; } };
+
 // ---------- Outils ----------
 const dans = (x, y, f) => { g.save(); g.translate(x, y); f(); g.restore(); };
-const eclaire = (x, y, r, k, a = .6) => { g.save(); g.globalCompositeOperation = 'screen'; g.globalAlpha *= a; const d = g.createRadialGradient(x, y, 0, x, y, r); d.addColorStop(0, k); d.addColorStop(1, k + '00'); g.fillStyle = d; g.fill(rond(x, y, r)); g.restore(); };
-const vif = (d, k, w = 6, f = 1) => { const p = chem(d); g.save(); g.lineCap = g.lineJoin = 'round'; g.globalCompositeOperation = 'lighter'; g.strokeStyle = k; for (const [q, a] of [[8, .028], [6.4, .035], [5, .045], [3.8, .06], [2.8, .09], [1.9, .15]]) { g.globalAlpha = a * f; g.lineWidth = w * q; g.stroke(p); } g.restore(); ligne(p, w, k); ligne(p, w * .42, '#fff4fb'); };
+const eclaire = (x, y, r, k, a = .6) => { g.save(); if (!CLAIR) g.globalCompositeOperation = 'screen'; g.globalAlpha *= CLAIR ? a * .55 : a; const d = g.createRadialGradient(x, y, 0, x, y, r); d.addColorStop(0, k); d.addColorStop(1, k + '00'); g.fillStyle = d; g.fill(rond(x, y, r)); g.restore(); };
+const vif = (d, k, w = 6, f = 1) => { const p = chem(d); if (CLAIR) { g.save(); g.lineCap = g.lineJoin = 'round'; g.strokeStyle = melange(k, '#2a1a60', .45); for (const [q, a] of [[2.6, .12], [1.7, .5]]) { g.globalAlpha = a * f; g.lineWidth = w * q; g.stroke(p); } g.restore(); ligne(p, w, k); ligne(p, w * .42, '#fff4fb'); return; } g.save(); g.lineCap = g.lineJoin = 'round'; g.globalCompositeOperation = 'lighter'; g.strokeStyle = k; for (const [q, a] of [[8, .028], [6.4, .035], [5, .045], [3.8, .06], [2.8, .09], [1.9, .15]]) { g.globalAlpha = a * f; g.lineWidth = w * q; g.stroke(p); } g.restore(); ligne(p, w, k); ligne(p, w * .42, '#fff4fb'); };
 const etoile = (x, y, r, n = 5, e = .45) => { let d = ''; for (let i = 0; i < n * 2; i++) { const a = -1.57 + i * Math.PI / n, R = i % 2 ? r * e : r; d += (i ? 'L' : 'M') + (x + Math.cos(a) * R) + ' ' + (y + Math.sin(a) * R); } return d + 'Z'; };
 // Un dessin seul, pour les panneaux et l'Atelier.
 function croquis(w, h, e, f) { const c = document.createElement('canvas'), d = (devicePixelRatio || 1) * 1.5, avant = [g, OX, OY]; c.width = w * d; c.height = h * d; c.setAttribute('aria-hidden', 'true'); g = c.getContext('2d'); OX = OY = 0; g.scale(d * e, d * e); try { f(w / e, h / e); } finally { [g, OX, OY] = avant; } c.style.cssText = `width:${w}px;height:${h}px`; return c; }
@@ -91,7 +102,8 @@ function grimace(m, k) {
   if (m === 'ko') E('M-38 -10 l20 20 M-18 -10 l-20 20 M18 -10 l20 20 M38 -10 l-20 20', 6.5); else if (m === 'touche') { E('M-38 -11 l19 11 l-19 11 M38 -11 l-19 11 l19 11', 7); E(rond(0, 24, 7, 6), 4); } else if (m === 'dort') E('M-38 0 q11 9 22 0 M16 0 q11 9 22 0', 6);
   else { E('M-40 -11 L-16 2 L-34 6Z M40 -11 L16 2 L34 6Z', 6); E('M-30 25 l10 -8 l10 8 l10 -8 l10 8 l10 -8 l10 8', 5); }
 }
-function champi(e, m, o = {}) { // pied en 0,0 ; 180 de large environ
+const champi = (e, m, o) => peint(CHAIR, () => champi_(e, m, o));
+function champi_(e, m, o = {}) { // pied en 0,0 ; 180 de large environ
   const [c, s, p, k] = ESPECES[e]; ombre(0, 4, 92, 27, .85); if (!o.nu) eclaire(0, -20, 150, k, .3);
   if (o.petits) for (const [x, y, z] of [[-74, 10, .34], [78, 6, .42], [58, 20, .26]]) dans(x, y, () => { g.scale(z, z); champi(e, 'dort', { nu: true }); });
   forme('M-40 0 C-54 -34 -38 -58 -34 -66 H36 C42 -56 54 -32 40 0 Q0 15 -40 0Z', '#d9cdfb', '#7565b5', -10, -6); forme(rr(-35, -53, 70, 44, 16), '#0d0a2a', '#080618', -2, -2); dans(0, -30, () => { g.scale(.64, .64); grimace(m, k); });
@@ -111,7 +123,7 @@ function sort(genre, u, v, f) { // de 0,0, la pointe de l'arme, au champignon en
   const k = LUEURS[genre], L = Math.hypot(u, v) || 1, an = Math.atan2(v, u), pt = (t, e = 0) => [u * t - v / L * e, v * t + u / L * e], fin = Math.min(1, [.34, .68, 1, 1, 1][f]), al = (n, m) => hash([genre, f, n].join()) % m, trait = l => 'M' + l.map(z => z.join(' ')).join(' L');
   if (f < 4) {
     if (genre === 'foudre') for (const [s, w, a] of [[1, 7, 1], [2, 3.5, .7]]) { const n = Math.max(5, Math.round(L / 34)), l = [[0, 0]]; for (let i = 1; i < n; i++) l.push(pt(i / n, (al('z' + s + i, 100) / 50 - 1) * 24 * s)); vif(trait([...l, [u, v]]), k, w, a); }
-    if (genre === 'feu' && f < 3) { const [m, n] = pt(fin, -14 * Math.sin(fin * 3)), r = Math.min(40, L * .14 + 14); g.save(); g.globalCompositeOperation = 'lighter'; for (let i = 14; i > 0; i--) { const t = fin * (1 - i / 15); plein(rond(...pt(t, -14 * Math.sin(t * 3)), r * (1 - i / 16)), i % 2 ? '#ff5a28' : '#ff9d3a', .16); } g.restore(); eclaire(m, n, r * 2.8, k, .9); forme(rond(m, n, r, r * .9, an), '#ffd98a', '#ff6a2a', Math.cos(an) * r * .4, Math.sin(an) * r * .4); plein(rond(m + Math.cos(an) * r * .3, n + Math.sin(an) * r * .3, r * .42), '#fff7dd'); for (let i = 0; i < 9; i++) plein(rond(...pt(fin * al('t' + i, 100) / 100, al('e' + i, 60) - 30), 2 + i % 3 * 1.6), i % 2 ? '#ffd98a' : '#ff9d3a'); }
+    if (genre === 'feu' && f < 3) { const [m, n] = pt(fin, -14 * Math.sin(fin * 3)), r = Math.min(40, L * .14 + 14); g.save(); if (!CLAIR) g.globalCompositeOperation = 'lighter'; for (let i = 14; i > 0; i--) { const t = fin * (1 - i / 15); plein(rond(...pt(t, -14 * Math.sin(t * 3)), r * (1 - i / 16)), i % 2 ? '#ff5a28' : '#ff9d3a', .16); } g.restore(); eclaire(m, n, r * 2.8, k, .9); forme(rond(m, n, r, r * .9, an), '#ffd98a', '#ff6a2a', Math.cos(an) * r * .4, Math.sin(an) * r * .4); plein(rond(m + Math.cos(an) * r * .3, n + Math.sin(an) * r * .3, r * .42), '#fff7dd'); for (let i = 0; i < 9; i++) plein(rond(...pt(fin * al('t' + i, 100) / 100, al('e' + i, 60) - 30), 2 + i % 3 * 1.6), i % 2 ? '#ffd98a' : '#ff9d3a'); }
     if (genre === 'givre') for (const [d, e, s] of [[-.4, -26, .7], [-.22, 20, .85], [0, -8, 1.1], [-.12, -30, .7]]) { const t = fin + d; if (t < 0) continue; const [p, q] = pt(t, e * (1.1 - t)); eclaire(p, q, 40 * s, k, .7); ligne(`M${pt(Math.max(0, t - .16), e).join(' ')} L${p} ${q}`, 3, '#cfe6ff'); dans(p, q, () => { g.rotate(an); g.scale(s, s); plein('M34 0 L-4 -11 L-30 0 L-4 11Z', '#eaf6ff'); plein('M34 0 L-4 11 L-30 0Z', '#7fb0ff'); }); }
     if (genre === 'rune') for (const [s, c] of [[1, k], [-1, ROSE]]) vif(trait(Array.from({ length: 27 }, (_, i) => { const t = i / 26 * fin; return pt(t, s * Math.sin(t * 13 - f * 1.3) * 20 * Math.sin(t * 3.14)); })), c, 4.5, .9);
     if (genre === 'seve') { const l = Array.from({ length: 25 }, (_, i) => { const t = i / 24 * fin; return pt(t, Math.sin(t * 9) * 26 * (1 - t * .4)); }); vif(trait(l), k, 6, .9); for (const i of [4, 9, 14, 19]) { const [a, b] = l[i]; plein(rond(a + 8, b - 10, 11, 5.5, -.7), '#8dffb9'); plein(rond(a - 8, b + 8, 11, 5.5, -.7), '#3fc98a'); } }
@@ -127,7 +139,7 @@ const eclat = (x, y, h, w, k) => { forme(`M${x - w} ${y - h * .3} L${x - w * .25
 const cristaux = k => () => { ombre(0, 4, 56, 20, .7); eclaire(0, -30, 105, k, .5); for (const [x, y, h, w] of [[-18, 0, 96, 18], [16, 4, 66, 15], [36, 6, 36, 10]]) eclat(x, y, h, w, k); };
 const sapin = i => { const [c, o] = [['#2fa58a', '#17595e'], ['#3f8fb8', '#1f4a78'], ['#38b896', '#1a6a63']][i % 3]; g.scale(1.5, 1.5); ombre(3, 3, 46, 17, .6); ligne('M0 2 V-34', 15, '#3a2a63'); for (const [y, w, h] of [[-24, 62, 84], [-74, 50, 76], [-122, 37, 74]]) forme(`M${-w} ${y} Q0 ${y + 19} ${w} ${y} L5 ${y - h} Q0 ${y - h - 6} -5 ${y - h}Z`, c, o, -w * .32, -4); };
 const flacon = (x, y, h, k) => { eclaire(x, y - 16, 30, k, .6); forme(`M${x - 5} ${y - h} H${x + 5} V${y - h * .6} C${x + 16} ${y - 14} ${x + 14} ${y} ${x} ${y} C${x - 14} ${y} ${x - 16} ${y - 14} ${x - 5} ${y - h * .6}Z`, melange(k, '#ffffff', .35), melange(k, '#2a1a60', .3), -4, -3); };
-const MOBILIER = {
+const MOBILIER_ = {
   camp: [560, 560, 280, 400, f => { ombre(0, 6, 90, 34, .7); for (let i = 0; i < 9; i++) { const a = i * .698; dans(Math.cos(a) * 66, Math.sin(a) * 26 + 4, () => forme(rond(0, 0, 17, 12), '#6d5cbb', '#332868', -4, -4)); } for (const a of [-.5, .5, 1.6]) dans(0, 0, () => { g.scale(1, .5); g.rotate(a); ligne('M-46 0 H46', 16, '#5a3350'); ligne('M-46 -4 H46', 7, '#a86a5c'); }); eclaire(0, -40, 230 + f % 3 * 5, '#ff7a30', .7); for (const [x, w, h, i] of [[-24, 30, 74, 0], [22, 32, 82, 1], [0, 46, 128, 2]]) flamme(x, 0, w, h, f, i); }, [110, 8]],
   chaudron: [280, 300, 140, 240, f => { const k = VERT; ombre(0, 6, 74, 26, .8); for (const x of [-34, 34]) ligne(`M${x} -14 L${x * 1.3} 8`, 11, '#17123f'); forme('M-62 -70 C-84 -20 -44 6 0 6 C44 6 84 -20 62 -70Z', '#4a3f8c', '#1d1845', -12, -4); forme(rond(0, -72, 68, 21), '#6d5cbb', '#332868', -4, -4); plein(rond(0, -72, 54, 15), k); eclaire(0, -84, 120, k, .7); for (const [x, r, d] of [[-20, 9, 0], [14, 11, 2], [30, 6, 4], [-6, 7, 5]]) { const e = (f + d) % 6 / 6; plein(rond(x + Math.sin(e * 6) * 5, -74 - e * 78, r * (1 - e * .4)), melange(k, '#ffffff', .45), .9 * (1 - e)); } }, [260, 6]],
   etabli: [360, 330, 180, 230, () => { boite(-1.05, 1.05, -.42, .42, 0, .78, '#a86a5c', '#5a3350', '#4a2a44', 7); neon(trace([[-1.05, .42, .74], [1.05, .42, .74], [1.05, -.42, .74]]), JAUNE, 4, .7); const [x, y] = P(-.5, 0, .78); forme(`M${x - 34} ${y - 40} H${x + 40} L${x + 22} ${y - 22} H${x + 16} L${x + 24} ${y} H${x - 24} L${x - 14} ${y - 22} Q${x - 34} ${y - 26} ${x - 34} ${y - 40}Z`, '#9aa6d8', '#4a5490', -5, -5); const [u, v] = P(.5, .02, .78); for (const [q, k, h] of [[-26, ROSE, 38], [0, CYAN, 48], [26, VERT, 34]]) flacon(u + q, v, h, k); }],
@@ -135,7 +147,7 @@ const MOBILIER = {
   souche: [220, 200, 110, 130, () => { ombre(0, 8, 74, 26); boite(-.42, .42, -.42, .42, 0, .42, '#a86a5c', '#5a3350', '#4a2a44', 16); plan('SOL', 0, 0, .425, () => { for (const r of [34, 22, 10]) ligne(rond(0, 0, r), 2.4, '#7a4a52'); }); }],
   ...Object.fromEntries([CYAN, ROSE, VIOLET].map((k, i) => ['cristaux' + i, [240, 220, 120, 150, cristaux(k)]])),
   ...Object.fromEntries([0, 1, 2].map(i => ['sapin' + i, [220, 350, 110, 320, () => sapin(i)]])),
-};
+}, MOBILIER = Object.fromEntries(Object.entries(MOBILIER_).map(([n, [w, h, x, y, f, ...suite]]) => [n, [w, h, x, y, i => peint(JOUR, () => f(i)), ...suite]]));
 
 // ---------- Le plan ----------
 // Les ronds et le feu de camp sont rangés sur des étagères, du fond vers l'avant. Entre deux étagères passe un chemin : c'est par là que tout le monde marche.
@@ -179,9 +191,12 @@ function amenagerClairiere(f) {
 function arche(nom, x, y, mi) {
   const w = 1.7, k = teinte(nom), c = ['#8574d6', '#5b4aa6', '#40337d'], b = (u, z0, z1, e) => mi ? boite(x - e, x + e, y + u - e, y + u + e, z0, z1, ...c, 5) : boite(x + u - e, x + u + e, y - e, y + e, z0, z1, ...c, 5), t = ['#6d5cbb', '#493b8c', '#332868'];
   const Z = 4.25, pied = u => { b(u, 0, Z, .2); b(u, Z, Z + .17, .27); }; pied(-w); mi ? boite(x - .16, x + .16, y - w - .3, y + w + .3, Z - .4, Z - .13, ...t, 5) : boite(x - w - .3, x + w + .3, y - .16, y + .16, Z - .4, Z - .13, ...t, 5); pied(w);
-  if (!nom) return; const q = mi ? ['YR', x + .2, y, Z - .85] : ['X', x, y + .2, Z - .85], h = Math.min(74, 350 / nom.length / .586), l = nom.length * h * .3; clignotant('nom|' + nom, 60, cadreDe(...q, -l, -h * .6, l, h * .6), () => plan(...q, () => neonTexte(nom.toUpperCase(), 0, 0, h, k)));
+  if (!nom) return; const q = mi ? ['YR', x + .2, y, Z - .85] : ['X', x, y + .2, Z - .85], h = Math.min(74, 350 / nom.length / .586), l = nom.length * h * .3; clignotant('nom|' + nom, 60, cadreDe(...q, -l, -h * .6, l, h * .6), () => plan(...q, () => CLAIR ? pancarte(nom.toUpperCase(), h, l, k) : neonTexte(nom.toUpperCase(), 0, 0, h, k)));
 }
-function decorClairiere() {
+// De jour, le nom est peint sur une planche.
+function pancarte(nom, h, l, k) { forme(rr(-l - h * .4, -h * .72, l * 2 + h * .8, h * 1.44, 12), '#fffaf0', '#d8bd94', -3, -4); g.save(); g.font = `700 ${h}px "Cascadia Mono","Cascadia Code",Consolas,monospace`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = melange(k, '#1c1440', .38); g.fillText(nom, 0, 2); g.restore(); }
+const decorClairiere = () => peint(JOUR, dessinerClairiere);
+function dessinerClairiere() {
   const p = (x0, x1, y0, y1) => [[x0, y0, 0], [x1, y0, 0], [x1, y1, 0], [x0, y1, 0]], X = NX + .15, Y = NY + .15, a = -.3, al = (s, i) => hash(s + i) % 1000 / 1000, sur = (s, i) => P(al(s + 'a', i) * NX, al(s + 'b', i) * NY), aire = NX * NY;
   boite(1.4, NX - 1.4, 1.4, NY - 1.4, -1.5, -.8, '#1b1436', '#1f1845', '#151035', 20); boite(a, X, a, Y, -.7, 0, '#1d4a4c', '#3a2a63', '#2a1f4d', 26);
   for (let i = 0; i * .8 < NX - .8; i++) ligne(trace([[.2 + i * .8, Y, -.24 - i % 3 * .13], [.6 + i * .8, Y, -.24 - i % 3 * .13]]), 5, '#4a3780'); for (let i = 0; i * .75 < NY - .8; i++) ligne(trace([[X, .2 + i * .75, -.24 - i % 3 * .13], [X, .55 + i * .75, -.24 - i % 3 * .13]]), 5, '#1f1742');
@@ -189,10 +204,10 @@ function decorClairiere() {
   for (let i = 0; i < aire / 3; i++) { const [x, y] = sur('h', i); plein(rond(x, y, 60 + i % 5 * 26, 26 + i % 4 * 11), i % 2 ? '#1f625a' : '#184a4a', .55); }
   const voies = forme_.voies.length > 1 ? forme_.voies.slice(0, -1) : forme_.voies, chemin_ = pts => { for (const [w, k] of [[78, '#2f2a5c'], [64, '#43397c']]) ligne(trace(pts), w, k); };
   if (voies.length > 1) chemin_([[ALLEE, voies[0], 0], [ALLEE, voies.at(-1), 0]]); for (const y of voies) { chemin_([[a, y, 0], [X, y, 0]]); for (let i = 0; .3 + i * .5 < NX; i++) { const [u, v] = P(.3 + i * .5, y + (hash('pv' + i + y) % 40 - 20) / 100); forme(rond(u, v, 20, 10), '#6d5cbb', '#40337d', -3, -3); } }
-  for (const r of forme_.ronds) { const k = teinte(r.nom), R = (r.r + .32) * U; plan('SOL', r.x, r.cy, 0, () => { plein(rond(0, 0, R + 15), melange(k, '#1b3a4c', .74)); plein(rond(0, 0, R - 15), melange(k, '#1b2f4c', .66)); g.globalAlpha = .85; neon(rond(0, 0, R), k, 4.5, .6); }); flaque('SOL', r.x, r.cy, 0, R * 1.35, k, .24, sol); }
-  { const { x, y, fond } = forme_.camp, r = (fond + .25) * U; plan('SOL', x, y, 0, () => { plein(rond(0, 0, r), '#3a2a63'); plein(rond(0, 0, r - 24), '#4a3576'); }); flaque('SOL', x, y, 0, r * 1.5, '#c9743a', .5, sol); }
+  for (const r of forme_.ronds) { const k = teinte(r.nom), R = (r.r + .32) * U; plan('SOL', r.x, r.cy, 0, () => { plein(rond(0, 0, R + 15), melange(k, ...(CLAIR ? ['#ffffff', .5] : ['#1b3a4c', .74]))); plein(rond(0, 0, R - 15), melange(k, ...(CLAIR ? ['#fffdf2', .74] : ['#1b2f4c', .66]))); g.globalAlpha = .85; neon(rond(0, 0, R), k, 4.5, .6); }); if (!CLAIR) flaque('SOL', r.x, r.cy, 0, R * 1.35, k, .24, sol); }
+  { const { x, y, fond } = forme_.camp, r = (fond + .25) * U; plan('SOL', x, y, 0, () => { plein(rond(0, 0, r), '#3a2a63'); plein(rond(0, 0, r - 24), '#4a3576'); }); if (!CLAIR) flaque('SOL', x, y, 0, r * 1.5, '#c9743a', .5, sol); }
   for (let i = 0; i < aire / 2; i++) { const [x, y] = sur('f', i); if (i % 3) ligne(`M${x} ${y} l-5 -14 M${x} ${y} l1 -17 M${x} ${y} l7 -12`, 3, '#2f8f78'); else { ligne(`M${x} ${y} v-12`, 2.5, '#2f8f78'); plein(rond(x, y - 14, 4.5), [ROSE, CYAN, JAUNE][i % 9 / 3 | 0]); } }
-  if (LUM.jour) voiler('#8fb8ff', .1 * LUM.jour); g.restore(); neon(trace([[a + .1, Y, -.03], [X, Y, -.03], [X, a + .1, -.03]]), '#3fd0a8', 4.5, .7);
+  if (LUM.jour && !CLAIR) voiler('#8fb8ff', .1 * LUM.jour); g.restore(); const bord = trace([[a + .1, Y, -.03], [X, Y, -.03], [X, a + .1, -.03]]); CLAIR ? ligne(bord, 5, '#d3f2b4') : neon(bord, '#3fd0a8', 4.5, .7);
   for (let i = 0; .75 + i * 1.06 < NX; i++) dans(...P(.75 + i * 1.06, i % 2 * .14), () => sapin(i)); for (let i = 0; .9 + i * 1.08 < NY; i++) if (Math.abs(.9 + i * 1.08 - COULOIR) > 1.4) dans(...P(i % 2 * .14, .9 + i * 1.08), () => sapin(i + 1));
   for (const u of [-1.08, 1.08]) boite(-.02, .28, COULOIR + u - .14, COULOIR + u + .14, 0, 3.25, '#8574d6', '#5b4aa6', '#40337d', 5); boite(-.02, .26, COULOIR - 1.3, COULOIR + 1.3, 3.1, 3.34, '#6d5cbb', '#493b8c', '#332868', 5);
   for (const r of forme_.ronds) if (r.arche) r.arche === 'X' ? arche(r.nom, r.x, .5) : arche(r.nom, .32, r.cy, true);
@@ -239,13 +254,14 @@ function auSolClairiere(t) { for (const [b, p] of auPoste()) { const l = look(p.
 
 // ---------- Les étiquettes ----------
 // La vie du champignon, à son pied : une case par étape. Le nom du projet est toujours là, même quand son arche est loin.
+const OR_LISIBLE = () => CLAIR ? '#8a5a00' : JAUNE;
 function vieChampi(m, t) {
-  const c = champis.get(m.projet); if (!c || !m.projet) return; const T = Math.round(taille()), k = c.ko ? JAUNE : teinte(m.projet), [u, v] = pos(m.x, m.y), z = grosseur(c, m.place), [sx, sy] = ecranDe(u, v + 26 * z), droit = c.ko ? 'K.-O.' : `${c.pv}/${c.total}`, petit = K < .2;
+  const c = champis.get(m.projet); if (!c || !m.projet) return; const T = Math.round(taille()), k = c.ko ? OR_LISIBLE() : lisere(teinte(m.projet)), [u, v] = pos(m.x, m.y), z = grosseur(c, m.place), [sx, sy] = ecranDe(u, v + 26 * z), droit = c.ko ? 'K.-O.' : `${c.pv}/${c.total}`, petit = K < .2;
   const nom = mesurerLigne(m.projet, 700, T, T * 9), val = mesurerLigne(droit, 700, Math.round(T * .92)), w = petit ? T * 5 : Math.ceil(Math.max(T * 8.5, nom.largeur + val.largeur + T * 2.4)), h = Math.round(petit ? T * .9 : T * 2.35), marge_ = Math.ceil(T * .8), cle = ['vie', nom.texte, droit, k, w, h, T].join('|'); let im = bulles.get(cle);
   if (!im) {
     im = document.createElement('canvas'); im.width = w + marge_ * 2; im.height = h + marge_ * 2; const x = im.getContext('2d'); x.translate(marge_, marge_); x.save(); x.shadowColor = verre().ombre; x.shadowBlur = T * .7; x.fillStyle = verre().fond; x.beginPath(); x.roundRect(0, 0, w, h, T * .6); x.fill(); x.restore(); x.strokeStyle = k; x.lineWidth = 1.5 * DPR; x.stroke();
-    if (!petit) { x.textBaseline = 'middle'; x.font = `700 ${T}px ${POLICE}`; x.fillStyle = verre().texte; x.fillText(nom.texte, T * .7, T * .92); x.textAlign = 'right'; x.font = `700 ${Math.round(T * .92)}px ${POLICE}`; x.fillStyle = c.ko ? JAUNE : verre().doux; x.fillText(droit, w - T * .7, T * .92); }
-    const g_ = T * (petit ? .3 : .7), L = w - g_ * 2, y = petit ? h * .28 : T * 1.6, e = petit ? h * .44 : T * .42, n = c.total > 24 ? 1 : c.total; x.fillStyle = verre().rail; x.beginPath(); x.roundRect(g_, y, L, e, e / 2); x.fill(); if (c.pv) { x.fillStyle = melange(k, '#ffffff', .1); x.beginPath(); x.roundRect(g_, y, Math.max(e, L * c.pv / c.total), e, e / 2); x.fill(); } x.fillStyle = '#130f2e'; for (let i = 1; i < n; i++) x.fillRect(g_ + L * i / n - DPR * .6, y, DPR * 1.2, e);
+    if (!petit) { x.textBaseline = 'middle'; x.font = `700 ${T}px ${POLICE}`; x.fillStyle = verre().texte; x.fillText(nom.texte, T * .7, T * .92); x.textAlign = 'right'; x.font = `700 ${Math.round(T * .92)}px ${POLICE}`; x.fillStyle = c.ko ? k : verre().doux; x.fillText(droit, w - T * .7, T * .92); }
+    const g_ = T * (petit ? .3 : .7), L = w - g_ * 2, y = petit ? h * .28 : T * 1.6, e = petit ? h * .44 : T * .42, n = c.total > 24 ? 1 : c.total; x.fillStyle = verre().rail; x.beginPath(); x.roundRect(g_, y, L, e, e / 2); x.fill(); if (c.pv) { x.fillStyle = melange(k, '#ffffff', .1); x.beginPath(); x.roundRect(g_, y, Math.max(e, L * c.pv / c.total), e, e / 2); x.fill(); } x.fillStyle = CLAIR ? '#ffffff' : '#130f2e'; for (let i = 1; i < n; i++) x.fillRect(g_ + L * i / n - DPR * .6, y, DPR * 1.2, e);
     if (bulles.size > 150) bulles.clear(); bulles.set(cle, im);
   }
   const X = Math.round(dedans(sx - w / 2, droite() - w)), Y = Math.round(sy), [a, b] = caser({ route: [] }, [[X, Y, X + w, Y + h]]); poserImage(im, cle, X + a - marge_, Y + b - marge_);
@@ -279,3 +295,7 @@ HABITS.jeu = {
   bordGauche: () => Math.min(...[...bureaux, ...meubles.filter(m => m.projet !== undefined)].map(b => pos(b.x, b.y)).filter(q => q[1] < NY * AY + 90).map(q => q[0] - 95), pos(.16, COULOIR + .93)[0]),
   lieu(x, y) { const m = meubles.find(m => m.n === 'etabli'); if (!m) return null; const [u, v] = pos(m.x, m.y); return Math.abs(x - u) > 120 || y < v - 140 || y > v + 60 ? null : ouvrirAtelier; },
 };
+// Light : la même clairière en plein jour, à toute heure, comme Light en mode Sérieux.
+HABITS['jeu-clair'] = { ...HABITS.jeu, page: 'claire', ombre: ['#24452a', .55], jour: ['#ffffff', 0], ciel: [['#e4f5ff', '#e4f5ff', '#e4f5ff'], ['#a9d8f3', '#a9d8f3', '#a9d8f3']], fumee: '#8f938a', vapeur: 'rgba(255,255,255,.8)',
+  horloge: { z: 3.03, genre: 'peint', r: 12, boitier: ['#e3c193', '#f6e3c4', '#ab8357'], ecran: '#fffaf0', chiffre: '#3f7d4c', creux: '#e6dcc6', date: '#8a5a2e' },
+  autour(w, h) { for (let i = 0, n = Math.ceil(w * h / 90000); i < n; i++) { const x = hash('nx' + i) % w, y = hash('ny' + i) % h, r = 16 + hash('nr' + i) % 18; for (const [q, s, e] of [[-1.5, .3, .8], [0, 0, 1.15], [1.6, .35, .75]]) plein(rond(x + q * r, y + s * r, r * e * 1.5, r * e * .62), '#ffffff', .6); } } }; // des nuages à la place des étoiles

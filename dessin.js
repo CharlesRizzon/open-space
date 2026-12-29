@@ -59,8 +59,8 @@ const PLANS = { X: [KX, KY, 0, 1], Y: [-KX, KY, 0, 1], YR: [KX, -KY, 0, 1], SOL:
 function plan(type, x, y, z, f) { const [ox, oy] = P(x, y, z); g.save(); g.transform(...PLANS[type], ox, oy); f(); g.restore(); }
 function neon(d, k, w = 7, force = 1) { if (TON) return sansTon(() => neon(d, k, w, force));
   if (ETEINT) { ligne(d, w, melange(k, '#17123f', .74)); ligne(d, w * .42, melange(k, '#17123f', .5)); return; }
-  const p = chem(d), e = g.getTransform(), z = Math.hypot(e.a, e.b); g.save(); g.lineCap = g.lineJoin = 'round'; g.globalCompositeOperation = 'lighter'; g.strokeStyle = g.shadowColor = k;
-  for (const [b, a, q] of [[60, .5, 1.2], [26, .7, 1]]) { g.shadowBlur = b * force * z; g.globalAlpha = a; g.lineWidth = w * q; g.stroke(p); } g.restore(); ligne(p, w, k); ligne(p, w * .42, '#fff4fb');
+  const p = chem(d), e = g.getTransform(), z = Math.hypot(e.a, e.b); g.save(); g.lineCap = g.lineJoin = 'round'; if (!CLAIR) g.globalCompositeOperation = 'lighter'; // en plein jour, une lueur ajoutée blanchirait tout g.strokeStyle = g.shadowColor = k;
+  for (const [b, a, q] of [[60, .5, 1.2], [26, .7, 1]]) { g.shadowBlur = b * force * z * (CLAIR ? .4 : 1); g.globalAlpha = CLAIR ? a * .5 : a; g.lineWidth = w * q; g.stroke(p); } g.restore(); ligne(p, w, k); ligne(p, w * .42, '#fff4fb');
 }
 // Ce qui vit dans le décor de Geek : enseignes, guirlande, fenêtres de la ville. Chacune donne son cadre, et le décor sait se peindre avec une seule d'entre elles éteinte (`decorVivant`, dans bureau.js).
 let ETEINT = false, eteinte = '', enseignes = new Map();
