@@ -49,8 +49,33 @@ test('chaque rubrique des réglages, les nouveautés, la recherche et la fenêtr
   for (const [, id, vue] of html.matchAll(/id="(g-o-[a-z]+)" aria-controls="([a-z-]+)"/g)) { await p.cliquer('#' + id); await p.voir(`document.getElementById('${vue}').checkVisibility() && document.getElementById('${vue}').innerText.trim().length > 20`, id); await bien(id); }
   await p.cliquer('#g-nouveautes'); await p.voir(`${ouverte('nouveautes')} && document.getElementById('n-corps').innerText.length > 20`, 'Nouveautés'); await p.cliquer('#n-fermer'); await p.voir(fermee('nouveautes'), 'Nouveautés se ferme');
   await p.touche('k', 'KeyK', 2); await p.voir(ouverte('recherche'), 'Ctrl + K'); await p.envoyer('Input.insertText', { text: 'menu' }); await p.voir(`document.getElementById('recherche').innerText.includes('Écran de pause')`, 'un résultat'); await p.cliquer('#r-fermer');
-  await p.cliquer('#listes [data-geste="repondre"]'); await p.voir(`${ouverte('lire')} && document.getElementById('i-corps').innerText.trim().length > 0`, "la fenêtre d'un agent"); await p.cliquer('#i-fermer'); await p.voir(fermee('lire'), "la fenêtre d'un agent se ferme");
+  await p.cliquer('#listes .faits .corps'); await p.cliquer('#listes .faits [data-fiche="mission"]'); await p.voir(`${ouverte('lire')} && document.getElementById('i-corps').innerText.trim().length > 0`, "la fenêtre d'un agent"); await p.cliquer('#i-fermer'); await p.voir(fermee('lire'), "la fenêtre d'un agent se ferme");
   await bien('fenêtres');
+});
+
+test('les conversations ordinaires renvoient à leur application sans composer de réponse', async () => {
+  await visiter('geek');
+  await p.voir("!!document.querySelector('#listes .urgent [data-geste=ouvrir]')", 'Ouvrir sur la carte');
+  assert.equal(await p.evaluer("!!document.querySelector('#listes [data-geste=repondre]')"), false);
+  for (const mode of ['copie', 'direct', 'apres']) {
+    await p.evaluer(`(() => {
+      const q = lesTaches.find(x => x.type === 'question' && !x.panne);
+      q.repondre = '${mode}';
+      suivreAgent(q.id);
+    })()`);
+    await p.voir("lecture.open && !!filVu && !!lectureGestes.querySelector('[data-geste=ouvrir]')", 'le bouton Ouvrir dans le fil');
+    assert.equal(await p.evaluer("zoneReponse.hidden && !lecture.querySelector('[data-geste=repondre],button.i-carte') && !lecture.innerText.includes('Copier et ouvrir')"), true, mode);
+    await p.cliquer('#i-fermer'); await p.voir(fermee('lire'), 'fermeture du fil');
+  }
+  // Le navigateur peut livrer la fermeture de l’ancienne fiche après l’ouverture de la suivante.
+  assert.equal(await p.evaluer(`new Promise(resolve => {
+    const [a, b] = lesTaches;
+    suivreAgent(a.id);
+    lecture.addEventListener('close', () => resolve(lecture.open && filDe === b.id && filVu?.id === b.id), { once: true });
+    lecture.close(); suivreAgent(b.id);
+  })`), true, 'la deuxième fiche reste active');
+  await p.cliquer('#i-fermer');
+  await bien('ouvrir dans son app');
 });
 
 // Les vrais agents ont des noms et des actions de toutes tailles. Une étiquette trop longue a déjà figé toute l'app (Vallée, 1.6.0 à 1.8.1).

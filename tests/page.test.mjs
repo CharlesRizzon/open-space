@@ -122,10 +122,21 @@ test("Entrée n'ouvre jamais un résultat de la recherche d'avant", async () => 
   saisie.value = 'chat'; const autre = form.lancer('submit'); await pause(); saisie.value = 'chaton'; attentes.shift()(); await autre; assert.deepEqual(ouverts, ['menu', 'son'], 'la question a changé entre-temps');
 });
 
+test('une conversation se traite dans son application, sauf accord ou choix local', () => {
+  const gestes = vm.runInNewContext(source('bureau.js').match(/^const gestesDe =[\s\S]*?; \/\/ les boutons d'une tâche/m)[0] + '\ngestesDe', { SERIEUX: false, motOuvrir: () => 'Ouvrir' });
+  const actions = q => Array.from(gestes(q), ([g]) => g);
+  for (const repondre of ['copie', 'direct', 'apres', undefined]) {
+    assert.deepEqual(actions({ type: 'question', lien: 'app', repondre }), ['ouvrir', 'tardVu', 'vu']);
+    assert.deepEqual(actions({ type: 'fini', lien: 'app', repondre }), ['ouvrir', 'vu']);
+  }
+  assert.deepEqual(actions({ accord: { entier: true, cle: 1 } }), ['accepter', 'refuser', 'repondre']);
+  assert.equal(gestes({ accord: { questions: [{}] } })[0][1], 'Choisir');
+});
+
 test("la fenêtre d'un agent montre sa tâche, et son message seulement quand tu dois y répondre", () => {
   const { contenuFil } = vm.runInNewContext(`${source('fil.js').match(/^function contenuFil[\s\S]*?^}/m)[0]};({ contenuFil })`), f = { tache: 'Corrige', entrees: [{ k: 'moi', texte: 'Et la doc' }, { k: 'dit', texte: 'Je publie ?' }, { k: 'fait', texte: 'npm test' }] }, message = (...x) => contenuFil(...x).message;
   assert.deepEqual({ ...contenuFil(f, undefined, true, false) }, { tache: 'Corrige', message: '' }); assert.equal(contenuFil({ attente: 'Va', entrees: [] }, undefined, true, false).tache, 'Va', 'pas encore dans son journal');
-  assert.equal(message(f, { type: 'question' }, false, false), 'Je publie ?'); assert.equal(message(f, { type: 'fini' }, false, false), ''); assert.equal(message(f, { type: 'fini' }, false, true), 'Je publie ?', 'tu lui réponds');
+  assert.equal(message(f, { type: 'question' }, false, false), 'Je publie ?'); assert.equal(message(f, { type: 'fini' }, false, false), ''); assert.equal(message(f, { type: 'fini' }, false, true), 'Je publie ?', 'le relais montre son dernier message');
   assert.equal(message(f, { type: 'question', panne: 'quota' }, false, false), ''); const pose = { ...f, questions: [{ question: 'A ou B ?' }, { question: 'Quand ?' }] }; assert.equal(message({ ...pose, repondre: 'copie' }, { type: 'question' }, false, false), '', 'ses cartes la disent déjà'); assert.equal(message(pose, { type: 'question', repondre: 'copie' }, true, false), '', 'de même');
   assert.equal(message(pose, { type: 'question' }, true, false), 'A ou B ?\n\nQuand ?', "sans réponse possible d'ici, la question seule, sans ses choix"); assert.equal(message(f, undefined, true, true), '', 'il travaille');
 });
@@ -137,7 +148,7 @@ test("la fenêtre d'un agent se ferme quand il quitte la pièce", () => {
   };
   assert.equal(essai([['a', 'b'], ['b']]), false, 'il part'); assert.equal(essai([['a', 'b'], ['a']]), true, 'un autre part'); assert.equal(essai([['b'], []]), true, "ouverte sur une conversation déjà rangée");
   const ecrit = { zoneReponse: { hidden: false }, champReponse: { value: 'Oui' } }; assert.equal(essai([['a'], []], ecrit), true, 'ta réponse en cours'); assert.equal(essai([['a'], []], { ...ecrit, filRelais: true }), false, 'la demande de relais est écrite par la page');
-  assert.equal(essai([['a'], []], { filEchos: ['Oui'] }), true, 'ta réponse vient de partir');
+  assert.equal(essai([['a'], []], { filEchos: ['Oui'] }), true, 'un message retiré de la file reste lisible');
 });
 
 // La Vallée, sans dessin : ce que gagne une partie, et ce que le clavier ne fait jamais.

@@ -763,7 +763,7 @@ const panneDe = q => q.coupe ? 'Arrêté' : 'En panne';
 const ligneDe = (id, agents) => { for (let n = 0, a; n < 5 && (a = agents.find(a => a.id === id))?.chef; n++) id = a.chef; return id; }; // un sous-agent n'a pas de ligne : celle de son chef
 let tardVu = null; // la ligne dont on a déplié les choix de « Plus tard »
 const gestesDe = q => q.accord?.questions ? [['repondre', 'Choisir']] : q.accord ? [...(q.accord.entier && !SERIEUX ? [['accepter', 'Accepter', q.accord.cle], ['refuser', 'Refuser', q.accord.cle]] : []), ['repondre', q.accord.entier && !SERIEUX ? 'Voir' : 'Voir sa demande']] // une demande coupée s'accepte dans la fenêtre, où elle est entière
-  : [q.lien && ['ouvrir', motOuvrir(q.equipe)], q.repondre && ['repondre', 'Répondre'], q.geste === 'tard' ? ['annuler', 'Remettre'] : q.type !== 'fini' && ['tardVu', 'Plus tard'], ['vu', q.type === 'fini' ? 'Retirer' : 'Fait']].filter(Boolean); // les boutons d'une tâche
+  : [q.lien && ['ouvrir', motOuvrir(q.equipe)], q.geste === 'tard' ? ['annuler', 'Remettre'] : q.type !== 'fini' && ['tardVu', 'Plus tard'], ['vu', q.type === 'fini' ? 'Retirer' : 'Fait']].filter(Boolean); // les boutons d'une tâche
 // Ses étapes, dans « Suivre » et dans le détail du mode Sérieux. La liste des tâches ne les montre pas : la barre au-dessus de l'agent suffit.
 function etapes(av) {
   const l = av.etapes || []; return l.length ? elt('ol', 'etapes', ...l.map(e => { const x = elt('li', e.etat, e.titre); if (e.etat === 'cours') x.setAttribute('aria-current', 'step'); return x; })) : '';
@@ -836,7 +836,7 @@ let minuteur = 0; const defaire = document.getElementById('defaire');
 let sonDemo = 'windows', chatDemo = new URLSearchParams(location.search).get('chat') || 'siamois', themeDemo = new URLSearchParams(location.search).get('theme') || 'geek', themesDemo = { fun: 'geek', serieux: 'dark', jeu: 'jeu' };
 async function geste(id, g, valeur) {
   const q = lesTaches.find(q => q.id === id);
-  if (g === 'relais' && q?.repondre === 'direct') return suivreAgent(id, null, true, true);
+  if (g === 'relais' && q?.repondre === 'direct') return suivreAgent(id, null, true);
   if (g === 'sansRelais') relaisDemandes.delete(id);
   if (DEMO) { if (g === 'theme') themeDemo = themesDemo[modeDe(valeur)] = valeur; else if (g === 'mode') themeDemo = themesDemo[valeur]; else if (g === 'notif') notifs = !notifs; else if (g === 'son') sonDemo = valeur; else if (g === 'chat') chatDemo = valeur; else if (/^(relais|neuve|sansRelais)$/.test(g)) { g === 'relais' ? relaisDemo.add(id) : relaisDemo.delete(id); if (g === 'neuve' && q?.type === 'fini') gestesDemo.set(id, 'vu'); } else if (q || g === 'annuler') g === 'tard' && rappelsDemo.set(id, valeur), gestesDemo.set(id, g === 'annuler' ? '' : g === 'ouvrir' ? (q.type === 'fini' && !q.attente ? 'vu' : '') : g); recevoir(demo()); }
   else try {
@@ -879,7 +879,7 @@ function montrer(id, enHaut) {
   if (replie && !SERIEUX) ranger(false); const a = li.getBoundingClientRect(), b = zone.getBoundingClientRect(), haut = a.top - b.top - 8, bas = a.bottom - b.bottom + 8, d = haut < 0 ? haut : bas > 0 ? Math.min(bas, haut) : 0;
   zone.scrollTop += d; // sans animation : la liste se redessine souvent, et l'interromprait
 }
-document.querySelector('aside').addEventListener('click', e => { const b = e.target.closest('#projets button'); if (b?.dataset.geste === 'toutFini') { toutFini = !toutFini; panneau(derniers, lesTaches); } else if (b?.dataset.geste === 'tardVu') { tardVu = tardVu === b.dataset.id ? null : b.dataset.id; panneau(derniers, lesTaches); } else if (/^(suivre|repondre)$/.test(b?.dataset.geste)) suivreAgent(b.dataset.id, null, b.dataset.geste === 'repondre'); else if (b) b.dataset.geste ? (tardVu = null, geste(b.dataset.id, b.dataset.geste, Number(b.dataset.valeur) || undefined)) : (lache = e.detail && choisi === b.dataset.id ? choisi : null, b.closest('.en-tete') || (enTete = null), choisir(b.dataset.id)); });
+document.querySelector('aside').addEventListener('click', e => { const b = e.target.closest('#projets button'); if (b?.dataset.geste === 'toutFini') { toutFini = !toutFini; panneau(derniers, lesTaches); } else if (b?.dataset.geste === 'tardVu') { tardVu = tardVu === b.dataset.id ? null : b.dataset.id; panneau(derniers, lesTaches); } else if (/^(suivre|repondre)$/.test(b?.dataset.geste)) suivreAgent(b.dataset.id); else if (b) b.dataset.geste ? (tardVu = null, geste(b.dataset.id, b.dataset.geste, Number(b.dataset.valeur) || undefined)) : (lache = e.detail && choisi === b.dataset.id ? choisi : null, b.closest('.en-tete') || (enTete = null), choisir(b.dataset.id)); });
 document.querySelector('aside').addEventListener('mouseover', e => { survol = (e.target.closest('.sousconv') || e.target.closest('li')?.querySelector('.corps'))?.dataset.id || null; });
 document.querySelector('aside').addEventListener('mousemove', e => lacher(e.target.closest('li'))); // pas « mouseover » : redessiner la liste en déclenche un faux, à côté de la ligne
 document.querySelector('aside').addEventListener('mouseleave', () => { lacher(); survol = null; });

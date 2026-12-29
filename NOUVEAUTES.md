@@ -4,6 +4,8 @@ La version la plus récente en haut. Son numéro est celui de l'app.
 
 **À venir**
 
+- **Réponds dans l’application de l’agent.** « Ouvrir » remplace « Répondre » et « Copier et ouvrir » sur les conversations. Le champ de réponse et l’envoi direct ont été retirés. Les accords et les choix des agents lancés ici restent disponibles. Dans les fichiers modifiés, « Ouvrir » ne copie plus les remarques.
+
 - **Tous tes projets dans la Vallée.** Le mode Jeu s’ouvre sur une carte unique. Le choix du projet change les stocks, l’XP et les bâtiments de la place. Tous tes agents restent visibles. La carte séparée de Taverne et le héros à diriger ont été retirés. Fais glisser la carte, zoome à la molette et clique sur les agents, les coffres ou les pierres. Le thème Taverne reste disponible en mode Fun.
 
 ## 1.8.2 · 29 décembre 2026

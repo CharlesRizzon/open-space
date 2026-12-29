@@ -82,7 +82,7 @@ Un agent qui attend la fin d'un travail n'a pas terminé : il reste à son burea
 Dès la fin, la ligne résume les contrôles repérés. Clique sur la tâche ou ouvre la fenêtre de l’agent pour lire le bilan. Tu y retrouves ton critère, la compilation, les tests, les fichiers changés et ce que l’agent te laisse à essayer. Clique sur les fichiers pour les voir, puis sur l’un d’eux pour lire les changements.
 
 - **Travail rendu** indique que l’agent a fini. **Valider après essai** enregistre ton propre avis pour cette réponse seulement. Tu peux l’annuler. Ni une lecture, ni un classement, ni la réussite des tests ne valent validation. Une attente de relecture reste visible. Une panne, un blocage ou une question à traiter restent prioritaires.
-- **Demander une correction** te laisse marquer la reprise, avec ou sans motif, puis préparer ta réponse ou ouvrir la conversation dans son app. C’est toi qui envoies. Le motif reste dans Open Space. Tu peux le modifier ou retirer la reprise ici ou dans « Semaine ».
+- **Demander une correction** te laisse marquer la reprise, avec ou sans motif, puis ouvrir la conversation dans son app pour y écrire. Le motif reste dans Open Space. Tu peux le modifier ou retirer la reprise ici ou dans « Semaine ».
 - Les contrôles en échec, inconnus ou à relancer passent en tête. Si le journal montre du code modifié sans trace de tests, la fiche le signale même si la compilation a réussi. Le journal peut être incomplet.
 
 - « Réussi » demande une preuve dans le journal : le bilan écrit par l'outil de test, ou un code de sortie que rien ne masque. Sinon, « résultat inconnu ». Un essai plus vieux que le dernier changement le dit.
@@ -99,7 +99,7 @@ Une fenêtre montre les lignes ajoutées et retirées, fichier par fichier. Les 
 - Le journal ne dit pas tout. Une commande peut changer un fichier sans laisser le détail : la fenêtre le dit, avec le nombre de lignes s'il est connu. Les retouches d'Antigravity et des sous-agents de Claude n'ont pas toujours de numéro de ligne.
 - 1500 lignes par fichier et 100 fichiers au plus (`moteur/fiche/src/changements.rs`, `moteur/fiche/src/bilan.rs`).
 
-Un clic sur une ligne y écrit une remarque : Entrée la garde, Maj + Entrée va à la ligne, Échap abandonne. « Copier et ouvrir » réunit les remarques en un message et ouvre la conversation, où le coller et l'envoyer. Elles restent si tu fermes la fenêtre, jusqu'à la fermeture de l'app ou un nouveau message à l'agent.
+Un clic sur une ligne y écrit une remarque : Entrée la garde, Maj + Entrée va à la ligne, Échap abandonne. « Copier » réunit les remarques en un message. « Ouvrir » affiche la conversation sans modifier le presse-papiers. Elles restent si tu fermes la fenêtre, jusqu'à la fermeture de l'app ou un nouveau message à l'agent.
 
 ### Relancer un essai
 
@@ -118,25 +118,23 @@ Clique sur le personnage, sur son nom dans « Où on en est » ou sur « Voir la
 
 **Épingler un critère de réussite** garde ce que tu veux vérifier pour cette conversation. Tu peux le modifier ou le retirer. Il reste sur ce PC, dans les données d’Open Space, sans être envoyé à l’agent. À la fin, le bilan apparaît dans la même fenêtre.
 
-- **S'il attend quelque chose de toi**, ou si tu lui réponds, son dernier message s'ajoute dessous. De même pour une panne, une demande d'accord et des cartes de choix.
-- **Répondre à Codex** : « Répondre », en bas, ouvre le champ quand il a fini ou attend quelque chose de toi. Pendant qu'il travaille, la fenêtre ne propose pas de lui écrire. S'il a repris dans son app entre-temps, ta réponse attend qu'il ait fini, puis part toute seule, même si tu fermes Open Space : elle partira au retour. « Reprendre » la remet dans le champ. S'il te demande quelque chose dans son app, elle attend aussi.
-- La fenêtre flotte : déplace-la par son titre, agrandis-la par le coin en bas à droite. Le bureau reste utilisable derrière. Il n'y en a qu'une : un clic sur un autre personnage y montre la sienne. Elle garde sa place jusqu'à la fermeture de l'app.
-- **Quand l'agent quitte la pièce**, sa fenêtre se ferme (`suivreSortie`, dans `fil.js`), sauf si une réponse que tu écris n'est pas encore partie.
+- **S’il attend quelque chose de toi**, son dernier message ou ses questions apparaissent sous les étapes. « Ouvrir » mène à la conversation dans son app.
+- La fenêtre flotte. Déplace-la par son titre, agrandis-la par le coin en bas à droite. Le bureau reste utilisable derrière. Il n'y en a qu'une : un clic sur un autre personnage y montre la sienne. Elle garde sa place jusqu'à la fermeture de l'app. Tu peux rouvrir une fiche immédiatement après en avoir fermé une.
+- **Quand l'agent quitte la pièce**, sa fenêtre se ferme (`suivreSortie`, dans `fil.js`), sauf si tu es en train de remplir une carte de choix ou de consulter un message retiré de la file.
 - La demande est lue au début du journal, dans ses 8 premiers Mo ; le reste à la fin, seulement quand il a grandi (`moteur/src/fil.rs`). La page n'en montre que l'utile (`fil.js`).
 - Codex compresse ses conversations au bout d’une semaine environ (`.jsonl.zst`). Open Space les lit aussi, en mémoire, sans rien écrire : seulement leurs 8 premiers et 8 derniers Mo (`ouvrir`, dans `moteur/socle/src/journal.rs`). La recherche et les images qu’elles citent (`avancer`, dans `moteur/fiche/src/medias.rs`) demandent de les lire en entier, une seule fois.
 
-## Répondre sans ouvrir
+## Répondre aux agents
 
-Pour Codex. « Répondre », sur une carte « À traiter » ou une tâche terminée ouverte d'un clic, ouvre la même fenêtre, avec son dernier message et un champ dessous. Écris, puis Entrée : la réponse part dans la conversation, sans ouvrir son app (`moteur/machine/src/repondre.rs`, `repondre.js`).
+Dans la liste, la fenêtre de l’agent, les bilans et « Où on en est », utilise **Ouvrir** pour écrire ta réponse dans Codex ou Claude. Pour Antigravity, le bouton ouvre l’application. Open Space ne prépare ni ne copie de réponse. Les choix proposés dans l’application d’origine restent consultables ici.
 
-- **Ouverte dans son app** : la réponse passe par sa file et part en dix secondes environ. Au bout d'une minute et demie sans départ, la carte revient et le dit.
-- **Claude** ne se pilote pas d'ici : « Ouvrir » mène à sa conversation, dans son app. Sa tâche et ses questions s'affichent ici, sans leurs choix : on y répond là-bas.
-- **Antigravity** ne reçoit pas de texte d'ici : le bouton devient « Copier et ouvrir », à coller avec `Ctrl + V`. De même pour une question que Codex pose dans son app.
-- **Accords** : si l'agent veut dépasser ses limites, sa carte le demande, avec « Accepter » et « Refuser ». Une demande trop longue pour la carte s'accepte dans la fenêtre, où elle est entière. Un accord ne vaut que pour cette demande.
-- **Cartes de choix** : quand l'agent propose des choix et qu'on peut lui répondre d'ici, ses cartes sont dans la fenêtre, avec leurs explications, une question à la fois. Le champ sert à répondre autre chose, ou à préciser. Codex ne propose des choix qu'en mode plan. Lecture : `moteur/socle/src/questions.rs`.
+Un agent lancé dans Open Space peut avoir besoin de toi pendant son exécution.
+
+- **Accords**. « Accepter » et « Refuser » s’appliquent à la demande affichée. Une demande trop longue se lit en entier dans la fenêtre avant de décider.
+- **Cartes de choix**. Quand Codex attend tes choix dans Open Space, utilise « Choisir ». Tu peux sélectionner une option ou préciser ta réponse sur la carte.
+- **Anciennes réponses**. Un message déjà mis en file peut encore partir. « Retirer de la file » annule l’envoi et laisse le texte visible dans la fenêtre. Un brouillon en échec reste lisible.
 - **Limites** : la conversation garde son mode, « plan », lecture seule et « sans limites » compris. Si Codex est en approbation automatique dans son app, son relecteur (`approvalsReviewer`) donne aussi ses accords ici ; sinon, ils passent par toi. En automatique et en accès complet, il garde ses serveurs MCP, ses extensions et le pilotage du navigateur et du PC, comme dans son app. Dans les autres modes, ils sont coupés, car ils agissent hors de son bac à sable : pour eux, passe par « Ouvrir ». Si un outil MCP attend ton accord, sa carte le demande. Un formulaire à remplir ou un lien à ouvrir est refusé d'ici.
-- **Une réponse qui ne part pas** revient sur la carte, avec la raison. Ton texte est toujours dans le champ.
-- **Fermer Open Space arrête l'agent** à qui tu viens de répondre, car il lui transmet tes accords. L'app te prévient avant de se fermer, et sa carte le dit au retour.
+- **Fermer Open Space arrête les agents lancés ici.** L’application te prévient avant de se fermer.
 
 ## État de Git
 
@@ -203,7 +201,7 @@ La liste des tâches ne montre pas les étapes. La fenêtre de l'agent les donne
 
 ## Où on en est
 
-L'onglet donne une ligne par projet et un trait par tâche : finie, en cours, à toi, en panne ou en attente (à lancer, plus tard, en pause, ou arrêté en attendant autre chose). « À toi » marque les projets où un agent attend quelque chose, toujours en haut. Un clic déplie le projet : ce qu'on te demande, avec « Répondre », puis ce qui avance. Les tâches en attente et finies ne donnent que leur nombre, un clic les montre.
+L'onglet donne une ligne par projet et un trait par tâche : finie, en cours, à toi, en panne ou en attente (à lancer, plus tard, en pause, ou arrêté en attendant autre chose). « À toi » marque les projets où un agent attend quelque chose, toujours en haut. Un clic déplie le projet : ce qu'on te demande, avec « Ouvrir » ou le choix à faire sur place, puis ce qui avance. Les tâches en attente et finies ne donnent que leur nombre, un clic les montre.
 
 - Un trait en cours se remplit avec les étapes de l'agent. Il reste uni si l'agent n'en tient pas.
 - Les tâches finies restent sept jours, même retirées de « Terminé ». Une question close par « Fait » compte comme finie. Elles partent si l'agent reprend. Au-delà de trois, elles ne font qu'un trait, avec leur nombre.
@@ -246,8 +244,8 @@ Une tâche finie n'affiche rien de tout cela : il n'y a rien à renouveler. Si t
 Quand l’agent et ses sous-agents se sont arrêtés et qu’une réponse est attendue, **Passer le relais** apparaît directement sur la carte, au-dessus des actions habituelles. En mode Sérieux, il se trouve dans le détail de la conversation.
 
 - Pour Claude, un clic suffit : une nouvelle conversation s’ouvre dans le même dossier, avec le texte déjà dans la zone de saisie. Relis-le et envoie-le. Il donne le journal de l’ancienne conversation et son dernier message ; le nouvel agent y retrouve la suite, puis te dit où on en est avant de modifier quoi que ce soit. L’ancien agent n’a rien à faire. Claude peut demander de confirmer le dossier.
-- Si Codex peut recevoir une réponse d’ici, sa fenêtre s’ouvre avec la demande de résumé préremplie. Tu peux la modifier avant de cliquer sur « Demander le résumé ». Fermer la fenêtre sans envoyer préserve ton brouillon ordinaire.
-- Si Codex ne reçoit pas de réponse d’ici, c’est comme pour Claude.
+- Si Codex peut préparer le résumé directement, sa fenêtre s’ouvre avec la demande de résumé préremplie. Tu peux la modifier avant de cliquer sur « Demander le résumé ». Fermer la fenêtre sans envoyer ne démarre pas le relais.
+- Si Codex ne peut pas préparer le résumé directement, c’est comme pour Claude.
 
 Dès qu’il reconnaît le résumé de Codex, Open Space ouvre une nouvelle conversation dans le même dossier avec le résumé prêt à relire et à envoyer. « Annuler » arrête la reprise automatique, sans interrompre le travail de l’agent. Si tu as relancé Open Space entre-temps, clique sur « Reprendre avec le résumé » quand il est prêt.
 
@@ -395,7 +393,7 @@ Les réglages et les tâches ne changent pas, sauf le thème.
 
 ## Thèmes
 
-Il y a trois modes : « Fun », « Sérieux » et « Jeu », décrit plus bas. Le mode « Fun » a sept thèmes, qui changent le décor, les meubles, les tenues et les couleurs : « Geek » (salle d'arcade), « Office » (bureaux clairs), « Taverne », « Station » (en orbite), « Jardin japonais », « Île » et « Usine ». Le plan et les places des agents sont les mêmes. Dans Geek et Office, les agents travaillent sur PC. Dans les cinq autres, ils ont un visage et un métier : leur établi montre ce qu'ils font. Mode « Sérieux » : la pièce et les personnages disparaissent. « Light » et « Dark » sont le même logiciel sobre, en clair ou en sombre, en trois panneaux : les listes à gauche, les conversations au milieu, le détail à droite. Ce qui t'attend est en cartes, en haut : le message, puis « Ouvrir » et « Répondre ». Le reste tient sur une ligne : l'état, le nom, le projet, l'activité, l'avancement (une case par étape), la charge du PC et la durée ; ses boutons viennent au survol. Une seule couleur d'interface, celle de la visière du logo : les autres disent l'état d'un agent ou son projet. Les titres et les chiffres sont en Bahnschrift, livrée avec Windows. Un clic ouvre le détail à droite : le message, les tests, les fichiers, les images et les conversations liées. Échap le ferme. Mêmes gestes, et rien n'est dessiné en arrière-plan. Chaque mode se souvient de son thème. Le choix est gardé dans `taches.json`, et la barre de titre de l'app suit. Pour essayer sans rien enregistrer : `?demo&theme=taverne`, ou un autre nom de `THEMES`.
+Il y a trois modes : « Fun », « Sérieux » et « Jeu », décrit plus bas. Le mode « Fun » a sept thèmes, qui changent le décor, les meubles, les tenues et les couleurs : « Geek » (salle d'arcade), « Office » (bureaux clairs), « Taverne », « Station » (en orbite), « Jardin japonais », « Île » et « Usine ». Le plan et les places des agents sont les mêmes. Dans Geek et Office, les agents travaillent sur PC. Dans les cinq autres, ils ont un visage et un métier : leur établi montre ce qu'ils font. Mode « Sérieux » : la pièce et les personnages disparaissent. « Light » et « Dark » sont le même logiciel sobre, en clair ou en sombre, en trois panneaux : les listes à gauche, les conversations au milieu, le détail à droite. Ce qui t'attend est en cartes, en haut : le message, puis « Ouvrir ». Le reste tient sur une ligne : l'état, le nom, le projet, l'activité, l'avancement (une case par étape), la charge du PC et la durée ; ses boutons viennent au survol. Une seule couleur d'interface, celle de la visière du logo : les autres disent l'état d'un agent ou son projet. Les titres et les chiffres sont en Bahnschrift, livrée avec Windows. Un clic ouvre le détail à droite : le message, les tests, les fichiers, les images et les conversations liées. Échap le ferme. Mêmes gestes, et rien n'est dessiné en arrière-plan. Chaque mode se souvient de son thème. Le choix est gardé dans `taches.json`, et la barre de titre de l'app suit. Pour essayer sans rien enregistrer : `?demo&theme=taverne`, ou un autre nom de `THEMES`.
 
 Un thème Fun est un « habit » : une entrée de `HABITS`, avec ses dessins, ses couleurs et ses tenues. Ce qu'il ne définit pas vient de Geek (`dessin.js`). Taverne, Station, Jardin, Île et Usine partagent la charpente de `habits.js` (pièce, bureaux, canapé, lit, cuisine), et n'apportent que leurs matières et leurs détails. `animer`, appelé dans `decor`, ajoute au décor un élément qui bouge. Le début de `habits.js` dit ce qu'il faut toucher pour en ajouter un. Le jaune reste réservé aux agents qui t'attendent. Un nouveau meuble dans `dessin.js` doit avoir son équivalent dans chaque thème.
 
@@ -449,7 +447,7 @@ Les fichiers en `.rs` sont ceux du moteur, dans `moteur/`. Les autres sont ceux 
 - `moteur/socle/src/antigravity.rs` : lit les conversations d'Antigravity et les traduit dans la forme de celles de Claude.
 - `moteur/machine/src/travail.rs`, `lanceur.js` : nouvelle tâche, file d'attente, absence, suivi d'Unreal.
 - `moteur/machine/src/depart.rs` : le programme de Codex, les agents lancés d'ici et leur arrêt.
-- `moteur/machine/src/repondre.rs`, `repondre.js` : démarrer Codex, lui répondre sans ouvrir son app, et ses demandes d'accord.
+- `moteur/machine/src/repondre.rs`, `repondre.js` : démarrer Codex, gérer ses accords, ses choix et les demandes de résumé.
 - `moteur/src/fil.rs`, `fil.js`, `fil.css` : la fenêtre d'un agent : sa tâche et ses étapes.
 - `accueil.js`, `apercus/` : l'accueil du premier lancement, et les images des thèmes.
 - `moteur/machine/src/quota.rs` : les quotas de Claude et de Codex.

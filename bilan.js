@@ -51,14 +51,14 @@ function rendu(q) {
   return q?.type === 'fini' && !q.enCours && !q.poste && !q.accord && !q.verification && !q.panne && !q.geste;
 }
 function actionsBilan(d, q, valide) {
-  const l = [], peutCorriger = q.repondre || q.lien;
+  const l = [], peutCorriger = q.lien;
   if (!peutCorriger && !q.motif) l.push(choixReprise(q, () => rafraichirBilans(q.id)));
-  if (peutCorriger) l.push(bouton('corriger', '', 'Demander une correction', q.repondre ? 'Préparer une réponse' : 'Ouvrir dans ' + nomIA(q.equipe)));
+  if (peutCorriger) l.push(bouton('corriger', '', 'Demander une correction', 'Ouvrir dans ' + nomIA(q.equipe)));
   if (valide) l.push(bouton('valider', '', q.valide ? 'Annuler ma validation' : 'Valider après essai'));
   const actions = [elt('div', 'f-actions', ...l)];
   if (d.correction || q.motif) {
     actions.push(elt('div', 'f-actions', choixReprise(q, () => rafraichirBilans(q.id)),
-      d.correction && bouton('continuer', '', q.repondre ? 'Préparer ma réponse' : 'Ouvrir dans ' + nomIA(q.equipe)),
+      d.correction && bouton('continuer', '', motOuvrir(q.equipe)),
       d.correction && bouton('annuler', '', 'Annuler')));
     if (d.correction) actions.push(elt('small', '', 'Motif facultatif, gardé ici. Aucun message envoyé.'));
   }
@@ -141,7 +141,6 @@ function nouvelleFiche(id, fil = false) {
     }
     if (g === 'continuer') {
       d.correction = false; dessinerFiche(d);
-      if (q.repondre) return suivreAgent(id, null, true);
       if (!await envoyer('corriger', id, { t: q.t })) signaler("La conversation n’a pas pu être ouverte.");
       return;
     }
@@ -155,7 +154,7 @@ function nouvelleFiche(id, fil = false) {
   return d;
 }
 function actualiserFiche(d, q) {
-  const tour = DEMO ? q.id : q.t, vue = JSON.stringify([document.documentElement.classList.contains('en-village'), tour, q.type, q.verification, q.attente, q.poste, q.geste, q.enCours, q.valide, q.prime, q.primeFixee, q.estimationEnCours, q.etapesFaites, q.fichiersQuete, q.controlesQuete, q.critere, q.motif, q.repondre, q.accord, q.panne, q.lien]);
+  const tour = DEMO ? q.id : q.t, vue = JSON.stringify([document.documentElement.classList.contains('en-village'), tour, q.type, q.verification, q.attente, q.poste, q.geste, q.enCours, q.valide, q.prime, q.primeFixee, q.estimationEnCours, q.etapesFaites, q.fichiersQuete, q.controlesQuete, q.critere, q.motif, q.accord, q.panne, q.lien]);
   if (d.tour !== tour) {
     d.zone.hidden = true; d.zone.replaceChildren();
     Object.assign(d, { tour, t: 0, vu: '', bilan: null, ouverte: false, sortie: '', correction: false, tous: false });

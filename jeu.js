@@ -197,7 +197,7 @@ function montrerCarte(c, relire) {
   if (foyer) carte.querySelector(`[data-geste="${foyer}"]`)?.focus({ preventScroll: true }); else if (!relire) carte.focus({ preventScroll: true }); // jamais sur un bouton : Entrée ou Espace ne doit rien lancer par surprise
 }
 function fermer() { if (carte.hidden) return; const la = carte.contains(document.activeElement); ouverte = null; carte.hidden = true; delete carte.dataset.cle; if (la) document.activeElement.blur(); }
-carte.addEventListener('click', e => { const g = e.target.closest('button')?.dataset.geste, id = ouverte?.id; if (!g || !ouverte) return; if (g === 'fermer') return fermer(); if (g === 'construire') return bourg.ouvrir('chateau'); if (g === 'quete') { fermer(); montrer(id, true); return; } if (g === 'mission') { fermer(); parId('nouvelle').click(); return; } if (/^(suivre|repondre)$/.test(g)) { suivreAgent(id, null, g === 'repondre'); return; } if (g === 'ouvrir' && !lesTaches.some(q => q.id === id)) return ouvrirAgent(id); geste(id, g); });
+carte.addEventListener('click', e => { const g = e.target.closest('button')?.dataset.geste, id = ouverte?.id; if (!g || !ouverte) return; if (g === 'fermer') return fermer(); if (g === 'construire') return bourg.ouvrir('chateau'); if (g === 'quete') { fermer(); montrer(id, true); return; } if (g === 'mission') { fermer(); parId('nouvelle').click(); return; } if (/^(suivre|repondre)$/.test(g)) { suivreAgent(id); return; } if (g === 'ouvrir' && !lesTaches.some(q => q.id === id)) return ouvrirAgent(id); geste(id, g); });
 
 // ---------- Caméra de la Vallée ----------
 function creerCamera(centre, limites, placer) {

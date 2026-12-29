@@ -71,7 +71,7 @@
     if (pli) { plis.has(pli) ? plis.delete(pli) : plis.add(pli); dessiner(); return; }
     if (t) { tous = !tous; dessiner(); return; }
     const x = lignes.get(id); if (!x) return;
-    if (x.geste === 'ouvrir') geste(x.id, 'ouvrir'); else if (/^(suivre|repondre)$/.test(x.geste)) suivreAgent(x.id, null, x.geste === 'repondre'); else if (x.geste === 'relire') suivreAgent(x.id, x); else { const n = travailVu.file.find(n => n.id === x.id); if (n) ouvrirLanceur(n); }
+    if (x.geste === 'ouvrir') geste(x.id, 'ouvrir'); else if (/^(suivre|repondre)$/.test(x.geste)) suivreAgent(x.id); else if (x.geste === 'relire') suivreAgent(x.id, x); else { const n = travailVu.file.find(n => n.id === x.id); if (n) ouvrirLanceur(n); }
   });
   parId('a-nouvelle').addEventListener('click', () => ouvrirLanceur());
 

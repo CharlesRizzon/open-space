@@ -59,7 +59,19 @@ test('accueil, notifications coupées, remarques sur les changements', { timeout
     await clic('#b-tache'); await p.voir("document.getElementById('lanceur').open", "l'accueil mène à une première tâche");
     await ouvrir(''); await p.evaluer("[...document.querySelectorAll('#listes button')].find(b => /fichiers? changés?/.test(b.textContent)).dataset.essai = 'ch'"); await clic('[data-essai=ch]', '#listes [data-cle]'); await p.voir("document.getElementById('changements').open && document.querySelectorAll('#c-feuille button, #c-feuille [data-rang]').length > 0", 'les changements');
     const remarque = async () => { await clic('#c-feuille [data-rang]'); await p.voir("!!document.querySelector('.c-saisie textarea')", 'la remarque'); await p.envoyer('Input.insertText', { text: 'À revoir' }); await clic('.c-saisie .oui'); };
-    await remarque(); await clic('#c-copier', '#c-effacer'); await p.voir("document.getElementById('c-effacer').hidden", 'les remarques sont effacées'); await remarque(); await clic('#c-ouvrir'); assert.deepEqual(p.erreurs, []);
+    await remarque(); await clic('#c-copier', '#c-effacer'); await p.voir("document.getElementById('c-effacer').hidden", 'les remarques sont effacées'); await remarque();
+    await p.evaluer("window.copies = 0; navigator.clipboard.writeText = async () => { window.copies++; }");
+    assert.equal(await p.evaluer("document.getElementById('c-ouvrir').innerText"), 'Ouvrir');
+    await clic('#c-ouvrir'); assert.equal(await p.evaluer('window.copies'), 0, 'Ouvrir ne copie pas les remarques');
+    await ouvrir('');
+    await p.evaluer(`(() => {
+      const origine = demo;
+      demo = () => { const d = origine(); d.taches.find(q => q.type === 'question' && !q.panne).accord = { cle: 7, questions: questionsDemo }; return d; };
+      recevoir(demo());
+    })()`);
+    await clic('#listes [data-geste=repondre]', '#i-cartes [data-choix="0"]', '#i-envoyer');
+    await p.voir("document.querySelector('#i-cartes [aria-current]').textContent === 'Touches'", 'les choix locaux restent disponibles');
+    assert.deepEqual(p.erreurs, []);
   } finally { await p.fermer(); }
 });
 

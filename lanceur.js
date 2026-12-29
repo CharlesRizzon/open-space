@@ -11,7 +11,7 @@ const fileDemo = [], iaDemo = Object.keys(NOMS_IA).map(id => ({ id, la: true, ac
 // Un geste sur une note ou une nouvelle tâche. Vrai si le serveur l'a accepté.
 async function envoyer(g, id = '', valeur, conflit) {
   if (DEMO) {
-    if (g === 'repondre') gestesDemo.set(id, 'vu');
+    if (g === 'choisir') gestesDemo.set(id, 'vu');
     const i = fileDemo.findIndex(n => n.id === (id || valeur?.id));
     if (g === 'noter') i >= 0 ? Object.assign(fileDemo[i], valeur) : fileDemo.push({ ...valeur, id: 'note' + noteDemo++, t: Date.now() }); else if (/^(lancerNote|oublierNote)$/.test(g) || g === 'lancer' && valeur.id) envoyer.retiree = fileDemo.splice(i, 1)[0]; else if (g === 'remettreNote') fileDemo.push(envoyer.retiree); else if (g === 'absenceVue') envoyer.absenceVue = true; else if (g === 'revoirAccueil') envoyer.accueil = true; else if (g === 'accueilVu') envoyer.accueil = false; else if (g === 'ia') iaDemo.find(x => x.id === id).active = valeur;
     if (g === 'lancerNote' && envoyer.retiree?.texte && envoyer.retiree.projet && envoyer.retiree.equipe === 'codex') suiteFil = derniers.find(a => a.etat === 'travail' && a.equipe === 'codex')?.id || '';
