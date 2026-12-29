@@ -82,8 +82,9 @@ impl Moteur {
             let carte = fin.filter(|f| etat == "pause" && f.tour == 0).and_then(|f| f.carte().map(|c| (c, None)).or_else(|| self.boites.question(hote?, &f.dernier).map(|(q, c)| (q, Some(c)))));
             let (carte, choix) = carte.map_or((None, None), |(q, c)| (Some(q), c));
             let panne = dit.as_ref().is_some_and(|d| d.panne || est_panne(&d.texte));
-            let bientot = etat == "pause" && hote.is_some() && carte.is_none() && !panne && fin.is_some_and(|f| f.tour == 0) && dit.as_ref().is_some_and(|d| now - d.t < BOITE && finit_par_question(&d.texte)); // ni fini, ni en attente : on le saura quand l'app aura dessiné ses boutons
-            let attend = attend.filter(|_| carte.is_none() && !panne && !dit.as_ref().is_some_and(|d| extrait(&d.texte, false, None).question));
+            let question = || dit.as_ref().is_some_and(|d| extrait(&d.texte, false, None).question);
+            let bientot = etat == "pause" && hote.is_some() && carte.is_none() && !panne && fin.is_some_and(|f| f.tour == 0) && dit.as_ref().is_some_and(|d| now - d.t < BOITE && finit_par_question(&d.texte)) && !question(); // « Tu veux tester ? » : ni fini, ni en attente, on le saura quand l'app aura dessiné ses boutons. Une vraie question compte sans eux
+            let attend = attend.filter(|_| carte.is_none() && !panne && !question());
             if attend.is_some() || bientot { etat = "travail"; }
             self.garder(fin.map_or(0, |f| f.refus), vec![format!("claude:{id}")], now);
             let action = match (etat, attend) {
