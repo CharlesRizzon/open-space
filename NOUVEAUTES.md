@@ -2,6 +2,13 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
+## 1.23.0 · 29 décembre 2026
+
+- **Le mode Sérieux a un nouveau thème, Brume.** Il range tes agents en trois blocs : ce qui attend ta réponse, ce qui avance sans toi, par projet, et ce qui reste à vérifier. Choisis-le dans **Réglages**, « Apparence ». Light et Dark ne changent pas.
+- **Dans Brume, une demande à la fois.** Clique sur une demande : elle prend tout l’écran, sa question en grand. Dès que tu l’as traitée, la suivante arrive.
+- **Dans Brume, tu valides sans ouvrir la fiche.** Un travail à vérifier montre ses tests et ses fichiers, avec « Valider » juste en dessous. Si une vérification est bloquée, la fiche s’ouvre d’abord.
+- **Brume se pilote aussi au clavier.** `Entrée` affiche la première demande, puis l’ouvre dans son app. `P` la remet à plus tard, `T` la marque comme faite, `←` et `→` passent à une autre, `Échap` revient aux blocs.
+
 ## 1.22.0 · 29 décembre 2026
 
 - **Un arbre grandit dans la clairière du mode Jeu.** Il pousse avec toutes les spores que tu as gagnées, même dépensées, et tes anciennes validations comptent. En grandissant, il ouvre quatre décors : Automne, Hiver, Cerisiers et Les Profondeurs. Clique sur l’arbre pour voir la prochaine étape et choisir ton décor.
