@@ -56,7 +56,7 @@ test('Semaine actualise aussi un petit index et cesse de lire à la fin ou en qu
 });
 
 test('Critère local, validation limitée au rendu et reprises distinctes par semaine', { timeout: 60000 }, async t => {
-  const racine = fs.mkdtempSync(path.join(os.tmpdir(), 'open-space-mission-'));
+  const racine = fs.mkdtempSync(path.join(os.homedir(), '.open-space-mission-')); // pas dans Temp : « Semaine » n'y compte pas les essais jetables
   const d = (...p) => path.join(racine, ...p), id = 'claude:menu', fin = Date.now() - 15000;
   const donnees = d('donnees'), journal = d('claude', 'projects', 'p', 'menu.jsonl'), fichier = d('donnees', 'taches.json');
   fs.mkdirSync(path.dirname(journal), { recursive: true }); fs.mkdirSync(donnees);

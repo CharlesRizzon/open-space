@@ -47,6 +47,8 @@ pub fn projet(cwd: &str) -> String {
     let nom = if i > 0 && d.eq_ignore_ascii_case("pro") && l[i - 1].eq_ignore_ascii_case("dev") { format!("{} Pro", l[i - 1].to_uppercase()) } else { d.to_string() };
     tenir(&MEMES).as_mut().unwrap().entry(nom.to_lowercase()).or_insert(nom).clone()
 }
+/// Un essai lancé dans le dossier temporaire de Windows, souvent par un autre agent : ni un projet, ni un travail à suivre.
+pub fn jetable(cwd: &str) -> bool { ajout_de(cwd).is_none() && motif!(r"\\AppData\\Local\\Temp\\", "i").test(&format!("{}\\", net(cwd))) }
 /// Le vrai chemin d'un dossier, avec sa casse.
 fn reel(d: &str) -> Option<String> {
     let c = std::fs::canonicalize(d).ok().filter(|c| c.is_dir())?.to_string_lossy().into_owned();
@@ -87,6 +89,7 @@ mod essais {
             (r"C:\Users\x\Documents\Jeu\src", "Jeu", Some(r"C:\Users\x\Documents\Jeu")), (r"\\?\C:\Dev\Pro\a", "DEV Pro", Some(r"C:\Dev\Pro")), ("C:/Projets/jeu/", "Jeu", Some(r"C:\Projets\jeu")),
             (r"C:\Users\x\AppData\Local\Temp\y", HORS, None), (r"C:\Users\x\Documents\Codex\y", HORS, None), (r"C:\", HORS, None), ("", HORS, None), (r"C:\Projets", HORS, None), (r"D:\Site", "Site", Some(r"D:\Site")),
         ] { assert_eq!((projet(d).as_str(), racine(d).as_deref()), (p, r), "{d}"); }
+        assert!(jetable(r"\\?\C:\Users\x\AppData\Local\Temp\essai") && [r"C:\Users\x\AppData\Local\Claude-Data\scratch-workspaces\a", r"C:\Projets\Temp\a", ""].iter().all(|d| !jetable(d)));
         assert_eq!((projet_cite(r"C:\Windows\System32"), projet_cite(r"C:\Projets\absent-pour-de-bon")), (String::new(), "?".into()));
     }
 }
