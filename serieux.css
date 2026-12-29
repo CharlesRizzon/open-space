@@ -98,6 +98,8 @@
   #listes .corps{grid-template-columns:var(--cols);gap:0 16px;align-items:center;min-height:42px;padding:5px 24px;border-radius:0;background:none}#listes :is(.corps,.n-corps):focus-visible{outline-offset:-2px}
   #listes .corps>*,#listes .x-conv>*{grid-area:auto;margin:0;min-width:0}#listes .corps>*{grid-row:1}#listes .x-conv>.nom{grid-area:1/2}#listes .x-conv>.x-info{grid-area:1/3}#listes .corps>.act{grid-area:1/4}#listes section:not(.urgent) .corps:has(>.x-mesure:empty)>.act{grid-column:4/-2}
   #listes li>:is(.relais,.sous,.medias,.fiche){display:none}
+  /* Celles qui travaillent, sous leur principale. Le bouton de la ligne reste à sa hauteur */
+  #listes section:is(.cours,.attentes) li>.sous:has(>.vue){display:grid;margin:-4px 24px 8px 58px}#listes .sous>:not(.vue){display:none}#listes li:has(>.sous>.vue)>.ouvres{bottom:auto;height:42px}
   #listes .nom{display:block;font-size:14px;line-height:20px;font-weight:600;color:var(--texte);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#listes .pause .nom{font-weight:400}
   #listes .act{display:block;padding:0;font-size:13px;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--texte2)}
   #listes .quand{grid-column:-2/-1;color:var(--doux);font-size:13px;font-weight:400;text-align:right;white-space:nowrap;visibility:visible;min-width:0}
