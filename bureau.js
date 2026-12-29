@@ -165,6 +165,11 @@ function allumee(cle, t) {
   if (cle.startsWith('ville')) return LUM.jour > .6 || Math.floor(t / (3500 + hash(cle) % 2500)) % 2 < 1; if (cle.startsWith('guirlande')) return Math.floor(t / 1400) % 2 === +cle.at(-1);
   const T = cle === 'code/' ? 7000 : 14000 + hash(cle) % 17000, a = t + hash(cle) % T, u = a % T; if (u < 1200) remue = true; return !COUPURES[hash(cle + Math.floor(a / T)) % 3].some(([d, f]) => u >= d && u < f);
 }
+// Le coin éteint suit la caméra, pas le ciel autour de la pièce : il est repeint à sa place dans l'écran, sinon un bout de carré s'y découpe. Coupé au pixel près, sans liseré.
+function coinEteint(s) {
+  const m = ctx.getTransform(), x = Math.ceil(s.X * m.a + m.e), y = Math.ceil(s.Y * m.d + m.f), w = Math.floor((s.X + s.w) * m.a + m.e) - x, h = Math.floor((s.Y + s.h) * m.d + m.f) - y; if (w <= 0 || h <= 0) return;
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip(); ctx.fillStyle = ciel; ctx.fillRect(x, y, w, h); ctx.setTransform(m); ctx.drawImage(s.c, s.X, s.Y); ctx.restore();
+}
 function decorVivant(t) {
   remue = false; if (CALME || tr) return;
   const prises = [], ville = e => e.cle.startsWith('ville'); // deux coins éteints qui se touchent rallumeraient chacun l'autre : le premier l'emporte, les néons avant la ville
@@ -175,7 +180,7 @@ function decorVivant(t) {
       if (w > 0 && h > 0) { eteinte = e.cle; s = { c: peindreDecor(w, h, z, CX - X / z, CY - Y / z), X, Y, w, h }; eteinte = ''; } pannes.set(e.cle, s);
     }
     if (!s || prises.some(o => s.X < o.X + o.w && s.X + s.w > o.X && s.Y < o.Y + o.h && s.Y + s.h > o.Y)) continue; prises.push(s);
-    ajouter('panne|' + e.cle, s.X, s.Y, s.w, s.h, () => { ctx.fillStyle = ciel; ctx.fillRect(s.X, s.Y, s.w, s.h); ctx.drawImage(s.c, s.X, s.Y); });
+    ajouter('panne|' + e.cle, s.X, s.Y, s.w, s.h, () => coinEteint(s));
   }
 }
 // Le chat regarde autour de lui, cligne des yeux, remue la queue, puis s'endort, bâille et recommence, toutes les 36 secondes.

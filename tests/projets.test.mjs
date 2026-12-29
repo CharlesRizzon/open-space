@@ -74,6 +74,47 @@ test("les projets de Codex sont proposés sans attendre qu'il soit ouvert, et de
   assert.equal((await lire('agents')).accueil, null);
 });
 
+test('disponibilité par dossier, retrait dans Codex et nouvelle vérification au départ', { timeout: 30_000 }, async t => {
+  const c = dossier('Clients', 'Claude'), x = dossier('Clients', 'Codex'), deux = dossier('Clients', 'Commun'), inconnu = dossier('Autres', 'Commun');
+  for (const d of [c, x, deux, inconnu]) await app(d);
+  const trace = (id, cwd) => fs.writeFileSync(path.join(dossier('claude', 'projects', id), 'fil.jsonl'), JSON.stringify({ cwd }) + '\n');
+  trace('c', c); trace('deux', dossier('Clients', 'Commun', 'src'));
+  const b = new DatabaseSync(path.join(codex, 'state_1.sqlite')); t.after(() => b.close());
+  b.prepare('INSERT INTO threads (id, cwd, updated_at, archived) VALUES (?,?,1,1)').run('ancien', c);
+  const etat = async () => (await lire('projets')).projets;
+  const chez = (l, d) => { const p = l.find(p => p.dossier === d); return [p.claude, p.codex]; };
+  assert.deepEqual(chez(await etat(), c), [true, true], 'ancienne base sans registre');
+  b.exec('CREATE TABLE project_roots (path TEXT)');
+  const inscrire = d => b.prepare('INSERT INTO project_roots VALUES (?)').run(d);
+  inscrire(x); inscrire(path.toNamespacedPath(deux.toUpperCase()));
+  const l = await etat();
+  assert.deepEqual(chez(l, c), [true, false], 'la conversation archivée ne suffit plus');
+  assert.deepEqual(chez(l, x), [false, true], 'inscrit même sans conversation');
+  assert.deepEqual(chez(l, deux), [true, true], 'sous-dossier Claude et autre casse Codex');
+  assert.deepEqual(chez(l, inconnu), [false, false], 'homonyme ajouté à la main');
+  const sous = dossier('Clients', 'Claude', 'Sous-projet');
+  await app(sous); trace('sous', sous);
+  const garde = await page('', 'noter', { texte: '', projet: 'Sous-projet', dossier: sous, equipe: 'claude' });
+  assert.equal(garde.status, 200);
+  const enfant = (await garde.json()).file.find(n => n.projet === 'Sous-projet');
+  assert.equal((await page('Sous-projet', 'retirerProjet')).status, 200);
+  const parent = (await lire('agents')).file.find(n => n.id === enfant.id);
+  assert.deepEqual([parent.projet, parent.dossier], ['Claude', c]);
+  assert.equal((await page(enfant.id, 'lancerNote')).status, 200);
+  const note = { texte: '', projet: 'Codex', dossier: x, equipe: 'codex' };
+  for (const geste of ['lancer', 'noter']) {
+    assert.equal((await page('', geste, { ...note, equipe: 'claude' })).status, 400);
+    assert.equal((await page('', geste, { ...note, dossier: deux })).status, 400);
+  }
+  const r = await page('', 'noter', note); assert.equal(r.status, 200);
+  const id = (await r.json()).file.find(n => n.projet === note.projet).id;
+  b.exec('DELETE FROM project_roots');
+  assert.equal((await page('', 'lancer', note)).status, 400);
+  assert.equal((await page(id, 'lancerNote')).status, 400);
+  assert.ok((await lire('agents')).file.some(n => n.id === id), 'la note reste récupérable');
+  inscrire(x); assert.equal((await page(id, 'lancerNote')).status, 200);
+});
+
 test('trois modes, chacun avec son thème, et les anciens thèmes repris', { timeout: 60_000 }, async () => {
   const relancer = async j => { moteur.kill(); await dormir(300); fs.writeFileSync(path.join(donnees, 'taches.json'), JSON.stringify({ debut: Date.now(), ...j })); await demarrer(); };
   const theme = async () => (await lire('agents')).theme, habit = async () => (await (await fetch(`http://localhost:${port}/`)).text()).match(/<html ([^>]*?) lang/)[1];

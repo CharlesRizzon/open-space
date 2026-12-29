@@ -308,9 +308,11 @@ Elles ont encore leur texte. Il est déjà écrit dans la conversation qui s'ouv
 - **À la fin** : « Ouvrir » reprend la conversation dans son app, par `codex://threads/…`. S'il n'a pas pu démarrer, la carte dit pourquoi, avec ton texte.
 - **Il faut** l'app Codex, installée et connectée. Sinon le bouton n'apparaît pas.
 
-« Avec » ne propose que tes IA, choisies à l'accueil puis dans « Réglages », « Tes IA ». Sans choix, ce sont celles trouvées sur ce PC. Il en reste toujours une ; si elle est seule, la ligne « Avec » disparaît. Une tâche déjà gardée pour une IA écartée la garde. Les agents au bureau ne sont pas filtrés. Le choix est dans `taches.json` (`ia`).
+« Avec » tient compte de tes choix dans « Réglages », « Tes IA ». Par défaut, ce sont les IA trouvées sur ce PC. Si une seule convient, le bouton « Ouvrir dans… » la nomme directement. Une tâche déjà gardée pour une IA écartée la garde. Les agents au bureau ne sont pas filtrés. Le choix est dans `taches.json` (`ia`).
 
-Les projets s'affichent en pastilles, à leur couleur, du plus récent au plus ancien. Au-delà de huit, un bouton montre les autres. Ils viennent des traces de Claude, de Codex et d'Antigravity : un projet apparaît après sa première conversation. Les copies de travail de Git n'y sont pas.
+Pour un projet, Claude est proposé si une conversation Claude a déjà utilisé ce dossier ou un de ses sous-dossiers. Pour Codex, Open Space vérifie les dossiers enregistrés dans l’app. Avec les anciennes versions de Codex sans liste de projets, il se fie aux conversations. La vérification se répète avant de garder ou d’ouvrir la tâche. Si aucune IA activée ne convient, ouvre d’abord le dossier dans ton logiciel puis rouvre « Nouvelle tâche ». « Sans projet » garde toutes les IA activées.
+
+Les projets s'affichent en pastilles, à leur couleur, du plus récent au plus ancien. Au-delà de huit, un bouton montre les autres. Ils viennent des traces de Claude, de Codex et d'Antigravity et des dossiers enregistrés dans Codex. Les copies de travail de Git n'y sont pas.
 
 « + Ajouter un projet » ouvre le sélecteur de dossier de Windows, dans l'app seulement. Tout ce que contient le dossier choisi est alors à ce projet, même hors des dossiers de rangement connus (`de_rangement`, dans `moteur/src/lieux.rs`). `Documents`, un disque entier ou le dossier de l'utilisateur sont refusés. La croix retire un projet ajouté, sans toucher au dossier. Ils sont gardés dans `taches.json` (`ajoutes`).
 
