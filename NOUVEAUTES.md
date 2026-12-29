@@ -2,6 +2,13 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
+## 1.14.0 · 29 décembre 2026
+
+- **Où en est la prochaine version ?** Si tu travailles sur le dépôt d’Open Space avec GitHub CLI, le bouton « Versions » indique combien de changements attendent. Fixe une date de publication pour voir aussi les jours de retard.
+- **Du premier envoi à l’installation.** Dans « Où on en est », repère les branches sans demande de fusion, les conflits et les changements déjà fusionnés qui restent à publier. Compare la version publiée à celle de ton PC.
+- **Fusionne les PR depuis Open Space.** Sélectionne une ou plusieurs demandes prêtes et confirme la fusion. L’app les revérifie une par une et s’arrête au premier refus.
+- **Prépare la prochaine version.** Choisis le numéro proposé et relis les notes tirées des changements déjà fusionnés. Open Space les garde dans une copie de travail dédiée. La publication reste une étape séparée.
+
 ## 1.13.0 · 29 décembre 2026
 
 - **L'agent arrive dès que tu commences à écrire.** Une nouvelle conversation dans l'app de Codex fait venir un agent au bureau, comme avec Claude. Il pose son sac et t'attend avec une boisson, puis se met au travail à l'envoi. Si tu effaces ton message, il repart. Dans le terminal, Codex n'arrive toujours qu'à l'envoi.
