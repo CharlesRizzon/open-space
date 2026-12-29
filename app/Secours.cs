@@ -9,9 +9,9 @@ namespace OpenSpace;
 sealed partial class Fenetre
 {
     static readonly string FichierOuverture = Path.Combine(Donnees, "ouverture.txt"); // combien d'ouvertures de suite ont mal fini
-    const int Sain = 10_000, Lent = 30_000, Oubli = 600_000; // en ms : une page qui répond depuis Sain va bien ; pas chargée après Lent, elle est bloquée ; après Oubli sans panne, on repart de zéro
+    const int Sain = 10_000, Lent = 30_000, Oubli = 600_000, Patient = 120_000; // en ms : une page qui répond depuis Sain va bien ; pas chargée après Lent, elle est bloquée ; après Oubli sans panne, on repart de zéro ; un moteur muet qui a des agents au travail a Patient pour revenir, car le relancer les couperait
     readonly System.Windows.Forms.Timer pouls = new() { Interval = 500 };
-    long pageDepuis, charge, demande, tic, dernierePanne, dernierMoteur; int numero, pannes, mauvaises; bool saine, secours; string debloque = "";
+    long pageDepuis, charge, demande, tic, dernierePanne, dernierMoteur, muet; int numero, pannes, mauvaises; bool saine, secours; string debloque = "";
 
     void Surveiller(CoreWebView2 c)
     {
@@ -34,8 +34,8 @@ sealed partial class Fenetre
         if (charge != 0 && t - charge > Lent) { Debloquer(); return; } if (pageDepuis == 0) return;
         if (demande != 0) { if (t - demande > (temoin == null && t - pageDepuis < 60_000 ? 8_000 : 20_000)) Debloquer(); return; }
         demande = t; int moi = ++numero; string r; try { r = await c.ExecuteScriptAsync("typeof etatPage === 'function' ? etatPage() : 0"); } catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException) { return; } // la page s'arrête : ProcessFailed le dira
-        if (moi != numero || fermeture) return; demande = 0;
-        if (r == "1") Debloquer(); else if (r == "2") RelancerMoteur(); else if (!saine && t - pageDepuis > Sain) { saine = true; NoterOuverture(0); Vivante(); }
+        if (moi != numero || fermeture) return; demande = 0; if (r != "2") muet = 0; else if (muet == 0) muet = t;
+        if (r == "1") Debloquer(); else if (r == "2") { if (vivants == 0 || t - muet > Patient) RelancerMoteur(); } else if (!saine && t - pageDepuis > Sain) { saine = true; NoterOuverture(0); Vivante(); }
     }
 
     async void Debloquer()
@@ -59,7 +59,7 @@ sealed partial class Fenetre
 
     void RelancerMoteur() // il répondait, et ne répond plus : arrêté, il repart (LancerMoteur)
     {
-        long t = Environment.TickCount64; if (dernierMoteur != 0 && t - dernierMoteur < Oubli) return; dernierMoteur = t; pageDepuis = charge = 0;
+        long t = Environment.TickCount64; if (dernierMoteur != 0 && t - dernierMoteur < Oubli) return; dernierMoteur = t; pageDepuis = charge = muet = 0;
         try { moteur?.Kill(); } catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { /* déjà arrêté */ }
     }
 

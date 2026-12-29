@@ -38,7 +38,7 @@ L'app regarde la dernière version publiée sur GitHub 30 secondes après son ou
 2. Commiter sur `main` et envoyer.
 3. `node app/publier.mjs` lance les essais, fabrique l'app depuis ce commit, vérifie qu'elle démarre, puis essaie la vraie mise à jour, sans rien envoyer. Compter cinq à dix minutes. Au premier échec, rien ne part. Avec `--publier`, il l'envoie ensuite sur GitHub, avec les notes. Il faut `gh` connecté.
 
-L'essai de la mise à jour (`app/passage.mjs`) part de la dernière version publiée. Elle télécharge la nouvelle, la pose sur un clic, et la nouvelle doit s'ouvrir avec les mêmes réglages et les mêmes tâches gardées. Il recommence avec une version en panne, puis avec une version qui se fige : l'ancienne doit revenir. Il provoque ensuite quatre pannes dans la nouvelle, qui doit se débloquer seule (« Si l'app se bloque »). Des fenêtres d'essai s'ouvrent, sans toucher à ton app ni à tes réglages.
+L'essai de la mise à jour (`app/passage.mjs`) part de la dernière version publiée. Elle télécharge la nouvelle, la pose sur un clic, et la nouvelle doit s'ouvrir avec les mêmes réglages et les mêmes tâches gardées. Il recommence avec une version en panne, puis avec une version qui se fige : l'ancienne doit revenir. Il provoque ensuite quatre pannes dans la nouvelle, qui doit se débloquer seule sans couper un agent au travail (« Si l'app se bloque »). Des fenêtres d'essai s'ouvrent, sans toucher à ton app ni à tes réglages.
 
 Une version publiée pose problème : `gh release edit v1.8.0 --prerelease`. GitHub redonne alors la précédente. Ceux qui n'ont pas encore la mauvaise ne la reçoivent plus, et une app ouverte qui l'avait seulement téléchargée l'oublie à sa prochaine vérification. Ceux qui l'ont déjà la gardent jusqu'à la suivante : publie vite une correction, avec un numéro plus haut.
 
@@ -379,7 +379,7 @@ Elle se débloque seule (`app/Secours.cs`). La fenêtre demande deux fois par se
 - **Page figée** : sans réponse pendant 20 secondes, 8 dans la première minute, elle est rechargée. Si ça recommence, l'app passe sur un thème sobre, Light le plus souvent, cherche une mise à jour et dit pourquoi.
 - **App fermée pendant le blocage** : après deux ouvertures ratées, la suivante part directement sur le thème sobre.
 - **Page plantée** : elle revient, avec le même thème.
-- **Moteur arrêté ou bloqué** : il est relancé.
+- **Moteur arrêté ou bloqué** : il est relancé. Si des agents lancés d'ici travaillent, l'app attend deux minutes de plus : le relancer les arrête.
 - **Juste après une mise à jour** : l'ancienne version revient.
 - **Une mise à jour est déjà prête** : elle est posée, elle corrige peut-être la panne.
 
