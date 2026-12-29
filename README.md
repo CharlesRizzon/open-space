@@ -6,8 +6,8 @@ Open Space réunit tes agents Claude, Codex et Antigravity dans un bureau virtue
 
 | Mode Sérieux | Mode Jeu |
 | --- | --- |
-| [![Tableau des conversations avec les cinq étapes de la tâche « Documenter les métiers »](docs/tableau.png)](docs/tableau.png) | [![La Vallée avec les agents de Valbois et Clairière, trois quêtes à tester et sept en cours](docs/village.png)](docs/village.png) |
-| Clique sur une conversation pour voir les étapes de la tâche. | Suis tous tes projets dans la Vallée et valide les quêtes pour faire grandir tes villages. |
+| [![Tableau des conversations avec les cinq étapes de la tâche « Documenter les métiers »](docs/tableau.png)](docs/tableau.png) | [![La clairière du mode Jeu : les équipes Atlas, Boréal, Comète et Delta devant leur champignon, avec deux travaux à achever](docs/jeu.png)](docs/jeu.png) |
+| Clique sur une conversation pour voir les étapes de la tâche. | Chaque projet combat son champignon. Valide un travail fini pour gagner des spores et équiper tes équipes. |
 
 *Captures en mode démo avec des projets fictifs. Clique sur une image pour l’agrandir.*
 
@@ -209,14 +209,14 @@ Depuis la racine, choisis les essais qui couvrent le changement. Pour du texte s
 | Avant fusion | `node tests/essais.mjs fusion notifications` | La cible et les contrôles essentiels de la page, des sons, du lanceur de tests, des accès au moteur, des réglages, de la recherche et de la fiche d'un agent. Viser 30 à 60 secondes. |
 | Publication | `app/publier.mjs` | Tous les essais, y compris les boutons, les thèmes, les mises à jour et les pannes. Suivre « Publier une version ». |
 
-Remplace la cible par un ou plusieurs noms de fichiers sans `tests/` ni `.test.mjs`, par exemple `dev page ressources`. Les raccourcis `interface` (réglages, recherche, fiche), `jeu` (interactions dans la Vallée) et `notifications` (fin et question) ne lancent que les scénarios correspondants. `app` compile la fenêtre Windows, `rust` exécute les tests Rust. `fusion` sans cible lance les essentiels seuls.
+Remplace la cible par un ou plusieurs noms de fichiers sans `tests/` ni `.test.mjs`, par exemple `dev page ressources`. Les raccourcis `interface` (réglages, recherche, fiche), `jeu` (la clairière et l’Atelier) et `notifications` (fin et question) ne lancent que les scénarios correspondants. `app` compile la fenêtre Windows, `rust` exécute les tests Rust. `fusion` sans cible lance les essentiels seuls.
 
 Le lanceur compile le moteur de la branche quand un essai en a besoin. La première compilation peut allonger ces durées. Le moteur lit de faux journaux dans un dossier jetable. Pour tester la suite complète à la main, lance `cargo test --workspace` et `cargo build --release` dans `moteur/`, puis `node --test tests/` à la racine.
 
 Quatre essais ouvrent la vraie page dans Edge, sans fenêtre ni son. Une erreur dans la page, une page figée, un fichier absent ou un bouton recouvert les fait échouer.
 
 - `tests/navigateur.test.mjs` : chaque thème s'affiche, en grand et dans la plus petite fenêtre, même avec des textes très longs ou vides. Chaque vue, rubrique et fenêtre principale s'ouvre à la souris.
-- `tests/boutons.test.mjs` clique sur tous les boutons, en Fun, en Sérieux, en Jeu et dans la Vallée, puis sur ceux que chaque clic fait apparaître. Un bouton de `index.html` que rien n'atteint le fait échouer. Environ trois minutes.
+- `tests/boutons.test.mjs` clique sur tous les boutons, en Fun, en Sérieux et en Jeu, puis sur ceux que chaque clic fait apparaître. Un bouton de `index.html` que rien n'atteint le fait échouer. Environ trois minutes.
 - `tests/arrivees.test.mjs` vérifie que la saisie ne fait venir personne et que Claude et Codex apparaissent après l'envoi.
 - `tests/vrai.test.mjs` montre de fausses conversations lues par le vrai moteur, dans chaque thème, avec leurs changements, leurs images, la mémoire, la recherche et la semaine.
 
@@ -455,50 +455,34 @@ Dans Taverne, Station, Jardin, Île, Usine, Labo et Planque, l'activité de l'ag
 
 ## Mode Jeu
 
-Le mode Jeu ouvre directement la Vallée. Comme en mode Fun, tu vois les agents de tous tes projets en même temps, y compris les sous-agents. Chaque projet a sa terre, son château et ses quêtes. Taverne reste un thème du mode Fun.
+Le mode Jeu montre une clairière, la nuit. Comme en mode Fun, tu vois les agents de tous tes projets en même temps, y compris les sous-agents. Chaque projet a son enseigne et combat son champignon géant.
 
-Tout ce que montre et permet la pièce du mode Fun marche aussi ici, avec le même code :
+- **La taille du champignon** suit le nombre d'étapes des tâches en cours du projet : petit, costaud dès 4, gros dès 8, roi avec sa couronne dès 12. Un agent sans liste d'étapes compte pour une.
+- **Sa vie** est ce qu'il reste à faire. Chaque étape finie lui en enlève. Tant qu'un agent y travaille, il lui reste au moins un point de vie.
+- **Le sort** dit ce que fait l'agent : feu pour écrire du code, foudre pour une commande, givre pour lire, runes pour réfléchir, sève pour chercher en ligne, lame pour tester.
+- **Le camp** accueille autour du feu les agents en pause.
 
-- **Les mêmes projets.** Un projet a son château tant qu'un agent y travaille, y attend, ou s'est arrêté depuis moins de cinq minutes (`projetsPresents`, dans `bureau.js`). Ensuite le château quitte la carte. Ses pierres, son XP et ses bâtiments restent, et le projet se choisit toujours dans le bandeau. S'il lui reste des coffres, ils attendent dans une clairière à part, « Coffres ».
-- **Les mêmes clics.** Un clic sur un agent le met en tête de la liste et ouvre sa fenêtre. Un double-clic l'ouvre dans son app. Un clic à côté ne choisit plus personne. Au survol, sa bulle s'affiche en entier.
-- **Les mêmes repères.** L'IA, l'avancement, le CPU, le GPU, les gros logiciels, la conversation trop longue, les traits entre conversations liées, le feu, le gardien, les boules de papier et l'horloge.
+Tout ce que montre et permet la pièce du mode Fun marche aussi ici : c'est le même moteur, dans `bureau.js`. Le mode Jeu est un habit comme les autres (`HABITS.jeu`, dans `jeu.js`), avec sa propre disposition et ses propres dessins. Une nouveauté de la pièce y arrive donc toute seule. Les étiquettes ne couvrent jamais l'enseigne d'une équipe quand une autre place existe.
 
-Une nouveauté de la pièce doit donc arriver aussi dans la Vallée : `acteurJeu` et `bullesVallee` (`jeu.js`) présentent ses agents aux fonctions de `bureau.js`.
+### Le coup final et les spores
 
-Fais glisser la carte avec le bouton gauche ou central. La molette zoome sur le pointeur, les touches + et − sur le centre. Double-clique dans le vide ou appuie sur 0 pour retrouver la vue d’ensemble.
+Quand tout est fini, le champignon est K.-O. et la carte dorée « À achever » apparaît dans la liste. Essaie le résultat, puis clique sur « Coup final ». C'est la même validation que « Valider après essai » dans les autres modes : le champignon disparaît et tu gagnes des spores. Un travail rendu depuis plus d'une heure n'a plus de champignon, mais il se valide toujours depuis la liste.
 
-### Quêtes et progression
+La fiche estime l'ampleur du travail. Un résultat rapporte 20 spores, 40 à partir de trois étapes distinctes terminées ou de trois fichiers modifiés, 60 si les contrôles repérés sont tous réussis et à jour, avec au moins six étapes, six fichiers ou trois de chaque. Le temps passé et les relances ne rapportent rien de plus. Les questions, les blocages, les essais, les sous-agents et le simple retrait d'une tâche non plus. Un résultat compte une seule fois, même validé dans un autre mode. Annuler une validation retire ses spores, sans reprendre l'équipement déjà acheté.
 
-Chaque projet possède son village. « Nouvelle quête » ouvre la création habituelle d’une tâche. Le panneau « Quêtes » présente les résultats à tester et les étapes en cours. Clique sur la quête sous les ressources pour retrouver sa fiche. Le travail de l’agent remplit les réserves. Seule ta validation fait évoluer la place du village.
+### L'Atelier
 
-Teste le résultat puis clique sur « Valider après essai » dans le bilan. La fiche estime automatiquement l’ampleur du travail. Une quête rapporte 100 XP, un coffre et un chantier. La récompense double à partir de trois étapes distinctes terminées ou de trois fichiers modifiés. Elle triple si les contrôles repérés sont tous réussis et à jour, avec au moins six étapes, six fichiers ou trois de chaque. À défaut d’indices, la récompense de base s’applique. Le temps passé et les relances ne rapportent rien de plus. Même une grosse mission compte pour une seule validation du jour. Les questions, les blocages, les essais, les sous-agents et le simple retrait d’une tâche ne donnent pas d’XP. Un résultat validé compte une seule fois, même dans un autre mode ou après une relance. Les anciennes validations ne sont pas recréditées. Le registre local conserve le projet, le jour, l’état et la prime fixée à la première validation, séparément des stocks. Les résultats déjà enregistrés sans prime gardent leur valeur de 100 XP.
+Ouvre-le avec le bouton « Atelier » ou en cliquant sur l'établi près du feu. Choisis une équipe, puis améliore son arme, sa coiffe et sa tenue, sur trois niveaux. Toute l'équipe porte ce que tu choisis, et tu peux remettre une pièce déjà acquise. « Mage », « Guerrier » et « Savant » changent seulement l'aperçu. L'équipement change l'allure et la taille des sorts, jamais le travail des agents.
 
-Dès 100 XP, le hameau devient village et reçoit une fontaine. À 300, 600 et 1 000 XP, le bourg, la cité puis le royaume embellissent le monument. L’objectif du jour est une validation, sans pénalité en cas de pause. Annuler une validation retire ses XP et réduit les chantiers disponibles. Les coffres et les constructions réalisées restent acquis. Revalider le même résultat rétablit le score sans offrir de nouveaux coffres.
+| | Niveau 2 | Niveau 3 |
+| --- | --- | --- |
+| Arme | 80 | 180 |
+| Coiffe | 100 | 220 |
+| Tenue | 140 | 320 |
 
-Choisis le projet à gérer dans le bandeau, ou clique sur son château ou un de ses agents. Les agents des autres projets restent visibles et la caméra garde sa position. Le bandeau indique l’XP, les stocks et les chantiers du projet choisi. La place autour du feu montre ses bâtiments, ses améliorations et son monument. Clique sur un bâtiment ou sur « Construire » pour ouvrir les travaux. La touche Espace ouvre aussi ce panneau.
+Les spores sont communes à tous les projets et se recalculent à partir des validations (`exploits`). Seul l'équipement est enregistré, par projet, dans `taches.json` (clé `jeu.atelier`, geste `jeu`, `lire_jeu` dans `moteur/src/suivi.rs`). Les pierres et les villages de l'ancienne Vallée y restent gardés, sans être affichés.
 
-La récolte automatique est activée au départ. En bas de la carte, désactive « Récolte auto » pour mettre les gains du village en réserve. « Récolter » verse le tout dans le stock, tout comme la réactivation du mode automatique. Le choix et la réserve sont conservés par projet, même après fermeture.
-
-Chaque étape terminée produit des ressources pour son projet. Les villages déjà créés continuent à produire dans les autres modes lorsque l’application relève une étape terminée. Le bûcheron produit du bois en écrivant du code, le forgeron du fer en lançant des commandes, le copiste du savoir en lisant, le pêcheur des vivres en cherchant sur Internet et le crieur de l’influence en coordonnant les agents. Sans liste d’étapes, une mission peut toujours donner un coffre. Quand un résultat marqué « Validé par toi » est relevé, ses coffres rapportent les cinq ressources une seule fois. La tâche reste dans la liste de travail.
-
-« Construire » indique les chantiers disponibles. Chaque construction ou amélioration consomme un chantier et les ressources indiquées. Les bâtiments acquis avant les quêtes sont conservés. Tu peux améliorer deux fois le château, l’auberge et les ateliers. Le château augmente le contenu des coffres. L’auberge augmente la production de vivres et d’influence. Les ateliers augmentent celle de bois, de fer et de savoir. Le troc échange deux unités contre une d’une autre sorte. Les anciens lots en attente sont crédités automatiquement à la reprise. Les stocks et les bâtiments sont enregistrés séparément par projet dans `taches.json` sous `villages`.
-
-Les six améliorations ouvrent le quartier des artisans au sud du feu. « Construire » propose alors le moulin, puis le laboratoire, puis l’observatoire. Le meunier fournit du bois et des vivres toutes les deux nouvelles étapes, l’alchimiste du fer et du savoir toutes les trois, l’astronome de l’influence toutes les quatre. Leurs compteurs sont conservés à la fermeture. Chaque rang supplémentaire multiplie le rendement de base par le nouveau rang. Le coût augmente dans la même proportion. Les bâtiments s’ornent au rang 2, puis le rang et la production continuent de progresser jusqu’à 1 000 000.
-
-Pour tester dans la fenêtre Windows après fabrication, lance `"Open Space.exe" --demo-village`. Les agents sont fictifs et la progression est enregistrée dans un profil de démonstration temporaire distinct. Avec `--demo-quartier` à la place de `--demo-village`, Valbois commence avec le moulin et des réserves dans un autre profil. Ajoute `--essai-jetable` pour faire un essai sans reprendre de sauvegarde. Trois résultats fictifs permettent de tester le zoom, le panneau des quêtes et la récolte. Seules les étapes des agents avancent automatiquement dans la démo. La validation reste manuelle.
-
-### Explorer la Vallée
-
-Clique directement sur un château ou le panneau des missions pour ouvrir sa fiche. Un agent ou un coffre s'ouvre comme en mode Fun. E ouvre le panneau des missions. Échap ferme la fiche.
-
-- Chaque projet a sa terre et son château. Chaque agent au travail y affronte un monstre : ses cœurs sont les étapes qu'il lui reste, s'il tient une liste.
-- Une étape finie laisse une pierre. Clique dessus pour la ramasser, faire grandir le château et monter de niveau.
-- Un « ! » marque un agent qui t'attend ou en panne. S'il est hors de l'écran, clique sur sa flèche au bord pour le retrouver. Un travail fini devient un coffre à relire.
-- Au village, le panneau ouvre la création d’une quête, et les agents en pause sont autour du feu. Celui qui attend son équipe ou une suite reste sur sa terre, une tasse à la main.
-
-Quand tu traites un travail fini, dans sa fenêtre ou dans la liste, son coffre donne trois pierres, une seule fois. Cette progression en pierres reste distincte de l’XP des quêtes validées.
-
-Les pierres et les coffres ouverts sont gardés dans `taches.json` (clé `jeu`, geste `jeu`, `lire_jeu` dans `moteur/src/suivi.rs`). `jeu.js` dessine la carte ; `bureau.js` l'appelle à chaque relevé (`jouer`), à chaque image (`imageJeu`) et au changement de mode (`entrerJeu`). Pour l’essayer sans rien enregistrer, ouvre `?demo&theme=jeu` pour la vue d’ensemble ou `?demo=village&theme=jeu` pour les trois quêtes fictives.
+Pour l'essayer sans rien enregistrer, ouvre `?demo=clairiere&theme=jeu`. Dans la fenêtre Windows, après fabrication, lance `"Open Space.exe" --demo-jeu`. Ajoute `--essai-jetable` pour partir d'un profil neuf.
 
 ## Où est quoi
 
@@ -537,9 +521,9 @@ Les fichiers en `.rs` sont ceux du moteur, dans `moteur/`. Les autres sont ceux 
 - `office.js` : les dessins du thème Office.
 - `habits.js`, `habits.css` : la charpente commune des sept thèmes suivants, et leurs couleurs de page.
 - `neons.js`, `neons.css` : le style de Geek dans les huit autres thèmes Fun.
-- `gens.js` : les visages des villageois du mode Jeu, et ce qui sert à dessiner les établis.
+- `gens.js` : ce qui sert à dessiner les visages et les établis.
 - `taverne.js`, `station.js`, `jardin.js`, `ile.js`, `usine.js`, `labo.js`, `planque.js` : les dessins de chacun.
-- `jeu.js` et `jeu.css` gèrent le mode Jeu. `village-jeu.js` pilote la gestion par projet, `village-gestion.js` les récompenses et les coûts. `village-batiments.js`, `village-metiers.js` et `village-quartier.js` dessinent les améliorations de la place et les ressources.
+- `jeu.js` : la clairière du mode Jeu, ses champignons, ses héros et leurs sorts. `atelier.js` : les spores, l’Atelier et les panneaux de ce mode. `jeu.css` : leur style.
 - `signaux.js` : les poses, les visages et les écrans de ceux qui t'attendent ou sont en panne, dans tous les thèmes.
 - `actions.js` : le clic et le double-clic sur un agent de la pièce.
 - `reglages.js`, `reglages.css` : la fenêtre des réglages.

@@ -25,7 +25,7 @@ async function noterMission(g, id, valeur) {
     if (g === 'motifReprise') reprisesDemo.set(lundiDe(valeur.t) + '|' + id, valeur.motif);
     missionsDemo.set(id, m);
   }
-  const ok = await envoyer(g, id, valeur);
+  const adieu = g === 'validerResultat' && valeur.oui && preparerAdieu(id), ok = await envoyer(g, id, valeur); if (ok && adieu) adieu(); // en Jeu, le champignon tombe
   if (!ok) signaler("Impossible d’enregistrer ce choix. Vérifie que le rendu est toujours le même.");
   return ok;
 }
@@ -54,7 +54,7 @@ function actionsBilan(d, q, valide) {
   const l = [], peutCorriger = q.lien;
   if (!peutCorriger && !q.motif) l.push(choixReprise(q, () => rafraichirBilans(q.id)));
   if (peutCorriger) l.push(bouton('corriger', '', 'Demander une correction', 'Ouvrir dans ' + nomIA(q.equipe)));
-  if (valide) l.push(bouton('valider', '', q.valide ? 'Annuler ma validation' : 'Valider après essai'));
+  if (valide) { const coup = !q.valide && enJeu() && quetePrincipale(q), b = bouton('valider', '', q.valide ? 'Annuler ma validation' : coup ? coupDe(q) : 'Valider après essai', coup ? 'Valider ce travail après ton essai' : ''); b.classList.toggle('coup', coup); l.push(b); }
   const actions = [elt('div', 'f-actions', ...l)];
   if (d.correction || q.motif) {
     actions.push(elt('div', 'f-actions', choixReprise(q, () => rafraichirBilans(q.id)),
@@ -86,23 +86,8 @@ function dessinerFiche(d) {
   for (const s of b.reste) if (!dit.includes(simple(s).slice(0, 60))) l.push(elt('p', 'essayer', elt('i', '', '→'), elt('span', '', elt('b', '', 'À essayer · '), s))); // déjà dit par la carte : on ne répète pas
   } else if (corrigeable) l.push(elt('small', '', 'Bilan indisponible'));
   if (fin) {
-    const quete=document.documentElement.classList.contains('en-village') && quetePrincipale(q);
-    let texte=q.valide?'Validé par toi après essai':'Ton essai reste à valider';
-    if (quete) {
-      const n=q.prime || 1, xp=n*100+' XP';
-      if (q.valide) texte='Quête validée · '+xp;
-      else if (q.primeFixee) texte='Rétablir '+xp+' · '+(n>1?'coffres déjà reçus':'coffre déjà reçu');
-      else if (q.estimationEnCours) texte='Estimation en cours…';
-      else {
-        const indices=[];
-        if (q.etapesFaites) indices.push(pluriel(q.etapesFaites,'étape'));
-        if (q.fichiersQuete) indices.push(pluriel(q.fichiersQuete,'fichier'));
-        if (q.controlesQuete) indices.push('contrôles réussis');
-        l.push(elt('small','',indices.length?'Estimation · '+indices.join(' · '):'Peu d’indices · récompense de base'));
-        texte=xp+' · '+pluriel(n,'coffre')+' · '+pluriel(n,'chantier');
-      }
-    }
-    l.push(elt('span',quete?(q.valide?'v-prime':'v-prime offre'):'',texte));
+    const quete = enJeu() && quetePrincipale(q);
+    l.push(elt('span', '', !q.valide ? 'Ton essai reste à valider' : quete ? `Validé par toi · ${sporesDe(q)} spores` : 'Validé par toi après essai'));
   }
   if (corrigeable) l.push(...actionsBilan(d, q, fin));
   if (!d.fil && (corrigeable || q?.type === 'fini')) l.push(elt('div', 'f-actions', bouton('mission', '', 'Voir la mission')));
@@ -154,7 +139,7 @@ function nouvelleFiche(id, fil = false) {
   return d;
 }
 function actualiserFiche(d, q) {
-  const tour = DEMO ? q.id : q.t, vue = JSON.stringify([document.documentElement.classList.contains('en-village'), tour, q.type, q.verification, q.attente, q.poste, q.geste, q.enCours, q.valide, q.prime, q.primeFixee, q.estimationEnCours, q.etapesFaites, q.fichiersQuete, q.controlesQuete, q.critere, q.motif, q.accord, q.panne, q.lien]);
+  const tour = DEMO ? q.id : q.t, vue = JSON.stringify([enJeu(), tour, q.type, q.verification, q.attente, q.poste, q.geste, q.enCours, q.valide, q.prime, q.primeFixee, q.estimationEnCours, q.etapesFaites, q.fichiersQuete, q.controlesQuete, q.critere, q.motif, q.accord, q.panne, q.lien]);
   if (d.tour !== tour) {
     d.zone.hidden = true; d.zone.replaceChildren();
     Object.assign(d, { tour, t: 0, vu: '', bilan: null, ouverte: false, sortie: '', correction: false, tous: false });
@@ -164,7 +149,7 @@ function actualiserFiche(d, q) {
   d.vue = vue; chargerFiche(q.id, d);
 }
 function poserBilans(zone) {
-  for (const li of zone.querySelectorAll('li.tache')) {
+  for (const li of zone.querySelectorAll('li.tache:not(.or:not(.vise))')) { // un champignon à achever montre son bilan une fois choisi
     const id = li.querySelector(':scope > .corps')?.dataset.id, q = lesTaches.find(x => x.id === id);
     if (!q) continue;
     let d = fiches.get(id);

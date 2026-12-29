@@ -34,7 +34,7 @@ test('premier lancement, sans Claude ni Codex, puis avec', { timeout: 60_000 }, 
   await page('', 'theme', 'office'); await page('', 'notif'); await page('', 'son', 'harpe'); assert.equal((await page('', 'chat', 'noir')).status, 200); assert.equal((await page('', 'chat', 'chien')).status, 400); r = await lire('agents');
   assert.deepEqual([r.theme, r.notif, r.son, r.chat, !!r.accueil], ['office', false, 'harpe', 'noir', true]);
   for (const t of ['geek', 'office', 'taverne', 'station', 'jardin', 'ile', 'usine', 'labo', 'planque', 'light', 'dark']) { const i = await fetch(`http://localhost:${port}/apercus/${t}.png`); assert.equal(i.status, 200, t); assert.match(i.headers.get('content-type'), /^image\/png/); }
-  for (const f of ['reglages.js', 'reglages.css', 'actions.js', 'chats.js', 'papier.js', 'habits.css', 'habits.js', 'neons.js', 'neons.css', 'gens.js', 'taverne.js', 'station.js', 'jardin.js', 'ile.js', 'usine.js', 'labo.js', 'planque.js', 'jeu.js', 'jeu.css']) assert.equal((await fetch(`http://localhost:${port}/${f}`)).status, 200, f);
+  for (const f of ['reglages.js', 'reglages.css', 'actions.js', 'chats.js', 'papier.js', 'habits.css', 'habits.js', 'neons.js', 'neons.css', 'gens.js', 'taverne.js', 'station.js', 'jardin.js', 'ile.js', 'usine.js', 'labo.js', 'planque.js', 'jeu.js', 'atelier.js', 'jeu.css']) assert.equal((await fetch(`http://localhost:${port}/${f}`)).status, 200, f);
   for (const t of ['taverne', 'station', 'jardin', 'ile', 'usine', 'labo', 'planque']) { assert.equal((await page('', 'theme', t)).status, 200, t); r = await lire('agents'); assert.deepEqual([r.theme, r.themes?.fun ?? t], [t, t]); } assert.equal((await page('', 'theme', 'pirate')).status, 400);
   await page('', 'accueilVu'); assert.equal((await lire('agents')).accueil, null);
   await page('', 'revoirAccueil'); assert.ok((await lire('agents')).accueil, 'rouvert depuis les réglages'); await page('', 'accueilVu'); assert.equal((await lire('agents')).accueil, null);
@@ -124,7 +124,7 @@ test('trois modes, chacun avec son thème, et les anciens thèmes repris', { tim
   for (const [g, v] of [['theme', 'pro'], ['mode', 'autre'], ['mode', 'constructor']]) assert.equal((await page('', g, v)).status, 400, v); assert.equal(await theme(), 'light');
   await relancer({ theme: 'serieux' }); assert.equal(await theme(), 'dark'); await page('', 'mode', 'fun'); assert.equal(await theme(), 'geek');
   await page('', 'mode', 'jeu'); assert.equal(await theme(), 'jeu'); assert.equal(await habit(), 'data-theme="jeu"'); await page('', 'mode', 'serieux'); assert.equal(await theme(), 'dark'); await page('', 'mode', 'fun'); assert.equal(await theme(), 'geek', 'Jeu ne change pas le thème de Fun');
-  // la partie : gardée après un redémarrage, sans rien d'autre que des nombres
-  assert.equal((await page('', 'jeu', 'tout')).status, 400); assert.equal((await page('', 'jeu', { pierres: { Acme: 4, faux: 'x', moins: -1 }, pris: { 'codex:1': 2 }, autre: 1 })).status, 200);
-  moteur.kill(); await dormir(300); await demarrer(); assert.deepEqual((await lire('agents')).jeu, { pierres: { Acme: 4 }, pris: { 'codex:1': 2 } });
+  // la partie : gardée après un redémarrage, sans rien d'autre que des nombres et un équipement possible
+  assert.equal((await page('', 'jeu', 'tout')).status, 400); assert.equal((await page('', 'jeu', { pierres: { Acme: 4, faux: 'x', moins: -1 }, pris: { 'codex:1': 2 }, autre: 1, atelier: { Acme: { acquis: [3, 1, 2], porte: [2, 1, 2] }, triche: { acquis: [1, 1, 1], porte: [3, 1, 1] }, faux: { acquis: [4, 1, 1], porte: [1, 1, 1] }, court: { acquis: [1], porte: [1] }, vide: null } })).status, 200);
+  moteur.kill(); await dormir(300); await demarrer(); assert.deepEqual((await lire('agents')).jeu, { pierres: { Acme: 4 }, pris: { 'codex:1': 2 }, atelier: { Acme: { acquis: [3, 1, 2], porte: [2, 1, 2] } } });
 });

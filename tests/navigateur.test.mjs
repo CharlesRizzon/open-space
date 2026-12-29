@@ -27,7 +27,7 @@ const bien = async ou => { p.sain(ou); assert.equal(await p.evaluer(`document.ge
 async function visiter(theme) {
   await p.aller(`http://localhost:${port}/?demo&theme=${theme}`);
   await p.voir(`${habille(theme)} && !!document.querySelector('#listes li')`, `${theme} : la liste des agents`);
-  if (!/^(light|dark)$/.test(theme)) await p.voir(`(() => { const c = document.getElementById('${theme === 'jeu' ? 'j-carte' : 'jeu'}'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, vues = new Set(); for (let i = 0; i < d.length; i += 4 * 997) vues.add(d[i] << 16 | d[i + 1] << 8 | d[i + 2]); return vues.size > 20; })()`, `${theme} : la pièce est dessinée`);
+  if (!/^(light|dark)$/.test(theme)) await p.voir(`(() => { const c = document.getElementById('jeu'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, vues = new Set(); for (let i = 0; i < d.length; i += 4 * 997) vues.add(d[i] << 16 | d[i + 1] << 8 | d[i + 2]); return vues.size > 20; })()`, `${theme} : la pièce est dessinée`);
   await bien(theme);
 }
 
@@ -114,7 +114,7 @@ test('les thèmes Fun gardent le style de Geek, de jour comme de nuit, et leurs 
       return { clarte: s / n, robots: !HABIT.tete && !HABIT.teteDos, neons: HABIT.horloge.genre, metiers: !!HABIT.etabli, page: getComputedStyle(document.documentElement).colorScheme }; })()`);
     assert.ok(v.clarte > .03 && v.clarte < .45, `${theme} à ${heure} h : la scène reste sombre (${v.clarte.toFixed(2)})`); assert.deepEqual([v.robots, v.neons, v.metiers, v.page], [true, 'neon', theme !== 'office', 'dark'], theme); await bien(`${theme} à ${heure} h`);
   }
-  assert.deepEqual(await p.evaluer("[!!HABITS.jeu.da, HABITS.jeu.claire, !!HABITS.jeu.tete]"), [false, true, true], 'la Vallée garde ses villageois');
+  assert.deepEqual(await p.evaluer("[HABITS.jeu.page === 'claire', !!HABITS.jeu.tete, !!HABITS.jeu.teteDos]"), [false, false, false], 'le mode Jeu a le style de Geek, lui aussi');
 });
 
 test('chaque rubrique des réglages, les nouveautés, la recherche et la fenêtre d\'un agent', { timeout: 60_000 }, async () => {
@@ -152,7 +152,7 @@ test('les conversations ordinaires renvoient à leur application sans composer d
   await bien('ouvrir dans son app');
 });
 
-// Les vrais agents ont des noms et des actions de toutes tailles. Une étiquette trop longue a déjà figé toute l'app (Vallée, 1.6.0 à 1.8.1).
+// Les vrais agents ont des noms et des actions de toutes tailles. Une étiquette trop longue a déjà figé toute l'app (mode Jeu, 1.6.0 à 1.8.1).
 test('« Projets » dit où chaque projet en est resté, sans les essais jetables', { timeout: 60_000 }, async () => {
   await visiter('geek'); await p.cliquer('#ouvrir-avancement');
   await p.cliquer('#a-voir-taches');
@@ -167,72 +167,42 @@ const LONG = 'Vérifie très longuement la compatibilité des sauvegardes 🧪 &
 };
 const donner = async (nom, f) => { await p.evaluer(`(() => { window.vraieDemo ||= demo; const f = ${f}, LONG = ${JSON.stringify(LONG)}; window.demo = () => { const d = vraieDemo(); d.agents.forEach(f); d.taches.forEach(f); return d; }; return relever(); })()`); await dormir(400); await p.evaluer('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(1))))'); await bien(nom); };
 test('aucun texte ne fige ni ne casse la page, dans aucun thème', { timeout: 240_000 }, async t => {
-  for (const theme of [...THEMES, 'la Vallée agrandie']) await t.test(theme, async () => {
-    await visiter(theme === 'la Vallée agrandie' ? 'jeu' : theme); if (theme === 'la Vallée agrandie') await p.cliquer('#plus');
+  for (const theme of [...THEMES, 'la clairière agrandie']) await t.test(theme, async () => {
+    await visiter(theme === 'la clairière agrandie' ? 'jeu' : theme); if (theme === 'la clairière agrandie') await p.cliquer('#plus');
     for (const [nom, f] of Object.entries(CAS)) await donner(`${theme} : textes ${nom}`, f);
     await donner(theme + ' : personne', '() => {}'); await p.evaluer("window.demo = () => ({ ...vraieDemo(), agents: [], taches: [] }); relever()"); await dormir(300); await bien(theme + ' : pièce vide');
   });
 });
 
-// Relever une image réellement dessinée, en coordonnées de la page.
-// Les pieds de chaque agent et du panneau doivent rester sur la carte visible.
-async function positionsVallee() {
-  await p.voir("document.querySelector('.j-score').offsetWidth && images.has('panneauMissions')", 'La Vallée est dessinée');
-  return p.evaluer(`(() => {
-    const toile = document.getElementById('j-carte'), r = toile.getBoundingClientRect(), c = toile.getContext('2d');
-    const dessiner = c.drawImage, objets = {};
-    c.drawImage = function (source, ...args) {
-      dessiner.call(c, source, ...args);
-      const sprite = [...images.values()].find(s => s.c === source);
-      if (!sprite) return;
-      const nom = sprite.cle === 'panneauMissions' ? 'panneau' : /^(b|d|ko)\\|/.test(sprite.cle) ? sprite.cle.split('|')[1] : '';
-      if (!nom) return;
-      const {e, f} = c.getTransform(), x = r.left + e / DPR, y = r.top + f / DPR;
-      objets[nom] = { x, y, visible: document.elementFromPoint(x, y) === toile };
-    };
-    try { imageJeu(performance.now()); } finally { c.drawImage = dessiner; }
-    return objets;
-  })()`);
-}
+// Où est la tête d'un agent dans la page, et si on peut la cliquer.
+const tete = id => p.evaluer(`(() => { const p = persos.get('${id}'); if (!p) return null; const r = cv.getBoundingClientRect(), [a, b] = sommet(p), v = vue, x = r.left + (a + v.CX) * v.K, y = r.top + (b + 90 + v.CY) * v.K; return { x, y, visible: document.elementFromPoint(x, y) === cv }; })()`);
+const clairiere = async (suite = '') => { await p.aller('about:blank'); await p.aller(`http://localhost:${port}/?demo=clairiere&theme=jeu${suite}`); await p.voir("persos.get('demo0')?.auBureau && champis.size >= 4", 'la clairière'); };
 
-test('Jeu : tous les agents restent dans la Vallée quand on change de projet ou construit', { timeout: 60_000 }, async t => {
-  // Comparer les positions au pixel près sans le balancement des combattants.
-  await p.envoyer('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
-  t.after(() => p.envoyer('Emulation.setEmulatedMedia', { features: ANIMEE }));
-  await p.aller(`http://localhost:${port}/?demo=village&theme=jeu`);
-  const ici = await positionsVallee();
-  assert.equal(await p.evaluer("document.querySelector('.v-carte')"), null);
-  for (let i=0; i<10; i++) assert.ok(ici['demo'+i]?.visible, 'agent '+i+' sur la carte');
-  const choisir = nom => p.evaluer(`(() => {
-    const choix = document.querySelector('.v-nom select');
-    choix.value = ${JSON.stringify(nom)};
-    choix.dispatchEvent(new Event('change'));
-    return choix.value;
-  })()`);
-  const xp = "document.querySelector('.v-nom small').textContent";
-  assert.equal(await choisir('Clairière'), 'Clairière');
-  assert.deepEqual(await positionsVallee(), ici);
-  await p.cliquer('.v-auto');
-  assert.equal(await choisir('Valbois'), 'Valbois');
-  assert.equal(await p.evaluer("document.querySelector('.v-auto').getAttribute('aria-checked')"), 'true');
-  await p.cliquer('.v-quete');
-  await p.cliquer('#listes [data-fiche=valider]');
-  await p.voir(xp + ".endsWith('100 XP')", 'La première quête donne 100 XP à Valbois');
-  await p.cliquer('.v-barre > .v-or');
-  await p.voir("document.querySelector('.v-construction').open && document.querySelector('.v-construction').innerText.trim().length > 20", 'Construire');
-  await p.cliquer('[data-batiment=chateau]');
-  await p.voir("[...images.keys()].some(k=>k.startsWith('chateauVallee|1'))", 'Château amélioré sur la carte');
-  await p.cliquer('.v-barre > .v-or');
-  await p.cliquer('.v-construction .v-fermer');
-  await p.voir("!document.querySelector('.v-construction').open", 'Construire se ferme');
-  await choisir('Clairière');
-  assert.equal(await p.evaluer(xp), 'Hameau · 0 XP');
-  assert.equal(await p.evaluer("document.querySelector('.v-auto').getAttribute('aria-checked')"), 'false');
-  assert.deepEqual(await positionsVallee(), ici);
-  await choisir('Valbois');
-  assert.equal(await p.evaluer(xp), 'Village · 100 XP');
-  assert.deepEqual(await positionsVallee(), ici);
-  await bien('La Vallée et ses deux projets');
+test('Jeu : tous les agents sont dans la clairière, chaque projet devant son champignon', { timeout: 60_000 }, async () => {
+  await p.envoyer('Emulation.setDeviceMetricsOverride', { width: 1500, height: 860, deviceScaleFactor: 1, mobile: false });
+  try {
+    await clairiere(); const ids = await p.evaluer('derniers.map(a => a.id)'); assert.ok(ids.length >= 10);
+    for (const id of ids) assert.ok((await tete(id))?.visible, id + ' est visible et cliquable');
+    assert.deepEqual(await p.evaluer("[...champis].map(([p, c]) => [p, c.ko]).sort()"), [['Atlas', false], ['Boréal', false], ['Comète', false], ['Delta', true]]);
+    assert.equal(await p.evaluer("grosseur(champis.get('Atlas'), 9) > grosseur(champis.get('Comète'), 9)"), true, 'le plus long travail a le plus gros champignon');
+    // Aucune étiquette sur le nom d'une équipe.
+    assert.deepEqual(await p.evaluer("(() => { const n = HABIT.reserves().map(b => b.map(Math.round)), l = placesBulles.flatMap(p => p.blocs.map(([a, b, c, d]) => [a + p.decalage[0], b + p.decalage[1], c + p.decalage[0], d + p.decalage[1]])); return [n.length > 1, l.length > 5, n.some(o => l.some(b => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]))]; })()"), [true, true, false]);
+    assert.deepEqual(await p.evaluer("[document.querySelectorAll('#quotas .fiole').length > 2, document.querySelectorAll('#listes .combat').length, document.getElementById('nom-nouvelle').textContent]"), [true, 3, 'Nouvelle quête']);
+    await bien('clairière');
+  } finally { await p.envoyer('Emulation.clearDeviceMetricsOverride'); }
+});
+
+test('Jeu : le coup final rapporte des spores, l’Atelier les dépense, et rien ne reste en Fun', { timeout: 60_000 }, async () => {
+  await clairiere(); const spores = () => p.evaluer("+document.querySelector('#panneau .bourse').textContent"), avant = await spores();
+  await p.cliquer('#listes li.or [data-geste=coupFinal]'); await p.voir(`+document.querySelector('#panneau .bourse').textContent === ${avant + 60}`, '60 spores de plus'); await p.voir("!champis.has('Delta')", 'le champignon est parti');
+  assert.equal(await p.evaluer("lesTaches.find(q => q.id === 'demo9')?.valide ?? true"), true);
+  await p.cliquer('#ouvrir-atelier'); await p.voir(`${ouverte('atelier')} && document.querySelectorAll('#atelier [data-at^=piece]').length === 9`, "l'Atelier");
+  await p.cliquer('#atelier [data-at="equipe|Atlas"]'); await p.cliquer('#atelier [data-at="metier|heaume"]'); await p.voir("document.querySelector('#atelier [data-at=\"metier|heaume\"]').getAttribute('aria-pressed') === 'true'", 'le guerrier');
+  await p.cliquer('#atelier [data-at="piece|0|3"]'); await p.voir(`equipementDe('Atlas').porte[0] === 3 && +document.querySelector('#atelier .bourse').textContent === ${avant + 60 - 180}`, 'le bâton est acheté et porté');
+  await p.cliquer('#atelier [data-at="piece|0|1"]'); await p.voir("equipementDe('Atlas').porte[0] === 1 && equipementDe('Atlas').acquis[0] === 3", 'une pièce acquise se remet');
+  assert.equal(await p.evaluer("document.querySelector('#atelier [data-at=\"piece|2|3\"]').disabled"), true, 'trop cher');
+  await p.cliquer('#at-fermer'); await p.voir(fermee('atelier'), "l'Atelier se ferme"); await bien('Atelier');
+  await visiter('geek'); assert.deepEqual(await p.evaluer("[document.getElementById('ouvrir-atelier').checkVisibility(), document.querySelectorAll('.fiole, .combat, li.or').length, document.getElementById('nom-nouvelle').textContent]"), [false, 0, 'Nouvelle tâche']);
 });
 
 test('un agent choisi, en cours ou en pause, a la même carte qu\'une demande', { timeout: 60_000 }, async () => {
@@ -274,12 +244,12 @@ test('Jeu : un agent se survole, se clique et s’ouvre comme en Fun', { timeout
   const souris = (type, x, y, n = 1) => p.envoyer('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: n }), clic = async (x, y, n) => { for (const t of ['mousePressed', 'mouseReleased']) await souris(t, x, y, n); };
   const vu = {};
   for (const theme of ['geek', 'jeu']) {
-    await p.aller('about:blank'); await p.aller(`http://localhost:${port}/?demo=un&theme=${theme}`); await p.voir(theme === 'jeu' ? "images.has('panneauMissions')" : "persos.get('demo0')?.auBureau", theme);
+    await p.aller('about:blank'); await p.aller(`http://localhost:${port}/?demo=un&theme=${theme}`); await p.voir("persos.get('demo0')?.auBureau", theme);
     await p.evaluer("window.ouverts = []; { const vrai = geste; geste = (id, g, v) => { if (g === 'ouvrir') ouverts.push(id); else return vrai(id, g, v); }; }");
-    const { x, y } = theme === 'jeu' ? await positionsVallee().then(o => ({ x: o.demo0.x, y: o.demo0.y - 60 })) : await p.evaluer("(() => { const r = cv.getBoundingClientRect(), [a, b] = sommet(persos.get('demo0')), v = vue; return { x: r.left + (a + v.CX) * v.K, y: r.top + (b + 90 + v.CY) * v.K }; })()");
+    const { x, y } = await tete('demo0');
     await souris('mouseMoved', x, y); await p.voir("survol === 'demo0'", theme + ' : survol');
     await clic(x, y); await p.voir("lecture.open && filDe === 'demo0'", theme + ' : la fenêtre de l’agent');
-    vu[theme] = await p.evaluer("[choisi, enTete, document.querySelector('#listes li.vise .corps').dataset.id, document.getElementById('i-titre').textContent, [...lectureGestes.querySelectorAll('button')].map(b => b.textContent).join(), !!document.getElementById('j-dialogue')?.checkVisibility()].join(' | ')");
+    vu[theme] = await p.evaluer("[choisi, enTete, document.querySelector('#listes li.vise .corps').dataset.id, document.getElementById('i-titre').textContent, [...lectureGestes.querySelectorAll('button')].map(b => b.textContent).join()].join(' | ')");
     await p.cliquer('#i-fermer'); await p.voir(fermee('lire'), theme + ' : elle se ferme');
     await dormir(600); await clic(x, y, 1); await clic(x, y, 2); await p.voir("ouverts.join() === 'demo0'", theme + ' : le double-clic ouvre son app'); await dormir(400); assert.equal(await p.evaluer(ouverte('lire')), false, theme);
     await dormir(200); await clic(x, y); await p.voir("choisi === 'demo0' && lecture.open", theme + ' : choisi'); await p.cliquer('#i-fermer'); await p.voir(fermee('lire'), 'fermée');
@@ -294,7 +264,7 @@ test('la fenêtre d’un agent se colle à la liste, garde la place choisie, mon
   const souris = (type, x, y) => p.envoyer('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 }), clic = async (x, y) => { for (const t of ['mousePressed', 'mouseReleased']) await souris(t, x, y); };
   const cadre = () => p.evaluer("(() => { const r = lecture.getBoundingClientRect(), l = parId('panneau').offsetLeft, h = hautPage(); return { x: r.left, y: r.top - h, droite: r.right, bas: r.bottom, ecart: l - r.right }; })()");
   const glisser = async (dx, dy) => { const { x, y } = await p.evaluer("(() => { const r = parId('i-titre').getBoundingClientRect(); return { x: r.left + 5, y: r.top + 8 }; })()"); await souris('mousePressed', x, y); await souris('mouseMoved', x + dx / 2, y + dy / 2); await souris('mouseMoved', x + dx, y + dy); await souris('mouseReleased', x + dx, y + dy); await dormir(100); };
-  const ouvrir = async () => { await p.evaluer("void suivreAgent('demo0')"); await p.voir("lecture.open && !!filVu", 'la fenêtre'); }, vide = "(() => { const r = scene.getBoundingClientRect(); const libre = (x, y) => document.elementFromPoint(x, y)?.tagName === 'CANVAS' && (!JEU ? !sous({ clientX: x, clientY: y }) : (parId('j-carte').dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y })), parId('j-carte').style.cursor === 'grab')); for (let y = r.bottom - 40; y > r.top; y -= 20) for (let x = r.left + 340; x < r.left + 1000; x += 20) if (libre(x, y)) return { x, y }; })()";
+  const ouvrir = async () => { await p.evaluer("void suivreAgent('demo0')"); await p.voir("lecture.open && !!filVu", 'la fenêtre'); }, vide = "(() => { const r = scene.getBoundingClientRect(); const libre = (x, y) => document.elementFromPoint(x, y)?.tagName === 'CANVAS' && !sous({ clientX: x, clientY: y }); for (let y = r.bottom - 40; y > r.top; y -= 20) for (let x = r.left + 340; x < r.left + 1000; x += 20) if (libre(x, y)) return { x, y }; })()";
   for (const theme of ['geek', 'jeu']) {
     await p.aller('about:blank'); await visiter(theme); await dormir(500);
     await ouvrir(); let r = await cadre(); assert.deepEqual([Math.round(r.ecart), Math.round(r.y)], [16, 16], theme + ' : collée à la liste');
@@ -317,50 +287,27 @@ test('la fenêtre d’un agent se colle à la liste, garde la place choisie, mon
 });
 
 test('Jeu : les bulles, le feu, le gardien, les liens, les boules de papier et l’horloge de Fun', { timeout: 60_000 }, async () => {
-  const image = d => `[...images.keys()].some(k => k.startsWith('${d}'))`, aller = async demo => { await p.aller('about:blank'); await p.aller(`http://localhost:${port}/?demo=${demo}&theme=jeu`); await p.voir("images.has('panneauMissions')", demo); };
-  await aller('feu'); for (const d of ['feu|', 'horloge|', 'd|gardien']) await p.voir(image(d), d);
+  const image = d => `[...images.keys()].some(k => k.startsWith('${d}'))`, aller = async demo => { await p.aller('about:blank'); await p.aller(`http://localhost:${port}/?demo=${demo}&theme=jeu`); await p.voir("champis.size > 0 && images.size > 5", demo); };
+  await aller('feu'); await p.voir("feux.size > 0 && !!vigile", 'le feu et le gardien'); await p.voir("[...pannes.keys()].some(k => k.startsWith('horloge')) || images.size > 0 && !!HABIT.placeHorloge", 'l’horloge');
   await p.voir("[...bulles.keys()].some(k => /Animations.*claude|Animations.*codex/.test(k) && /CPU/.test(k) && /Unreal/.test(k))", 'la bulle dit son IA, sa charge et ses logiciels');
   await p.evaluer("survol = 'demo0'; reveiller()"); await p.voir("[...bulles.keys()].some(k => k.includes('|true|'))", 'la bulle en entier au survol'); await bien('feu');
-  await aller('papier'); await p.voir(image('vifpapier'), 'une boule de papier', 20_000); await bien('papier');
+  await aller('papier'); await p.voir('jets.length > 0', 'une boule de papier', 20_000); await bien('papier');
   await aller('groupe'); await p.evaluer("window.nbLiens = 0; { const vrai = liens; liens = (...a) => { const n = liste_.length; vrai(...a); nbLiens = Math.max(nbLiens, liste_.length - n); }; }"); await p.voir('nbLiens > 0', 'un trait relie les conversations'); await bien('groupe');
-  await p.evaluer("window.vraieDemo2 = demo; demo = () => { const d = vraieDemo2(); d.agents = d.agents.slice(0, 1); Object.assign(d.agents[0], { etat: 'pause', genre: 'pause', depuis: Date.now() - 6e5 }); d.taches = [{ id: d.agents[0].id, nom: 'Fini', projet: d.agents[0].projet, equipe: 'claude', type: 'fini', t: Date.now() - 6e5, texte: 'Fini' }]; return d; }; images.clear(); relever()");
-  await p.voir(image('tenteCamp') + ' && !' + image('chateau|'), 'plus de château quand plus personne ne travaille, mais le coffre reste'); await bien('coffre sans château');
+  await p.evaluer("window.vraieDemo2 = demo; demo = () => { const d = vraieDemo2(); d.agents = d.agents.slice(0, 1); Object.assign(d.agents[0], { etat: 'pause', genre: 'pause', depuis: Date.now() - 6e5 }); d.taches = [{ id: d.agents[0].id, nom: 'Fini', projet: d.agents[0].projet, equipe: 'claude', type: 'fini', t: Date.now() - 72e5, texte: 'Fini' }]; return d; }; relever()");
+  await p.voir('champis.size === 0 && persos.size > 0', 'plus de champignon quand plus personne ne travaille, mais l’agent reste au feu'); await bien('clairière au repos');
 });
 
-test('Jeu : glisser la Vallée, viser avec la molette et cliquer sans faire marcher de héros', { timeout: 30_000 }, async () => {
-  await p.aller(`http://localhost:${port}/?demo=un&theme=jeu`);
-  const { panneau } = await positionsVallee();
-  assert.equal(await p.evaluer("[...images.keys()].some(k => k.includes('heros'))"), false);
-  const k = await p.evaluer('K'), x = Math.round(panneau.x), y = Math.round(panneau.y - 100*k);
-  const souris = (type, x, y, button = 'left', clickCount = 1) => p.envoyer('Input.dispatchMouseEvent', { type, x, y, button, clickCount });
-  const clic = async (x, y, n = 1) => { for (const type of ['mousePressed', 'mouseReleased']) await souris(type, x, y, 'left', n); };
-  const retour = "document.getElementById('recentrer').hidden", ferme = "document.getElementById('j-dialogue').hidden";
+test('Jeu : glisser la clairière, viser à la molette, et ouvrir l’Atelier par son établi', { timeout: 30_000 }, async () => {
+  await clairiere('&replie'); const souris = (type, x, y, button = 'left', clickCount = 1) => p.envoyer('Input.dispatchMouseEvent', { type, x, y, button, clickCount }), clic = async (x, y, n = 1) => { for (const type of ['mousePressed', 'mouseReleased']) await souris(type, x, y, 'left', n); };
+  const retour = "document.getElementById('recentrer').hidden", k = await p.evaluer('K'), { x, y } = await p.evaluer("(() => { const r = scene.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.bottom - 30) }; })()");
   for (const bouton of ['left', 'middle']) {
-    await souris('mousePressed', x, y, bouton);
-    await souris('mouseMoved', x - 125, y + 80, bouton);
-    await souris('mouseReleased', x - 125, y + 80, bouton);
-    await p.voir('!' + retour, 'La carte a bougé');
-    assert.ok(await p.evaluer(ferme), 'Le glissement ne déclenche pas de clic');
-    await p.envoyer('Input.dispatchMouseEvent', { type: 'mouseWheel', x: x - 125, y: y + 80, deltaX: 0, deltaY: -240 });
-    await p.voir(`K > ${k * 1.46}`, 'La molette agrandit la carte');
-    await clic(x - 125, y + 80);
-    await p.voir(`!${ferme} && document.querySelector('#j-dialogue h2').textContent === 'Panneau des missions'`, 'Le panneau reste sous la souris');
-    await p.touche('Escape', 'Escape');
-    if (bouton === 'left') await p.touche('0', 'Digit0');
-    else { await clic(x, y - 180); await clic(x, y - 180, 2); }
-    await p.voir(`${retour} && K === ${k}`, 'Retour à la vue initiale');
+    await souris('mousePressed', x, y, bouton); await souris('mouseMoved', x + 60, y - 50, bouton); await souris('mouseMoved', x + 125, y - 80, bouton); await souris('mouseReleased', x + 125, y - 80, bouton); await p.voir('!' + retour, bouton + ' : la carte a bougé'); assert.equal(await p.evaluer(ouverte('atelier') + ' || lecture.open'), false, 'glisser ne clique pas');
+    await p.envoyer('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y: y - 200, deltaX: 0, deltaY: -240 }); await p.voir(`vue.K > ${k * 1.1}`, 'la molette agrandit la carte');
+    await p.cliquer('#recentrer'); await p.voir(`${retour} && Math.abs(vue.K - ${k}) < .01`, "vue d'ensemble");
   }
-  await bien('Caméra de la Vallée');
-  const initial = await p.evaluer('K');
-  await souris('mousePressed', x, y);
-  await souris('mouseMoved', x + 80, y);
-  await souris('mouseReleased', x + 80, y);
-  await p.voir('!' + retour, 'Glissement avant le zoom par bouton');
-  await p.cliquer('#plus');
-  await p.voir('K > ' + initial, 'Zoom par bouton');
-  await p.cliquer('#recentrer');
-  await p.voir(`${retour} && K === ${initial}`, 'Vue d’ensemble de la Vallée');
-  await bien('Boutons de la caméra');
+  await p.cliquer('#plus'); await p.voir('vue.K > ' + k, 'zoom par bouton'); await p.cliquer('#recentrer'); await p.voir(`${retour} && Math.abs(vue.K - ${k}) < .01`, "vue d'ensemble"); await dormir(300);
+  const etabli = await p.evaluer("(() => { const r = scene.getBoundingClientRect(); for (let y = r.bottom - 20; y > r.top + 200; y -= 8) for (let x = r.left + 330; x < r.right - 20; x += 8) if (document.elementFromPoint(x, y) === cv && HABIT.lieu((x - r.left) / vue.K - vue.CX, (y - r.top) / vue.K - vue.CY) === ouvrirAtelier) return { x: x + 4, y: y - 4 }; return null; })()"); assert.ok(etabli, "l'établi est sur la carte");
+  await clic(etabli.x, etabli.y); await p.voir(ouverte('atelier'), "un clic sur l'établi ouvre l'Atelier"); await p.touche('Escape', 'Escape'); await p.voir(fermee('atelier'), 'Échap le ferme'); await bien('caméra de la clairière');
 });
 
 test("l'accueil se suit jusqu'au bout, et les choix restent après une réouverture", { timeout: 60_000 }, async () => {

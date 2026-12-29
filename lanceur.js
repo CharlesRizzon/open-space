@@ -111,7 +111,7 @@ function expliquer() {
 async function copierPourGemini(texte) { try { await navigator.clipboard.writeText(texte); return true; } catch { return false; } }
 async function ouvrirLanceur(note = null) {
   if (lanceur.open && !note) return;
-  noteOuverte = note; erreurLanceur.textContent = ''; parId('l-titre').textContent = note ? 'Modifier la tâche' : document.documentElement.classList.contains('en-village') ? 'Nouvelle quête' : 'Nouvelle tâche'; parId('l-garder').textContent = note ? 'Enregistrer' : 'Garder pour plus tard';
+  noteOuverte = note; erreurLanceur.textContent = ''; parId('l-titre').textContent = note ? 'Modifier la tâche' : enJeu() ? 'Nouvelle quête' : 'Nouvelle tâche'; parId('l-garder').textContent = note ? 'Enregistrer' : 'Garder pour plus tard';
   if (!lanceur.open) lanceur.showModal();
   if (!await chargerProjets(note ? note.projet : null)) return;
   choixProjet.querySelector('input:checked')?.focus(); // les flèches changent de projet, Entrée ouvre
@@ -239,6 +239,7 @@ function dessinerQuotas(l) {
     x.title = [`${ia(q)}${q.nom ? `, ${q.nom}` : ''} : il reste ${q.reste} % du quota${periode(q)}.`, q.fin ? `Il repart à zéro ${jour(q.fin, true)} à ${hm(q.fin)}.` : `Il est reparti à zéro ${jour(q.repartie, true)} à ${hm(q.repartie)}.`, q.temps != null && `Le trait marque ${q.temps} % : ce qu'il resterait avec un usage régulier.`, `Relevé ${q.equipe === 'codex' ? 'à la dernière réponse de Codex, ' : ''}${jour(q.t, true)} à ${hm(q.t)}.`].filter(Boolean).join('\n'); return x;
   });
   const alertes = l.filter(q => q.vide || !q.reste).map(q => elt('p', 'alerte ' + q.niveau, !q.reste ? `${nom(q)} : quota épuisé` : q.vide <= Date.now() ? `${nom(q)} : bientôt épuisé à ce rythme` : `${nom(q)} : épuisé ${jour(q.vide, true)} vers ${new Date(q.vide).getHours()} h à ce rythme`));
+  if (enJeu()) return z.replaceChildren(...mana(l, lignes, alertes)); // en Jeu, des fioles de mana (atelier.js)
   z.replaceChildren(elt('p', 'titre', elt('span', '', 'Quotas restants'), elt('small', '', 'Repart à zéro')), ...lignes, ...alertes);
 }
 // Le PC entier. Au survol, qui le fait travailler le plus : un agent, ou un autre programme.
@@ -261,8 +262,8 @@ function suivreTravail(d) {
 
 // ---------- Démo ----------
 function travailDemo(agents, taches) {
-  const village=new URLSearchParams(location.search).get('demo')==='village';
-  if (!village && !noteDemo) for (const [texte, projet, equipe, lourd] of [['Ajoute un écran de pause avec le volume et la sensibilité de la souris', 'Projet A', 'claude'], ['Relis le système de sauvegarde et cherche les cas où on perd la progression', 'Projet B', 'codex'], ['', '', 'claude'], ['Compile le jeu et lance les tests Unreal', '', 'claude', true], ['', 'Projet A', 'claude']]) fileDemo.push({ id: 'note' + noteDemo++, t: Date.now(), texte, projet, equipe, lourd });
+  const clairiere=new URLSearchParams(location.search).get('demo')==='clairiere';
+  if (!clairiere && !noteDemo) for (const [texte, projet, equipe, lourd] of [['Ajoute un écran de pause avec le volume et la sensibilité de la souris', 'Projet A', 'claude'], ['Relis le système de sauvegarde et cherche les cas où on perd la progression', 'Projet B', 'codex'], ['', '', 'claude'], ['Compile le jeu et lance les tests Unreal', '', 'claude', true], ['', 'Projet A', 'claude']]) fileDemo.push({ id: 'note' + noteDemo++, t: Date.now(), texte, projet, equipe, lourd });
   const vus = new Set(), now = Date.now(), l = taches.filter(q => q.geste !== 'tard').slice(0, 3).map(q => ({ id: q.id, nom: q.nom, projet: q.projet, etat: q.panne ? 'panne' : q.type, texte: q.texte, lien: true }));
-  return { file: fileDemo.map(n => { const p = !vus.has(n.projet); vus.add(n.projet); if (n.lourd && now % 60000 < 40000) return { ...n, pret: false, attend: true }; return { ...n, direct: !!n.texte && !!n.projet && n.equipe === 'codex', pret: !n.projet || p && !agents.some(a => a.projet === n.projet && a.etat !== 'pause') }; }), absence: village || envoyer.absenceVue || !l.length ? null : { de: now - 52 * 60000, a: now - 60000, lignes: l }, machine: now % 60000 < 40000 ? [{ quoi: 'Éditeur', projet: agents[0]?.projet, t: now - 240000 }] : [], quotas: [{ equipe: 'claude', minutes: 300, reste: 72, fin: now + 2 * 36e5, temps: 40, vide: 0, niveau: '' }, { equipe: 'claude', minutes: 10080, reste: 46, fin: now + 22 * 36e5, temps: 13, vide: 0, niveau: '' }, { equipe: 'claude', nom: 'Fable', minutes: 10080, reste: 84, fin: now + 22 * 36e5, temps: 13, vide: 0, niveau: '' }, { equipe: 'codex', minutes: 10080, reste: 28, fin: now + 3.5 * 864e5, temps: 50, vide: now + 1.4 * 864e5, niveau: 'moyen' }].map(q => ({ ...q, t: now - 180000 })) };
+  return { file: fileDemo.map(n => { const p = !vus.has(n.projet); vus.add(n.projet); if (n.lourd && now % 60000 < 40000) return { ...n, pret: false, attend: true }; return { ...n, direct: !!n.texte && !!n.projet && n.equipe === 'codex', pret: !n.projet || p && !agents.some(a => a.projet === n.projet && a.etat !== 'pause') }; }), absence: clairiere || envoyer.absenceVue || !l.length ? null : { de: now - 52 * 60000, a: now - 60000, lignes: l }, machine: now % 60000 < 40000 ? [{ quoi: 'Éditeur', projet: agents[0]?.projet, t: now - 240000 }] : [], quotas: [{ equipe: 'claude', minutes: 300, reste: 72, fin: now + 2 * 36e5, temps: 40, vide: 0, niveau: '' }, { equipe: 'claude', minutes: 10080, reste: 46, fin: now + 22 * 36e5, temps: 13, vide: 0, niveau: '' }, { equipe: 'claude', nom: 'Fable', minutes: 10080, reste: 84, fin: now + 22 * 36e5, temps: 13, vide: 0, niveau: '' }, { equipe: 'codex', minutes: 10080, reste: 28, fin: now + 3.5 * 864e5, temps: 50, vide: now + 1.4 * 864e5, niveau: 'moyen' }].map(q => ({ ...q, t: now - 180000 })) };
 }

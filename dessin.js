@@ -135,7 +135,7 @@ function look(a) {
   const h = hash(a.id), n = (m, d) => Math.floor(h / d) % m, coiffe = HABIT.coiffes[n(HABIT.coiffes.length, 311)];
   const k = teinte(a.projet), coque = [melange(k, '#ffffff', .45), melange(k, '#2a1a60', .32)]; // tout le robot est à la couleur du projet : tête claire, pull vif, pantalon sombre
   const l = { id: cle, coque, peau: [melange(coque[0], '#ffffff', .1), coque[1]], pull: [melange(k, '#2a1a60', .12), melange(k, '#2a1a60', .58), melange(k, '#ffffff', .12)], jean: [melange(k, '#1d1850', .68), melange(k, '#120e36', .84)], accent: melange(k, '#ffffff', .3), coiffe, haut: CHAPEAUX[coiffe]?.haut ?? HAUTEUR[coiffe], casque: coiffe === 'casque' || ['antenne', 'chat'].includes(coiffe) && n(10, 20011) < 4, carre: n(2, 40009) === 1, yeux: n(9, 2003), bouche: n(5, 100003) };
-  Object.assign(l, HABIT.tenue?.(k, n, coiffe)); // les vêtements de cet habit
+  Object.assign(l, HABIT.tenue?.(k, n, coiffe, a)); // les vêtements de cet habit
   looks.set(cle, l); return l;
 }
 function coiffeDerriere(l, dos) { // ce qui dépasse derrière le crâne
@@ -193,7 +193,7 @@ function buste(l, dos) {
   else if (!dos) { forme('M-28 -58 C-26 -66 30 -66 32 -58 L38 -40 C14 -34 -14 -34 -34 -40Z', melange(C[0], C[1], .3), C[1], -3, -5); forme('M-40 -110 C-36 -126 38 -126 44 -108 C40 -90 22 -82 2 -82 C-20 -82 -38 -92 -40 -110Z', C[2], C[1], -5, -7); ligne('M-14 -86 L-16 -64 M12 -85 L13 -64', 4, l.accent); }
 }
 // debout, pieds en 0,0. pose : marche, debout, boit, telephone, joue
-const debout = (l, dos, pose, f) => image(`d|${l.id}|${dos}|${pose}|${f}`, 290, 335, 145, 303, () => {
+const debout = (l, dos, pose, f) => HABIT.debout?.(l, dos, pose, f) || image(`d|${l.id}|${dos}|${pose}|${f}`, 290, 335, 145, 303, () => {
   const p = pose === 'marche' ? Math.sin(f / 6 * Math.PI * 2) : 0, q = pose === 'marche' ? Math.cos(f / 6 * Math.PI * 2) : 0, s = dos ? 1 : -1, C = l.pull;
   ombre(2, 2, 52, 17); g.translate(0, pose === 'marche' ? -Math.abs(q) * 4 : 0);
   const jambe = (x, a, b) => { const h = Math.max(0, b) * 10, u = x + a * 15 * s; membre(`M${x} -40 Q${x + a * 5 * s} -26 ${u} ${-12 - h}`, 27, l.jean); if (dos) forme(rond(u + 2, -4 - h, 15, 10), ...SEMELLE(l).slice(0, 2), -3, -3); else { g.save(); g.translate(u + 2, -4 - h); g.scale(1.18, 1.18); basket(0, 0, l, a * -.12); g.restore(); } };

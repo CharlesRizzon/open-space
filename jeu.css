@@ -1,130 +1,49 @@
-/* Mode Jeu : la carte, le bandeau du haut et la carte de dialogue. Les couleurs de la page sont celles de Jardin japonais, dans habits.css, avec les verts d'ici. */
-:root[data-theme=jeu]{--fond:#58bfd0;--barre:#e4edd2;--fort:#35682f;--fort-survol:#28521f;--inter-on:#4f8a3a;--verre:#fdfbf1;--carte:#f3f2df;--survol:#e9edd3;--bouton:#e6ebcf;--bouton-survol:#d5deb8}
-#j-carte,#j-haut,#j-dialogue{display:none}
-:root[data-theme=jeu] #jeu{display:none}:root[data-theme=jeu] #j-carte{display:block;position:absolute;inset:0;width:100%;height:100%}
-:root[data-theme=jeu] #j-haut{position:absolute;bottom:16px;left:154px;right:396px;display:flex;align-items:center;justify-content:center;gap:8px;pointer-events:none}
-:root[data-theme=jeu] .replie #j-haut{right:210px}
-.j-score,.j-but{pointer-events:auto;background:var(--verre);border:1px solid var(--trait);border-radius:16px;color:var(--texte)}
-.j-score{display:flex;align-items:center;gap:12px;height:44px;padding:0 18px;white-space:nowrap;font-size:14px}.j-score span:last-child{color:var(--doux)}
-.j-jauge{width:64px;height:8px;border-radius:5px;background:var(--rail);overflow:hidden}.j-jauge i{display:block;height:100%;background:#ffc23d;border-radius:5px;transition:width .4s}
-.j-but{height:44px;min-width:76px;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;padding:0 18px;font-weight:600;font-size:13.500px}.j-but:hover{background:var(--survol)}.j-but.appel{background:#ffd75a;border-color:#d99a2a;color:#2a1a10}.j-but.appel:hover{background:#ffe07a}
-:root[data-theme=jeu] #j-dialogue:not([hidden]){position:absolute;z-index:2;left:120px;right:404px;bottom:16px;max-width:640px;margin:0 auto;display:grid;grid-template-columns:auto 1fr auto;gap:4px 16px;align-items:start;padding:16px;border-radius:20px;background:var(--verre);border:3px solid #b98a4e;box-shadow:0 14px 40px var(--portee);color:var(--texte);outline:none}
-:root[data-theme=jeu] .replie #j-dialogue:not([hidden]){right:220px}
-#j-dialogue .j-texte{grid-column:2;min-width:0}#j-dialogue h2{margin:0;font-size:18px;color:var(--texte)}#j-dialogue p{margin:6px 0 0;line-height:1.45;overflow-wrap:anywhere}#j-dialogue .j-sous{margin-top:2px;color:var(--doux);font-size:13px}
-.j-gestes{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}.j-gestes button{padding:9px 16px;border-radius:12px;background:var(--bouton);color:var(--bouton-texte);font-weight:600}.j-gestes button:hover{background:var(--bouton-survol)}.j-gestes button:first-child{background:var(--fort);color:var(--fort-texte)}.j-gestes button:first-child:hover{background:var(--fort-survol)}
+/* Mode Jeu : les panneaux de la Clairière et l'Atelier. Les couleurs de la page sont celles de Geek, dans index.html. */
 :root:not([data-theme=jeu]) .jeu-seul{display:none!important}:root[data-theme=jeu] .fun-seul{display:none!important}
-@media(max-width:1180px){
-  :root[data-theme=jeu] body:not(.replie) #tableau{display:none}
-  :root[data-theme=jeu] #j-dialogue:not([hidden]){left:16px;bottom:76px}
-  .j-score{font-size:12px;padding:0 10px;gap:6px}.j-jauge{width:34px}
-}
-@media(max-width:1080px){
-  :root[data-theme=jeu] body:not(.replie) #j-haut{left:12px;bottom:70px;flex-wrap:wrap;gap:4px}
-  :root[data-theme=jeu] .replie #j-haut{left:12px;right:12px;bottom:70px;flex-wrap:wrap}
-  .j-score,.j-but{height:34px}.j-but{max-width:100%;padding:0 10px}
-  .j-gestes button{padding:7px 8px}
-}
-@media(max-width:800px){
-  :root[data-theme=jeu] #j-dialogue:not([hidden]),:root[data-theme=jeu] .replie #j-dialogue:not([hidden]){right:16px}
-}
 [data-theme=jeu] p.jeu-seul{grid-column:1/-1;margin:0;color:var(--doux)}
+:root[data-theme=jeu]{--or:#ffd75a;--or-texte:#2a1a10}
 
-/* La Vallée. Les commandes de travail restent dans le panneau habituel. */
-.v-barre,.v-conseil,.v-message,.v-construction{
-  color:#fff1cf;background:#241d29f7;border:1px solid #855b40;box-shadow:0 6px 20px #0e0a1a42;
-  font:600 14px "Segoe UI",sans-serif;border-radius:16px
-}
-.v-barre,.v-message{position:absolute;left:330px;right:396px;margin-inline:auto;width:fit-content}
-.replie :is(.v-barre,.v-message){right:180px}
-.v-barre{top:14px;display:flex;align-items:center;padding:8px;gap:14px;white-space:nowrap}
-.v-nom select{width:clamp(110px,10vw,170px)}
-@media(max-width:1180px){body:not(.replie) :is(.v-barre,.v-message){left:10px}}
-@media(max-width:1380px){body:not(.replie) .v-barre{gap:7px}body:not(.replie) .v-stocks small{display:none}body:not(.replie) .v-stocks span{display:flex;min-width:auto}}
-@media(max-width:1240px){.v-stocks canvas{width:24px;height:24px}.v-stocks{gap:6px}.v-barre>.v-or{padding:10px}}
-.v-nom{display:grid;padding-left:9px;min-width:100px}
-.v-nom small{font-size:12px;color:#edc388}
-.v-barre select,.v-construction select{color:#fff1cf;font:inherit;border:0;background:#29202b;cursor:pointer;max-width:174px;text-overflow:ellipsis}
-.v-stocks,.v-stocks span{display:flex;align-items:center;gap:9px}
-.v-stocks{border-left:1px solid #ffffff26;padding-left:10px}
-.v-stocks span{display:grid;grid-template-columns:32px auto;grid-template-rows:19px 16px;gap:0 3px;min-width:70px}
-.v-stocks canvas{width:32px;height:32px;grid-row:1/3}
-.v-stocks small{font-size:11px;color:#e5cbaa;font-weight:500}
-.v-or{font:600 14px "Segoe UI",sans-serif;background:#ffd17a;color:#362018;padding:11px 16px;border-radius:11px}
-.v-or.possible{box-shadow:0 0 0 2px #fff3b7 inset,0 0 13px #ffa92755}
-.v-or:hover:not(:disabled){background:#ffe5a1}
-.v-or:disabled{background:#463b43;color:#c0a99c;cursor:default}
-#j-carte{touch-action:none;cursor:grab}
-.v-conseil{pointer-events:auto;padding:3px;white-space:nowrap}
-.v-conseil button{font:600 13px "Segoe UI";padding:8px 12px;border-radius:12px}
-.v-auto{color:#ffe1a3}
-.v-auto:hover{background:#443039}
-.v-auto::before{content:"";display:inline-block;width:28px;height:16px;border-radius:10px;vertical-align:-3px;margin-right:9px;background:radial-gradient(circle at 8px,#eee3d7 5px,transparent 6px),#766672}
-.v-auto[aria-checked=true]::before{background:radial-gradient(circle at 20px,#173932 5px,transparent 6px),#a4eba6}
-.v-stocks b{transform-origin:left center}
-.v-message{bottom:74px;padding:10px 18px;pointer-events:none}
-.v-message:empty{display:none}#scene:has(#j-dialogue:not([hidden])) #j-haut{visibility:hidden}
-.v-construction{margin:auto;padding:22px;width:min(575px,96vw);max-height:92vh;overflow-y:auto;text-align:left;background:#251d27}
-.v-construction::backdrop{background:#0e102069;backdrop-filter:blur(3px)}
-.v-construction :is(header,section,footer){display:flex;align-items:center;justify-content:space-between;gap:14px}
-.v-construction header{padding:0;border:0}
-.v-construction h2{color:#ffe7b8;font-size:21px;margin:0;text-overflow:ellipsis;overflow:hidden}
-.v-fermer{color:#ffe7b8;font-size:24px;padding:2px 8px}
-.v-construction section{border:1px solid #53414a;border-radius:12px;padding:13px;margin:10px 0;background:#302631}
-.v-construction section.v-selection{border-color:#edb559}
-.v-construction p{color:#ddc8b7;font-weight:400;font-size:13px;line-height:1.45;margin:5px 0}
-.v-construction .v-explication{margin-bottom:18px;max-width:450px}
-.v-construction .v-apres{color:#f9c573}
-.v-construction footer{margin-top:17px}
-.v-construction select{padding:8px;background:#42343e;border-radius:8px}
-.v-couts{display:flex;gap:9px;color:#9be0ba;font-size:12px}
-.v-couts .manque{color:#ffaf96}
-@media(max-width:990px){body:not(.replie) .v-barre{gap:6px;flex-wrap:wrap;width:350px;justify-content:space-between}body:not(.replie) .v-stocks{order:3;flex:0 0 100%;justify-content:space-around;border:0}body:not(.replie) .v-stocks small{display:none}body:not(.replie) .v-stocks span{display:flex;min-width:auto}}
-@media(max-width:1070px){.replie .v-stocks small{display:none}.replie .v-stocks span{display:flex;min-width:auto}.replie .v-barre{left:12px;gap:6px}:root[data-theme=jeu] .replie #tableau{top:120px}.v-nom select{max-width:110px}}
+/* Les spores : dans le titre du panneau, et sur le bouton de l'Atelier */
+.spores{display:inline-flex;align-items:center;gap:6px;padding:4px 11px 4px 7px;border-radius:12px;background:var(--survol);font-weight:700;font-size:14px;font-variant-numeric:tabular-nums}.spores img{width:20px;height:20px}
+#panneau header .spores{margin-right:4px;flex:none}
+#ouvrir-atelier{position:absolute;right:187px;bottom:16px;display:flex;align-items:center;gap:9px;height:44px;padding:0 14px 0 12px;border-radius:16px;background:var(--verre);border:1px solid var(--trait);font-weight:600}
+#ouvrir-atelier:hover{background:var(--survol)}#ouvrir-atelier svg{width:20px;height:20px;fill:none;stroke:var(--or,currentColor);stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}#ouvrir-atelier .spores{background:none;padding:0;font-size:13.5px;color:var(--or)}
+body:is([data-onglet=avancement],[data-onglet=semaine],[data-onglet=memoire])>#ouvrir-atelier{visibility:hidden}
 
-/* La quête se lit au-dessus du village. Son bilan reste dans le panneau de travail. */
-.v-quete{position:absolute;top:calc(100% + 6px);left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:12px;padding:9px 14px;max-width:100%;border-radius:11px;background:#241d29ed;color:#fff4db;font:500 13px "Segoe UI";overflow:hidden;box-shadow:0 3px 12px #100f231c}
-.v-quete b,.v-jour{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.v-quete span{color:#f4c77e;border-left:1px solid #fff3cc3b;padding-left:12px}
-.v-quete i{position:absolute;left:0;bottom:0;height:2px;background:#ffca69}
-.v-quete::after{content:"›";font-size:18px;line-height:14px}
-.v-quete:hover{background:#45313a}
-:root:not(.en-village) .v-jour{display:none}
-.v-jour{margin-top:5px}
-.v-avance{grid-column:2/-1;width:100%;height:4px;margin:6px 0 1px;appearance:none}
-.v-avance::-webkit-progress-bar{border-radius:6px;background:#372d2017}
-.v-avance::-webkit-progress-value{border-radius:6px;background:#719c55}
-.en-village #listes li>.etapes{margin:4px 12px 12px 66px}
-.tache .v-avance{grid-column:1/-1}.en-village #listes .tache>.etapes{margin:0 14px 12px}
-.en-village .a-tester .act,.en-village .v-prime{color:var(--fort);font-weight:600}
-.en-village .v-prime{margin:5px 0}
-.en-village .fiche [data-fiche=valider]{color:var(--fort);font-weight:650}
-.en-village .v-prime.offre+.f-actions [data-fiche=valider]{background:var(--fort);color:var(--fort-texte);border-radius:8px;text-decoration:none;padding:7px 10px}
-.en-village .v-prime.offre+.f-actions{align-items:center;margin-bottom:3px}
-@media(max-width:990px){body:not(.replie) .v-quete span{display:none}}
-@media(max-height:650px){.v-quete{padding-block:6px}}
+/* Les quotas en fioles de mana */
+[data-theme=jeu] #quotas{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+[data-theme=jeu] #quotas p.titre{display:flex;justify-content:space-between}
+.fioles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 4px}
+.fiole{display:grid;justify-items:center;align-content:start;text-align:center;line-height:1.25;min-width:0}.fiole img{margin-bottom:3px}
+#quotas .fiole b{font-size:14px;text-align:center}.fiole span{color:var(--texte2);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}#quotas .fiole small{font-size:11.5px;color:var(--doux);text-align:center;white-space:normal}
 
-/* Garder les boutons accessibles quand les réserves ou les titres s’allongent. */
-.v-nom small,.v-stocks b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.v-nom small{max-width:170px}.v-stocks b{max-width:57px}
-.v-barre select{min-width:0}
-.v-quete{min-width:min(100%,290px);justify-content:center}
-.v-quete span,.v-quete::after{flex-shrink:0}
-@media(max-width:1480px){body:not(.replie) .v-stocks span{min-width:0}}
-@media(max-width:1310px){
-  body:not(.replie) .v-nom{padding-left:0}body:not(.replie) .v-nom select{width:110px}
-  .v-stocks b{max-width:38px}
-}
-@media(max-width:1180px){.v-barre{max-width:calc(100% - 405px)}.replie .v-barre{max-width:calc(100% - 205px)}}
-@media(max-width:1080px){body:not(.replie) .v-conseil button{padding:7px 8px}body:not(.replie) #j-haut{right:390px}}
+/* Un champignon à achever */
+[data-theme=jeu] #listes li.or{background:linear-gradient(180deg,#3d2f52,#251c4a);border:1px solid #ffd75a80}
+[data-theme=jeu] #listes li.or .quand{color:var(--or);font-weight:600}
+[data-theme=jeu] :is(#listes [data-geste=coupFinal],.fiche [data-fiche=valider].coup){background:var(--or);color:var(--or-texte);font-weight:700;text-decoration:none}
+[data-theme=jeu] :is(#listes [data-geste=coupFinal],.fiche [data-fiche=valider].coup):hover{background:#ffe58f}
+[data-theme=jeu] .fiche [data-fiche=valider].coup{padding:7px 11px;border-radius:10px}
 
-@media(min-width:1181px) and (max-width:1290px){
-  body:not(.replie) .v-barre{padding:5px;gap:4px;max-width:calc(100% - 724px)}
-  body:not(.replie) .v-stocks{flex:1;min-width:0;gap:4px;padding-left:4px;justify-content:space-between}
-  body:not(.replie) .v-stocks span{flex-direction:column;gap:0;font-size:12px}
-  body:not(.replie) .v-barre>.v-or{padding:10px 7px;font-size:13px}
-}
-@media(min-width:1081px) and (max-width:1260px){
-  body:not(.replie) .j-score{font-size:12px;gap:6px;padding:0 10px}
-  body:not(.replie) .j-jauge{width:34px}
-  body:not(.replie) .v-conseil button{padding:7px 8px}
-}
+/* Les combats : le champignon du projet, sa vie, puis ses agents */
+.combat{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:2px 12px;align-items:center;padding:8px 10px 6px}.combat:not(:first-child){margin-top:8px}
+.combat img{grid-row:1/3}.combat .c-nom{display:flex;align-items:baseline;gap:8px;min-width:0}.combat b{color:var(--projet);font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.combat small{color:var(--doux);font-size:12.5px;white-space:nowrap}
+.vie{grid-column:2/4;position:relative;height:9px;border-radius:5px;overflow:hidden;background:var(--trait)}.vie i{position:absolute;inset:0 auto 0 0;width:var(--part);background:var(--projet);transition:width .4s}.vie::after{content:'';position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(100%/var(--n) - 2px),var(--verre) calc(100%/var(--n) - 2px) calc(100%/var(--n)))}
+.combat .c-reste{grid-row:1;grid-column:3}
+[data-theme=jeu] #listes li>.etapes{margin:4px 14px 12px 66px}[data-theme=jeu] #listes .tache>.etapes{margin:0 14px 12px}
+@media(prefers-reduced-motion:reduce){.vie i{transition:none}}
+
+/* L'Atelier */
+#atelier{width:min(1080px,calc(100vw - 32px));max-width:none;max-height:calc(100vh - 32px);padding:20px 24px 24px;overflow:auto;border:1px solid var(--trait);border-radius:24px;background:var(--verre);color:var(--texte)}#atelier::backdrop{background:var(--portee)}
+#atelier .d-tete{gap:12px;padding:0}#atelier h2{flex:none;font-size:22px}#atelier .d-tete p{margin:0;color:var(--doux);font-size:14px}#atelier .d-tete .spores{margin-left:auto;font-size:16px}
+#at-corps{display:grid;gap:16px;margin-top:14px}
+.at-equipes,.at-metiers{display:flex;flex-wrap:wrap;gap:6px}.at-equipes button,.at-metiers button{padding:8px 14px;border-radius:12px;background:var(--bouton);color:var(--bouton-texte);font-weight:600;font-size:13.5px}.at-equipes button{border-left:4px solid var(--projet)}:is(.at-equipes,.at-metiers) button:hover{background:var(--bouton-survol)}:is(.at-equipes,.at-metiers) [aria-pressed=true]{background:var(--fort);color:var(--fort-texte)}
+.at-deux{display:grid;grid-template-columns:280px minmax(0,1fr);gap:18px}
+.at-heros{display:flex;flex-direction:column;align-items:center;padding:16px 14px 14px;border-radius:20px;border:1px solid var(--trait);background:radial-gradient(circle at 50% 50%,#3b2a86,#1c1540 74%);text-align:center}.at-heros>b{font-size:17px}.at-heros p{margin:2px 0 0;color:var(--texte3);font-size:13px}.at-heros img{margin:auto;max-width:100%}.at-metiers{width:100%}.at-metiers button{flex:1;padding:9px 4px}
+.at-rayons{display:grid;gap:12px}.at-rayons section{display:grid;grid-template-columns:112px repeat(3,minmax(0,1fr));gap:10px;align-items:stretch}.at-rayons h3{margin:0;align-self:center;font-size:16px}.at-rayons h3 small{display:block;margin-top:3px;color:var(--doux);font-size:12.5px;font-weight:400;line-height:1.35}
+.at-rayons button{display:grid;grid-template-columns:76px minmax(0,1fr);gap:8px;align-items:center;padding:6px 10px 6px 4px;border-radius:16px;border:1.5px solid var(--trait);background:var(--carte);text-align:left}.at-rayons button:hover:not(:disabled){background:var(--survol)}.at-rayons button:disabled{cursor:default}.at-rayons button.cher img{opacity:.55}
+.at-rayons b{display:block;font-size:14.5px;line-height:1.25}.at-rayons button small{display:block;margin:3px 0 8px;color:var(--texte3);font-size:12px;line-height:1.35}.at-rayons em{display:inline-flex;align-items:center;gap:5px;font-style:normal;font-weight:700;font-size:13px;color:var(--fini)}
+.at-rayons .porte{border-color:var(--inter-on);background:var(--survol)}.at-rayons .acquis em{color:var(--texte3)}.at-rayons .prix{padding:4px 10px 4px 7px;border-radius:10px;background:var(--trait);color:var(--texte3)}.at-rayons .achetable .prix{background:var(--or,#ffd75a);color:var(--or-texte,#2a1a10)}
+.at-sorts{grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}.at-sorts li{display:flex;align-items:center;gap:9px;padding:7px 10px;border-radius:14px;background:var(--m-survol);font-size:12px;line-height:1.3;color:var(--texte3)}.at-sorts b{display:block;color:var(--texte);font-size:13.5px}.at-sorts img{border-radius:10px;background:#0d0a2a}
+.at-vide{margin:30px 0;text-align:center;color:var(--doux)}
+@media(max-width:1000px){.at-deux{grid-template-columns:minmax(0,1fr)}.at-heros img{height:210px;width:auto}.at-sorts{grid-template-columns:repeat(3,minmax(0,1fr))}#atelier .d-tete p{display:none}}
+@media(max-width:720px){.at-rayons section{grid-template-columns:minmax(0,1fr)}.at-sorts{grid-template-columns:repeat(2,minmax(0,1fr))}}
