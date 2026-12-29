@@ -46,7 +46,7 @@ async function partirReponse() {
       if (DEMO) { relaisDemo.add(id); recevoir(demo()); }
       else if (await envoyer('relaisDirect', id, texte)) relaisDemandes.add(id);
       else { if (n === filN) erreurReponse.textContent = 'Le relais n’a pas pu démarrer. Réessaie.'; return; }
-      if (n === filN) lecture.close();
+      if (n === filN) { champReponse.value = DEMANDE; fermerLecture(); }
     } else if (await envoyer('choisir', id, { cle: c.cle, reponses: c.reponses })) {
       if (cartesGardees.get(id) === c) cartesGardees.delete(id);
     } else if (n === filN) erreurReponse.textContent = "Ta réponse n'est pas partie. Il n'attend peut-être plus de réponse.";

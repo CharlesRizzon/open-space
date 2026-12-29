@@ -44,7 +44,7 @@ function miseEnForme(texte) {
 
 // ---------- La fenêtre ----------
 // Elle flotte : on la déplace par son titre, on l'agrandit par son coin, et le bureau reste utilisable derrière.
-// Sans place choisie, elle se colle à gauche de la liste. Déplacée, elle garde sa place, même après un redémarrage (« fenetre », dans suivi.rs).
+// En Sérieux, elle est ancrée à droite et suit la ligne choisie (serieux.js). Ailleurs, sans place choisie, elle se colle à gauche de la liste. Déplacée, elle garde sa place, même après un redémarrage (« fenetre », dans suivi.rs).
 let placeLecture = null; // { x, y }, en pixels dans la page
 let placeGardee; // { cote, x, y } : x depuis le bord gauche ou droit, le plus proche, et y sous la barre du haut ; null : collée à la liste ; undefined : pas encore lue
 const borner = (v, min, max) => Math.max(min, Math.min(max, v)), hautPage = () => document.body.getBoundingClientRect().top; // sous la barre du haut
@@ -53,9 +53,9 @@ function placerLecture(x, y) { // son titre reste toujours attrapable
   lecture.style.left = placeLecture.x + 'px'; lecture.style.top = placeLecture.y + 'px';
 }
 function placeParDefaut() { // offsetLeft : la place de la liste une fois son animation finie
-  const voisin = document.body.dataset.onglet && document.body.dataset.onglet !== 'bureau' ? null : SERIEUX ? !detail.hidden && detail : parId(replie ? 'deplier' : 'panneau');
-  const bord = !voisin?.offsetWidth ? innerWidth : SERIEUX ? voisin.getBoundingClientRect().left : voisin.offsetParent.getBoundingClientRect().left + voisin.offsetLeft;
-  return { x: Math.max(8, bord - 16 - lecture.offsetWidth), y: hautPage() + (SERIEUX ? 80 : 16) }; // en Sérieux, sous le titre et la recherche
+  const voisin = document.body.dataset.onglet && document.body.dataset.onglet !== 'bureau' ? null : parId(replie ? 'deplier' : 'panneau');
+  const bord = !voisin?.offsetWidth ? innerWidth : voisin.offsetParent.getBoundingClientRect().left + voisin.offsetLeft;
+  return { x: Math.max(8, bord - 16 - lecture.offsetWidth), y: hautPage() + 16 };
 }
 const placeVoulue = () => !placeGardee ? placeParDefaut() : { x: placeGardee.cote === 'droite' ? innerWidth - placeGardee.x - lecture.offsetWidth : placeGardee.x, y: hautPage() + placeGardee.y };
 function garderPlace() { // lâchée tout près de la liste, elle s'y recolle
@@ -67,15 +67,15 @@ function rentrerLecture() { // entière à l'écran, quand son contenu change
   if (!lecture.open) return; const { x, y } = placeVoulue();
   placerLecture(borner(x, 0, Math.max(0, innerWidth - lecture.offsetWidth)), borner(y, hautPage(), Math.max(hautPage(), innerHeight - lecture.offsetHeight - 8)));
 }
-function montrerLecture() { if (!lecture.open) lecture.show(); rentrerLecture(); }
+function montrerLecture(discret) { if (!lecture.open) { const avant = document.activeElement; lecture.show(); if (discret) avant && avant !== document.body && avant.isConnected ? avant.focus({ preventScroll: true }) : document.activeElement?.blur(); } rentrerLecture(); }
 addEventListener('resize', rentrerLecture);
 {
   const tete = lecture.querySelector('.d-tete'); let prise = null, bouge = false;
-  tete.addEventListener('pointerdown', e => { if (e.button || e.target.closest('button')) return; prise = { x: e.clientX - placeLecture.x, y: e.clientY - placeLecture.y, x0: e.clientX, y0: e.clientY }; bouge = false; tete.setPointerCapture(e.pointerId); });
+  tete.addEventListener('pointerdown', e => { if (SERIEUX || e.button || e.target.closest('button')) return; prise = { x: e.clientX - placeLecture.x, y: e.clientY - placeLecture.y, x0: e.clientX, y0: e.clientY }; bouge = false; tete.setPointerCapture(e.pointerId); });
   tete.addEventListener('pointermove', e => { if (!prise || !bouge && Math.hypot(e.clientX - prise.x0, e.clientY - prise.y0) < 5) return; bouge = true; placerLecture(e.clientX - prise.x, e.clientY - prise.y); });
   tete.addEventListener('lostpointercapture', () => { prise = null; if (bouge && lecture.open) garderPlace(); bouge = false; });
 }
-lecture.addEventListener('keydown', e => { if (e.key !== 'Escape' || e.isComposing) return; e.preventDefault(); lecture.close(); }); // le navigateur ne le fait que pour les fenêtres qui bloquent la page
+lecture.addEventListener('keydown', e => { if (e.key !== 'Escape' || e.isComposing) return; e.preventDefault(); if (SERIEUX && lectureTard) { lectureTard = false; dessinerGestes(); lectureGestes.querySelector('[data-geste=tardVu]')?.focus(); } else fermerLecture(); }); // le navigateur ne le fait que pour les fenêtres qui bloquent la page
 function dessinerGestes() {
   const q = lesTaches.find(q => q.id === lue), l = gestesFil(q), bouton = ([g, t, a]) => { const b = elt('button', '', t); b.dataset.geste = g; if (a !== undefined) { b.dataset.valeur = a; if (a && g === 'tard') b.title = 'Revient ' + retourA(a); } if (g === 'tardVu') b.setAttribute('aria-expanded', lectureTard); return b; };
   lectureGestes.replaceChildren(...l.map(bouton), ...(q && lectureTard ? [elt('div', 'gestes quand-tard', ...echeances(heure()).map(([t, a]) => bouton(['tard', t, a])))] : [])); lectureGestes.hidden = !l.length;
@@ -83,11 +83,12 @@ function dessinerGestes() {
 lectureGestes.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; if (b.dataset.geste === 'tardVu') { lectureTard = !lectureTard; dessinerGestes(); lectureGestes.querySelector('[data-geste=tardVu]')?.focus(); return; }
   if (/^(accepter|refuser|arreter)$/.test(b.dataset.geste)) { b.disabled = true; geste(lue, b.dataset.geste, Number(b.dataset.valeur) || undefined); return; } // la fenêtre reste ouverte, et montre la suite
-  const id = lue; lecture.close(); geste(id, b.dataset.geste, Number(b.dataset.valeur) || undefined);
+  const id = lue; if (SERIEUX) { lectureTard = false; dessinerGestes(); } else lecture.close(); // ancrée, elle suit sa ligne
+  geste(id, b.dataset.geste, Number(b.dataset.valeur) || undefined);
 });
-parId('i-fermer').addEventListener('click', () => lecture.close());
+parId('i-fermer').addEventListener('click', fermerLecture);
 lecture.addEventListener('close', () => {
   if (lecture.open) return; // une autre fiche est déjà ouverte quand l’événement arrive
-  quitterFil();
+  quitterFil(); if (SERIEUX) { if (document.activeElement === document.body) parId('listes').querySelector(`.corps[data-id="${CSS.escape(lue)}"]`)?.focus({ preventScroll: true }); return; }
   document.querySelector(`#panneau [data-id="${CSS.escape(lue)}"]:is([data-geste=repondre],[data-geste=suivre])`)?.focus({ preventScroll: true }); // la liste a pu être redessinée entre-temps
 });

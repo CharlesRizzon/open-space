@@ -150,7 +150,7 @@ test("la fenêtre d'un agent montre sa tâche, et son message seulement quand tu
 
 test("la fenêtre d'un agent se ferme quand il quitte la pièce", () => {
   const essai = (pieces, x = {}) => {
-    const monde = { filDe: 'a', filLa: false, lue: 'a', filRelais: false, filEchos: [], envoiReponse: false, zoneReponse: { hidden: true }, champReponse: { value: '' }, ...x }; monde.lecture = { open: true, close() { this.open = false; } };
+    const monde = { SERIEUX: false, filDe: 'a', filLa: false, lue: 'a', filRelais: false, filEchos: [], envoiReponse: false, zoneReponse: { hidden: true }, champReponse: { value: '' }, ...x }; monde.lecture = { open: true, close() { this.open = false; } };
     const suivre = vm.runInNewContext(source('fil.js').match(/^function suivreSortie[\s\S]*?^}/m)[0] + ';suivreSortie', monde); for (const p of pieces) suivre(p.map(id => ({ id }))); return monde.lecture.open;
   };
   assert.equal(essai([['a', 'b'], ['b']]), false, 'il part'); assert.equal(essai([['a', 'b'], ['a']]), true, 'un autre part'); assert.equal(essai([['b'], []]), true, "ouverte sur une conversation déjà rangée");

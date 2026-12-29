@@ -180,17 +180,17 @@ async function projetAjoute({ nom, erreur }) { // réponse du moteur au dossier 
 const zoneNotes = elt('section'); zoneNotes.id = 'notes';
 let noteVue = null; // la note en attente qu'on a dépliée
 function dessinerNotes() {
-  const l = travailVu.file.map((n, i) => ({ n, i })).sort((a, b) => b.n.pret - a.n.pret || a.i - b.i).map(x => x.n), montres = notesToutes ? l : l.slice(0, 3); zoneNotes.hidden = !l.length; if (!l.length) { zoneNotes.replaceChildren(); return; }
+  const l = travailVu.file.map((n, i) => ({ n, i })).sort((a, b) => b.n.pret - a.n.pret || a.i - b.i).map(x => x.n), seule = SERIEUX && vueListe === 'À lancer', montres = notesToutes || seule ? l : l.slice(0, 3); zoneNotes.hidden = !l.length; if (!l.length) { zoneNotes.replaceChildren(); return; }
   const h = elt('h2', '', 'À lancer'); h.append(elt('span', '', String(l.length)));
   zoneNotes.replaceChildren(h, elt('ul', '', ...montres.map(n => { // prête : une carte. En attente : une ligne, qui se déplie d'un clic
     const ouverte = n.pret || noteVue === n.id, li = elt('li', 'note' + (n.pret ? ' prete' : ouverte ? ' ouverte' : ' ligne')), etat = n.pret ? n.lourd ? 'PC libre' : n.projet ? 'Projet libre' : 'Prête' : n.attend ? 'Attend que le PC soit libre' : 'Après ce qui est en cours';
-    const b = elt('button', 'n-corps', elt('span', 'proj', n.projet || 'Sans projet'), ouverte && elt('span', 'n-etat', etat), elt('span', 'n-texte', titreNote(n)));
+    const b = elt('button', 'n-corps', elt('span', 'proj', n.projet || 'Sans projet'), (ouverte || SERIEUX) && elt('span', 'n-etat', etat), elt('span', 'n-texte', titreNote(n)));
     li.style.setProperty('--projet', nuance(n.projet ? teinte(n.projet) : GRIS)); b.dataset.note = n.id; b.dataset.fait = n.pret ? 'modifier' : 'voir'; b.title = n.pret ? 'Modifier' : ouverte ? '' : `${titreNote(n)}\n${etat}`; if (!n.pret) b.setAttribute('aria-expanded', ouverte);
     li.append(b); if (!ouverte) return li;
     const bouton = (fait, t) => { const x = elt('button', '', t); x.dataset.note = n.id; x.dataset.fait = fait; return x; };
     li.append(elt('div', 'gestes', bouton('lancerNote', `${n.direct ? 'Lancer avec' : 'Ouvrir dans'} ${nomIA(n.equipe)}`), !n.pret && bouton('modifier', 'Modifier'), bouton('oublierNote', 'Retirer'))); return li;
   })));
-  if (l.length > 3) { const r = l.length - 3, b = elt('button', 'plus', notesToutes ? 'Réduire' : r > 1 ? `Voir les ${r} autres` : "Voir l'autre"); b.dataset.fait = 'plus'; zoneNotes.append(b); }
+  if (l.length > 3 && !seule) { const r = l.length - 3, b = elt('button', 'plus', notesToutes ? 'Réduire' : r > 1 ? `Voir les ${r} autres` : "Voir l'autre"); b.dataset.fait = 'plus'; zoneNotes.append(b); }
 }
 zoneNotes.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return; e.stopPropagation(); const { note: id, fait } = b.dataset, n = travailVu.file.find(n => n.id === id);
