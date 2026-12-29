@@ -1,5 +1,5 @@
 'use strict';
-// Où en est Git dans chaque projet, pour « Projets » et Réglages. Lecture seule : envoyer, récupérer et fusionner se demandent à un agent.
+// Où en est Git dans chaque projet, pour « Projets » et Réglages. Lecture seule : envoyer et fusionner se demandent à un agent, récupérer se fait dans « Nouvelle tâche ».
 // Chargé avant bureau.js, qui appelle veiller à chaque relevé.
 let gitVu = [];
 // Ce qu'il y a à dire d'un projet ou d'un dépôt, en mots.

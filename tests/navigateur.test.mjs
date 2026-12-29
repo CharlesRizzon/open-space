@@ -56,6 +56,28 @@ test('Nouvelle tâche adapte les IA au projet et écarte un choix mémorisé ind
   await p.cliquer('#l-fermer'); await bien('Nouvelle tâche');
 });
 
+test('Nouvelle tâche met à jour la branche principale, et confie une autre branche à un agent', async () => {
+  await visiter('light');
+  const [principal, travail] = await p.evaluer("gitVu.filter(g => g.retard).map(g => g.projet)"), choisir = nom => p.cliquer(`#l-projet label:has(input[value="${nom}"])`), lire = () => p.evaluer("parId('l-base').hidden ? '' : parId('l-branche').innerText.replace(/\\s+/g, ' ').trim()");
+  await p.cliquer('#nouvelle'); await p.voir('projetsLanceur.size >= 3', 'les projets');
+  await p.evaluer('iaActives = []'); await choisir(principal); assert.match(await lire(), /Mettre à jour$/, 'même sans IA pour ce projet');
+  await choisir(travail); assert.equal(await lire(), ''); await p.evaluer("iaActives = ['claude', 'codex']");
+  await choisir(principal); assert.match(await lire(), /^main · \d+ commits à récupérer Mettre à jour$/);
+  await p.cliquer('#l-branche button'); await p.voir("!parId('l-branche').querySelector('button')", 'la mise à jour'); assert.equal(await lire(), 'main à jour');
+  assert.equal(await p.evaluer('document.activeElement.id'), 'l-lancer');
+  await choisir(travail); await p.cliquer('[data-equipe=codex]'); assert.match(await lire(), /^nouvel-atelier · \d+ commits de main à intégrer Confier à Codex Partir d'une autre copie/);
+  await p.cliquer('[data-equipe=claude]'); assert.match(await lire(), /Confier à Claude/);
+  assert.equal(await p.evaluer("parId('l-branche').querySelector('select').checkVisibility()"), false, 'le choix du dossier est replié');
+  await p.cliquer('#l-branche summary'); await p.evaluer("{ const s = parId('l-branche').querySelector('select'); s.value = '0'; s.dispatchEvent(new Event('change')); }"); assert.match(await lire(), /Départ : nuit/);
+  // Une tâche gardée, ouverte à ce moment, n'est ni envoyée ni retirée.
+  await p.evaluer("window.demandes = []; window.envoyerAvant = envoyer; envoyer = async (g, id, v) => { demandes.push([g, v]); return true; }; noteOuverte = { id: 'gardee', projet: '' };");
+  await p.cliquer('#l-branche [data-confier]'); await p.voir('!lanceur.open', 'conversation ouverte');
+  const [[geste, { id, projet, texte, equipe, base }]] = await p.evaluer('demandes'); await p.evaluer('envoyer = envoyerAvant');
+  assert.deepEqual([geste, id, projet, equipe, base], ['lancer', undefined, travail, 'claude', undefined]);
+  assert.match(texte, /^Intègre origin\/main dans la branche nouvel-atelier[\s\S]*ne touche à rien[\s\S]*attends mon accord avant de pousser\.$/);
+  await bien('la branche du projet');
+});
+
 test('versions : état des PR en lecture seule, et la demande à envoyer à un agent', { timeout: 60000 }, async t => {
   t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride'));
   for (const [theme, width, height] of [['geek',1500,860],['light',744,512]]) {

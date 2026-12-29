@@ -57,9 +57,15 @@ test('un projet en retard se lance quand même, et une copie choisie est vérifi
   assert.equal(await base(), null);
   assert.equal((await faire('lancer', { ...note, base: courant })).status, 409);
   assert.equal((await faire('lancer', note)).status, 200);
-  // Un retard se signale, mais l'app n'avance jamais la branche elle-même.
+  // « Mettre à jour » : seule la branche principale avance, sur un clic dans la page.
+  const avancer = async (Origin = 'http://localhost:' + port) => { const r = await fetch('http://localhost:' + port + '/api/avancer', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin }, body: JSON.stringify({ projet: 'Mon projet' }) }); return r.ok ? r.json() : r.status; };
+  git('checkout', '-q', 'ancienne');
+  assert.deepEqual([(await base()).avancer, (await avancer()).ok, (await base()).manque], [false, false, 1], 'une autre branche ne bouge pas');
+  git('checkout', '-q', 'main');
   git('reset', '-q', '--hard', 'ancienne');
+  assert.equal((await base()).avancer, true);
+  assert.equal(await avancer('http://ailleurs.test'), 403);
   assert.equal((await base()).manque, 1);
-  await fetch('http://localhost:' + port + '/api/avancer', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'http://localhost:' + port }, body: JSON.stringify({ projet: 'Mon projet' }) });
-  assert.equal((await base()).manque, 1);
+  assert.deepEqual(await avancer(), { ok: true });
+  assert.equal(await base(), null);
 });
