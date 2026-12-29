@@ -30,10 +30,11 @@ function etatsProjet(depots, git, detail = false) {
     if (v?.version) {
       const position = { exacte:'même révision', incluse:'incluse dans le dossier', retard:'dossier en retard', diverge:'historique différent' }[v.etat];
       const infos = [v.version, position || 'comparaison indisponible', v.installee && 'installée ' + v.installee,
-        !detail && Number.isInteger(v.pr) && (v.pr + ' PR à publier'), v.directs && (v.directs + (v.directs === 1 ? ' autre commit' : ' autres commits')),
+        !detail && Number.isInteger(v.pr) && (v.pr + ' PR à publier'),
+        v.directs && (Number.isInteger(v.pr) ? v.directs + (v.directs === 1 ? ' autre commit' : ' autres commits') : !detail && pluriel(v.directs, 'commit') + ' à publier'),
         v.perimee && 'à vérifier'].filter(Boolean);
       version.append(elt('strong', '', 'Publiée'), infos.join(' · '));
-      version.title = [v.branche && 'Branche de publication ' + v.branche, ...infos].filter(Boolean).join(' · ');
+      version.title = [v.serveur && 'Étiquette lue sur le serveur Git', v.branche && 'Branche de publication ' + v.branche, ...infos].filter(Boolean).join(' · ');
     } else {
       version.append(elt('strong', '', 'Publication'), !v ? (document.documentElement.hasAttribute('data-versions') ? 'Vérification…' : 'Non vérifiable') : v.perimee ? 'À vérifier' :
         v.aucune ? 'Aucune sur GitHub' : v.tag ? 'Non vérifiée · tag local ' + v.tag : 'Non vérifiable');

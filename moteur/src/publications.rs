@@ -47,13 +47,66 @@ fn comparer(d: &str, sha: &str) -> &'static str {
     }
 }
 
+/// La plus haute version étiquetée sur le serveur, « v1.2 » ou « 1.2.3 », et sa branche par défaut.
+/// Une préversion ou un repère sans point (« v2 », « 20260101 ») n'est pas une version.
+fn derniere_etiquette(reponse: &str) -> Option<(String, String, Option<(String, String)>)> {
+    let (mut tete, mut branche) = (None, None);
+    let mut etiquettes: HashMap<&str, &str> = HashMap::new();
+    for l in reponse.lines() {
+        let Some((sha, nom)) = l.split_once('\t') else { continue };
+        if nom == "HEAD" {
+            if let Some(b) = sha.strip_prefix("ref: refs/heads/") { branche = Some(b); } else { tete = Some(sha); }
+        } else if let Some(tag) = nom.strip_prefix("refs/tags/") {
+            // Une étiquette annotée a deux lignes. Celle qui finit par ^{} donne le commit.
+            match tag.strip_suffix("^{}") {
+                Some(t) => { etiquettes.insert(t, sha); }
+                None => { etiquettes.entry(tag).or_insert(sha); }
+            }
+        }
+    }
+    let (_, tag, sha) = etiquettes.into_iter().filter_map(|(tag, sha)| {
+        let n: Vec<u64> = tag.strip_prefix('v').unwrap_or(tag).split('.')
+            .map(|x| x.bytes().all(|b| b.is_ascii_digit()).then(|| x.parse().ok()).flatten()).collect::<Option<_>>()?;
+        (2..=4).contains(&n.len()).then_some((n, tag, sha))
+    }).max()?;
+    Some((tag.into(), sha.into(), branche.zip(tete).map(|(b, t)| (b.into(), t.into()))))
+}
+
+/// Hors GitHub, seul Git est commun à tous les hébergeurs : la version vient des étiquettes du serveur,
+/// les changements des commits déjà récupérés. Rien n'est téléchargé, aucune demande de fusion ouverte n'est connue.
+fn publication_serveur(d: &str) -> Option<Value> {
+    let reponse = commande_git(d, &["-c", "credential.interactive=false", "ls-remote", "--symref", "origin", "HEAD", "refs/tags/*"], 10)?;
+    let (version, sha, defaut) = derniere_etiquette(&reponse)?;
+    let mut v = json!({"serveur":true, "version":version, "sha":sha, "heure":js::maintenant(), "changements":[]});
+    let liste = defaut.and_then(|(branche, tete)| {
+        v["branche"] = branche.into();
+        versions::depuis(d, &sha, &tete)
+    });
+    let Some(liste) = liste else { v["incomplet"] = true.into(); return Some(v) };
+    // Une fusion par avance rapide, écrasement ou rebasage ne se reconnaît pas : ne pas annoncer « 0 PR ».
+    let pr = liste.iter().filter(|x| x["type"] == "fusion").count();
+    if pr > 0 { v["pr"] = pr.into(); }
+    v["directs"] = (liste.len() - pr).into();
+    v["changements"] = liste.into();
+    Some(v)
+}
+
 fn publication(d: &str, origine: Option<&str>, precedente: Option<&Value>, lire: impl FnOnce(&str) -> Result<Value, String>) -> Value {
-    // Une étiquette locale ne prouve pas qu'une version a été publiée.
-    let Some(depot) = origine else {
+    let Some(depot) = origine.and_then(github) else {
+        let lue = origine.and_then(|_| publication_serveur(d)).or_else(|| {
+            let mut r = precedente.filter(|p| p["serveur"] == true)?.clone();
+            r["perimee"] = true.into();
+            Some(r)
+        });
+        if let Some(mut v) = lue {
+            v["etat"] = comparer(d, v["sha"].s()).into();
+            return v;
+        }
+        // Une étiquette locale ne prouve pas qu'une version a été publiée.
         let tag = commande_git(d, &["describe", "--tags", "--abbrev=0", "--match", "v[0-9]*", "--match", "[0-9]*", "HEAD"], 5);
         return json!({"locale":true, "tag":tag.as_deref().map(str::trim)});
     };
-    let mut v = lire(depot).map(|mut v| {
+    let mut v = lire(&depot).map(|mut v| {
         if v["heure"].is_null() { v["heure"] = js::maintenant().into(); }
         v
     }).unwrap_or_else(|_| {
@@ -70,7 +123,7 @@ fn relever(projets: Vec<git::Projet>) {
     for p in projets {
         for d in git::depots_de(&p.dossier) {
             let cle = (p.dossier.clone(), js::nom_de(&d).to_string());
-            let origine = commande_git(&d, &["remote", "get-url", "--all", "origin"], 5).and_then(|u| github(&u));
+            let origine = commande_git(&d, &["remote", "get-url", "--all", "origin"], 5).map(|u| u.trim().to_owned());
             let precedente = RELEVES.lock().unwrap_or_else(|e| e.into_inner()).get(&cle)
                 .filter(|r| r.origine == origine).map(|r| r.valeur.clone());
             let valeur = publication(&d, origine.as_deref(), precedente.as_ref(), |nom| {
@@ -108,7 +161,7 @@ pub fn suivi(app: bool, actualiser: bool) -> Value {
             if let Some(r) = cache.get(&(racine.to_owned(), depot["nom"].texte())) {
                 let mut v = r.valeur.clone();
                 if r.lecture.elapsed() >= MINUTE * 2 { v["perimee"] = true.into(); }
-                if r.origine.as_deref() == Some(OPEN_SPACE) && let Some((t, frais)) = &*BUREAU.lock().unwrap_or_else(|e| e.into_inner())
+                if r.origine.as_deref().and_then(github).as_deref() == Some(OPEN_SPACE) && let Some((t, frais)) = &*BUREAU.lock().unwrap_or_else(|e| e.into_inner())
                     && t.elapsed() < MINUTE * 2 {
                     let etat = if frais["sha"] == v["sha"] { v["etat"].clone() } else { Value::Null };
                     v = frais.clone();
@@ -146,10 +199,10 @@ mod essais {
         git(&["commit","--allow-empty","-m","publication"]);
         git(&["tag","v2.0"]);
         let sha = git(&["rev-parse","HEAD"]).trim().to_owned();
-        let v = publication(d, Some("test/app"), None, |_| Ok(json!({"version":"v2.0","sha":sha})));
+        let v = publication(d, Some("https://github.com/test/app"), None, |_| Ok(json!({"version":"v2.0","sha":sha})));
         assert_eq!(v["etat"], "exacte");
         git(&["commit","--allow-empty","-m","après"]);
-        let panne = publication(d, Some("test/app"), Some(&v), |_| Err("hors ligne".into()));
+        let panne = publication(d, Some("https://github.com/test/app"), Some(&v), |_| Err("hors ligne".into()));
         assert_eq!(panne["version"], "v2.0");
         assert_eq!(panne["perimee"], true);
         assert_eq!(panne["etat"], "incluse");
@@ -161,6 +214,64 @@ mod essais {
         git(&["commit","--allow-empty","-m","autre"]);
         assert_eq!(comparer(d,&sha), "diverge");
         assert_eq!(comparer(d,&"a".repeat(40)), "inconnu");
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn publications_etiquette_du_serveur_la_plus_haute() {
+        let (a, b, c) = ("a".repeat(40), "b".repeat(40), "c".repeat(40));
+        let r = format!("ref: refs/heads/dev\tHEAD\n{c}\tHEAD\n{a}\trefs/tags/v0.9.0\n{a}\trefs/tags/v0.10.0\n{b}\trefs/tags/v0.10.0^{{}}\n{a}\trefs/tags/v0.11.0-rc1\n{a}\trefs/tags/v2\n{a}\trefs/tags/20260101\n{a}\trefs/tags/v1..2\n");
+        assert_eq!(derniere_etiquette(&r), Some(("v0.10.0".into(), b, Some(("dev".into(), c)))));
+        assert_eq!(derniere_etiquette(&format!("{a}\tHEAD\n{a}\trefs/tags/essai\n")), None);
+        assert_eq!(derniere_etiquette(&format!("{a}\trefs/tags/1.0\n")), Some(("1.0".into(), a, None)));
+    }
+
+    #[test]
+    fn publications_hors_github_lues_sur_le_serveur() {
+        let base = std::env::temp_dir().join(format!("publication-serveur-{}", uuid::Uuid::new_v4()));
+        let (serveur, autre, ici) = (base.join("serveur.git"), base.join("autre"), base.join("ici"));
+        std::fs::create_dir_all(&base).unwrap();
+        let chemin = |p: &std::path::Path| p.to_str().unwrap().to_owned();
+        let git = |d: &std::path::Path, args: &[&str]| commande_git(&chemin(d), &[&["-c","user.name=Essai","-c","user.email=essai@example.test","-c","commit.gpgsign=false","-c","tag.gpgsign=false","-c","core.hooksPath=/dev/null"][..], args].concat(), 10).unwrap();
+        git(&base, &["init","--bare","-b","main","serveur.git"]);
+        git(&base, &["clone",&chemin(&serveur),"autre"]);
+        git(&autre, &["checkout","-B","main"]);
+        git(&autre, &["commit","--allow-empty","-m","début"]);
+        git(&autre, &["push","origin","main"]);
+        git(&base, &["clone",&chemin(&serveur),"ici"]);
+        let url = chemin(&serveur);
+        let lire = |avant: Option<&Value>| publication(&chemin(&ici), Some(&url), avant, |_| panic!("dépôt sans GitHub"));
+
+        // Une étiquette restée sur ce PC n'est pas une version publiée.
+        git(&ici, &["tag","v9.0.0"]);
+        assert_eq!(lire(None), json!({"locale":true,"tag":"v9.0.0"}));
+
+        // Étiquetée par quelqu'un d'autre, jamais récupérée ici.
+        git(&autre, &["tag","-a","v0.0.4","-m","v0.0.4"]);
+        git(&autre, &["push","origin","v0.0.4"]);
+        let v = lire(None);
+        assert_eq!((&v["version"], &v["etat"], &v["branche"]), (&json!("v0.0.4"), &json!("exacte"), &json!("main")));
+        assert_eq!((&v["directs"], v["changements"].l().len()), (&json!(0), 0));
+        assert!(v.get("pr").is_none() && v.get("incomplet").is_none());
+
+        git(&autre, &["commit","--allow-empty","-m","Ajuster la tente"]);
+        git(&autre, &["checkout","-b","lampe"]);
+        git(&autre, &["commit","--allow-empty","-m","étape"]);
+        git(&autre, &["checkout","main"]);
+        git(&autre, &["merge","--no-ff","lampe","-m","Merge pull request 'Allumer la lampe' (#7) from ami/lampe into main"]);
+        git(&autre, &["push","origin","main"]);
+        let v = lire(None);
+        assert_eq!(v["incomplet"], true, "commits pas encore récupérés");
+        assert!(v.get("directs").is_none());
+        git(&ici, &["fetch","--no-tags"]);
+        let v = lire(None);
+        assert_eq!((&v["pr"], &v["directs"], &v["etat"]), (&json!(1), &json!(1), &json!("exacte")));
+        assert_eq!((&v["changements"][0]["titre"], &v["changements"][0]["numero"], &v["changements"][0]["branche"]), (&json!("Allumer la lampe"), &json!(7), &json!("lampe")));
+        assert_eq!(v["changements"][1]["titre"], "Ajuster la tente");
+
+        std::fs::rename(&serveur, base.join("éteint")).unwrap();
+        let panne = lire(Some(&v));
+        assert_eq!((&panne["version"], &panne["perimee"]), (&json!("v0.0.4"), &json!(true)));
         let _ = std::fs::remove_dir_all(base);
     }
 }

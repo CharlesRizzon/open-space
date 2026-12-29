@@ -21,12 +21,14 @@ test("dans l'app, rien ne répond sans la clé, ni lecture ni geste", { timeout:
 test('une clé attendue mais absente : le moteur ne démarre pas', { timeout: 60_000 }, async () => { assert.deepEqual(await demarrer({ BUREAU_CLE: '1' }, ''), { code: 1 }); });
 
 test('versions : une copie d’essai, même avec la clé, ne peut jamais agir sur le dépôt', async () => {
-  const port = await demarrer({ BUREAU_CLE: '1' }, CLE);
-  const h = { Origin: 'http://localhost:' + port, 'Content-Type': 'application/json', Cookie: 'cle=' + CLE };
-  for (const geste of ['lire', 'fusionner', 'preparer', 'date']) {
-    assert.equal((await demander(port, '/api/versions', h, JSON.stringify({ geste, confirme:true }))).statut, 403);
+  for (const suivi of [{}, { BUREAU_SUIVI: '1' }]) { // BUREAU_SUIVI ne donne que la lecture
+    const port = await demarrer({ BUREAU_CLE: '1', ...suivi }, CLE);
+    const h = { Origin: 'http://localhost:' + port, 'Content-Type': 'application/json', Cookie: 'cle=' + CLE };
+    for (const geste of ['lire', 'fusionner', 'preparer', 'date']) {
+      assert.equal((await demander(port, '/api/versions', h, JSON.stringify({ geste, confirme:true }))).statut, 403);
+    }
+    assert.ok(!(await demander(port, '/', h)).t.includes('data-versions'));
   }
-  assert.ok(!(await demander(port, '/', h)).t.includes('data-versions'));
 });
 test('sans clé, dans un navigateur : ni autre site, ni autre hôte, et des scripts seulement à nous', { timeout: 60_000 }, async () => {
   const port = await demarrer({}), etat = async (u, h) => (await demander(port, u, h)).statut;
