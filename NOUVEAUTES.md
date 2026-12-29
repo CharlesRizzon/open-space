@@ -2,9 +2,12 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
-**À la prochaine version**
+## 1.17.0 · 29 décembre 2026
 
-- Le bouton **Versions** est retiré de la barre du haut. Le suivi de la prochaine version reste dans **Projets**, sur la fiche d’Open Space.
+- **Le résultat des tests, en clair.** Quand un travail est rendu, le bilan compte les tests réussis, échoués et ignorés, fichier par fichier. Il les retrouve plus souvent, et si le résultat reste inconnu, il dit pourquoi.
+- **Open Space montre l’état de Git, sans agir dessus.** La partie Git en haut à gauche, « Mettre à jour » pour un projet et la fusion des PR sont retirées. Retrouve ce qui reste à envoyer, à récupérer ou à commiter dans **Projets**. « Nouvelle tâche » signale toujours un projet en retard.
+- **« Préparer la version » passe par un agent.** Sur la fiche d’Open Space, le bouton ouvre « Nouvelle tâche » avec la demande déjà écrite. L’agent vérifie et écrit les notes, puis attend ton accord avant de publier.
+- **Le bouton Versions est retiré de la barre du haut.** Le suivi de la prochaine version reste dans **Projets**, sur la fiche d’Open Space.
 - Dans une petite fenêtre, **Réglages** ne passe plus sous les boutons de la fenêtre quand une mise à jour est prête.
 
 ## 1.16.2 · 29 décembre 2026
