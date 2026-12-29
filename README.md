@@ -630,7 +630,7 @@ Les fichiers en `.rs` sont ceux du moteur, dans `moteur/`. Les autres sont ceux 
 
 Dans l'app, le moteur ne répond qu'à sa fenêtre : elle seule a la clé, tirée au hasard à chaque ouverture. Lancé à la main sur le port 4848, il répond à tout programme de ce PC.
 
-Les réglages restent dans `%LOCALAPPDATA%\LeBureau`, l'ancien nom de l'app. La variable `BUREAU_DONNEES` en donne un autre, pour essayer sans y toucher, même à côté de l'app ouverte. Avec `BUREAU_DISCRET=1` en plus, la fenêtre de cette copie s'ouvre hors de l'écran, sans prendre la main, sans notification ni son, préécoute comprise. L'essai de mise à jour choisit « Aucun » pour que l'ancienne version reste aussi silencieuse. `BUREAU_ANTIGRAVITY` donne un autre dossier d'Antigravity, pour les essais.
+Les réglages restent dans `%LOCALAPPDATA%\LeBureau`, l'ancien nom de l'app. La variable `BUREAU_DONNEES` en donne un autre, pour essayer sans y toucher, même à côté de l'app ouverte. Avec `BUREAU_DISCRET=1` en plus, la fenêtre de cette copie s'ouvre hors de l'écran, sans prendre la main, même quand une autre fenêtre se ferme, sans notification ni son, préécoute comprise. L'essai de mise à jour choisit « Aucun » pour que l'ancienne version reste aussi silencieuse. `BUREAU_ANTIGRAVITY` donne un autre dossier d'Antigravity, pour les essais.
 
 ## Licence
 

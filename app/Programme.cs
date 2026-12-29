@@ -48,6 +48,7 @@ static class Discretion
 {
     internal static readonly bool Active = Environment.GetEnvironmentVariable("BUREAU_DISCRET") == "1" && Environment.GetEnvironmentVariable("BUREAU_DONNEES") is not null;
     internal static void Ecarter(Form f) { var e = SystemInformation.VirtualScreen; f.StartPosition = FormStartPosition.Manual; f.Location = new Point(e.Right + 200, e.Top); f.ShowInTaskbar = false; } // pas réduite ni cachée : sa page s'arrêterait de dessiner
+    internal static CreateParams Retenir(CreateParams p) { if (Active) p.ExStyle |= 0x08000000; return p; } // WS_EX_NOACTIVATE : quand une autre fenêtre se ferme, Windows ne met pas celle-ci devant
 }
 
 // Le nom et l'icône que Windows montre en tête de nos notifications. Sans cette fiche, il écrit l'identifiant de l'app, sans image.
@@ -117,6 +118,7 @@ sealed partial class Fenetre : Form
     }
 
     protected override bool ShowWithoutActivation => Discretion.Active;
+    protected override CreateParams CreateParams => Discretion.Retenir(base.CreateParams);
 
     protected override void OnHandleCreated(EventArgs e)
     {
@@ -547,7 +549,7 @@ static class MiseAJour
         Oublier(erreur); Demarrer(Path.Combine(cible, Exe), "--sans-maj");
     }
 
-    sealed class Attente : Form { protected override bool ShowWithoutActivation => Discretion.Active; }
+    sealed class Attente : Form { protected override bool ShowWithoutActivation => Discretion.Active; protected override CreateParams CreateParams => Discretion.Retenir(base.CreateParams); }
 
     // Plus rien n'attend. Avec une erreur, la page dira que cette version n'a pas pu s'installer : son numéro est celui du dossier, « maj\1.2.0\Open Space ».
     static void Oublier(string? erreur)
