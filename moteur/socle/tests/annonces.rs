@@ -96,14 +96,15 @@ fn une_question_part_apres_le_delai_de_calme_avec_le_son_une_seule_fois() {
     assert_eq!(a.a(&l, CALME + 60_000), None);
 }
 #[test]
-fn un_agent_reparti_aussitot_n_est_pas_annonce() { let mut a = lance(); a.a(&[question("a")], 0); a.a(&[], 3000); assert_eq!(a.a(&[], CALME), None); }
+fn un_agent_reparti_aussitot_n_est_pas_annonce() { let mut a = lance(); a.a(&[question("a")], 0); a.a(&[], CALME - 1); assert_eq!(a.a(&[], CALME), None); }
 #[test]
-fn les_fins_se_groupent_et_se_taisent_quand_des_agents_travaillent() {
+fn une_fin_part_aussitot_sans_bruit_quand_des_agents_travaillent_et_les_suivantes_se_groupent() {
     let (mut a, mut l) = (lance(), vec![fini("a")]);
-    a.occupe(&l, 0); assert_eq!(a.occupe(&l, CALME), None);
-    l.push(fini("b")); a.occupe(&l, 60_000); assert_eq!(a.occupe(&l, 70_000), None);
-    let m = a.occupe(&l, CALME + GROUPE).unwrap();
-    assert_eq!((m.sorte, m.son, ids(Some(m.clone()))), (Sorte::Fini, false, vec!["a".into(), "b".into()]));
+    a.occupe(&l, 0); assert!(a.en_suspens());
+    let m = a.occupe(&l, CALME).unwrap();
+    assert_eq!((m.sorte, m.son, ids(Some(m.clone()))), (Sorte::Fini, false, vec!["a".into()])); assert!(!a.en_suspens());
+    l.extend([fini("b"), fini("c")]); a.occupe(&l, CALME + 1000); assert_eq!(a.occupe(&l, CALME + ECART - 1), None);
+    assert_eq!(ids(a.occupe(&l, CALME + ECART)), ["b", "c"]);
     assert_eq!(a.occupe(&l, 10 * 60_000), None);
 }
 #[test]
@@ -116,7 +117,7 @@ fn une_question_n_attend_pas_les_fins_qui_suivent_sans_la_recouvrir() {
 #[test]
 fn une_fin_rangee_ou_reprise_entre_temps_est_oubliee() {
     let (mut a, l) = (lance(), [fini("a"), fini("b")]);
-    a.occupe(&l, 0); a.occupe(&l, CALME); assert_eq!(a.occupe(&[avec(l[0].clone(), "geste", "vu")], CALME + GROUPE), None);
+    a.occupe(&l, 0); assert_eq!(a.occupe(&[avec(l[0].clone(), "geste", "vu")], CALME), None); assert_eq!(a.occupe(&[], CALME + ECART), None);
 }
 #[test]
 fn un_seul_rappel_au_bout_de_30_minutes() {

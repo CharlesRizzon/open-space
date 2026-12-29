@@ -1,6 +1,6 @@
 //! La page et ses demandes. Seule cette machine peut les lire, y compris face à un site qui se ferait passer pour localhost.
 use crate::gestes::numero_antigravity;
-use crate::lieux::{HORS, projet, racine};
+use crate::lieux::{HORS, jetable, projet, racine};
 use crate::moteur::*;
 use crate::reglages::*;
 use crate::suivi::{NUANCES, THEMES, avec, habit};
@@ -188,6 +188,9 @@ impl Moteur {
         let mut l: Vec<Value> = self.s().table("faites").values().cloned().collect();
         l.sort_by_key(|q| -q["t"].n());
         l.truncate(300);
+        for q in l.iter_mut().filter(|q| q["projet"] == HORS && !q["essai"].vrai()) { // gardée avant que les essais soient reconnus
+            if let Some([cwd]) = q["id"].s().strip_prefix("codex:").and_then(|n| self.fil_codex(n, ["cwd"])) && jetable(&cwd) { q["essai"] = true.into(); }
+        }
         let liens: Vec<(String, String)> = l.iter().map(|q| (q["id"].texte(), q["lien"].texte())).collect();
         self.retenir(liens.iter().map(|x| (&x.0, &x.1)));
         for q in &mut l { let lien = q["lien"].vrai(); if let Some(m) = q.as_object_mut() { m.shift_remove("lien"); m.insert("ouvrable".into(), lien.into()); } }
@@ -208,6 +211,7 @@ fn chercher(q: &str) -> Value {
 fn semaine_de(decalage: i64) -> Result<Value, String> {
     let b = semaine::bornes(decalage, js::maintenant());
     let mut r = chercheur().semaine(b.de, b.a)?;
+    r.conversations.retain(|c| !jetable(&c.cwd));
     let ici = { let mut m = moteur(); m.retenir(r.conversations.iter().map(|c| (&c.id, &c.lien))); m.liste_projets() };
     for c in &mut r.conversations { c.projet = projet(&c.cwd); }
     let mut l = semaine::par_projet(r.conversations);

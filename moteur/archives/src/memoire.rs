@@ -11,11 +11,24 @@ use std::sync::{Mutex, MutexGuard};
 
 const COMMUN: &str = "Commun à tous";
 const HORS: &str = "Hors projet";
+const INCLUS: usize = 5; // un fichier inclus peut en inclure un autre, cinq fois de suite au plus
 fn nom_du_type(t: &str) -> Option<&'static str> {
     Some(match t { "feedback" => "Tes règles", "project" => "Avancement", "reference" => "Repères", "user" => "Toi", _ => return None })
 }
 fn lire(f: &str) -> Option<String> { std::fs::read(f).ok().map(|b| String::from_utf8_lossy(&b).into_owned()) }
 fn jetons(t: &str) -> i64 { (longueur(t) as f64 / 3.6 + 0.5).floor() as i64 } // ordre de grandeur, pas un compte exact
+/// Le poids d'un CLAUDE.md, avec les fichiers qu'il inclut par « @chemin » : Claude les lit en même temps. Un chemin cité dans du code n'est pas inclus.
+fn jetons_inclus(f: &str, vus: &mut HashSet<String>, niveau: usize) -> i64 {
+    if !vus.insert(js::normaliser(f).to_lowercase()) { return 0; }
+    let Some(t) = lire(f) else { return 0 };
+    if niveau == 0 { return jetons(&t); }
+    let nu = motif!(r"```[\s\S]*?(?:```|$)|`[^`\n]*`").remplace(&t, |_| String::new());
+    jetons(&t) + motif!(r"(?:^|\s)@([^\s`]*[^\s`.,;:)])").toutes(&nu).map(|m| {
+        let c = m.t(1).replace('/', "\\");
+        let c = if let Some(r) = c.strip_prefix("~\\") { joindre(&js::chez_moi(), r) } else if motif!(r"^(?:[a-z]:)?\\", "i").test(&c) { c } else { joindre(js::parent(f), &c) };
+        if Path::new(&c).is_file() { jetons_inclus(&c, vus, niveau - 1) } else { 0 }
+    }).sum::<i64>()
+}
 fn encoder(p: &str) -> String { p.encode_utf16().map(|u| char::from_u32(u as u32).filter(char::is_ascii_alphanumeric).map_or('-', |c| c.to_ascii_lowercase())).collect() }
 fn verrou<T>(m: &Mutex<T>) -> MutexGuard<'_, T> { m.lock().unwrap_or_else(|e| e.into_inner()) }
 /// Un nombre comme JavaScript l'écrit : sans « .0 ».
@@ -224,11 +237,12 @@ pub fn memoires(s: &Sources) -> Value {
     for x in motif!(r"^(?=# Task Group: )", "m").coupe(&tc) {
         let Some(titre) = motif!(r"^# Task Group: (.+)").trouve(x).map(|m| net(m.t(1))).filter(|t| !t.is_empty()) else { continue };
         let cwd = motif!(r"^applies_to:\s*cwd=([^;\n]+)", "m").trouve(x).map_or("", |m| net(m.t(1)));
-        let nom = if cwd.is_empty() || motif!("^all", "i").test(cwd) { COMMUN.into() } else { (s.projet)(cwd) };
+        let mut noms: Vec<String> = if cwd.is_empty() || motif!("^all", "i").test(cwd) { vec![COMMUN.into()] } else { motif!(r"(?:\s+(?:or|and)\s+|\s*,\s*)(?=[a-z]:\\|\\\\)", "i").coupe(cwd).into_iter().map(|c| (s.projet)(net(c))).collect() }; // un sujet peut citer plusieurs dossiers
+        noms.dedup();
         let maj = motif!(r"updated_at=([\dT:.+-]+Z?)").toutes(x).map(|m| js::date(m.t(1))).max().unwrap_or(0).max(0); // la date du fichier vaut pour tous les sujets : on prend celle du sujet
         let desc = motif!(r"^scope:\s*(.+)$", "m").trouve(x).map_or(String::new(), |m| propre(m.t(1)));
         let id = ajouter(&mut fiches, Fiche { chemin: fc.clone(), texte: x.into(), titre: titre.into(), desc, ..Default::default() }, Some(maj as f64));
-        match sujets.iter_mut().find(|s| s.0 == nom) { Some(s) => s.1.push(id), None => sujets.push((nom, vec![id])) }
+        for nom in noms { match sujets.iter_mut().find(|s| s.0 == nom) { Some(s) => s.1.push(id), None => sujets.push((nom, vec![id])) } }
     }
     let seul = |fiches: Vec<usize>| vec![Groupe { titre: String::new(), fiches }];
     for (nom, l) in sujets { de(&mut projets, &nom).branche("Mémoire Codex", "", seul(l)); }
@@ -237,7 +251,7 @@ pub fn memoires(s: &Sources) -> Value {
     let compte = |f: &str| lire(f).map_or(0, |t| jetons(&t));
     let partage = joindre(&js::chez_moi(), ".agents\\memoire");
     let commun = de(&mut projets, COMMUN);
-    commun.claude = compte(&g1);
+    commun.claude = jetons_inclus(&g1, &mut HashSet::new(), INCLUS);
     commun.codex = compte(&g2) + compte(&resume);
     let (tous_claude, tous_codex) = (commun.claude, commun.codex);
     let consignes = [(g1, "Claude, partout", "Lu au démarrage de chaque conversation Claude"), (g2, "Codex, partout", "Lu au démarrage de chaque conversation Codex"), (resume, "Résumé de la mémoire Codex", "")].into_iter().filter_map(|(f, titre, desc)| fichier(&mut fiches, &mut vus, f, titre, desc)).collect();
@@ -254,7 +268,7 @@ pub fn memoires(s: &Sources) -> Value {
             for (f, qui) in [("CLAUDE.md", "Claude"), ("AGENTS.md", "Codex")] {
                 let Some(id) = fichier(&mut fiches, &mut vus, joindre(&r, f), f, &format!("Lu au démarrage de chaque conversation {qui} dans ce projet")) else { continue };
                 consignes.push(id);
-                *(if qui == "Claude" { &mut p.claude } else { &mut p.codex }) += fiches[id].jetons;
+                *(if qui == "Claude" { &mut p.claude } else { &mut p.codex }) += if qui == "Claude" { jetons_inclus(&fiches[id].chemin, &mut HashSet::new(), INCLUS) } else { fiches[id].jetons };
             }
             for d in lister(&r) {
                 let (ici, md) = (joindre(&r, &d.nom), motif!(r"\.md$", "i"));
@@ -308,7 +322,8 @@ mod essais {
         let ici = |n: &str| base.join(n).to_string_lossy().into_owned();
         let poser = |f: &str, t: &str| { let f = base.join(f); std::fs::create_dir_all(f.parent().unwrap()).unwrap(); std::fs::write(f, t).unwrap(); };
         let projet = ici("Dev\\Démo");
-        poser("Dev/Démo/CLAUDE.md", "Règles");
+        poser("Dev/Démo/CLAUDE.md", "Règles : @docs/regles.txt, pas `@docs/plan-general.md`");
+        poser("Dev/Démo/docs/regles.txt", &"a".repeat(3600));
         poser("Dev/Démo/docs/plan-general.md", "# Plan");
         poser("claude/projects/d/a.jsonl", &format!("{{\"cwd\":{}}}\n", json!(projet)));
         poser("claude/projects/d/memory/MEMORY.md", "# Index\n## Son\n- [Le **son**](son.md)\n- [Perdu](perdu.md)\n[[Alias voulu]]\n");
@@ -316,12 +331,15 @@ mod essais {
         poser("claude/projects/d/memory/lumiere.md", "---\nname: lumiere\nmetadata:\n  type: project\n---\nTexte");
         poser("claude/projects/d/memory/seule.md", "# Seule");
         poser("claude/projects/d/memory/autre.md", "---\nname: Alias voulu\n---\nTrouvée par son nom");
-        poser("codex/memories/MEMORY.md", "# Task Group: Général\nscope: tout `faire`\napplies_to: cwd=all\n## Task 1\nupdated_at=2026-12-01T10:00:00+00:00\n");
+        poser("codex/memories/MEMORY.md", "# Task Group: Général\nscope: tout `faire`\napplies_to: cwd=all\n## Task 1\nupdated_at=2026-12-01T10:00:00+00:00\n# Task Group: Deux\napplies_to: cwd=D:\\Un or D:\\Deux; reuse_rule=x\n");
         let (claude, codex) = (ici("claude"), ici("codex"));
-        let (racine, dit) = (|_: &str| Some(projet.clone()), |_: &str| "Démo".to_string());
+        let (racine, dit) = (|_: &str| Some(projet.clone()), |d: &str| match d { r"D:\Un" => "Un", r"D:\Deux" => "Deux", _ => "Démo" }.to_string());
         let r = memoires(&Sources { claude: &claude, codex: &codex, projet: &dit, racine: &racine, colorer: &|l| l.iter().map(|n| (n.clone(), 3)).collect() });
         let p = r.as_array().unwrap().iter().find(|p| p["nom"] == "Démo").unwrap();
         assert_eq!((&p["rang"], &p["alertes"], &p["total"]), (&json!(3), &json!(2), &json!(7)));
+        assert!((1000..1100).contains(&p["demarrage"]["claude"].as_i64().unwrap()), "le fichier inclus compte : {}", p["demarrage"]);
+        let noms: HashSet<&str> = r.as_array().unwrap().iter().filter_map(|p| p["nom"].as_str()).collect();
+        assert_eq!(noms, HashSet::from([COMMUN, "Démo", "Un", "Deux"]));
         type Groupes = Vec<(String, Vec<String>)>;
         let forme: Vec<(String, Groupes)> = p["branches"].as_array().unwrap().iter().map(|b| (b["titre"].as_str().unwrap().into(), b["groupes"].as_array().unwrap().iter().map(|g| (g["titre"].as_str().unwrap().into(), g["fiches"].as_array().unwrap().iter().map(|f| f["titre"].as_str().unwrap().into()).collect())).collect())).collect();
         let g = |t: &str, l: &[&str]| (t.to_string(), l.iter().map(|s| s.to_string()).collect::<Vec<_>>());

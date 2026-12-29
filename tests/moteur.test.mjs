@@ -29,6 +29,19 @@ const tache = async id => (await releve()).taches.find(t => t.nom === id), jusqu
 const annonce = nom => notifs.flatMap(n => n.taches).find(t => t.titre.endsWith('· ' + nom));
 test.after(async () => { for (const p of procs) p.kill(); await dormir(500); fs.rmSync(D, { recursive: true, force: true, maxRetries: 5 }); });
 
+test('une fin et une question sont annoncées en quelques secondes, même si un autre agent travaille', { timeout: 60000 }, async () => {
+  const l = ['vite-fini', 'vite-question', 'vite-occupe'].map(id => { const p = vivant(); ecrire(journal(id), [moi('Vas-y', 60), outil(5)]); session(id, p, 'busy'); return [id, p]; });
+  await demarrer(); await dormir(6000); assert.deepEqual(notifs, []);
+  const arreter = async (i, texte) => {
+    const [id, p] = l[i], t = Date.now(); fs.appendFileSync(journal(id), JSON.stringify(dit(texte, 0, 'end_turn', { uuid: id })) + '\n'); session(id, p, 'idle');
+    while (!annonce(id) && Date.now() - t < 30000) await dormir(50);
+    const s = (Date.now() - t) / 1000; console.log(id, 'annoncé en', s, 's'); assert.ok(s < 6, id + ' : ' + s + ' s');
+  };
+  await arreter(0, 'Tout est fait.'); assert.equal(notifs.at(-1).son, 'aucun', 'un autre travaille encore');
+  await arreter(1, 'Je publie ?'); assert.notEqual(notifs.at(-1).son, 'aucun');
+  moteur.kill(); for (const [id, p] of l) { p.kill(); fs.rmSync(journal(id)); fs.rmSync(path.join(claude, 'sessions', p.pid + '.json')); } await dormir(500); fs.rmSync(path.join(donnees, 'taches.json'), { force: true });
+});
+
 test('les fins et les attentes restent toutes visibles jusqu’au traitement, même après redémarrage', { timeout: 30000 }, async () => {
   const gardees = {}, jour = 864e5, maintenant = Date.now();
   for (let i = 0; i < 36; i++) {
@@ -81,7 +94,7 @@ test('le moteur distingue fin, interruption, erreur et arrêt brutal', { timeout
   ecrire(journal('ferme'), [moi('Vas-y', 60), outil(50)]); session('ferme', d, 'busy');
   ecrire(journal('question'), [moi('Vas-y', 60), dit('Je publie ?', 50, 'end_turn', { uuid: 'question' })]); session('question', e, 'idle'); boite('question', 'Je publie la version ?');
   // la même question sans boutons compte aussi. Des boutons d'avant sa dernière réponse, ou qui viennent d'arriver, ne trompent pas
-  for (const [id, s] of [['sans-boutons', 50], ['vieux-boutons', 50], ['bientot', 0]]) { ecrire(journal(id), [moi('Vas-y', 60), dit('Je publie ?', s, 'end_turn', { uuid: id })]); session(id, vivant(), 'idle'); } boite('vieux-boutons', 'Avant ?', 'autre');
+  for (const [id, s] of [['sans-boutons', 50], ['vieux-boutons', 50], ['bientot', 0]]) { ecrire(journal(id), [moi('Vas-y', 60), dit(id === 'bientot' ? 'Tu veux tester ?' : 'Je publie ?', s, 'end_turn', { uuid: id })]); session(id, vivant(), 'idle'); } boite('vieux-boutons', 'Avant ?', 'autre');
   const cloture = (id, input, rendu = 'Shown in the next-step box.') => { const o = outil(55); o.message.content[0] = { type: 'tool_use', id: 'w', name: 'mcp__ccd_turn__wrap_up', input }; ecrire(journal(id), [moi('Vas-y', 60), o, { type: 'user', timestamp: h(54), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'w', content: [{ type: 'text', text: rendu }] }] } }, dit('Tout est prêt.', 50)]); session(id, vivant(), 'idle'); }, choix = [{ label: 'Oui' }];
   cloture('bilan-carte', { recap: 'Prêt.', ask: 'Je lance ?', actions: choix }); cloture('bilan-seul', { recap: 'Prêt.' }); cloture('bilan-archive', { recap: 'Prêt.', ask: "J'archive ?", actions: [{ action: 'archive' }] }); cloture('bilan-refuse', { recap: 'Prêt.', ask: 'Je lance ?', actions: choix }, 'Not shown: x');
   ecrire(journal('en-attente'), [moi('Vas-y', 60), dit("C'est prêt.\n\nJ'attends la réponse de l'autre session.", 50)]); session('en-attente', vivant(), 'idle');
@@ -139,7 +152,7 @@ test('le moteur distingue fin, interruption, erreur et arrêt brutal', { timeout
   assert.ok(r.agents.every(x => !('journal' in x) && !('coupe' in x)), 'aucun chemin envoyé à la page');
   assert.ok(!JSON.stringify(r).includes('Projets'));
   const pas = x => x.avancement.etapes.map(e => `${e.titre} ${e.etat}`); for (const x of [r.agents.find(x => x.nom === 'etapes'), T('etapes-question')]) assert.deepEqual(pas(x), ['Lire fait', 'Écrire cours', 'Publier reste']);
-  { const f = (await (await fetch(`http://localhost:${port}/api/faites`)).json()).faites, a = n => f.find(q => q.nom === n); assert.ok(a('hier') && a('sans-boutons') && a('fini-vieux'), 'finies, même traitées'); assert.ok(!a('oubliee') && !a('question') && !a('erreur') && !a('etapes')); assert.ok(f.every(q => !('lien' in q)) && a('hier').ouvrable); }
+  { const f = (await (await fetch(`http://localhost:${port}/api/faites`)).json()).faites, a = n => f.find(q => q.nom === n); assert.ok(a('hier') && a('sans-boutons') && a('fini-vieux'), 'finies, même traitées'); assert.ok(!a('oubliee') && !a('question') && !a('erreur') && !a('etapes')); assert.ok(f.every(q => !('lien' in q)) && a('hier').ouvrable); if (/\\AppData\\Local\\Temp\\/i.test(projet)) assert.ok(a('sans-boutons').essai && !a('hier').essai, 'un essai dans le dossier temporaire se reconnaît'); }
   const lire = async u => (await fetch(`http://localhost:${port}${u}`)).json(), bilan = await lire('/api/bilan?id=claude:duo-un'); assert.deepEqual([bilan.total, bilan.fichiers[0].sorte, bilan.nonLance], [1, 'modifie', true]); assert.equal(await lire('/api/bilan?id=claude:inconnu'), null); assert.ok(Array.isArray((await lire('/api/semaine')).projets));
   const dits = f => f.entrees.filter(e => e.k !== 'fait').map(e => e.texte), pose = await lire('/api/fil?id=claude:question'); assert.deepEqual(dits(pose).slice(-2), ['Vas-y', 'Je publie ?']); assert.equal(pose.tache, dits(pose)[0]); assert.deepEqual(pose.questions.map(q => [q.question, q.choix.map(c => c.nom)]), [['Je publie la version ?', ['Oui', 'Non']]], "les boutons dessinés par l'app"); assert.equal(dits(await lire('/api/fil?id=codex:cx-fini')).at(-1), 'Je regarde les fichiers.'); for (const id of ['claude:inconnu', '', 'claude:../x']) assert.equal(await lire('/api/fil?id=' + id), null);
   // fini : il reste en zone AFK jusqu'au geste, même longtemps après ; une question n'y va pas
