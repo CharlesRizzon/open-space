@@ -90,7 +90,7 @@ function dessinerFil() {
     ...brouillons.flatMap(t => [elt('h4', '', 'Message non envoyé'), texteTache(t)])
   ]);
   if (posees && !parId('i-cartes').childElementCount) montrerCarte(cartes.n);
-  const g = JSON.stringify(gestesFil(q)); if (g !== filGestes) { filGestes = g; dessinerGestes(); } suivreReponse();
+  const g = JSON.stringify(gestesFil(q)); if (g !== filGestes) { filGestes = g; dessinerGestes(); } suivreReponse(); mettreEnAvant();
 }
 function boutonReprendre() { // Une ancienne réponse en attente peut encore être retirée.
   const b = elt('button', '', 'Retirer de la file'), id = filDe, texte = filVu.garde, n = filN;
