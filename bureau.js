@@ -889,13 +889,13 @@ function habiller(t) {
   changer();
 }
 for (const b of boutonsTheme) b.addEventListener('click', () => geste('', 'theme', b.dataset.themeChoix)); for (const b of boutonsMode) b.addEventListener('click', () => geste('', 'mode', b.dataset.modeChoix));
-function plier(v) { replie = v; document.body.classList.toggle('replie', v); document.getElementById('panneau').inert = v && !SERIEUX; document.getElementById('deplier').inert = !v; document.getElementById(document.body.dataset.onglet === 'avancement' ? 'avancement' : v && !SERIEUX ? 'scene' : 'panneau').append(defaire); reveiller(); } // barre cachée : « Annuler » s'affiche dans la pièce
+function plier(v) { replie = v; document.body.classList.toggle('replie', v); document.getElementById('panneau').inert = v && !SERIEUX; document.getElementById('deplier').inert = !v; document.getElementById(document.body.dataset.onglet === 'avancement' ? 'avancement' : v && !SERIEUX ? 'scene' : 'panneau').append(defaire); reveiller(); if (!placeGardee) rentrerLecture(); } // barre cachée : « Annuler » s'affiche dans la pièce
 function ranger(v) { panneauInitialise = true; plier(v); if (!DEMO) fetch('/api/tache', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ geste: 'panneau' }) }).catch(() => {}); } // le serveur s'en souvient
 for (const [id, v] of [['replier', true], ['deplier', false]]) document.getElementById(id).addEventListener('click', () => { ranger(v); document.getElementById(v ? 'deplier' : 'replier').focus({ preventScroll: true }); });
 let derniers = [], lesTaches = [], notifs = true; const gestesDemo = new Map(), rappelsDemo = new Map(), relaisDemo = new Set();
 let lache = null; // l'agent qu'on vient de désélectionner dans la liste : son bouton « Ouvrir » reste caché tant que la souris n'a pas quitté sa ligne
 const lacher = li => { if (lache && !li?.classList.contains('lache')) { lache = null; document.querySelectorAll('#listes .lache').forEach(l => l.classList.remove('lache')); } };
-const choisir = id => { choisi = choisi === id ? null : id; if (!choisi) enTete = null; panneau(derniers, lesTaches); };
+const choisir = id => { if (choisi === id && !SERIEUX && filDe === ligneDe(id, derniers)) fermerFil(); choisi = choisi === id ? null : id; if (!choisi) enTete = null; panneau(derniers, lesTaches); };
 // Choisi ailleurs que dans la liste : elle s'ouvre et défile jusqu'à sa ligne, mise en tête si on l'a cliqué dans la pièce. Un sous-agent mène à celle de son chef.
 function montrer(id, enHaut) {
   choisi = id; enTete = enHaut ? id : null; panneau(derniers, lesTaches); const zone = document.getElementById('projets'), li = document.getElementById('listes').querySelector(`[data-id="${CSS.escape(ligneDe(id, derniers))}"]`)?.closest('li'); if (!li) return; devoiler(li); // le vigile n'a pas de ligne
@@ -976,7 +976,7 @@ function recevoir(d) {
   suivreRelais(d);
   decalage = d.heure - Date.now(); derniers = d.agents; lesTaches = d.taches;
   for (const q of lesTaches) if (fiches.has(q.id) || ficheFil?.id === q.id) rafraichirBilans(q.id);
-  notifs = d.notif; for (const [p, r] of d.couleurs || []) rangs.set(p, r); habiller(d.theme); suivreTravail(d); veiller(d); if (d.ouvrir) d.ouvrir.startsWith('https:') ? window.open(d.ouvrir, '_blank', 'noopener') : location.href = d.ouvrir; if (d.suivre) suiteFil = d.suivre;
+  if (placeGardee === undefined) placeGardee = d.fenetre; notifs = d.notif; for (const [p, r] of d.couleurs || []) rangs.set(p, r); habiller(d.theme); suivreTravail(d); veiller(d); if (d.ouvrir) d.ouvrir.startsWith('https:') ? window.open(d.ouvrir, '_blank', 'noopener') : location.href = d.ouvrir; if (d.suivre) suiteFil = d.suivre;
   if (!panneauInitialise) { panneauInitialise = true; if (d.panneau === false) plier(true); }
   reprendre(d.agents); const piece = aLeurPoste(d.agents, d.taches); if (!JEU && !DEMO && (Object.keys(d.villages||{}).length || Object.keys(d.exploits||{}).length)) suivreVillages(piece,d);
   if (JEU) { jouer(piece, d); garderVallee(d.vigile); discuter(d.paroles); } else if (!SERIEUX) { placer(piece); surveiller(d.vigile); discuter(d.paroles); } veilleVue = d.vigile?.surveille || []; panneau(d.agents, d.taches); if (SERIEUX) { mesurer(d.agents); dessinerVues(); } suivreReponse(); suivreSortie(piece); window.suivreAvancement?.();
