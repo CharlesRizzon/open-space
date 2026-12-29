@@ -6,7 +6,7 @@ Open Space réunit tes agents Claude, Codex et Antigravity dans un bureau virtue
 
 | Mode Sérieux | Mode Jeu |
 | --- | --- |
-| [![Tableau des conversations avec les cinq étapes de la tâche « Documenter les métiers »](docs/tableau.png)](docs/tableau.png) | [![La clairière du mode Jeu : les équipes Atlas, Boréal, Comète et Delta devant leur champignon, avec deux travaux à achever](docs/jeu.png)](docs/jeu.png) |
+| [![Tableau des conversations avec une question à traiter et les quatre étapes de la tâche « Carte des sentiers »](docs/tableau.png)](docs/tableau.png) | [![La clairière du mode Jeu : les équipes Atlas, Boréal, Comète et Delta devant leur champignon, avec deux travaux à achever](docs/jeu.png)](docs/jeu.png) |
 | Clique sur une conversation pour voir les étapes de la tâche. | Chaque projet combat son champignon. Valide un travail fini pour gagner des spores et équiper tes équipes. |
 
 *Captures en mode démo avec des projets fictifs. Clique sur une image pour l’agrandir.*
