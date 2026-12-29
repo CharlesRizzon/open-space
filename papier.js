@@ -6,13 +6,14 @@ const VISE = 450, SONNE = 700, CHUTE = 1000, PAR_TERRE = 6000, DISPARAIT = 600, 
 let jets = []; const dits = new Map(); // jets : { de, a, t, t0 }, t0 au départ du geste ; dits : ce qui est déjà lancé, de|a|t et de|a -> heure
 function lancer(de, a, t) {
   const now = heure(); for (const [k, v] of dits) if (now - v > 2 * PERIME) dits.delete(k);
-  if (CALME || SERIEUX || JEU || now - t > PERIME || dits.has(`${de}|${a}|${t}`) || jets.length > 11) return;
+  if (CALME || SERIEUX || now - t > PERIME || dits.has(`${de}|${a}|${t}`) || jets.length > 11) return;
   dits.set(`${de}|${a}|${t}`, now); dits.set(`${de}|${a}`, now); jets.push({ de, a, t, t0: null });
 }
 const discuter = paroles => { for (const p of paroles || []) { if (missions.get(p.a) > p.t - PERIME / 2) continue; lancer(p.de, p.a, p.t); } }; // sa mission vient de lui être lancée : pas deux fois
 const missions = new Map(), confier = (de, a) => { const now = heure(); for (const [k, v] of missions) if (now - v > 2 * PERIME) missions.delete(k); if (!de || now - (dits.get(`${de}|${a}`) ?? -1e12) < PERIME) return; missions.set(a, now); lancer(de, a, now); };
 
 const age = j => j.t0 === null ? -1 : vrai - j.t0, enVol = () => jets.some(j => j.t0 !== null && age(j) < j.touche + CHUTE);
+const acteur = id => JEU ? acteurJeu(id) : persos.get(id);
 const teteDe = p => { const [x, y] = sommet(p); return [x, y + look(p.d).haut * .96 + 8]; }; // en pixels de base, le centre de la tête
 const mainDe = (p, leve) => { const [x, y] = teteDe(p), s = p.auBureau && p.but.mi ? -1 : 1; return p.auBureau ? [x + s * (leve ? 100 : 76), y + (leve ? -8 : -56)] : [x + 58, y + (leve ? 20 : -30)]; };
 function parTerre(q) { // une place libre au sol, à côté de lui
@@ -24,12 +25,12 @@ function jouerPapiers() { // à chaque image : ceux qui peuvent partir partent, 
   if (!jets.length) return; const pret = p => p && !p.part && p.but && !bouge(p) && p.pose >= FONDU, now = heure();
   jets = jets.filter(j => j.t0 === null ? now - j.t < PERIME : age(j) < j.touche + CHUTE + PAR_TERRE + DISPARAIT);
   for (const j of jets) {
-    const p = persos.get(j.de), q = persos.get(j.a);
+    const p = acteur(j.de), q = acteur(j.a);
     if (j.t0 === null) {
       if (tr || !pret(p) || !pret(q) || jets.some(o => o.t0 !== null && age(o) < o.touche + SONNE && (o.de === j.de || o.a === j.de || o.de === j.a))) continue; // chacun son tour
       const [x, y] = teteDe(p), [u, v] = teteDe(q); j.t0 = vrai; j.loin = Math.hypot(u - x, v - y); j.touche = VISE + Math.max(480, Math.min(1000, 380 + j.loin * .5));
     }
-    if (age(j) < j.touche) { if (p) j.main = mainDe(p, age(j) < VISE); if (q) { const [x, y] = teteDe(q); j.but = [x, y - 66]; j.sol = parTerre(q); } } // il bouge : elle le suit
+    if (age(j) < j.touche) { if (p) j.main = mainDe(p, age(j) < VISE); if (q) { const [x, y] = teteDe(q); j.but = [x, y - 66]; j.sol = JEU ? [0, 0] : parTerre(q); j.pied = JEU ? [q.x + 125, q.y + 34] : pos(...j.sol); } } // il bouge : elle le suit
   }
 }
 const oublierPapiers = () => { jets = jets.filter(j => j.t0 === null); }; // la pièce a changé : celles qui traînent n'y sont plus à leur place
@@ -45,7 +46,7 @@ const papier = (r, n = 3) => image(`vifpapier|${r}|${n}`, 70, 70, 35, 35, () => 
 const paf = n => image('vifpaf' + n, 190, 150, 95, 75, () => { for (let i = 0; i < 7; i++) { const a = Math.PI * (1.02 + i * .16), r = 34 + n * 13, l = [16, 20, 11][n]; ligne(`M${Math.cos(a) * r} ${Math.sin(a) * r * .8 + 20} L${Math.cos(a) * (r + l)} ${Math.sin(a) * (r + l) * .8 + 20}`, [7, 6, 4][n], i % 2 ? '#ffffff' : JAUNE); } });
 
 function chuteDe(j) { // du haut de la tête jusqu'au sol, en trois rebonds
-  const e = Math.min(1, (age(j) - j.touche) / CHUTE), [sx, sy] = pos(...j.sol), H = sy - 16 - j.but[1], arc = q => 4 * q * (1 - q);
+  const e = Math.min(1, (age(j) - j.touche) / CHUTE), [sx, sy] = j.pied, H = sy - 16 - j.but[1], arc = q => 4 * q * (1 - q);
   const h = e < .5 ? H * (1 - (e / .5) ** 2) + 50 * arc(e / .5) : e < .8 ? H * .14 * arc((e - .5) / .3) : H * .04 * arc((e - .8) / .2);
   return { e, x: j.but[0] + (sx - j.but[0]) * (1 - (1 - e) ** 2), y: sy - 16 - h, r: Math.floor((1 - (1 - e) ** 2) * 9) % 6 };
 }

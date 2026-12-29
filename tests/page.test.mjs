@@ -69,7 +69,7 @@ function bulles() {
   return vm.runInNewContext(code + `\n({ ctx, mesurerLigne, mesurerIA, image(...blocs) {
     indicePlace = 0;
     return blocs.map(b => caser({}, b));
-  } })`, { ctx, K: .5, DPR: 1, cv: { width: 400 }, marge: () => 0, bouge: () => false, nomIA: x => x });
+  } })`, { ctx, JEU: false, K: .5, DPR: 1, cv: { width: 400 }, marge: () => 0, bouge: () => false, nomIA: x => x });
 }
 
 test('les bulles remesurent le texte si sa place, sa police ou les données changent', () => {
@@ -155,9 +155,10 @@ test("la fenêtre d'un agent se ferme quand il quitte la pièce", () => {
 function vallee() {
   const rien = () => {}, touches = {}, gestes = [], fetchs = [], ids = {}, E = () => { const l = {}, x = { hidden: false, dataset: {}, style: {}, l, append: rien, prepend: rien, replaceChildren: rien, setAttribute: rien, focus: rien, contains: () => false, querySelector: () => null, addEventListener: (n, f) => { l[n] = f; }, getContext: () => ({}), getBoundingClientRect: () => ({ left: 0, top: 0 }), clientWidth: 1600, clientHeight: 1000, offsetWidth: 0, width: 0, height: 0 }; return x; };
   const faits = [], c = { console, performance: { now: () => 1000 }, Path2D: class {}, Image: class {}, document: { body: { dataset: {} }, activeElement: null, querySelector: () => null, createElement: E }, elt: (n, k) => { const x = E(); faits.push(x); if (k) x.classe = k; x.balise = n; return x; }, parId: id => ids[id] ||= E(), addEventListener: (n, f) => { touches[n] = f; }, ResizeObserver: class { observe() {} }, setTimeout: f => { f(); return 0; }, clearTimeout: rien, devicePixelRatio: 1, innerWidth: 1600, replie: true, DEMO: false, CALME: true, K: .5, DPR: 1, images: new Map(), LUM: { cle: '' }, fetch: async (u, o) => { fetchs.push(JSON.parse(o.body)); },
-    CHAPEAUX: { nu: { haut: 90 } }, HABITS: { taverne: {} }, TEINTS: [[]], TIFS: [[], [], [], [], []], manieDe: () => rien, reveiller: rien, hash: s => [...s].reduce((a, b) => a + b.charCodeAt(0), 0), enPanne: a => a.signal === 'panne', nomCourt: a => a.nom, nomIA: e => e, portrait: () => '', gestesDe: () => [['ouvrir', 'Ouvrir'], ['vu', 'Retirer']], dessinIcone: rien, travailVu: { file: [] }, geste: (...a) => gestes.push(a), suivreAgent: (...a) => gestes.push(a), lesTaches: [] };
-  c.scene = c.parId('scene'); vm.createContext(c); vm.runInContext(source('jeu.js') + ';globalThis.T = { jouer: (...a) => jouer(...a), entrer: v => entrerJeu(v) };', c); c.T.entrer(true);
-  return { ...c.T, touches, gestes, fetchs, toile: faits.find(x => x.balise === 'canvas'), echelle: () => c.K, carte: faits.find(x => x.balise === 'section'), pierres: () => fetchs.at(-1)?.valeur.pierres.Acme ?? 0 };
+    CHAPEAUX: { nu: { haut: 90 } }, HABITS: { taverne: {} }, TEINTS: [[]], TIFS: [[], [], [], [], []], manieDe: () => rien, reveiller: rien, hash: s => [...s].reduce((a, b) => a + b.charCodeAt(0), 0), enPanne: a => a.signal === 'panne', nomCourt: a => a.nom, nomIA: e => e, portrait: () => '', dessinIcone: rien, travailVu: { file: [] }, geste: (...a) => gestes.push(a), lesTaches: [], heure: () => 1e9, feux: new Map(), confier: rien, vigile: null, choisi: null, survol: null, jets: [], cv: {}, cliquerAgent: rien };
+  vm.createContext(c); vm.runInContext(source('bureau.js').match(/^const assisDe = .*$/m)[0] + ';globalThis.projetsPresents = projetsPresents;', c); // la vraie règle du mode Fun
+  c.scene = c.parId('scene'); vm.runInContext(source('jeu.js').replace(/\}\s*$/, ';globalThis.lieux = () => Object.fromEntries([...terres].map(([nom, t]) => [nom, [...t.places]])); }') + ';globalThis.T = { jouer: (...a) => jouer(...a), entrer: v => entrerJeu(v) };', c); c.T.entrer(true);
+  return { ...c.T, lieux: () => ({ ...c.lieux() }), touches, gestes, fetchs, toile: faits.find(x => x.balise === 'canvas'), echelle: () => c.K, carte: faits.find(x => x.balise === 'section'), pierres: () => fetchs.at(-1)?.valeur.pierres.Acme ?? 0 };
 }
 test('un coffre donne ses pierres une seule fois, et le clavier ne lance aucune action', () => {
   const v = vallee(), a = { id: 'a', nom: 'Menu', projet: 'Acme', equipe: 'codex', etat: 'pause', genre: 'pause', action: '' }, q = { id: 'a', type: 'fini', t: 5000, texte: 'Fini' };
@@ -166,6 +167,17 @@ test('un coffre donne ses pierres une seule fois, et le clavier ne lance aucune 
   const e = (code, key = code) => v.touches.keydown({ code, key, preventDefault() {}, target: { closest: () => null } }); v.jouer([a], { taches: [q] });
   for (const k of ['KeyE', 'Enter', 'Space', 'KeyE', 'KeyE', 'Space', 'Enter', 'KeyW', 'KeyE']) e(k); assert.deepEqual(v.gestes, []);
   v.carte.hidden = true; e('KeyE'); assert.equal(v.carte.hidden, false, 'E ouvre le panneau des missions'); e('Escape'); assert.equal(v.carte.hidden, true);
+});
+
+test('La Vallée : un château seulement pour les projets que le mode Fun affiche', () => {
+  const min = 60000, a = (id, projet, etat, x) => ({ id, nom: id, projet, etat, genre: etat === 'travail' ? 'code' : 'pause', action: '', depuis: 1e9, ...x }), fini = id => ({ id, type: 'fini', t: 1000 }), v = vallee();
+  const jeu = { pierres: { Ancien: 40, Acme: 2 }, pris: {} }, lieux = () => Object.entries(v.lieux()).map(([nom, l]) => nom.trim() + ':' + [...l].join('+')).sort().join(' ');
+  v.jouer([a('a', 'Acme', 'travail')], { taches: [], jeu }); assert.equal(lieux(), 'Acme:a', 'un ancien projet, même plein de pierres, n’a plus de château');
+  v.jouer([a('a', 'Acme', 'travail'), a('b', 'Bois', 'travail', { genre: 'cafe' })], { taches: [] }); assert.equal(lieux(), 'Acme:a Bois:b', 'un agent en attente reste chez lui');
+  v.jouer([a('a', 'Acme', 'pause', { depuis: 1e9 - 4 * min }), a('b', 'Bois', 'pause', { depuis: 1e9 - 6 * min })], { taches: [fini('a'), fini('b')] }); assert.equal(lieux(), 'Acme:a camp:b', 'cinq minutes après, son coffre attend sans château');
+  v.jouer([a('b', 'Bois', 'travail')], { taches: [] }); assert.equal(lieux(), 'Bois:b', 'il s’y remet : son château revient');
+  v.jouer([], { taches: [] }); assert.equal(lieux(), '', 'personne');
+  assert.equal(v.fetchs.at(-1).valeur.pierres.Ancien, 40, 'les pierres restent');
 });
 
 test('La Vallée : une pierre se ramasse au clic, une seule fois et sans geste sur l’agent', () => {
