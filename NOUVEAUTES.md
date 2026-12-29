@@ -2,14 +2,13 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
-**À venir**
-
-- **Réponds dans l’application de l’agent.** « Ouvrir » remplace « Répondre » et « Copier et ouvrir » sur les conversations. Le champ de réponse et l’envoi direct ont été retirés. Les accords et les choix des agents lancés ici restent disponibles. Dans les fichiers modifiés, « Ouvrir » ne copie plus les remarques.
-
 ## 1.9.0 · 29 décembre 2026
 
 - **Tous tes projets dans la Vallée.** Le mode Jeu s’ouvre sur une seule carte où tu vois tous tes agents au travail. Clique sur un château ou un agent pour gérer son projet sans perdre les autres de vue. Chaque projet garde ses quêtes, son XP, ses ressources et ses améliorations.
 - **Déplace la carte à la souris.** Fais-la glisser, zoome à la molette et double-clique dans le vide pour retrouver la vue d’ensemble. Clique directement sur les coffres et les pierres. Le héros à diriger et la carte séparée de la Taverne ont été retirés du mode Jeu. Le thème Taverne reste disponible en mode Fun.
+- **Réponds dans l’application de l’agent.** « Ouvrir » remplace « Répondre » et « Copier et ouvrir » sur les conversations. Le champ de réponse et l’envoi direct ont été retirés. Les accords et les choix des agents lancés ici restent disponibles. Dans les fichiers modifiés, « Ouvrir » ne copie plus les remarques.
+- **Un moteur lent a le temps de reprendre.** Dès le lancement d’un agent, Open Space attend deux minutes de plus avant de redémarrer un moteur qui ne répond plus.
+- **Moins de fausses alertes.** Un simple rappel sur la prochaine étape laisse la tâche dans « Terminé ». Une demande explicite reste dans « À traiter ».
 
 ## 1.8.2 · 29 décembre 2026
 

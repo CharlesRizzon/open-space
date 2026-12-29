@@ -44,6 +44,7 @@ fn fermer(code: i32) -> ! {
 
 fn main() {
     machine::mesure::garder_ses_tuyaux();
+    if *APP { machine::repondre::suivre_effectif(|n| dire(&format!("VIVANTS {n}"))); }
     if CLE.as_ref().is_some_and(|c| c.len() < 32) { eprintln!("la clé de l'app n'est pas arrivée"); std::process::exit(1) } // sans elle, mieux vaut ne rien ouvrir
     let serveur = match tiny_http::Server::http(("127.0.0.1", *PORT)) {
         Ok(s) => s,
@@ -72,14 +73,6 @@ fn main() {
                     m.relever();
                     m.annoncer(t);
                 });
-            }
-        });
-        thread::spawn(|| { // l'app prévient avant de se fermer s'il reste des agents
-            let mut vus = 0;
-            loop {
-                let n = machine::repondre::combien();
-                if n != vus { vus = n; dire(&format!("VIVANTS {n}")); }
-                thread::sleep(Duration::from_millis(500));
             }
         });
         thread::spawn(|| { // l'app transmet les clics sur les notifications, et sa fermeture

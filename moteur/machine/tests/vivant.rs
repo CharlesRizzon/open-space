@@ -52,7 +52,13 @@ fn lancer_suivre_et_ecrire_en_plein_travail() { effacer(moteur("moteur_lance"));
 #[ignore = "lancé par l'essai précédent"]
 fn moteur_lance() {
     let d = chez();
+    static ANNONCES: std::sync::Mutex<Vec<usize>> = std::sync::Mutex::new(Vec::new());
+    repondre::suivre_effectif(|n| {
+        if n == 1 { assert!(recus(&chez()).is_empty(), "la fenêtre doit être prévenue avant le premier échange"); }
+        ANNONCES.lock().unwrap().push(n);
+    });
     let (provisoire, l) = partir(&d, "long\n& \"tout\"");
+    assert_eq!(*ANNONCES.lock().unwrap(), [1], "le départ est annoncé sans attendre le relevé suivant");
     assert!(repondre::flux(&provisoire).is_some() && repondre::combien() == 1);
     assert!(!repondre::ecrire(&provisoire, "trop tôt"), "il n'a pas encore lu le premier");
     // Codex choisit son numéro, et reçoit la suite dans le même tour
@@ -70,6 +76,7 @@ fn moteur_lance() {
     let v = fini(&l);
     assert_eq!((v["etat"].as_str(), v.get("echec")), (Some("fini"), None));
     assert!(repondre::flux(id).is_none() && !repondre::ecrire(id, "trop tard") && repondre::combien() == 0);
+    assert_eq!(*ANNONCES.lock().unwrap(), [1, 0], "le changement de nom ne coupe pas la protection");
     let l = recus(&d);
     assert_eq!(l.iter().filter_map(|x| x["methode"].as_str()).collect::<Vec<_>>(), ["initialize", "initialized", "thread/start", "turn/start", "turn/steer"]);
     assert_eq!((&l[3]["params"]["input"][0]["text"], l[0]["cwd"].as_str(), &l[0]["bureau"]), (&json!("long\n& \"tout\""), d.join("Clients\\Acmé").to_str(), &json!([])));
