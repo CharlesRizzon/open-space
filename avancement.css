@@ -30,7 +30,6 @@
 .a-choix{flex-wrap:wrap;margin-top:6px}
 .a-choix button{color:var(--texte2);padding:6px 9px;font-weight:500;font-size:12px}
 .a-choix button[aria-pressed=true]{background:var(--bouton);color:var(--bouton-texte)}
-.a-depots{border:1px solid var(--trait);background:var(--fond-memoire);color:var(--texte);border-radius:8px;margin:2px 0 8px;padding:5px;width:100%}
 .a-indication{font-size:12px;color:var(--doux);margin:6px 0 8px;overflow-wrap:anywhere}
 .a-conversation,.a-journal li{display:grid;align-items:center;grid-template-columns:minmax(0,1fr) auto;gap:3px 10px;padding:9px 7px;line-height:1.4;text-align:left;width:100%;color:var(--texte)}
 .a-conversation small,.a-journal small,.a-historique time{font-size:12px;color:var(--doux)}
@@ -47,14 +46,18 @@
 #avancement #defaire{position:absolute;z-index:1;left:24px;right:auto;bottom:20px;max-width:min(420px,calc(100% - 32px));margin:0;box-shadow:0 8px 24px var(--portee)}
 /* Choisir le projet, la rubrique, puis la période */
 #a-projets:not([hidden]){display:flex;align-items:center;gap:2px 4px;flex-wrap:wrap;margin-bottom:12px;max-height:23vh;overflow:auto;scrollbar-width:thin}
-#a-projets button,#a-sous-onglets button,#a-periode>button{min-height:33px;padding:0 12px;font-size:13.5px;font-weight:400;color:var(--texte2)}
-#a-projets button{display:flex;align-items:center;gap:9px;overflow-wrap:anywhere}
-:is(#a-projets,#a-sous-onglets,#a-periode) button:enabled:hover{background:var(--survol);color:var(--texte)}
-:is(#a-projets,#a-sous-onglets,#a-periode) button[aria-pressed=true]{background:var(--choisi);color:var(--texte);font-weight:600}
+#a-projets button,.a-depots button,#a-sous-onglets button,#a-periode>button{min-height:33px;padding:0 12px;font-size:13.5px;font-weight:400;color:var(--texte2)}
+:is(#a-projets,.a-depots) button{display:flex;align-items:center;gap:9px;overflow-wrap:anywhere}
+:is(#a-projets,.a-depots,#a-sous-onglets,#a-periode) button:enabled:hover{background:var(--survol);color:var(--texte)}
+:is(#a-projets,.a-depots,#a-sous-onglets,#a-periode) button[aria-pressed=true]{background:var(--choisi);color:var(--texte);font-weight:600}
 #a-projets button:first-child{margin-right:12px;position:relative}
 #a-projets button:first-child::after{content:"";position:absolute;right:-12px;height:22px;width:1px;background:var(--trait)}
 #a-projets button:first-child::before{content:"";width:18px;height:18px;background:currentColor;clip-path:polygon(0 26%,50% 0,100% 26%,50% 52%,0 26%,0 39%,50% 65%,100% 39%,100% 50%,50% 77%,0 50%,0 62%,50% 88%,100% 62%,100% 73%,50% 100%,0 73%)}
 #a-projets button:first-child[aria-pressed=true]::before{background:var(--inter-on)}
+/* Les dépôts d'un projet, choisis comme les projets */
+.a-depots{display:flex;flex-wrap:wrap;gap:2px 4px;margin:8px 0 12px}
+.a-depots small{font-size:12px;font-weight:400;color:var(--doux)}
+.a-depots .a-entrant{color:var(--alerte-texte)}
 /* La couleur du projet, comme au bureau */
 #a-projets button:not(:first-child)::before,.a-bilan b::before,.a-nom-fil small::before{content:"";flex:none;display:inline-block;width:8px;height:8px;margin-right:8px;border-radius:2px;background:var(--projet)}
 #a-projets button:not(:first-child)::before{margin:0}
