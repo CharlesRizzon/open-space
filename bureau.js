@@ -653,7 +653,9 @@ function zones(avant, apres) { // rectangles à repeindre, sans chevauchement
 const pas = () => { const l = [...persos.values()]; if (vigile) l.push(vigile); return tr || spectres.length || enVol() || !vue || decale(vue) || cam.z !== cible.z || cam.m !== marge() || cible.x !== null || l.some(p => p.route.length || p.pose < FONDU) ? 0 : !l.length && !remue ? 500 : 100; };
 let sieste = 0; const reveiller = () => { if (sieste) { clearTimeout(sieste); sieste = 0; requestAnimationFrame(boucle); } }; // un geste de la souris n'attend pas la prochaine image
 const CADENCE = 12, geste_ = () => performance.now() - touche < 400; // en ms. En mouvement, on dort un peu puis on prend la prochaine image : 60 par seconde environ. Un écran à 240 Hz ferait tout repeindre quatre fois trop
-function boucle(t) { if (SERIEUX) { sieste = -1; return; } if (JEU) { sieste = setTimeout(reveiller, imageJeu(t)); return; } image_(t); const n = pas() || (geste_() ? 0 : CADENCE); if (n) sieste = setTimeout(reveiller, n); else requestAnimationFrame(boucle); } // la molette et le glisser suivent l'écran ; au repos : dix images par seconde
+// Ce que l'app Windows demande deux fois par seconde (app/Secours.cs) : 0 tout va bien, 1 l'affichage est en panne, 2 le moteur ne répond plus.
+const ennuis = { dessin: 0, releve: 0, lien: 0 }; let relie = false; const etatPage = () => ennuis.dessin > 4 || ennuis.releve > 2 ? 1 : relie && ennuis.lien > 2 ? 2 : 0;
+function boucle(t) { if (SERIEUX) { sieste = -1; return; } let n; try { if (JEU) n = imageJeu(t) || 1; else { image_(t); n = pas() || (geste_() ? 0 : CADENCE); } ennuis.dessin = 0; } catch (e) { if (ennuis.dessin++ < 3) console.error(e); n = 1000; } if (n) sieste = setTimeout(reveiller, n); else requestAnimationFrame(boucle); } // la molette et le glisser suivent l'écran ; au repos : dix images par seconde
 function fondre(a, e, v) { // image de transition : a est l'ancienne vue, v la vue de la caméra, e va de 0 à 1
   const w = cv.width, h = cv.height, o = a.vue, m = (p, q) => (p + (q - p) * e) * DPR, k = m(o.K, v.K), X = m(o.CX * o.K, v.CX * v.K), Y = m(o.CY * o.K, v.CY * v.K);
   if (!tampon) { tampon = document.createElement('canvas'); tampon.width = w; tampon.height = h; } const c = tampon.getContext('2d'), cadrer = n => { const q = k / n.K / DPR; c.setTransform(q, 0, 0, q, X - n.CX * k, Y - n.CY * k); };
@@ -953,9 +955,9 @@ function recevoir(d) {
 let prochain = 0;
 async function relever() {
   clearTimeout(prochain);
-  try {
-    recevoir(DEMO ? demo() : await (await fetch('/api/agents' + (document.hidden ? '?cache' : ''), { signal: AbortSignal.timeout(8000) })).json());
-  } catch { info.hidden = false; info.textContent = 'Connexion au bureau perdue. Relance Open Space.'; }
+  let d; try { d = DEMO ? demo() : await (await fetch('/api/agents' + (document.hidden ? '?cache' : ''), { signal: AbortSignal.timeout(8000) })).json(); ennuis.lien = 0; relie = true; } catch { ennuis.lien++; }
+  if (d) try { recevoir(d); ennuis.releve = 0; } catch (e) { ennuis.releve++; console.error(e); signaler("L'affichage a échoué. Nouvel essai dans quelques secondes."); }
+  else { info.hidden = false; info.textContent = 'Connexion au bureau perdue. Relance Open Space.'; }
   clearTimeout(prochain); prochain = setTimeout(relever, document.hidden ? 10000 : 3000);
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) relever(); }); // de retour : à jour tout de suite

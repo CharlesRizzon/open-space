@@ -157,6 +157,7 @@ parId('nouvelle').addEventListener('click', () => ouvrirLanceur());
 window.chrome?.webview?.addEventListener('message', e => {
   if (e.data === 'nouvelle') { parRaccourci = true; document.querySelectorAll('dialog:modal').forEach(d => { if (d !== lanceur) d.close(); }); ouvrirLanceur(); }
   else if (String(e.data).startsWith('projet ')) projetAjoute(JSON.parse(e.data.slice(7)));
+  else if (String(e.data).startsWith('debloque ')) { signaler(`L'affichage s'était bloqué. Open Space est passé en « ${e.data.slice(9) === 'light' ? 'Light' : 'Geek'} » pour repartir. Ton thème d'avant est toujours dans les réglages.`); finSignal = Date.now() + 60_000; }
   else if (String(e.data).startsWith('raccourci ')) { const k = parId('nouvelle').querySelector('kbd'); k.textContent = e.data.slice(10); k.hidden = false; const r = parId('b-raccourci'); r.querySelector('kbd').textContent = e.data.slice(10); r.hidden = false; }
 });
 

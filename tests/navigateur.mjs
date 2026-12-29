@@ -23,12 +23,15 @@ export async function rejoindre(dossier, ms = 30_000) {
     if (m.method === 'Runtime.consoleAPICalled' && p.type === 'error') erreurs.push('console : ' + p.args.map(a => a.value ?? a.description).join(' '));
     if (m.method === 'Network.responseReceived' && p.response.status >= 400) erreurs.push(`${p.response.status} : ${p.response.url}`);
   };
-  const envoyer = (method, params = {}) => new Promise((oui, non) => { attentes.set(++n, [oui, non]); ws.send(JSON.stringify({ id: n, method, params })); });
+  const envoyer = (method, params = {}) => new Promise((oui, non) => {
+    const id = ++n, fige = setTimeout(() => { attentes.delete(id); non(new Error(`la page est figée : aucune réponse à ${method} en 20 s`)); }, 20_000), finir = f => v => { clearTimeout(fige); f(v); };
+    attentes.set(id, [finir(oui), finir(non)]); ws.send(JSON.stringify({ id, method, params }));
+  });
   await envoyer('Runtime.enable'); await envoyer('Network.enable'); await envoyer('Page.enable');
   const evaluer = async expression => { const r = await envoyer('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; };
   // Un clic de souris, comme toi : il échoue si le bouton est absent, caché, hors de l'écran ou recouvert.
   const cliquer = async sel => {
-    let vu; try { await attendre(async () => (vu = await evaluer(`(() => { const b = document.querySelector(${JSON.stringify(sel)}); if (!b) return { non: 'absent' }; b.scrollIntoView({ block: 'nearest' }); const r = b.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2; if (!r.width || !r.height || !b.checkVisibility({ visibilityProperty: true })) return { non: 'caché' }; if (b.disabled) return { non: 'désactivé' }; const d = document.elementFromPoint(x, y); return b.contains(d) ? { x, y } : { non: d ? 'recouvert par ' + (d.id || d.className || d.tagName) : "hors de l'écran" }; })()`)).x !== undefined, sel, 5000); } catch (e) { throw new Error(`${sel} ne se clique pas : ${vu?.non || e.message}`); }
+    let vu; try { await attendre(async () => { vu = await evaluer(`(() => { const b = document.querySelector(${JSON.stringify(sel)}); if (!b) return { non: 'absent' }; b.scrollIntoView({ block: 'nearest' }); const r = b.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2; if (!r.width || !r.height || !b.checkVisibility({ visibilityProperty: true })) return { non: 'caché' }; if (b.disabled) return { non: 'désactivé' }; const d = document.elementFromPoint(x, y); return b.contains(d) ? { x, y } : { non: d ? 'recouvert par ' + (d.id || d.className || d.tagName) : "hors de l'écran", x, y }; })()`); if (vu.non && vu.x) await envoyer('Input.dispatchMouseEvent', { type: 'mouseMoved', x: vu.x, y: vu.y }); return !vu.non; }, sel, 5000); } catch (e) { throw new Error(`${sel} ne se clique pas : ${vu?.non || e.message}`); }
     for (const type of ['mousePressed', 'mouseReleased']) await envoyer('Input.dispatchMouseEvent', { type, x: vu.x, y: vu.y, button: 'left', clickCount: 1 });
   };
   const touche = async (key, code, modifiers = 0) => { for (const type of ['rawKeyDown', 'keyUp']) await envoyer('Input.dispatchKeyEvent', { type, key, code, modifiers, windowsVirtualKeyCode: key === 'Escape' ? 27 : key.toUpperCase().charCodeAt(0) }); };

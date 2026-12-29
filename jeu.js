@@ -397,7 +397,8 @@ const ecran = (X, Y) => { const [a, b] = centre(); return [(a + (X - cx) * K) * 
 function poser(s, X, Y, miroir, taille = 1) { const [x, y] = ecran(X, Y), z = K * DPR * taille; if (x < -s.w * z || x > toile_.width + s.w * z || y < -s.h * z || y > toile_.height + s.h * z) return; c2.save(); c2.translate(Math.round(x), Math.round(y)); if (miroir) c2.scale(-1, 1); c2.drawImage(s.c, Math.round(-s.ox * z), Math.round(-s.oy * z), Math.ceil(s.w * z), Math.ceil(s.h * z)); c2.restore(); }
 function etiq(X, Y, lignes, fond, encre, bord, projet = false) { // un petit cartouche centré ; lignes : [texte, gras]
   const [x, y] = ecran(X, Y), q = DPR * Math.min(1, K / (projet ? .21 : .27)), h = 15 * q;
-  c2.save(); c2.textAlign = 'center'; c2.textBaseline = 'middle'; const pol = b => `${b ? 700 : 500} ${(b ? 12.5 : 11.5) * q}px ${POLICE}`, max = (projet ? 500 : LARGE) * K * DPR - 24 * q; const T = lignes.map(([t, b]) => { c2.font = pol(b); while (t.length > 3 && c2.measureText(t).width > max) t = t.replace(/…$/, '').slice(0, -1).trimEnd() + '…'; return [t, b, c2.measureText(t).width]; });
+  c2.save(); c2.textAlign = 'center'; c2.textBaseline = 'middle'; const pol = b => `${b ? 700 : 500} ${(b ? 12.5 : 11.5) * q}px ${POLICE}`, max = (projet ? 500 : LARGE) * K * DPR - 24 * q;
+  const T = lignes.map(([t, b]) => { const l = mesurerLigne(t, b ? 700 : 500, (b ? 12.5 : 11.5) * q, max); return [l.texte, b, l.largeur]; });
   const w = Math.max(...T.map(l => l[2])) + 18 * q, H = h * T.length + 8 * q, r = new Path2D(); r.roundRect(Math.round(x - w / 2), Math.round(y - H), w, H, 9 * q); c2.fillStyle = fond; c2.fill(r); if (bord) { c2.strokeStyle = bord; c2.lineWidth = 2 * q; c2.stroke(r); } c2.fillStyle = encre; T.forEach(([t, b], i) => { c2.font = pol(b); c2.fillText(t, x, y - H + 4 * q + h * (i + .5)); }); c2.restore(); return H / DPR / K;
 }
 const COEUR = new Path2D('M0 5 C-9 -2 -8 -9 -3.6 -9 C-1.500 -9 0 -7 0 -6 C0 -7 1.500 -9 3.600 -9 C8 -9 9 -2 0 5Z');
