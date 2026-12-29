@@ -2,6 +2,8 @@
 :root[data-ton=jeu-clair]{color-scheme:light;--barre:#e9f1e2;--fond:#cfe6f2;--verre:#fdfefb;--carte:#f3f7ee;--trait:#d3dfc9;--texte:#1f2b21;--doux:#56665a;--fini:#1d7443;--alerte-texte:#855400;--fort-survol:#1c4a30;--portee:rgba(34,58,38,.24);--survol:#e7efdf;--rail:#afc3a4;--bouton:#e4eddb;--bouton-texte:#2a3b2d;--bouton-survol:#d3e1c7;--fort:#2b6240;--fort-texte:#ffffff;--rangee:#f1f6eb;--texte2:#38483b;--texte3:#425345;--inter:#afc3a4;--inter-on:#6a4fd8;--fort-bouton:#ffffff;--relais:#fbe1dd;--relais-texte:#8e2a22;--relais-survol:#f6cdc7;--plein1:#d9741f;--plein2:#d03f49;--texte-n1:#964d08;--texte-n2:#ac2b35;--pale:#5f6f61;--fond-memoire:#eef4e8;--fil-base:#cfdcc4;--branche:#dde8d3;--branche-survol:#cbdabf;--branche-pli:#f3f7ee;--feuille:#ffffff;--feuille-bord:#cddbc2;--feuille-survol:#f1f6eb;--m-survol:#e2ecd8;--manque:#fdeeda;--manque-texte:#854608;--texte-fiche:#2c3b2f;--code:#eef4e8;--age-actif:#bcd6ac}
 :root:not([data-theme=jeu]) .jeu-seul{display:none!important}:root[data-theme=jeu] .fun-seul{display:none!important}
 :root[data-theme=jeu]{--or:#ffd75a;--or-texte:#2a1a10;--or-lisible:#ffd75a;--or-fond:linear-gradient(180deg,#3d2f52,#251c4a);--or-bord:#ffd75a80;--heros:radial-gradient(circle at 50% 50%,#3b2a86,#1c1540 74%)}:root[data-ton=jeu-clair]{--or-lisible:#855400;--or-fond:linear-gradient(180deg,#fff6d6,#fffcf0);--or-bord:#d9a520;--heros:radial-gradient(circle at 50% 50%,#d9f0c4,#f1f7ea 74%)}
+/* « Projets » : en Light, le vert des boutons se confond avec le fond */
+:root[data-ton=jeu-clair] #avancement{--choisi:var(--bouton-survol)}
 /* Light et Dark : deux grands aperçus, comme en Sérieux */
 :root[data-theme=jeu] .g-themes,:root[data-theme=jeu]:not([data-theme=serieux]) #b-themes{grid-template-columns:repeat(2,minmax(0,1fr))}
 

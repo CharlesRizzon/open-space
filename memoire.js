@@ -5,9 +5,9 @@ const memoiresProjets = (() => {
   const e = (n, k, ...c) => { const x = document.createElement(n); if (k) x.className = k; x.append(...c.filter(v => v !== null && v !== undefined && v !== '' && v !== false)); return x; };
   const bouton = (k, action, valeur, ...c) => { const b = e('button', k, ...c); b.type = 'button'; b.dataset[action] = valeur; return b; };
   const nb = n => n < 1000 ? String(n) : `${(n / 1000).toFixed(n < 10000 ? 1 : 0).replace('.', ',')} k`, age = t => { const a = passe(Date.now() - t); return a === "à l'instant" ? a : `il y a ${a}`; };
-  const nbFiches = n => `${n} fiche${n > 1 ? 's' : ''}`, couleur = p => p.commun || p.rang === undefined ? (CLAIR ? '#5b6877' : '#aea6d6') : nuance(teinte(p.nom));
+  const nbFiches = n => `${n} fiche${n > 1 ? 's' : ''}`, couleur = p => couleurProjet(p.commun ? '' : p.nom);
   // `projet` : celui de la page, vide pour « Tous les projets ». `choisie` : la mémoire ouverte depuis la liste complète, y compris celle d'un projet dont le dossier a disparu.
-  let projets = null, projet = '', choisie = '', ouverte = null, trouvees = null, panne = false, plies = new Map(), demande = 0, lecture = 0, recherche = 0, delai;
+  let projets = null, projet = '', choisie = '', ouverte = null, trouvees = null, panne = false, plies = new Map(), demande = 0, lecture = 0, recherche = 0, delai, clair = null;
 
   async function ouvrir(nom) {
     if (nom !== projet) { projet = nom; choisie = ''; cherche.value = ''; trouvees = null; fermerFiche(); }
@@ -113,7 +113,7 @@ const memoiresProjets = (() => {
   });
   cherche.addEventListener('input', () => { clearTimeout(delai); if (cherche.value.trim()) delai = setTimeout(chercher, 150); else chercher(); });
   addEventListener('keydown', ev => { if (parId('avancement').hidden || vue.hidden || ev.key !== 'Escape' || !cherche.value && !ouverte || document.querySelector('dialog:modal')) return; ev.stopImmediatePropagation(); if (ouverte) fermerFiche(); else { cherche.value = ''; chercher(); } }, true); // sinon, Échap ramène au bureau (onglets.js)
-  return { ouvrir, montrer: oui => { if (vue.hidden !== oui) return; if (!oui) fermerFiche(); vue.hidden = !oui; if (oui) dessiner(); } };
+  return { ouvrir, montrer: oui => { if (vue.hidden !== oui && (!oui || clair === CLAIR)) return; clair = CLAIR; if (!oui) fermerFiche(); vue.hidden = !oui; if (oui) dessiner(); } };
 
   // La démonstration ne lit aucune mémoire du PC.
   function demoMemoires() {

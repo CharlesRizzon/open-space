@@ -637,6 +637,52 @@ test('Projets : Versions, Conversations et Mémoire sont des sous-onglets, gard�
   await bien('sous-onglets de Projets');
 });
 
+test('Sérieux : Projets a les titres, les marges et les couleurs du bureau, en Light et en Dark', { timeout: 60_000 }, async t => {
+  t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride'));
+  // Le titre, le champ de droite, un cadre, un choix actif et la couleur de chaque projet. Les bords se mesurent depuis ceux de la vue.
+  const mesurer = (vue, titre, champ, cadre, choix, projets) => p.evaluer(`(() => {
+    const e = s => [...document.querySelectorAll(s)].find(x => x.checkVisibility()), v = e('${vue}').getBoundingClientRect(), bord = parseFloat(getComputedStyle(e('${vue}')).borderLeftWidth);
+    const style = (s, ...l) => l.map(k => getComputedStyle(e(s))[k]), boite = s => e(s).getBoundingClientRect(), gauche = s => boite(s).left - v.left - bord;
+    const couleurs = Object.fromEntries([...document.querySelectorAll('${projets}')].filter(x => x.checkVisibility()).map(x => [x.textContent, getComputedStyle(x, '::before').backgroundColor]));
+    return { couleurs, commun: { titre: [...style('${titre}', 'fontSize', 'lineHeight', 'fontWeight', 'fontFamily', 'color'), gauche('${titre}'), boite('${titre}').top - v.top], champ: [...style('${champ}', 'fontSize', 'borderRadius', 'borderColor', 'backgroundColor'), v.right - boite('${champ}').right, boite('${champ}').top - v.top, boite('${champ}').height],
+      cadre: [...style('${cadre}', 'borderRadius', 'borderColor', 'backgroundColor'), gauche('${cadre}')], choix: style('${choix}', 'fontSize', 'fontWeight', 'borderRadius', 'color', 'backgroundColor'), fond: style('${vue}', 'backgroundColor') } };
+  })()`);
+  const projets = cadre => mesurer('#avancement', '#a-titre', '#a-filtre', cadre, '#a-projets [aria-pressed=true]', '#a-projets button:not(:first-child)');
+  for (const [width, height] of [[1500, 860], [744, 512]]) for (const theme of ['light', 'dark']) {
+    const ou = `${theme} ${width}`; await p.envoyer('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }); await visiter(theme);
+    const bureau = await mesurer('#panneau', '#panneau h1', '#x-chercher', '#listes .urgent li', '#x-vues [aria-pressed=true]', '#projets .proj');
+    assert.ok(new Set(Object.values(bureau.couleurs)).size > 2, `${ou} : le bureau montre plusieurs projets`);
+    await p.cliquer('#ouvrir-avancement');
+    const memes = (vu, quoi) => { const connus = Object.entries(vu).filter(([nom]) => bureau.couleurs[nom]); assert.ok(connus.length, `${ou} : ${quoi}`); for (const [nom, c] of connus) assert.equal(c, bureau.couleurs[nom], `${ou} : ${quoi}, ${nom}`); };
+    const couleurs = (nom, point, pseudo = '') => p.evaluer(`Object.fromEntries([...document.querySelectorAll('${nom}')].filter(x => x.checkVisibility()).map(x => [x.textContent, getComputedStyle(${point}, '${pseudo}').backgroundColor]))`);
+    for (const [onglet, cadre] of [['versions', '#a-versions'], ['conversations', '#a-historique'], ['memoire', '#a-memoire']]) {
+      await p.cliquer(`[data-sous-onglet=${onglet}]`); await p.voir(`document.querySelector('${cadre} :is(.a-bilan b,.a-nom-fil small,.m-projet)')?.checkVisibility()`, `${ou} : ${onglet}`);
+      const vu = await projets(cadre); assert.deepEqual(vu.commun, bureau.commun, `${ou} : ${onglet}`); memes(vu.couleurs, 'le choix du projet');
+      memes(onglet === 'memoire' ? await couleurs('.m-nom', 'x.previousSibling') : await couleurs(`${cadre} :is(.a-bilan b,.a-nom-fil small)`, 'x', '::before'), onglet);
+    }
+    // Le thème change depuis « Réglages », par-dessus « Projets » : les couleurs suivent tout de suite.
+    const autre = theme === 'light' ? 'dark' : 'light'; await p.evaluer(`habiller('${autre}')`);
+    assert.deepEqual(await couleurs('.m-nom', 'x.previousSibling'), await p.evaluer("Object.fromEntries([...document.querySelectorAll('.m-nom')].map(x => { const i = document.createElement('i'); i.style.color = couleurProjet(x.textContent); document.body.append(i); const c = getComputedStyle(i).color; i.remove(); return [x.textContent, c]; }))"), `${ou} puis ${autre}`);
+    assert.notDeepEqual((await projets('#a-memoire')).couleurs, bureau.couleurs, `${ou} puis ${autre} : les couleurs changent`);
+    await bien(ou);
+  }
+});
+
+test('Projets : la même vue dans les trois modes, chaque thème avec ses couleurs', { timeout: 120_000 }, async t => {
+  t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride')); await p.envoyer('Emulation.setDeviceMetricsOverride', { width: 1500, height: 860, deviceScaleFactor: 1, mobile: false });
+  const REPERES = { versions: ['#a-titre', '#a-filtre', '#a-projets', '#a-projets [data-projet="Projet A"]', '#a-sous-onglets', '#a-versions', '#a-versions h2', '.a-bilan button', '.a-bilan b'], conversations: ['#a-periode', '#a-historique', '#a-historique h3', '.a-conversation', '.a-nom-fil', '.a-nom-fil small'], memoire: ['#a-memoire', '#a-memoire h3', '#m-cherche', '.m-projet', '.m-point'] };
+  let modele; for (const theme of ['light', ...THEMES.filter(x => x !== 'light')]) {
+    await visiter(theme); await p.cliquer('#ouvrir-avancement'); const vue = {};
+    for (const [onglet, reperes] of Object.entries(REPERES)) {
+      await p.cliquer(`[data-sous-onglet=${onglet}]`); await p.voir(`document.querySelector('${reperes.at(-1)}')?.checkVisibility()`, `${theme} : ${onglet}`);
+      for (const r of reperes) vue[r] = await p.evaluer(`(() => { const e = document.querySelector(${JSON.stringify(r)}), c = getComputedStyle(e), b = e.getBoundingClientRect(); return [c.fontSize, c.fontWeight, c.fontFamily, c.borderRadius, ...[b.x, b.y, b.width, b.height].map(Math.round)].join(' '); })()`);
+      const { points, choisi, fond } = await p.evaluer("({ points: [...document.querySelectorAll('#a-projets button:not(:first-child)')].map(b => [getComputedStyle(b, '::before').backgroundColor, b.style.getPropertyValue('--projet')].map(c => { const i = document.createElement('i'); i.style.color = c; document.body.append(i); const v = getComputedStyle(i).color; i.remove(); return v; })), choisi: getComputedStyle(document.querySelector('#a-sous-onglets [aria-pressed=true]')).backgroundColor, fond: getComputedStyle(parId('avancement')).backgroundColor })");
+      for (const [vu, attendu] of points) assert.equal(vu, attendu, `${theme} : la couleur d'un projet`); assert.ok(new Set(points.map(x => x[0])).size > 2, `${theme} : plusieurs couleurs`); assert.notEqual(choisi, fond, `${theme} : le choix actif se voit`);
+    }
+    modele ??= vue; assert.deepEqual(vue, modele, theme); await bien(theme + ' : la même vue');
+  }
+});
+
 test('Projets par semaine : activité, commits, reprises, copie et retour à tout l’historique', async () => {
   await visiter('geek');
   assert.equal(await p.evaluer("!!document.querySelector('#ouvrir-semaine, #semaine')"), false);
