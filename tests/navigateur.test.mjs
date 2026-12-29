@@ -459,6 +459,12 @@ test('versions : le compteur suit uniquement les PR fusionnées, même avec le f
       { type:'commit', sha:'123', titre:'Envoi direct' }
     ] };
     window.fetch = async (url, options) => {
+      // L’historique doit connaître le dépôt simulé, sinon son arrivée referme la fiche.
+      if (String(url).startsWith('/api/conversations-projet?')) {
+        const historique = await (await origine(url, options)).json();
+        historique.projets.push({nom:'Open Space',nombre:0,t:0});
+        return Response.json(historique);
+      }
       if (url !== '/api/versions') return origine(url, options);
       if (JSON.parse(options.body).geste !== 'lire') suivi.ecritures++;
       suivi.lectures++;
@@ -483,6 +489,8 @@ test('versions : le compteur suit uniquement les PR fusionnées, même avec le f
   await p.evaluer("suivi.changements.push({type:'fusion',numero:4,sha:'456',titre:'Fusionnée'})");
   await p.cliquer('#vrs-repere');
   await p.voir(`${compteur} === '1'`, 'relecture dès l’ouverture');
+  await p.voir("document.querySelector('#a-historique h3 small')", 'historique chargé');
+  assert.equal(await p.evaluer("document.querySelector('#a-projets [aria-pressed=true]')?.dataset.projet"), 'Open Space');
   await p.cliquer('.vs-rang input');
   await p.evaluer("suivi.changements.push({type:'fusion',numero:6,sha:'789',titre:'Autre fusion'}); suivi.minute()");
   await p.voir(`${compteur} === '2'`, 'compteur mis à jour avec le focus');
