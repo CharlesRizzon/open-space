@@ -80,7 +80,9 @@ Les cartes reconnues (`moteur/socle/src/cartes.rs`) :
 
 Un agent traité (« Fait », « Retirer », ou « Ouvrir » s'il a terminé) quitte le bureau tout de suite, sauf si ses sous-conversations travaillent encore ou si un relais est commencé. « Annuler » le fait revenir.
 
-La zone AFK s'agrandit pour accueillir tous les agents qui ont fini ou qui attendent une relecture. Ceux qui attendent autre chose gardent leur poste. Chaque conversation principale garde son personnage sans limite de durée ni de nombre, même si tu fermes la conversation ou redémarres Open Space. Le choisir ou lire son suivi le laisse en place. Une sous-conversation ou une tâche finie mise dans « Plus tard » part 5 minutes après sa fin.
+Une conversation archivée dans l'app Claude ou Codex quitte aussi le bureau et la liste des tâches dès qu'elle se ferme, sauf si un relais est commencé (`ranger_archivees`, dans `moteur/src/suivi.rs`). Ce qu'elle avait fini reste sept jours dans « Où on en est ».
+
+La zone AFK s'agrandit pour accueillir tous les agents qui ont fini ou qui attendent une relecture. Ceux qui attendent autre chose gardent leur poste. Chaque conversation principale garde son personnage sans limite de durée ni de nombre, même si tu fermes la conversation, sans l'archiver, ou redémarres Open Space. Le choisir ou lire son suivi le laisse en place. Une sous-conversation ou une tâche finie mise dans « Plus tard » part 5 minutes après sa fin.
 
 Un agent arrêté qui attend quelque chose reste à son poste, en jaune, même si sa conversation est fermée, jusqu'à ta réponse ou ton geste (`aLeurPoste`, dans `bureau.js`). « Plus tard » le fait partir tout de suite, et il revient à l'heure du rappel. Un agent dont l'équipe travaille encore reste aussi à son poste, et boit un café en l'attendant. De même pour celui que tu as arrêté sans qu'il ait rien dit : il part 15 minutes après.
 
@@ -209,7 +211,7 @@ Dans « Projets », le sous-onglet « Mémoire » montre ce que Claude et Codex 
 - Un rappel, un seul, après 30 minutes sans réponse. Pendant une absence, il attend ton retour.
 - Une tâche mise dans « Plus tard » : à l'heure choisie.
 
-« S'est arrêté avant d'avoir fini » : la conversation s'est fermée en plein travail (app fermée, plantage, PC redémarré). L'app le voit au bout de 20 secondes, ou à sa prochaine ouverture. « Aucun signe depuis 30 minutes » ne concerne que Codex et Antigravity : chez Claude, un tel silence est presque toujours une commande longue. Un agent que tu arrêtes toi-même n'est pas annoncé.
+« S'est arrêté avant d'avoir fini » : la conversation s'est fermée en plein travail (app fermée, plantage, PC redémarré). L'app le voit au bout de 20 secondes, ou à sa prochaine ouverture. « Aucun signe depuis 30 minutes » ne concerne que Codex et Antigravity : chez Claude, un tel silence est presque toujours une commande longue. Un agent que tu arrêtes toi-même n'est pas annoncé, ni un agent qui archive sa propre conversation : l'app la ferme alors avant la fin de son tour.
 
 Un clic ouvre la conversation si la notification est la seule, ou vient de s'afficher. Sinon il ouvre Open Space, car Windows ne dit pas laquelle a été cliquée.
 
