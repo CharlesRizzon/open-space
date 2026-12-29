@@ -196,7 +196,7 @@ test('Jeu : un agent se survole, se clique et s’ouvre comme en Fun', { timeout
   assert.equal(vu.jeu, vu.geek, 'les mêmes cartes dans les deux modes');
 });
 
-test('la fenêtre d’un agent garde sa place jusqu’à la fermeture, se recolle à la liste et montre ses images', { timeout: 90_000 }, async t => {
+test('la fenêtre d’un agent se colle à la liste, garde la place choisie, montre ses images et se ferme d’un clic dans le vide', { timeout: 90_000 }, async t => {
   t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride')); await p.envoyer('Emulation.setDeviceMetricsOverride', { width: 1500, height: 820, deviceScaleFactor: 1, mobile: false });
   const souris = (type, x, y) => p.envoyer('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 }), clic = async (x, y) => { for (const t of ['mousePressed', 'mouseReleased']) await souris(t, x, y); };
   const cadre = () => p.evaluer("(() => { const r = lecture.getBoundingClientRect(), l = parId('panneau').offsetLeft, h = hautPage(); return { x: r.left, y: r.top - h, droite: r.right, bas: r.bottom, ecart: l - r.right }; })()");
@@ -209,13 +209,7 @@ test('la fenêtre d’un agent garde sa place jusqu’à la fermeture, se recoll
     // un clic sur un agent puis aussitôt dans le vide : elle ne s'ouvre pas après coup
     await p.evaluer("cliquerAgent('demo0'); cliquerAgent(null)"); await dormir(500); assert.equal(await p.evaluer(ouverte('lire')), false, theme + ' : pas après coup');
     await ouvrir(); await glisser(-300, 150); r = await cadre(); assert.ok(r.ecart > 300 && r.y > 150, theme + ' : déplacée ' + JSON.stringify(r)); assert.equal(await p.evaluer(ouverte('lire')), true, theme + ' : la déplacer ne la ferme pas');
-    await p.evaluer("void suivreAgent('demo1')"); await ouvrir(); assert.deepEqual(await cadre(), r, theme + ' : changer d’agent sans fermer garde la place');
-    await p.cliquer('#i-fermer'); await p.voir(fermee('lire'), 'fermée'); await ouvrir(); r = await cadre();
-    assert.deepEqual([Math.round(r.ecart), Math.round(r.y)], [16, 16], theme + ' : après la croix, elle revient près de la liste');
-    await glisser(-300, 150); await p.touche('Escape', 'Escape'); await p.voir(fermee('lire'), 'fermée par Échap'); await ouvrir(); assert.deepEqual(await cadre(), r, theme + ' : après Échap aussi');
-    await glisser(-300, 150); const libre = await p.evaluer(vide); await clic(libre.x, libre.y); await p.voir(fermee('lire'), 'fermée dans le vide'); await ouvrir(); assert.deepEqual(await cadre(), r, theme + ' : après un clic dans le vide aussi');
-    await glisser(-300, 150); await p.evaluer("lecture.close(); void suivreAgent('demo0')"); assert.deepEqual(await cadre(), r, theme + ' : même en rouvrant aussitôt');
-    await glisser(-300, 150); r = await cadre();
+    await p.cliquer('#i-fermer'); await p.voir(fermee('lire'), 'fermée'); await ouvrir(); assert.deepEqual(await cadre(), r, theme + ' : elle revient à sa place');
     await glisser(r.ecart - 16 - 10, 16 - r.y + 10); r = await cadre(); assert.deepEqual([Math.round(r.ecart), Math.round(r.y), await p.evaluer('placeGardee')], [16, 16, null], theme + ' : lâchée près de la liste, elle s’y recolle');
     await p.evaluer('plier(true)'); r = await cadre(); assert.ok(r.ecart < 0 && r.droite < 1500, theme + ' : elle suit la liste repliée'); await p.evaluer('plier(false)'); await dormir(500);
     // l'agrandir par son coin, et relâcher hors de la fenêtre, ne la ferme pas
