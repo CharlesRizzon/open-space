@@ -184,16 +184,12 @@
     tableau.append(table, detail, elt('div', 'vs-bas', explication, preparer));
   }
 
-  // La demande donne l'état vu ici, en nombres et numéros seulement : le titre d'une PR peut venir de n'importe qui.
   // L'agent revérifie tout, et rien n'est publié sans un nouvel accord.
+  // Les autres projets ont une demande générique : demandeProjet, dans historique.js.
   function demandeVersion() {
-    const l = lecture.changements, prs = l.filter(x => x.type === 'pr'), sans = l.filter(x => x.type === 'branche').length;
-    const vu = [l.filter(dansMain).length + ' dans main à publier',
-      prs.length && prs.length + (prs.length === 1 ? ' PR ouverte (' : ' PR ouvertes (') + prs.slice(0, 20).map(x => '#' + x.numero).join(', ') + (prs.length > 20 ? '…' : '') + ')',
-      sans && sans + (sans === 1 ? ' branche sans PR' : ' branches sans PR')].filter(Boolean).join(', ');
     return `Prépare la prochaine version d’Open Space, après la ${lecture.publiee}.
 
-Vu dans l’app : ${vu}. Vérifie-le, cela a pu changer.
+Vu dans l’app : ${vuVersion(lecture.changements, 'main')}. Vérifie-le, cela a pu changer.
 
 1. Vérifie que tout le travail terminé est commité, poussé et fusionné dans main, copies de travail comprises.
 2. Termine ce qui manque en suivant AGENTS.md. Laisse de côté ce qui est encore en cours ou demande un choix, et dis-le-moi.
