@@ -422,6 +422,45 @@ test('la fiche se cache dans Projets et revient intacte au bureau', { timeout: 6
   }
 });
 
+test('Jeu : l’Arbre-cœur grandit au coup final, s’ouvre d’un clic, et chaque saison change le décor', { timeout: 90_000 }, async () => {
+  const empreinte = "(() => { const d = fond.getContext('2d').getImageData(0, 0, fond.width, fond.height).data; let h = 0; for (let i = 0; i < d.length; i += 4 * 31) h = (h * 31 + d[i] + d[i + 1] * 3 + d[i + 2] * 7) | 0; return h; })()", choix = s => `#atelier [data-at="saison|${s}"]`;
+  await clairiere(); assert.deepEqual(await p.evaluer('[arbre.age, saison]'), [2, '']); const avant = await p.evaluer(empreinte);
+  const clic = await p.evaluer("(() => { const r = scene.getBoundingClientRect(); for (let y = r.top + 20; y < r.bottom; y += 6) for (let x = r.left + 330; x < r.right - 430; x += 6) if (document.elementFromPoint(x, y) === cv && !sous({ clientX: x, clientY: y }) && HABIT.lieu((x - r.left) / vue.K - vue.CX, (y - r.top) / vue.K - vue.CY) === ouvrirClairiere) return { x, y: y + 6 }; return null; })()"); assert.ok(clic, 'l’arbre est sur la carte');
+  for (const type of ['mousePressed', 'mouseReleased']) await p.envoyer('Input.dispatchMouseEvent', { type, ...clic, button: 'left', clickCount: 1 });
+  await p.voir(`${ouverte('atelier')} && document.querySelectorAll('#atelier [data-at^=saison]').length === 5`, 'un clic sur l’arbre ouvre la Clairière'); assert.deepEqual(await p.evaluer("[...document.querySelectorAll('#atelier [data-at^=saison]')].map(b => b.disabled)"), [false, false, true, true, true]);
+  await p.cliquer(choix('automne')); await p.voir("saison === 'automne' && document.activeElement.dataset.at === 'saison|automne'", 'l’automne'); assert.notEqual(await p.evaluer(empreinte), avant, 'le décor change'); await p.cliquer('#at-fermer'); await p.voir(fermee('atelier'), 'fermé');
+  await p.cliquer('#listes li.or [data-geste=coupFinal]'); await p.voir("arbre.age === 3 && croissance?.l.length === 2 && croissance.t !== null", 'le refuge est annoncé'); await p.voir('croissance === null', 'puis l’annonce s’en va');
+  await p.evaluer("for (let i = 0; i < 400; i++) missionsDemo.set('x' + i, { valide: true }); relever()"); await p.voir('arbre.age === 5 && !arbre.suite', 'le grand ancien');
+  await p.evaluer('ouvrirAtelier()'); await p.voir("document.querySelectorAll('#atelier [data-at^=piece]').length === 9", 'le bouton ouvre toujours l’Équipement'); await p.cliquer('#atelier [data-at="onglet|clairiere"]');
+  const vus = new Set(); for (const s of ['hiver', 'cerisiers', 'profondeurs', 'automne', '']) { await p.cliquer(choix(s)); await p.voir(`saison === '${s}'`, s || 'forêt'); vus.add(await p.evaluer(empreinte)); await dormir(150); } assert.equal(vus.size, 5, 'cinq décors différents');
+  // La cime reste sous le haut de la fenêtre, panneau ouvert ou replié, en grand comme en petit.
+  await p.cliquer('#at-fermer'); for (const [width, height] of [[1500, 860], [1920, 1080], [760, 520]]) for (const v of [false, true]) { await p.envoyer('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }); await p.evaluer(`plier(${v})`); await p.voir('cam.m === marge() && !decale(cadre())', 'la caméra est posée'); const haut = await p.evaluer("(pos(...PIED)[1] - cime(5) * echelleArbre() + cadre().CY) * K"); assert.ok(haut >= 0, `${width} × ${height}, ${v ? 'replié' : 'ouvert'} : ${haut}`); }
+  await p.envoyer('Emulation.clearDeviceMetricsOverride'); await bien('saisons');
+});
+
+test('Jeu : chaque classe a ses sorts, l’arme les agrandit, et l’Atelier les montre', { timeout: 60_000 }, async () => {
+  await clairiere();
+  const r = await p.evaluer(`(() => { const d = [], vus = new Set(); for (const classe of Object.keys(CLASSES)) for (const [s] of LEGENDE) for (const n of [1, 2, 3]) { let plein = 0, h = 0; for (const f of [-1, 0, 1, 2, 3, 4]) { const c = croquis(700, 700, 1, () => { g.translate(500, 300); sort(s, -240, 60, f, { classe, n, sol: [-280, 130, 1] }); }), x = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; for (let i = 3; i < x.length; i += 4) if (x[i] > 40) { plein++; h = (h * 31 + i + x[i - 1] + x[i - 3] * 3) | 0; } } d.push([classe + ' ' + s, n, plein]); vus.add(h); } return { d, vus: vus.size, noms: new Set(Object.values(CLASSES).flatMap(c => Object.values(c[2]))).size }; })()`);
+  assert.deepEqual([r.vus, r.noms], [54, 18], 'trois classes, six actions, trois armes : autant d’images'); for (let i = 0; i < r.d.length; i += 3) assert.ok(r.d[i][2] > 500 && r.d[i][2] < r.d[i + 1][2] && r.d[i + 1][2] < r.d[i + 2][2], 'l’arme agrandit : ' + JSON.stringify(r.d.slice(i, i + 3)));
+  assert.deepEqual(await p.evaluer("[...new Set(derniers.map(a => look(a).metier))].sort()"), ['guerrier', 'mage', 'savant'], 'les trois classes sont là');
+  await p.voir("[...images.keys()].filter(k => k.startsWith('vifsort')).length > 6", 'les sorts partent');
+  await p.cliquer('#ouvrir-atelier'); await p.voir(`${ouverte('atelier')} && document.querySelectorAll('#atelier [data-at^=sort]').length === 6`, 'six sorts à regarder'); await p.evaluer("window.vues = new Set(); new MutationObserver(() => vues.add(parId('at-scene').src)).observe(parId('atelier'), { subtree: true, childList: true, attributes: true, attributeFilter: ['src'] })");
+  for (const [m, nom] of [['capuche', 'Orage'], ['heaume', 'Taille d’orage'], ['mage', 'Éclair']]) { await p.cliquer(`#atelier [data-at="metier|${m}"]`); await p.cliquer('#atelier [data-at="sort|foudre"]'); await p.voir(`document.querySelector('#atelier .at-heros > b').textContent === ${JSON.stringify(nom)}`, nom); }
+  await p.voir('vues.size > 5', 'l’aperçu s’anime'); await p.cliquer('#at-fermer'); await p.voir(fermee('atelier') + ' && !tourSort', 'et s’arrête à la fermeture'); await bien('sorts');
+});
+
+test('Jeu : le coup final blesse le maître selon la force de l’équipe, et son onglet mène à l’équipement', { timeout: 60_000 }, async () => {
+  await clairiere(); assert.deepEqual(await p.evaluer("[maitreLa.cle, maitreLa.reste, forceDe('Delta')]"), ['braise', 200, 3]);
+  await p.cliquer('#listes li.or [data-geste=coupFinal]'); await p.voir("coupMaitre?.n === 180 && coupMaitre.t !== null && maitreLa.reste === 20", '60 spores × force 3'); await p.voir('coupMaitre === null', 'puis le coup s’efface');
+  const clic = await p.evaluer("(() => { const r = scene.getBoundingClientRect(), m = placeMaitre(), x = r.left + (m.x + vue.CX) * vue.K, y = r.top + (m.y - 200 * m.s + vue.CY) * vue.K; return document.elementFromPoint(x, y) === cv ? { x, y } : null; })()"); assert.ok(clic, 'le maître est visible');
+  for (const type of ['mousePressed', 'mouseReleased']) await p.envoyer('Input.dispatchMouseEvent', { type, ...clic, button: 'left', clickCount: 1 });
+  await p.voir(`${ouverte('atelier')} && document.querySelectorAll('#atelier .at-maitres li').length === 4`, 'un clic sur lui ouvre son onglet'); await p.cliquer('#atelier [data-at="equiper|Boréal"]'); await p.voir("equipe === 'Boréal' && document.querySelectorAll('#atelier [data-at^=piece]').length === 9", 'Équiper mène à cette équipe');
+  await p.cliquer('#atelier [data-at="piece|1|2"]'); await p.voir("forceDe('Boréal') === 3 && document.querySelector('#atelier .at-but b').textContent.startsWith('Force 3')", 'une pièce achetée, une force de plus');
+  await p.cliquer('#at-fermer'); await p.voir(fermee('atelier'), 'fermé'); await p.evaluer("missionsDemo.set('gros', { valide: true, force: 7 }); relever()"); await p.voir("maitreLa.cle === 'givre' && coupMaitre?.vaincu", 'le maître tombe'); await p.voir('coupMaitre === null', 'le suivant arrive');
+  for (const [width, height] of [[1500, 860], [1920, 1080], [1000, 680]]) for (const v of [false, true]) { await p.envoyer('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }); await p.evaluer(`plier(${v})`); await p.voir('cam.m === marge() && !decale(cadre())', 'la caméra est posée'); const haut = await p.evaluer("(placeMaitre().y - 420 * placeMaitre().s + cadre().CY) * K"); assert.ok(haut >= -8, `${width} × ${height}, ${v ? 'replié' : 'ouvert'} : ${haut}`); }
+  await p.envoyer('Emulation.clearDeviceMetricsOverride'); await bien('maître');
+});
+
 test('Jeu : les bulles, le feu, le gardien, les liens, les boules de papier et l’horloge de Fun', { timeout: 60_000 }, async () => {
   const image = d => `[...images.keys()].some(k => k.startsWith('${d}'))`, aller = async demo => { await p.aller('about:blank'); await p.aller(`http://localhost:${port}/?demo=${demo}&theme=jeu`); await p.voir("champis.size > 0 && images.size > 5", demo); };
   await aller('feu'); await p.voir("feux.size > 0 && !!vigile", 'le feu et le gardien'); await p.voir("[...pannes.keys()].some(k => k.startsWith('horloge')) || images.size > 0 && !!HABIT.placeHorloge", 'l’horloge');
