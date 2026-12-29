@@ -2,9 +2,11 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
-**À la prochaine version**
+## 1.16.0 · 29 décembre 2026
 
-- **Projets** remplace « Où on en est ». Retrouve les versions et les conversations de tous les projets ou d’un seul. Sans Git, seules les conversations apparaissent. Les anciennes lignes de suivi restent accessibles dans **Tâches**. Le compteur **Versions** suit automatiquement les PR fusionnées d’Open Space qui restent à publier.
+- **Projets** remplace « Où on en est ». Retrouve les conversations de tous tes projets ou sélectionne un seul projet pour consulter son historique. Le suivi des agents reste accessible dans **Tâches**.
+- **Pour tes projets Git**, vois si ton dossier est à jour et s’il contient la dernière version publiée sur GitHub. Ouvre **Détail** pour voir les fichiers modifiés, les commits et les changements à récupérer.
+- **Le compteur Versions** indique combien de PR d’Open Space ont été fusionnées depuis la dernière publication. Clique dessus pour voir ce qui attend la prochaine version.
 
 ## 1.15.0 · 29 décembre 2026
 
