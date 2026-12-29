@@ -9,11 +9,21 @@ use socle::cartes;
 use socle::js::{self, Lire};
 use socle::questions::{questions, resume};
 use socle::{antigravity, journal, motif};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::fs::File;
 use std::sync::{Arc, LazyLock};
 
 pub type Action = (&'static str, String);
+const RESTE: i64 = 3_000; // un geste terminé reste affiché ce temps-là : assez pour le lire, trop peu pour tromper
+fn reflechit() -> Action { ("pense", "Réfléchit".into()) }
+/// Les gestes lancés et pas encore rendus, dans l'ordre. Rien à montrer pour un outil de rangement, comme sa liste d'étapes.
+type Ouverts = Vec<(String, Option<Action>)>;
+/// Le geste à montrer parmi eux : celui qui attend l'utilisateur d'abord, sinon le dernier lancé.
+fn ouvert(l: &Ouverts) -> Option<&Action> { let gestes = || l.iter().rev().filter_map(|x| x.1.as_ref()); gestes().find(|a| a.0 == "attend").or_else(|| gestes().next()) }
+/// Ce qu'il fait maintenant. Un geste fini laisse la place à celui qui tourne encore, sinon il réfléchit.
+fn en_ce_moment(action: &Action, fini: i64, ouverts: &Ouverts, now: i64) -> Action {
+    if fini == 0 || now - fini < RESTE { action.clone() } else { ouvert(ouverts).cloned().unwrap_or_else(reflechit) }
+}
 #[derive(Clone, Debug, PartialEq)]
 pub struct Dit { pub t: i64, pub texte: String, pub panne: bool }
 
@@ -66,11 +76,17 @@ pub fn action_claude(nom: &str, i: &Value) -> Action {
     match nom {
         "Edit" | "Write" | "NotebookEdit" => ("code", format!("Écrit {}", f())),
         "Read" => ("lit", format!("Lit {}", f())),
-        "Grep" | "Glob" | "ToolSearch" => ("lit", "Fouille dans les fichiers".into()),
+        "Grep" | "Glob" => ("lit", "Fouille dans les fichiers".into()),
+        "ToolSearch" => ("outil", "Cherche un outil".into()),
+        "SendMessage" => ("equipe", "Écrit à un autre agent".into()),
+        "Monitor" => ("terminal", court(&format!("Surveille : {}", ou(quoi, "un travail")))),
+        "TaskStop" => ("terminal", "Arrête un travail".into()),
+        "Skill" => ("outil", court(&format!("Utilise le skill {}", i["skill"].s()))),
         "Bash" | "PowerShell" if !i["run_in_background"].vrai() && patiente(i["command"].s(), &quoi) => ("cafe", ou(court(&quoi), "Attend la fin d'un travail")),
         "Bash" | "PowerShell" => ("terminal", ou(court(&quoi), "Lance une commande")),
         "TaskOutput" => ("cafe", "Attend la fin d'un travail".into()),
-        "WebSearch" | "WebFetch" => ("web", "Cherche sur le web".into()),
+        "WebSearch" => ("web", "Cherche sur le web".into()),
+        "WebFetch" => ("web", "Lit une page web".into()),
         "Agent" | "Task" | "Workflow" => ("equipe", court(&format!("Délègue : {}", ou(quoi, "une tâche")))),
         "AskUserQuestion" => ("attend", resume(&questions(i), 90)),
         "ExitPlanMode" => ("attend", PLAN.into()),
@@ -81,6 +97,8 @@ pub fn action_claude(nom: &str, i: &Value) -> Action {
         n => ("outil", format!("Utilise {n}")),
     }
 }
+/// Il range ses affaires : ce n'est pas ce qu'il est en train de faire, et ça part souvent en même temps qu'un vrai geste.
+fn rangement(nom: &str) -> bool { nom.starts_with("mcp__ccd_turn__") || nom.ends_with("__mark_chapter") || cartes::est_boite(nom) || matches!(nom, "ToolSearch" | "MarkChapter" | "TaskCreate" | "TaskUpdate" | "TaskList" | "TaskGet" | "TodoWrite") }
 /// La liste d'étapes que tient l'agent : `update_plan` dans l'app Claude et chez Codex, `TaskCreate` ailleurs chez Claude. Un nouveau message de l'utilisateur la périme jusqu'à ce que l'agent y retouche.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Etape { titre: String, etat: String, cle: String } // cle : pour `TaskCreate`, le numéro de l'appel, puis celui de la tâche
@@ -163,8 +181,9 @@ fn refuse(b: &Value) -> bool { b["is_error"].vrai() && motif!("^(Error: )?Permis
 pub struct FinClaude {
     pub ts: i64,
     pub action: Action,
+    fini: i64, // heure où ce geste s'est terminé, 0 s'il dure encore
     pub modele: String,
-    en_cours: HashSet<String>,
+    en_cours: Ouverts,
     pub dit: Option<Dit>,
     pub demande: i64,
     pub ctx: i64,
@@ -180,6 +199,7 @@ pub struct FinClaude {
 impl FinClaude {
     /// Un sous-agent de workflow a rendu son résultat : c'est son dernier geste, et rien d'autre ne dit qu'il a fini.
     pub fn rendu(&self) -> bool { self.action.1 == "Utilise StructuredOutput" && self.en_cours.is_empty() }
+    pub fn maintenant(&self, now: i64) -> Action { en_ce_moment(&self.action, self.fini, &self.en_cours, now) }
     pub fn carte(&self) -> Option<String> { self.boite.as_ref().map(|b| b.1.clone()) }
     /// Ce qu'attend une session arrêtée sur toi, d'après son dernier outil. Un autre outil, encore sans résultat, attend ton accord.
     pub fn attendu(&self) -> &'static str {
@@ -189,7 +209,7 @@ impl FinClaude {
 impl Journal for FinClaude {
     fn suffit(&self) -> bool { self.ctx != 0 && self.plan != Plan::Inconnu }
     fn analyser(evts: &[Value], complet: bool, prec: Option<&Self>) -> Option<Self> {
-        let mut f = prec.cloned().unwrap_or_else(|| FinClaude { ts: 0, action: ("", String::new()), modele: String::new(), en_cours: HashSet::new(), dit: None, demande: 0, ctx: 0, plan: if complet { Plan::Aucun } else { Plan::Inconnu }, tour: 0, muette: 0, refus: 0, fond: Fond::default(), dernier: String::new(), boite: None, mots: vec![] });
+        let mut f = prec.cloned().unwrap_or_else(|| FinClaude { ts: 0, action: ("", String::new()), fini: 0, modele: String::new(), en_cours: vec![], dit: None, demande: 0, ctx: 0, plan: if complet { Plan::Aucun } else { Plan::Inconnu }, tour: 0, muette: 0, refus: 0, fond: Fond::default(), dernier: String::new(), boite: None, mots: vec![] });
         for e in evts {
             let t = journal::heure(e);
             if t != 0 { f.ts = f.ts.max(t); }
@@ -212,8 +232,10 @@ impl Journal for FinClaude {
                 for b in c.l() {
                     match b["type"].s() {
                         "tool_use" => {
-                            f.action = action_claude(b["name"].s(), &b["input"]);
-                            f.en_cours.insert(b["id"].texte());
+                            let geste = (!rangement(b["name"].s())).then(|| action_claude(b["name"].s(), &b["input"]));
+                            let vrai = geste.is_some();
+                            f.en_cours.push((b["id"].texte(), geste));
+                            if vrai { (f.action, f.fini) = (ouvert(&f.en_cours).cloned().unwrap_or_else(reflechit), 0); } else if f.action.0.is_empty() { f.action = reflechit(); }
                             noter(&mut f.mots, b["name"].s(), &b["id"], &b["input"], t);
                             match b["name"].s() {
                                 "mcp__ccd_turn__update_plan" => f.plan = suivre_plan(f.plan, &b["input"]),
@@ -223,10 +245,11 @@ impl Journal for FinClaude {
                             if cartes::est_boite(b["name"].s()) { f.boite = cartes::boite(&b["input"]).map(|q| (b["id"].texte(), q)); }
                         }
                         "text" => {
-                            f.action = ("parle", "Rédige sa réponse".into());
+                            // Écrit au journal une fois fini : en plein travail, il prépare déjà la suite.
+                            (f.action, f.fini) = if f.tour != 0 { (("parle", "Donne des nouvelles".into()), t) } else { (("parle", "Rédige sa réponse".into()), 0) };
                             if !js::net(b["text"].s()).is_empty() { f.dit = Some(Dit { t, texte: b["text"].s().into(), panne: e["isApiErrorMessage"].vrai() }); }
                         }
-                        "thinking" => f.action = ("pense", "Réfléchit".into()),
+                        "thinking" => (f.action, f.fini) = (reflechit(), 0),
                         _ => {}
                     }
                 }
@@ -236,7 +259,10 @@ impl Journal for FinClaude {
             } else if sorte == "user" {
                 let mut resultat = false;
                 for b in c.l().iter().filter(|b| b["type"] == "tool_result") {
-                    f.en_cours.remove(&b["tool_use_id"].texte());
+                    let id = b["tool_use_id"].texte();
+                    let vrai = f.en_cours.iter().any(|x| x.0 == id && x.1.is_some());
+                    f.en_cours.retain(|x| x.0 != id);
+                    if let Some(a) = ouvert(&f.en_cours) { (f.action, f.fini) = (a.clone(), 0); } else if vrai { f.fini = t; }
                     resultat = true;
                     numeroter(&mut f.plan, b);
                     if refuse(b) { f.refus = t; }
@@ -245,10 +271,12 @@ impl Journal for FinClaude {
                 if !resultat { f.boite = None; } // un nouveau tour commence
                 if !resultat && !journal::du_systeme(e) { f.plan = if let Plan::Liste { etapes, .. } = f.plan { Plan::Liste { etapes, vieux: true } } else { Plan::Aucun }; }
                 if !resultat && !e["isMeta"].vrai() {
-                    f.action = ("pense", "Lit ton message".into());
+                    f.en_cours.clear(); // un geste coupé ne rendra jamais rien
+                    let quoi = if e["origin"]["kind"] == "task-notification" { "Lit un résultat" } else if e["isCompactSummary"].vrai() { "Réfléchit" } else { "Lit ton message" };
+                    (f.action, f.fini) = (("pense", quoi.into()), t);
                     (f.demande, f.muette) = (t, t);
                     if premier_texte(c).starts_with("[Request interrupted") { (f.tour, f.muette) = (0, 0); } // arrêté par l'utilisateur : rien à lui apprendre
-                } else if f.action.0 == "attend" && f.en_cours.is_empty() { f.action = ("pense", "Réfléchit".into()); }
+                } else if f.action.0 == "attend" && ouvert(&f.en_cours).is_none() || !resultat && f.action.0 == "parle" { (f.action, f.fini) = (reflechit(), 0); } // sa question a sa réponse, ou un autre agent le relance
             }
         }
         (!f.action.0.is_empty()).then_some(f)
@@ -271,6 +299,8 @@ pub struct FinCodex {
     pub ts: i64,
     action_vue: Option<Action>,
     pub action: Action,
+    fini: i64, // comme chez Claude
+    en_cours: Ouverts,
     pub debut: i64,
     pub fin: i64,
     appel: Option<(Value, String)>, // la question posée, pas encore rendue
@@ -286,15 +316,40 @@ pub struct FinCodex {
     pub outil: i64, // heure du dernier outil d'extension rendu
     pub mots: Vec<Mot>,
 }
+/// Codex passe presque tout par un script. S'il ne se sert que d'un outil, on dit lequel ; rien à montrer pour sa liste d'étapes.
+fn action_script(s: &str) -> Option<Action> {
+    let mut l: Vec<String> = vec![];
+    for m in motif!(r"\btools\.(\w+)").toutes(s) { if !l.iter().any(|x| x == m.t(1)) { l.push(m.t(1).into()); } }
+    let (raccourci, etapes) = (motif!(r"\beval\(").test(s), l.iter().any(|x| x == "update_plan")); // raccourci : un script gardé plus tôt, dont on ne sait rien
+    l.retain(|x| x != "update_plan");
+    if !l.iter().any(|x| x == "exec_command") && let Some(m) = motif!(r"\*\*\* (?:Update|Add) File: ([^\r\n`]+)").trouve(s) { return Some(("code", format!("Écrit {}", js::nom_de(m.t(1).trim())))); }
+    Some(match l.as_slice() {
+        _ if raccourci => ("terminal", "Lance des commandes".into()),
+        [] if etapes => return None,
+        [x] => match x.as_str() {
+            "write_stdin" if motif!(r#"\bchars\s*:\s*(?:""|''|``)"#).test(s) => ("cafe", "Attend la fin d'une commande".into()),
+            "apply_patch" => ("code", "Modifie des fichiers".into()),
+            "web__run" => ("web", "Cherche sur le web".into()),
+            "view_image" => ("lit", "Regarde une image".into()),
+            x if x.starts_with("image_gen") => ("outil", "Crée une image".into()),
+            x if x.starts_with("mcp__") => action_claude(x, &Value::Null),
+            _ => ("terminal", "Lance des commandes".into()),
+        },
+        _ => ("terminal", "Lance des commandes".into()),
+    })
+}
 impl FinCodex {
+    pub fn maintenant(&self, now: i64) -> Action { en_ce_moment(&self.action, self.fini, &self.en_cours, now) }
     pub fn question(&self) -> Option<&str> { self.appel.as_ref().filter(|a| a.0.vrai()).map(|a| a.1.as_str()).or_else(|| self.carte().map(|c| c.texte.as_str())) }
     pub fn carte(&self) -> Option<&Dit> { self.cartes.last().map(|c| &c.1) }
 }
 impl Journal for FinCodex {
     fn suffit(&self) -> bool { self.ctx != 0 && (self.fin != 0 || self.plan != Plan::Inconnu) }
     fn analyser(evts: &[Value], complet: bool, prec: Option<&Self>) -> Option<Self> {
-        let mut f = prec.cloned().unwrap_or_else(|| FinCodex { ts: 0, action_vue: None, action: ("", String::new()), debut: 0, fin: 0, appel: None, cartes: vec![], dit: None, ctx: 0, limite: 0, quota: None, arret: 0, plan: if complet { Plan::Aucun } else { Plan::Inconnu }, complet, en_tour: false, outil: 0, mots: vec![] });
-        let pose = |f: &mut FinCodex, genre, s: &str| f.action_vue = Some((genre, s.to_string()));
+        let mut f = prec.cloned().unwrap_or_else(|| FinCodex { ts: 0, action_vue: None, action: ("", String::new()), fini: 0, en_cours: vec![], debut: 0, fin: 0, appel: None, cartes: vec![], dit: None, ctx: 0, limite: 0, quota: None, arret: 0, plan: if complet { Plan::Aucun } else { Plan::Inconnu }, complet, en_tour: false, outil: 0, mots: vec![] });
+        // fini : l'heure du geste, si le journal ne l'écrit qu'une fois terminé
+        let pose = |f: &mut FinCodex, genre, s: &str, fini: i64| (f.action_vue, f.fini) = (Some((genre, s.to_string())), fini);
+        let lance = |f: &mut FinCodex, p: &Value, genre, s: &str| { f.en_cours.push((p["call_id"].texte(), Some((genre, s.to_string())))); (f.action_vue, f.fini) = (Some((genre, s.to_string())), 0); };
         for e in evts {
             let t = journal::heure(e);
             let t = if t != 0 { t } else { f.ts };
@@ -312,9 +367,10 @@ impl Journal for FinCodex {
                     let i = &p["info"];
                     if i["model_context_window"].vrai() && i["last_token_usage"]["total_tokens"].vrai() { (f.ctx, f.limite) = (i["last_token_usage"]["total_tokens"].n(), i["model_context_window"].n()); }
                 }
-                "task_started" => { (f.debut, f.fin, f.appel, f.dit, f.arret) = (t, 0, None, None, 0); f.cartes.clear(); f.plan = Plan::Aucun; pose(&mut f, "pense", "Lit ton message"); }
+                "task_started" => { (f.debut, f.fin, f.appel, f.dit, f.arret) = (t, 0, None, None, 0); f.cartes.clear(); f.en_cours.clear(); f.plan = Plan::Aucun; pose(&mut f, "pense", "Lit ton message", t); }
                 "task_complete" | "turn_aborted" | "turn_complete" => {
                     (f.fin, f.appel) = (t, None);
+                    f.en_cours.clear();
                     if sorte == "turn_aborted" { if p["reason"] == "interrupted" { f.dit = None; f.cartes.clear(); } else { f.arret = t } } // « interrupted » : arrêté par l'utilisateur, rien à lui apprendre
                 }
                 "message" if p["role"] == "assistant" => {
@@ -329,34 +385,40 @@ impl Journal for FinCodex {
                         f.cartes.push((p["call_id"].texte(), Dit { t, texte: resume(&questions(&p["arguments"]), 220), panne: false }));
                     }
                     n if n.contains("request_user_input") => f.appel = Some((p["call_id"].clone(), resume(&questions(&p["arguments"]), 90))),
-                    n if n.contains("spawn_agent") => pose(&mut f, "equipe", "Lance un sous-agent"),
-                    n if n.contains("send_message") || n.contains("followup") => pose(&mut f, "equipe", "Parle à son équipe"),
-                    "wait" | "sleep" => pose(&mut f, "cafe", "Attend la fin d'une commande"),
-                    n if n.starts_with("wait") => pose(&mut f, "equipe", "Attend son équipe"),
-                    _ => pose(&mut f, "terminal", "Lance des commandes"),
+                    n if n.contains("spawn_agent") => lance(&mut f, p, "equipe", "Lance un sous-agent"),
+                    n if n.contains("send_message") || n.contains("followup") => lance(&mut f, p, "equipe", "Parle à son équipe"),
+                    "wait" | "sleep" => lance(&mut f, p, "cafe", "Attend la fin d'une commande"),
+                    n if n.starts_with("wait") => lance(&mut f, p, "equipe", "Attend son équipe"),
+                    "update_plan" => {}
+                    "exec" => if let Some((genre, s)) = action_script(p["input"].s()) { lance(&mut f, p, genre, &s); },
+                    _ => lance(&mut f, p, "terminal", "Lance des commandes"),
                 } }
                 s if s.ends_with("_call_output") => {
+                    if let Some(i) = f.en_cours.iter().position(|x| p["call_id"] == x.0.as_str()) {
+                        f.en_cours.remove(i);
+                        if let Some(a) = ouvert(&f.en_cours) { (f.action_vue, f.fini) = (Some(a.clone()), 0); } else { f.fini = t; }
+                    }
                     if f.appel.as_ref().is_some_and(|a| a.0 == p["call_id"]) { f.appel = None; }
                     if !f.cartes.is_empty() && !cartes::acceptee(p) { f.cartes.retain(|c| p["call_id"] != c.0.as_str()); }
                 }
                 s => match it["type"].s() {
-                    _ if s == "reasoning" => pose(&mut f, "pense", "Réfléchit"),
-                    "Reasoning" => pose(&mut f, "pense", "Réfléchit"),
-                    "AgentMessage" => pose(&mut f, "parle", "Donne des nouvelles"),
+                    _ if s == "reasoning" => pose(&mut f, "pense", "Réfléchit", 0),
+                    "Reasoning" => pose(&mut f, "pense", "Réfléchit", 0),
+                    "AgentMessage" => pose(&mut f, "parle", "Donne des nouvelles", t),
                     "FileChange" => {
                         let c = &it["changes"];
                         let n = match c { Value::Array(l) => l.first().map_or(String::new(), |x| fichier_de(&x["path"])), Value::Object(o) => o.keys().next().map_or(String::new(), |k| js::nom_de(k).into()), _ => String::new() };
-                        pose(&mut f, "code", &if n.is_empty() { "Modifie des fichiers".into() } else { format!("Écrit {n}") });
+                        pose(&mut f, "code", &if n.is_empty() { "Modifie des fichiers".into() } else { format!("Écrit {n}") }, t);
                     }
-                    "WebSearch" => pose(&mut f, "web", "Cherche sur le web"),
-                    "McpToolCall" => { if s == "item_completed" { f.outil = t; } let o = if it["tool"].vrai() { it["tool"].texte() } else { "un outil".into() }; pose(&mut f, "outil", &court(&format!("Utilise {}", o.replace('_', " ")), 90)); }
+                    "WebSearch" => pose(&mut f, "web", "Cherche sur le web", t),
+                    "McpToolCall" => { if s == "item_completed" { f.outil = t; } let o = if it["tool"].vrai() { it["tool"].texte() } else { "un outil".into() }; pose(&mut f, "outil", &court(&format!("Utilise {}", o.replace('_', " ")), 90), if s == "item_completed" { t } else { 0 }); }
                     _ => {}
                 },
             }
         }
         if f.action_vue.is_none() && f.fin == 0 && !f.complet { return None; }
         f.en_tour = f.fin == 0 && (f.debut > 0 || !f.complet);
-        f.action = f.action_vue.clone().unwrap_or(("pense", "Réfléchit".into()));
+        f.action = f.action_vue.clone().unwrap_or_else(reflechit);
         f.action_vue = Some(f.action.clone());
         Some(f)
     }
@@ -393,6 +455,52 @@ mod essais {
         assert_eq!(vues(&lu(&l)), ["Autre reste"], "tout était fini : une autre liste");
         assert!(FinClaude::analyser(&l[5..7], false, None).unwrap().plan == Plan::Inconnu, "le début de la liste est plus haut");
         assert_eq!(vues(&lu(&[outil("t", "TodoWrite", json!({ "todos": [{ "content": "Lire", "status": "in_progress" }] }))])), ["Lire cours"]);
+    }
+    fn a(s: i64) -> String { format!("2027-01-15T08:{:02}:{:02}.000Z", s / 60, s % 60) }
+    #[test]
+    fn claude_montre_le_geste_qui_tourne_encore() {
+        let l = |id: &str, t: i64, c: Value| json!({ "type": "assistant", "timestamp": a(t), "message": { "id": id, "stop_reason": "tool_use", "content": c } });
+        let outil = |id: &str, nom: &str, i: Value| json!([{ "type": "tool_use", "id": id, "name": nom, "input": i }]);
+        let rendu = |id: &str, t: i64| json!({ "type": "user", "timestamp": a(t), "message": { "content": [{ "type": "tool_result", "tool_use_id": id, "content": "ok" }] } });
+        let base = js::date(&a(0));
+        let vu = |e: &[Value], s: i64| FinClaude::analyser(e, true, None).unwrap().maintenant(base + s * 1000).1;
+        let mut e = vec![l("m", 0, outil("a", "Bash", json!({ "command": "cargo build", "description": "Compile le moteur" }))), l("m", 0, outil("b", "Read", json!({ "file_path": "c:\\x\\a.js" }))), l("m", 0, outil("c", "mcp__ccd_turn__update_plan", json!({ "advance": true })))];
+        assert_eq!(vu(&e, 1), "Lit a.js", "sa liste d'étapes ne cache pas le vrai geste");
+        e.extend([rendu("b", 1), rendu("c", 1)]);
+        assert_eq!(vu(&e, 300), "Compile le moteur", "la lecture est finie, la compilation dure encore");
+        e.push(rendu("a", 300));
+        assert_eq!((vu(&e, 302), vu(&e, 306)), ("Compile le moteur".into(), "Réfléchit".into()), "une fois finie, elle ne reste que quelques secondes");
+        e.push(l("n", 310, json!([{ "type": "text", "text": "Ça compile." }])));
+        assert_eq!((vu(&e, 311), vu(&e, 320)), ("Donne des nouvelles".into(), "Réfléchit".into()));
+        e.push(l("n", 321, outil("d", "AskUserQuestion", json!({ "questions": [{ "question": "Laquelle ?" }] }))));
+        e.push(l("n", 321, outil("e", "Read", json!({ "file_path": "b.js" }))));
+        assert_eq!(FinClaude::analyser(&e, true, None).unwrap().maintenant(base + 400_000).0, "attend", "une question ouverte passe avant");
+        let suite = FinClaude::analyser(&e[3..], true, FinClaude::analyser(&e[..3], true, None).as_ref()).unwrap(); // lu en deux fois
+        assert_eq!(suite.maintenant(base + 400_000).0, "attend");
+    }
+    #[test]
+    fn claude_ne_lit_ton_message_que_si_tu_as_ecrit() {
+        let lu = |e: Value| FinClaude::analyser(&[e], true, None).unwrap().action.1;
+        assert_eq!(lu(json!({ "type": "user", "message": { "content": "Vas-y" } })), "Lit ton message");
+        assert_eq!(lu(json!({ "type": "user", "origin": { "kind": "task-notification" }, "message": { "content": "<task-notification><task-id>x</task-id></task-notification>" } })), "Lit un résultat");
+        assert_eq!(lu(json!({ "type": "user", "isCompactSummary": true, "message": { "content": "Résumé" } })), "Réfléchit");
+    }
+    #[test]
+    fn codex_dit_ce_que_fait_son_script() {
+        let base = js::date(&a(0));
+        let e = |s: i64, p: Value| json!({ "type": "response_item", "timestamp": a(s), "payload": p });
+        let script = |s: &str| e(1, json!({ "type": "custom_tool_call", "name": "exec", "call_id": "c", "input": s }));
+        let tour = e(0, json!({ "type": "task_started" }));
+        let vu = |l: &[Value], s: i64| FinCodex::analyser(l, true, None).unwrap().maintenant(base + s * 1000).1;
+        for (s, attendu) in [
+            (r#"text(await tools.exec_command({cmd:"dir"}))"#, "Lance des commandes"), (r#"await eval(load("run"))(`dir`)"#, "Lance des commandes"),
+            (r#"text(await tools.write_stdin({session_id:5,chars:"",yield_time_ms:50000}))"#, "Attend la fin d'une commande"),
+            ("await tools.apply_patch(`*** Begin Patch\n*** Update File: src/a.js\n@@`)", "Écrit a.js"),
+            (r#"await tools.web__run({q:"x"})"#, "Cherche sur le web"), (r#"await tools.view_image({path:"a.png"})"#, "Regarde une image"),
+            (r#"await tools.update_plan({plan:[{step:"A",status:"pending"}]})"#, "Réfléchit"),
+        ] { assert_eq!(vu(&[tour.clone(), script(s)], 60), attendu, "{s}"); }
+        let l = [tour.clone(), script(r#"tools.exec_command({cmd:"dir"})"#), e(100, json!({ "type": "custom_tool_call_output", "call_id": "c", "output": "ok" }))];
+        assert_eq!((vu(&l, 102), vu(&l, 110)), ("Lance des commandes".into(), "Réfléchit".into()), "rien ne tourne plus");
     }
     #[test]
     fn codex_tient_sa_liste_dans_un_script() {
