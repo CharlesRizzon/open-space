@@ -1,5 +1,5 @@
 'use strict';
-// Le bouton du bureau et le détail partagent le même relevé. Les clics de la démo
+// Le suivi d’Open Space, dans sa fiche de « Projets ». Les clics de la démo
 // ne passent jamais par le moteur, même dans une vraie fenêtre Windows.
 (() => {
   const section = parId('versions');
@@ -9,15 +9,6 @@
     b.addEventListener('click', action);
     return b;
   };
-  const repere = bouton('', '', () => {
-    allerOnglet('avancement');
-    afficherProjet('Open Space');
-    section.scrollIntoView({ block: 'nearest' });
-    titre.focus({ preventScroll: true });
-  });
-  repere.id = 'vrs-repere';
-  repere.hidden = true;
-  parId('ouvrir-recherche').before(repere);
   const titre = bouton('', 'vs-titre', () => deplier(!ouvert));
   titre.setAttribute('aria-controls', 'vs-contenu');
   const message = elt('p', 'vs-message'), contenu = elt('div', 'vs-contenu');
@@ -71,7 +62,7 @@
       lecture = null;
       selection.clear();
       boite.close();
-      section.hidden = repere.hidden = true;
+      section.hidden = true;
       return;
     }
     erreur = r.erreur || '';
@@ -82,7 +73,7 @@
       selection.clear();
       gardees.forEach(k => selection.add(k));
     }
-    section.hidden = repere.hidden = false;
+    section.hidden = false;
     const actif = document.activeElement;
     const ligne = actif?.closest('.vs-rang')?.querySelector('[data-cle]')?.dataset.cle;
     const action = ['.vs-fusion', '.vs-preparer', '.vs-seul'].find(s => actif?.matches(s));
@@ -140,13 +131,6 @@
       attente && (attente + (attente === 1 ? ' PR ouverte' : ' PR ouvertes')), sans && (sans + ' sans PR')
     ].filter(Boolean).join(' · ');
     const ecart = lecture?.installee && lecture.installee.localeCompare(lecture.publiee, 'fr', {numeric:true}) < 0;
-    repere.replaceChildren(elt('span', '', 'Versions'), elt('b', '', lecture ? String(fusions) : erreur ? '?' : '…'));
-    if (erreur && lecture) repere.append('!');
-    else if (ecart) repere.append('↓');
-    if (!erreur && delai) repere.append(elt('span', 'vs-rouge', delai));
-    repere.className = erreur || delai ? 'vs-retard' : fusions ? 'vs-attente' : '';
-    repere.title = ['Versions d’Open Space', resume, delai, ecart && lecture.publiee + ' à installer', 'Ouvrir le suivi'].filter(Boolean).join(' · ');
-    repere.setAttribute('aria-label', repere.title);
     titre.setAttribute('aria-expanded', ouvert);
     titre.title = resume;
     titre.replaceChildren(elt('b', '', 'Versions d’Open Space'), elt('span', 'vs-puce vs-violet', lecture ? fusions + ' PR à publier' : resume),
@@ -354,7 +338,7 @@
   }
   window.versionsBureau = { ouvrir:() => deplier(true), get initialise() { return initialise; } };
   actualiser();
-  if (demoVersions) addEventListener('load', () => repere.click(), {once:true});
+  if (demoVersions) addEventListener('load', () => { allerOnglet('avancement'); afficherProjet('Open Space'); }, {once:true});
   const verifier = () => { if (!document.hidden) actualiser(); };
   setInterval(verifier, minute);
   document.addEventListener('visibilitychange', verifier);
