@@ -4,6 +4,7 @@ use socle::js::{self, Lire};
 use socle::motif;
 use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard, RwLock};
+use std::time::{Duration, Instant};
 
 pub const HORS: &str = "Hors projet";
 #[derive(Clone, Debug, PartialEq)]
@@ -11,7 +12,11 @@ pub struct Ajout { pub nom: String, pub dossier: String, pub t: i64 }
 /// Les projets ajoutés à la main : tout ce que contient leur dossier est à eux, même sous un dossier de rangement.
 static AJOUTS: RwLock<Vec<Ajout>> = RwLock::new(vec![]);
 static MEMES: Mutex<Option<HashMap<String, String>>> = Mutex::new(None); // même projet écrit avec une autre casse : une seule équipe
-static CITES: Mutex<Option<HashMap<String, String>>> = Mutex::new(None); // dossier cité -> projet, ou vide s'il n'existe plus là
+static CITES: Mutex<Option<HashMap<String, Cite>>> = Mutex::new(None);
+/// Un dossier cité : son projet et son vrai chemin, vides s'il n'est pas là. Il peut être créé juste après : son absence se revérifie.
+#[derive(Clone)]
+struct Cite { projet: String, dossier: String, vu: Instant }
+const ABSENT: Duration = Duration::from_secs(2);
 fn tenir<T: Default>(m: &Mutex<Option<T>>) -> MutexGuard<'_, Option<T>> { let mut g = m.lock().unwrap_or_else(|e| e.into_inner()); g.get_or_insert_default(); g }
 
 pub fn ajouts() -> Vec<Ajout> { AJOUTS.read().unwrap_or_else(|e| e.into_inner()).clone() }
@@ -54,6 +59,8 @@ fn reel(d: &str) -> Option<String> {
     let c = std::fs::canonicalize(d).ok().filter(|c| c.is_dir())?.to_string_lossy().into_owned();
     Some(c.strip_prefix(r"\\?\UNC\").map(|r| format!(r"\\{r}")).unwrap_or_else(|| net(&c)))
 }
+/// Le dossier d'un projet connu seulement par les chemins que ses conversations citent.
+pub fn dossier_cite(nom: &str) -> Option<String> { tenir(&CITES).as_ref()?.values().filter(|c| c.projet == nom).filter_map(|c| racine(&c.dossier)).min() }
 /// Le projet dont parle un chemin lu dans une commande : vide s'il ne dit rien, « ? » s'il ressemble à un projet qui n'est plus là.
 pub fn projet_cite(chemin: &str) -> String {
     if motif!(r"\\[.](claude|codex|gemini)(\\|$)", "i").test(chemin) { return String::new(); }
@@ -64,15 +71,16 @@ pub fn projet_cite(chemin: &str) -> String {
     let (mut r, mut vu) = (racine(chemin), "");
     while let Some(d) = r.filter(|d| !d.is_empty()) {
         let k = d.to_lowercase();
-        let su = tenir(&CITES).as_ref().unwrap().get(&k).cloned();
+        let su = tenir(&CITES).as_ref().unwrap().get(&k).filter(|c| !c.projet.is_empty() || c.vu.elapsed() < ABSENT).cloned();
         let p = su.unwrap_or_else(|| {
-            let p = reel(&d).map(|d| projet(&d)).filter(|p| p != HORS).unwrap_or_default();
+            let (projet, dossier) = reel(&d).map(|d| (projet(&d), d)).filter(|p| p.0 != HORS).unwrap_or_default();
+            let p = Cite { projet, dossier, vu: Instant::now() };
             let mut g = tenir(&CITES);
             let m = g.as_mut().unwrap();
             if m.len() > 2000 { m.clear(); }
             m.insert(k, p.clone());
             p
-        });
+        }).projet;
         if !p.is_empty() { return p; }
         vu = "?";
         r = d.rfind(' ').and_then(|i| racine(&d[..i])); // la fin d'une phrase a pu coller au chemin

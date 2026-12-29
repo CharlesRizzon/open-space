@@ -238,6 +238,11 @@ impl Index {
             let vrai = reel(&x.fichier);
             let Ok(m) = std::fs::metadata(&vrai) else { if v.is_some() { self.oublier(&x.id)?; } continue };
             x.compresse = vrai != x.fichier;
+            // Déplacée dans un nouveau projet, une conversation de Claude le suit.
+            if x.id.starts_with("claude:") && let Some(c) = crate::memoire::travail_certain(js::parent(&x.fichier)) {
+                if v.is_some_and(|v| v.cwd != c) { self.db.prepare_cached("UPDATE journaux SET cwd=? WHERE id=?")?.execute([&c, &x.id])?; }
+                x.cwd = c;
+            }
             (x.taille, x.maj) = (if x.compresse { u64::MAX } else { m.len() }, modifie(&m)); // compressé, sa taille ne se sait qu'une fois lu
             if v.is_some_and(|v| !x.nom.is_empty() && x.nom != v.nom) { self.db.prepare_cached("UPDATE journaux SET nom=? WHERE id=?")?.execute([&x.nom, &x.id])?; }
             if v.is_none_or(|v| if x.compresse { v.fichier != vrai } else { v.lu != x.taille }) { let v = v.cloned(); a_lire.push((x, v)); }

@@ -14,11 +14,13 @@ use socle::{antigravity, motif};
 use std::path::Path;
 use std::sync::Arc;
 
+const TROUVES_MAX: usize = 100;
+
 impl Moteur {
     // ---------- Projets ----------
     // Lancer une tâche : la conversation s'ouvre avec le message déjà écrit, l'utilisateur n'a plus qu'à l'envoyer.
     pub fn liste_projets(&mut self) -> Arc<Vec<Projet>> {
-        self.s(); // les projets ajoutés à la main sont lus avec les réglages
+        let trouves = self.s().table("trouves").clone(); // les projets ajoutés à la main sont lus avec les réglages
         travail::projets(|| {
             let (mut l, dir) = (vec![], CLAUDE.join("projects"));
             let mut mettre = |cwd: &str, t: f64, source| l.push(Lieu { cwd: net(cwd), t, source });
@@ -31,18 +33,35 @@ impl Moteur {
                     && let Ok(r) = q.query_map([], |l| Ok((l.get::<_, String>(0)?, l.get::<_, Option<i64>>(1)?.unwrap_or(0)))) {
                     for (cwd, t) in r.flatten() { mettre(&cwd, t as f64 * 1000., if ancien { Source::Codex } else { Source::Autre }); }
                 }
-                if !ancien && let Ok(mut q) = b.prepare_cached("SELECT path FROM project_roots")
-                    && let Ok(r) = q.query_map([], |l| l.get::<_, String>(0)) {
-                    for d in r.flatten() {
-                        if racine(&d).is_some_and(|p| p.to_lowercase() == net(&d).to_lowercase()) { mettre(&d, 0., Source::Codex); }
+                // Un projet tout juste créé n'a pas encore de conversation : sa date de création le place parmi les récents.
+                if !ancien && let Ok(mut q) = b.prepare_cached("SELECT path, (SELECT created_at_ms FROM projects WHERE id = project_id) FROM project_roots").or_else(|_| b.prepare_cached("SELECT path, 0 FROM project_roots"))
+                    && let Ok(r) = q.query_map([], |l| Ok((l.get::<_, String>(0)?, l.get::<_, Option<i64>>(1)?.unwrap_or(0)))) {
+                    for (d, t) in r.flatten() {
+                        if racine(&d).is_some_and(|p| p.to_lowercase() == net(&d).to_lowercase()) { mettre(&d, t as f64, Source::Codex); }
                     }
                 }
             }
             for p in antigravity::projets() { mettre(&p.dossier, 0., Source::Autre); }
             for c in antigravity::conversations().unwrap_or_default().iter().filter(|c| !c.cwd.is_empty()) { mettre(&c.cwd, c.maj as f64, Source::Autre); }
             for a in lieux::ajouts() { mettre(&a.dossier, a.t as f64, Source::Ajout); }
+            for (d, x) in &trouves { mettre(d, x["t"].n() as f64, Source::Trouve { claude: x["claude"].vrai() }); }
             l
         }, projet, racine)
+    }
+    /// Un projet créé pendant une conversation reste proposé après elle, même si son logiciel la range encore ailleurs.
+    pub fn retenir_projets(&mut self, agents: &[Agent], now: i64) {
+        for a in agents.iter().filter(|a| !a.sous_agent() && a.projet != HORS) {
+            let claude = a.equipe == "claude";
+            let d = if projet(&a.dossier) == HORS { lieux::dossier_cite(&a.projet) } else if claude { racine(&a.dossier) } else { None }; // Codex et Antigravity donnent déjà le dossier de leurs conversations
+            let Some(d) = d else { continue };
+            let l = self.suivi(now).table("trouves");
+            let su = l.get(&d);
+            if su.is_some_and(|x| x["claude"].vrai() || !claude) || !Path::new(&d).is_dir() { continue; }
+            let t = su.map_or(now, |x| x["t"].n());
+            if l.len() >= TROUVES_MAX && let Some(vieux) = l.iter().min_by_key(|x| x.1["t"].n()).map(|x| x.0.clone()) { l.shift_remove(&vieux); }
+            l.insert(d, json!({ "t": t, "claude": claude }));
+            travail::oublier_projets();
+        }
     }
     fn projet_nomme(&mut self, nom: &str) -> Option<Projet> { self.liste_projets().iter().find(|p| p.nom == nom).cloned() }
     // Le dossier affiché sert uniquement à détecter un changement. La destination vient toujours du moteur.
@@ -108,7 +127,8 @@ impl Moteur {
     }
     fn retirer_projet(&mut self, nom: &str) -> bool { // de la liste seulement : le dossier n'est pas touché
         self.s();
-        if !lieux::ajouts().iter().any(|a| a.nom == nom) { return false; }
+        let Some(a) = lieux::ajouts().into_iter().find(|a| a.nom == nom) else { return false };
+        self.s().retirer("trouves", &a.dossier);
         self.changer_ajouts(|l| l.retain(|a| a.nom != nom));
         true
     }
