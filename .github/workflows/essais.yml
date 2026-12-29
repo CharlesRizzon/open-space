@@ -13,16 +13,19 @@ jobs:
     name: Moteur et page
     runs-on: windows-2025
     timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: Projets/open-space # rangé comme chez toi : un essai vérifie que ce dossier est reconnu comme un projet
     steps:
       - uses: actions/checkout@v7
-        with: { persist-credentials: false }
+        with: { persist-credentials: false, path: Projets/open-space }
       - uses: actions/setup-node@v7
         with: { node-version: 26 }
       - name: Essais des règles
-        working-directory: moteur
+        working-directory: Projets/open-space/moteur
         run: cargo test --locked --workspace
       - name: Fabriquer le moteur
-        working-directory: moteur
+        working-directory: Projets/open-space/moteur
         run: cargo build --locked --release
       - name: Essais du vrai moteur et de la page
         run: node --test --test-timeout=600000 tests/
