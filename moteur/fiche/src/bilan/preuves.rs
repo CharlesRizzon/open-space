@@ -11,6 +11,8 @@ pub struct Preuve {
     pub(super) ambigu: bool,
     pub(super) echec: bool,
     pub(super) sans_echec: bool,
+    /// Les fichiers en échec, quand la sortie les nomme tous (finaux.rs).
+    pub(super) rates: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
