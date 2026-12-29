@@ -1,6 +1,6 @@
 //! Relancer un essai depuis la fiche. Avec le départ et la réponse, seul endroit où Open Space lance quelque chose dans un projet, et seulement sur ton clic.
 //! La page n'envoie qu'une clé : la commande vient du journal, telle que l'agent l'a déjà lancée, sans ce qui l'entourait. Au moindre doute, pas de bouton.
-use crate::bilan::{Essai, Etat, juger};
+use crate::bilan::{Essai, Etat, renseigner};
 use socle::js::{fin, maintenant, net};
 use socle::motif;
 use std::collections::HashMap;
@@ -125,7 +125,10 @@ pub fn relancer(id: &str, cle: &str, essais: Vec<Essai>) -> bool {
             let (Some(c), t) = (commande_de(&e), maintenant()) else { continue };
             let r = vus.entry((c.ligne.clone(), e.dossier.clone())).or_insert_with(|| executer(&c, &e.dossier));
             let mut y = Essai { filtre: String::new(), temoin: None, seul: true, code: true, t, relance: true, ..e };
-            y.etat = if r.coupe || r.code.is_none() { Etat::Inconnu } else { juger(std::slice::from_ref(&y), r.code, &r.sortie)[0] };
+            if r.coupe || r.code.is_none() {
+                y.etat = Etat::Inconnu;
+                y.preuve = Default::default();
+            } else { renseigner(std::slice::from_mut(&mut y), r.code, &r.sortie); }
             let s = motif!(r"\x1b\[[\d;?]*[A-Za-z]").remplace(&r.sortie, |_| String::new()).replace("\r\n", "\n").replace('\r', "\n");
             y.sortie = net(&format!("{}{}", fin(s.trim_end(), MONTRE), if r.coupe { "\nArrêté au bout de 10 minutes." } else { "" })).into();
             let mut s = suivi();
