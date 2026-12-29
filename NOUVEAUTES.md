@@ -2,6 +2,8 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
+**À la prochaine version** — La fenêtre de suivi garde sa place jusqu’à sa fermeture. Elle se rouvre ensuite à gauche de la liste. Les déplacements ne sont plus enregistrés sur le PC.
+
 ## 1.13.0 · 29 décembre 2026
 
 - **L'agent arrive dès que tu commences à écrire.** Une nouvelle conversation dans l'app de Codex fait venir un agent au bureau, comme avec Claude. Il pose son sac et t'attend avec une boisson, puis se met au travail à l'envoi. Si tu effaces ton message, il repart. Dans le terminal, Codex n'arrive toujours qu'à l'envoi.
