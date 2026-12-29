@@ -2,6 +2,10 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
+## 1.19.1 · 29 décembre 2026
+
+- **Une conversation finie ne t’attend plus.** Quand un agent te propose seulement d’archiver sa conversation, sa tâche passe dans **Terminé** au lieu de **À traiter**. S’il te demande autre chose en même temps, comme publier, elle reste dans **À traiter**.
+
 ## 1.19.0 · 29 décembre 2026
 
 - **Projets a trois sous-onglets : Versions, Conversations et Mémoire.** Tu vas droit à ce que tu cherches, pour un projet comme pour « Tous les projets ». Le sous-onglet choisi reste ouvert quand tu changes de projet. Un projet sans dépôt Git n’a pas **Versions**.
