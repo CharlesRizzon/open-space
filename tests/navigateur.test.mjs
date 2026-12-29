@@ -520,3 +520,33 @@ test('versions : le compteur suit uniquement les PR fusionnées, même avec le f
   await p.voir(`${compteur} === '0'`, 'compteur même panneau fermé');
   await bien('suivi automatique des versions');
 });
+
+test('bilan des tests par cible, échec en tête et commande sans décompte', async () => {
+  await visiter('geek');
+  await p.evaluer(`(() => {
+    const d = nouvelleFiche('exemple');
+    d.q = { id: 'exemple', nom: 'Menu', type: 'fini' };
+    d.bilan = { reste: [], essais: [
+      { genre: 'tests', nom: 'node --test', cle: 'a', n: 3, etat: 'echoue', details: [
+        { cible: 'menu.test.mjs', etat: 'reussi', compte: { reussis: 3 }, avant: true },
+        { cible: 'pause.test.mjs', etat: 'echoue', compte: { reussis: 54, echoues: 1, ignores: 2 } }
+      ] },
+      { genre: 'tests', nom: 'cargo test', cle: 'b', etat: 'reussi', details: [{ etat: 'reussi', code: 0 }] },
+      { genre: 'tests', nom: 'vitest', cle: 'c', etat: 'inconnu', details: [{ etat: 'inconnu', compte: { reussis: 0, echoues: 0 } }] }
+    ] };
+    dessinerFiche(d);
+    const fenetre = document.createElement('dialog');
+    fenetre.id = 'bilan-exemple'; fenetre.append(d.zone); document.body.append(fenetre); fenetre.showModal();
+  })()`);
+  const lire = () => p.evaluer("document.querySelector('#bilan-exemple').innerText");
+  const bouton = '#bilan-exemple [data-fiche=details]';
+  assert.match(await lire(), /1 lancement en échec sur 2/);
+  assert.match(await lire(), /Commande réussie · nombre de tests inconnu/);
+  assert.match(await lire(), /Aucun test exécuté/);
+  await p.cliquer(bouton);
+  assert.match(await lire(), /pause.test.mjs\s+1 échec · 54 tests réussis · 2 ignorés[\s\S]*menu.test.mjs\s+3 tests réussis · À relancer/);
+  await p.cliquer(bouton);
+  assert.doesNotMatch(await lire(), /pause.test.mjs/);
+  await p.evaluer("document.querySelector('#bilan-exemple').remove()");
+  await bien('résultats du bilan');
+});

@@ -11,6 +11,8 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::LazyLock;
 
+mod preuves;
+pub use preuves::Preuve;
 mod refus;
 pub use refus::{Refus, motif_refus, verifications_bloquees};
 
@@ -61,12 +63,12 @@ fn decouper(commande: &str) -> Vec<Morceau> {
 /// Ce que chaque outil écrit quand il a fini : le motif d'un succès, celui d'un échec. Sans l'une de ces phrases ni code de sortie sûr, on ne conclut pas.
 fn signes(outil: &str) -> (Option<&'static Motif>, Option<&'static Motif>) {
     let (oui, non): (Option<&'static Motif>, &'static Motif) = match outil {
-        "node" => (Some(motif!(r"^\s*(?:ℹ|#) fail 0\b", "m")), motif!(r"^\s*(?:ℹ|#) fail [1-9]", "m")),
+        "node" => (Some(motif!(r"^\s*(?:ℹ|#) fail 0\b", "m")), motif!(r"^\s*(?:ℹ|#) fail [1-9]|^\s*✖ failing tests:|^\s+code: 'ERR_ASSERTION'", "m")),
         "jest" => (Some(motif!(r"^\s*Test Suites:.*\bpassed\b", "m")), motif!(r"^\s*(?:Test Suites|Tests):.*\b[1-9]\d* failed|^\s*FAIL\s", "m")),
-        "vitest" => (Some(motif!(r"^\s*Test Files\s.*\bpassed\b", "m")), motif!(r"^\s*(?:Test Files|Tests)\s.*\b[1-9]\d* failed|^\s*Errors\s+[1-9]|^\s*FAIL\s", "m")),
+        "vitest" => (Some(motif!(r"^\s*Test Files\s.*\bpassed\b", "m")), motif!(r"^\s*(?:Test Files|Tests)\s.*\b[1-9]\d* failed|^\s*Errors\s+[1-9]|^\s*FAIL\s|^\s*AssertionError: ", "m")),
         "playwright" => (Some(motif!(r"^\s*[1-9]\d* passed \(", "m")), motif!(r"^\s*[1-9]\d* (?:failed|flaky|interrupted)\b", "m")),
-        "pytest" => (Some(motif!(r"^=*\s*(?:[1-9]\d* \w+, )*[1-9]\d* passed\b.*\bin [\d.]+s", "m")), motif!(r"\b[1-9]\d* (?:failed|errors?)\b.*\bin [\d.]+s|^(?:FAILED|ERROR) ", "m")),
-        "cargo" => (Some(motif!(r"^\s*test result: ok\.", "m")), motif!(r"^\s*test result: FAILED|^error(?:\[E\d+\])?:", "m")),
+        "pytest" => (Some(motif!(r"^=*\s*(?:[1-9]\d* \w+, )*[1-9]\d* passed\b.*\bin [\d.]+s", "m")), motif!(r"\b[1-9]\d* (?:failed|errors?)\b.*\bin [\d.]+s|^(?:FAILED|ERROR) |^error: Failed to spawn", "m")),
+        "cargo" => (Some(motif!(r"^\s*(?:\d+ )?test result: ok\.", "m")), motif!(r"^\s*(?:\d+ )?test result: FAILED|^error(?:\[E\d+\])?:", "m")),
         "go" => (Some(motif!(r"^ok\s+\S+\s+[\d.]+s", "m")), motif!(r"^(?:FAIL\b|--- FAIL)", "m")),
         "dotnet" => (Some(motif!(r"^\s*(?:Build succeeded|La génération a réussi|Passed!\s+-|Réussi!\s+-)", "m")), motif!(r"^\s*(?:Build FAILED|(?:La génération|Échec de la) .*(?:échoué|génération)|Failed!\s+-|Échec!\s+-)|: error [A-Z]+\d+:", "m")),
         "unreal" => (Some(motif!(r"^\s*Result: Succeeded|TEST COMPLETE\. EXIT CODE: 0\b|BUILD SUCCESSFUL", "m")), motif!(r"^\s*Result: Failed|TEST COMPLETE\. EXIT CODE: -?[1-9]|BUILD FAILED|Result=\{?Fail|: (?:fatal )?error (?:C|LNK)\d+:", "m")),
@@ -77,8 +79,8 @@ fn signes(outil: &str) -> (Option<&'static Motif>, Option<&'static Motif>) {
         "python" => (Some(motif!(r"^All checks passed!|^Success: no issues", "m")), motif!(r"^Found [1-9]\d* errors?", "m")),
         "npm" => (None, motif!(r"^npm (?:ERR!|error) ", "m")),
         "maison" => (
-            Some(motif!(r"\b[1-9]\d* (?:passed|réussis?|ok)\b,? (?:and |et )?0 (?:failed|échecs?|échoués?|ko)\b|^\s*ok [1-9]\d* failed 0\b", "im")),
-            motif!(r"\b[1-9]\d* (?:failed|échecs?|échoués?)\b|\bfailed [1-9]|\bTESTS? (?:FAIL|KO|ÉCHOUÉS?)", "i"),
+            Some(motif!(r"\b[1-9]\d* (?:passed|réussis?|ok)\b,? (?:and |et )?0 (?:failed|échecs?|échoués?|ko)\b|^\s*ok [1-9]\d* failed 0\b|^\s*(?:ℹ|#) fail 0\b|^\s*test result: ok\.|\bPROOF (?!TEST\b)\w+ PASS\b", "im")), // le bilan de Node, de Cargo ou d'un pilote Unreal, que le script laisse voir
+            motif!(r"\b[1-9]\d* (?:failed|échecs?|échoués?)\b|\bfailed [1-9]|\bTESTS? (?:FAIL|KO|ÉCHOUÉS?)|(?:ℹ|#) fail [1-9]|\btest result: FAILED|\bPROOF \w+ FAIL", "i"),
         ),
         _ => return (None, None),
     };
@@ -170,6 +172,10 @@ pub struct Essai {
     pub dossier: String,
     pub cible: Vec<String>,
     pub boucle: bool,
+    /// Combien de fois il tourne : 1 hors d'une boucle, la longueur d'une liste écrite en toutes lettres, sinon rien.
+    pub tours: Option<usize>,
+    /// Un seul fichier de tests à chaque fois : son compte de tests suffit, aucun autre fichier n'a pu échouer à côté.
+    pub un_fichier: bool,
     pub filtre: String,
     pub code: bool,
     pub prouve: bool,
@@ -177,6 +183,7 @@ pub struct Essai {
     pub temoin: Option<Temoin>,
     pub t: i64,
     pub etat: Etat,
+    pub preuve: Preuve,
     /// Relancé depuis la fiche (relance.rs), avec ce qu'il a affiché.
     pub relance: bool,
     pub sortie: String,
@@ -218,12 +225,34 @@ fn dossier_de(d: &str, cwd: &str) -> String {
     if d.is_empty() { return cwd.into(); }
     Some(chemin_net(d, cwd)).filter(|r| d != AILLEURS && absolu(r)).unwrap_or_default()
 }
+/// Ce que l'essai vise, sans ses options.
+fn cibles_de(reste: &str) -> Vec<String> {
+    let r = motif!(r"\s[\d*]?>.*$").remplace_un(reste, |_| String::new());
+    let r = motif!(r"\s(?:-[a-zA-Z]|--output-format|--config|--project)\s+[^\s-]\S*").remplace(&r, |_| String::new());
+    motif!(r#""[^"]*"|'[^']*'|\S+"#).toutes(&r).map(|m| m.tout()).filter(|m| !motif!(r#"^["']?[-$)\d]"#).test(m)).map(|m| m.replace(['"', '\'', ')'], "")).filter(|m| m != "run").collect()
+}
+/// Les boucles autour de chaque morceau : rien hors d'une boucle, sinon la variable et la liste, vide si le texte ne dit pas combien de tours.
+fn boucles(l: &[Morceau]) -> Vec<Option<(usize, String, Vec<String>)>> {
+    let (mut ouvertes, mut numero) = (Vec::<(usize, String, Vec<String>)>::new(), 0);
+    let opaque = l.iter().any(|x| motif!(r"^(?:foreach|function)\b|^[\w-]+\s*\(\)\s*\{|^(?:for|while)\s*\(").test(&x.texte)); // PowerShell, ou une fonction : on ne sait pas où elle finit
+    l.iter().map(|x| {
+        if motif!(r"^\(*\s*(?:for|while|until)\b").test(&x.texte) {
+            numero += 1;
+            let m = motif!(r"^\(*\s*for\s+(\w+)\s+in\s+([^$`*?{}\[\]()]+)$").trouve(&x.texte).filter(|_| ouvertes.is_empty());
+            ouvertes.push(m.map_or((numero, String::new(), vec![]), |m| (numero, m.t(1).into(), motif!(r#""[^"]*"|'[^']*'|\S+"#).toutes(m.t(2)).map(|p| p.tout().replace(['"', '\''], "")).collect())));
+        }
+        let ici = if opaque { Some((0, String::new(), vec![])) } else { ouvertes.last().cloned() };
+        if motif!(r"^done\b").test(&x.texte) { ouvertes.pop(); }
+        ici
+    }).collect()
+}
 pub fn essais_de(commande: &str) -> Vec<Essai> {
     let l = decouper(commande);
     let un = |m: &Motif| l.iter().any(|x| m.test(&x.texte));
     let boucle = un(motif!(r"^(?:for|while|until|foreach|function)\b|^[\w-]+\s*\(\)\s*\{"));
     let (strict, tube) = (un(motif!(r"^set\s+-\w*e")), un(motif!(r"^set\s+.*pipefail")));
-    let (mut res, mut dossier, mut dehors) = (vec![], String::new(), Vec::<String>::new());
+    let autour = boucles(&l);
+    let (mut res, mut dossier, mut dehors, mut dans) = (vec![], String::new(), Vec::<String>::new(), vec![]);
     let mut sortir = 0; // une parenthèse fermée ramène au dossier d'avant
     for (i, x) in l.iter().enumerate() {
         for _ in 0..std::mem::take(&mut sortir) { if let Some(d) = dehors.pop() { dossier = d; } }
@@ -253,43 +282,60 @@ pub fn essais_de(commande: &str) -> Vec<Essai> {
         let maison = o.signes[0] == "maison";
         let cible = if maison && o.genre == "build" { vec![] } // un script de build maison reçoit souvent un nom d'essai, pas une cible
             else if o.reste.contains("$(") { vec![o.reste.clone()] }
-            else {
-                let r = motif!(r"\s[\d*]?>.*$").remplace_un(&o.reste, |_| String::new());
-                let r = motif!(r"\s(?:-[a-zA-Z]|--output-format|--config|--project)\s+[^\s-]\S*").remplace(&r, |_| String::new());
-                motif!(r#""[^"]*"|'[^']*'|\S+"#).toutes(&r).map(|m| m.tout()).filter(|m| !motif!(r#"^["']?[-$)\d]"#).test(m)).map(|m| m.replace(['"', '\'', ')'], "")).filter(|m| m != "run").collect()
-            };
+            else { cibles_de(&o.reste) };
+        // « for f in a b; do jest $f » : la cible est dans la liste
+        let fichiers: Vec<String> = match &autour[i] {
+            Some((_, v, mots)) if !v.is_empty() => mots.iter().map(|m| Some(o.reste.replace(&format!("${{{v}}}"), m).replace(&format!("${v}"), m)).map(|r| cibles_de(&r)).filter(|c| c.len() == 1).map_or(String::new(), |mut c| c.remove(0))).collect(),
+            None if cible.len() == 1 => cible.clone(),
+            _ => vec![],
+        };
+        dans.push(autour[i].as_ref().map(|b| b.0));
         res.push(Essai {
+            tours: autour[i].as_ref().map_or(Some(1), |b| Some(b.2.len()).filter(|n| *n > 0)),
+            un_fichier: !fichiers.is_empty() && fichiers.iter().all(|f| motif!(r"^[^$*]*[\\/][^$*]*\.(?:spec|test)\.[cm]?[jt]sx?$").test(f)),
             genre: o.genre, nom: o.nom, commande: lance.into(), connu: !maison, signes: o.signes, dossier: dossier.clone(), cible, boucle, filtre: tuyau, temoin, prouve: o.code,
             code: franc && !boucle && x.apres != "||" && (dernier || arret) && x.apres != "&",
             seul: l[..i].iter().all(|y| motif!(r"^\(*\s*(?:cd|Set-Location|export|set|\w+=|\$[\w:]+\s*=|\[Console\])", "i").test(&y.texte)),
             ..Default::default()
         });
     }
+    for i in 0..res.len() { // deux essais dans la même boucle mêlent leurs bilans
+        if dans[i].is_some() && dans.iter().filter(|b| **b == dans[i]).count() > 1 { res[i].tours = None; }
+    }
     res
 }
 fn sans_couleurs(s: &str) -> String { motif!(r"\x1b\[[\d;]*m").remplace(s, |_| String::new()) }
 /// `code` : 0, un autre nombre, ou rien quand le journal ne le dit pas.
-pub fn verdict(e: &Essai, code: Option<i64>, sortie: &str) -> Etat { conclure(e, code, &sans_couleurs(sortie)) }
-fn conclure(e: &Essai, code: Option<i64>, s: &str) -> Etat {
+fn conclure(e: &Essai, code: Option<i64>, s: &str) -> (Etat, Preuve) {
     let mut c = code.filter(|c| e.code && (*c == 0 || e.seul));
     match &e.temoin {
         Some(Temoin::Code(m)) => if let Some(p) = regress::Regex::with_flags(&format!(r"^\s*{m}\s*$"), "m").ok().and_then(|m| m.find(s)) { c = p.group(1).map(|g| s[g].parse().unwrap_or(1)); }
         Some(Temoin::Texte(t)) if s.split('\n').any(|l| net(l) == t) => c = Some(0),
         _ => {}
     }
-    if c.is_some_and(|c| c != 0) || e.signes.iter().any(|n| signes(n).1.is_some_and(|m| m.test(s))) { return Etat::Echoue; }
-    if e.boucle { return Etat::Inconnu; }
-    if e.signes.iter().any(|n| signes(n).0.is_some_and(|m| m.test(s))) { return Etat::Reussi; }
-    if matches!(e.signes.first(), Some(&("jest" | "vitest"))) && motif!("FAIL|●|failed").test(&e.filtre) && motif!(r"^\s*Tests:?\s.*\bpassed\b", "m").test(s) { return Etat::Reussi; } // le filtre aurait montré un échec
-    if c == Some(0) && e.prouve { Etat::Reussi } else { Etat::Inconnu }
+    let compte = preuves::compter(e, s);
+    let etat = if c.is_some_and(|c| c != 0) || compte.as_ref().is_some_and(|x| x.echoues > 0)
+        || e.signes.iter().any(|n| signes(n).1.is_some_and(|m| m.test(s))) { Etat::Echoue }
+    else if e.tours != Some(1) || compte.as_ref().is_some_and(|x| x.reussis == 0 || x.annules > 0) { Etat::Inconnu }
+    else if e.signes.iter().any(|n| signes(n).0.is_some_and(|m| m.test(s))) { Etat::Reussi }
+    else if matches!(e.signes.first(), Some(&("jest" | "vitest"))) && (e.un_fichier || motif!("FAIL|●|failed").test(&e.filtre)) && motif!(r"^\s*Tests:?\s.*\b[1-9]\d* passed\b", "m").test(s) { Etat::Reussi } // un seul fichier, ou un filtre qui aurait montré un échec
+    else if c == Some(0) && e.prouve { Etat::Reussi } else { Etat::Inconnu };
+    (etat, Preuve { code: c, compte, ..Default::default() })
+}
+pub fn juger(l: &[Essai], code: Option<i64>, sortie: &str) -> Vec<Etat> {
+    resultats(l, code, sortie).into_iter().map(|(etat, _)| etat).collect()
+}
+pub(super) fn renseigner(l: &mut [Essai], code: Option<i64>, sortie: &str) {
+    let v = resultats(l, code, sortie);
+    for (e, resultat) in l.iter_mut().zip(v) { (e.etat, e.preuve) = resultat; }
 }
 /// Le même outil lancé plusieurs fois dans une commande : chacun son bilan, dans l'ordre, si le compte y est. Sinon, un échec au milieu de succès ne dit pas lequel compte.
-pub fn juger(l: &[Essai], code: Option<i64>, sortie: &str) -> Vec<Etat> {
+fn resultats(l: &[Essai], code: Option<i64>, sortie: &str) -> Vec<(Etat, Preuve)> {
     if l.is_empty() { return vec![]; }
     let s = sans_couleurs(sortie);
     l.iter().enumerate().map(|(i, e)| {
         let memes: Vec<usize> = (0..l.len()).filter(|&j| l[j].signes.first() == e.signes.first()).collect();
-        if memes.len() < 2 { return conclure(e, code, &s); }
+        if memes.len() < 2 && e.tours == Some(1) { return conclure(e, code, &s); }
         let bilan = match e.signes.first().copied().unwrap_or("") {
             "jest" => Some(motif!(r"^\s*Tests:.*$", "m")),
             "vitest" => Some(motif!(r"^\s*Tests\s.*\d.*$", "m")),
@@ -300,15 +346,33 @@ pub fn juger(l: &[Essai], code: Option<i64>, sortie: &str) -> Vec<Etat> {
         };
         let (mut morceaux, mut reste) = (vec![], &s[..]);
         while let Some(m) = bilan.and_then(|b| b.trouve(reste)) {
-            let (a, b) = reste.split_at(m.fin());
+            // Les lignes skipped, cancelled et todo de Node suivent fail.
+            let mut fin = m.fin();
+            if e.signes.first() == Some(&"node") {
+                if let Some(suite) = motif!(r"^(?:\r?\n[ \t]*(?:ℹ|#) (?:cancelled|skipped|todo) \d+)+").trouve(&reste[fin..]) { fin += suite.fin(); }
+            }
+            let (a, b) = reste.split_at(fin);
             morceaux.push(a);
             reste = b;
         }
-        if morceaux.len() == memes.len() && !e.boucle {
-            let k = memes.iter().position(|&j| j == i).unwrap_or(0);
-            return conclure(e, if k + 1 == memes.len() { code } else { None }, morceaux[k]);
+        let attendus = memes.iter().map(|&j| l[j].tours).sum::<Option<usize>>();
+        if let Some(tours) = e.tours.filter(|_| attendus == Some(morceaux.len())) {
+            let de = memes.iter().take_while(|&&j| j != i).filter_map(|&j| l[j].tours).sum::<usize>();
+            let un = Essai { tours: Some(1), ..e.clone() };
+            let r: Vec<_> = (de..de + tours).map(|k| conclure(&un, if k + 1 == morceaux.len() { code } else { None }, morceaux[k])).collect();
+            return if tours == 1 { r[0].clone() } else { preuves::reunir(r) };
         }
-        match conclure(e, code, &s) { Etat::Echoue if e.signes.iter().any(|n| signes(n).0.is_some_and(|m| m.test(sortie))) => Etat::Inconnu, v => v }
+        if memes.len() < 2 { return conclure(e, code, &s); }
+        // Une seule sortie pour plusieurs essais : tous réussis s'il y a assez de bilans et qu'aucun échec n'a pu être caché.
+        let echec = e.signes.iter().any(|n| signes(n).1.is_some_and(|m| m.test(&s)));
+        let bilans = e.signes.iter().filter_map(|n| signes(n).0).map(|m| m.toutes(&s).count()).max().unwrap_or(0);
+        if echec && bilans == 0 { return (Etat::Echoue, Preuve::default()); }
+        let maison = e.signes.first() == Some(&"maison");
+        let visible = |x: &Essai| motif!(r"^(?:\s*\|?\s*(?:tail|head|tee)\b[^|]*)*$").test(&x.filtre) || motif!("(?:^|[^-])(?:error|fail)", "i").test(&x.filtre);
+        if !echec && attendus.is_some_and(|n| if maison { bilans == n } else { bilans >= n && memes.iter().all(|&j| visible(&l[j])) }) { return (Etat::Reussi, Preuve::default()); }
+        let (etat, mut preuve) = conclure(e, code.filter(|c| *c != 0 || !echec), "");
+        (preuve.ambigu, preuve.echec, preuve.sans_echec) = (true, echec, !echec && bilans > 0);
+        (etat, preuve)
     }).collect()
 }
 
@@ -427,12 +491,28 @@ fn retouche_claude(nom: &str, i: &Value, x: &Value) -> Option<Geste> {
 fn en_texte(c: &Value) -> String { if let Some(s) = c.as_str() { s.into() } else { c.l().iter().map(|b| b["text"].s()).collect::<Vec<_>>().join("\n") } }
 fn premier<'a>(a: &'a Value, b: &'a Value) -> &'a str { if a.vrai() { a.s() } else { b.s() } }
 
+/// La fin d'une sortie que Claude a rangée dans un fichier. Vide s'il n'existe plus : on ne conclut alors que sur le journal.
+fn sortie_rangee(fichier: &str) -> String {
+    const LUS: u64 = 256 * 1024; // le bilan est à la fin
+    let lire = || { let f = fs::File::open(fichier).ok()?; let n = f.metadata().ok()?.len(); journal::morceau(&f, n.saturating_sub(LUS), n.min(LUS) as usize).ok() };
+    lire().map_or(String::new(), |b| String::from_utf8_lossy(&b).into())
+}
+/// Trop longue, une sortie n'a que son début dans le journal.
+fn sortie_entiere(s: String) -> String {
+    let rangee = motif!(r"^(?:Exit code \d+\s+)?<persisted-output>\s+Output too large[^\n]*saved to: ([^\r\n]+[\\/]tool-results[\\/][\w-]+\.txt)").trouve(&s).map(|m| sortie_rangee(m.t(1)));
+    rangee.filter(|r| !r.is_empty()).unwrap_or(s)
+}
 /// La fin d'une commande laissée en arrière-plan donne le résultat de ses essais.
 fn rendre_fond(annonce: &str, t: i64, fond: &HashMap<&str, usize>, r: &mut Tour, plein: &mut Option<Tour>) {
     for s in annonce.split("<task-notification>").skip(1).filter(|s| s.contains("<status>")) {
         let Some(n) = motif!(r"<tool-use-id>([\w-]+)").trouve(s).and_then(|m| fond.get(m.t(1))) else { continue };
         let code = motif!(r"\(exit code (\d+)\)|failed with exit code (\d+)").trouve(s).map(|m| m.g(1).unwrap_or(m.t(2)).parse().unwrap_or(1));
-        for y in r.essais.iter_mut().chain(plein.iter_mut().flat_map(|p| p.essais.iter_mut())).filter(|y| y.fond == *n) { (y.etat, y.t) = (verdict(y, code, ""), t); }
+        let sortie = motif!(r"<output-file>([^<]+[\\/]tasks[\\/][\w-]+\.output)</output-file>").trouve(s).map_or(String::new(), |m| sortie_rangee(m.t(1)));
+        for l in std::iter::once(&mut r.essais).chain(plein.as_mut().map(|p| &mut p.essais)) {
+            let (Some(de), Some(a)) = (l.iter().position(|y| y.fond == *n), l.iter().rposition(|y| y.fond == *n)) else { continue };
+            renseigner(&mut l[de..=a], code, &sortie);
+            l[de..=a].iter_mut().for_each(|y| y.t = t);
+        }
     }
 }
 fn lire_claude(evts: &[Value]) -> Tour {
@@ -502,7 +582,7 @@ fn lire_claude(evts: &[Value]) -> Tour {
                         numero += 1;
                         fond.insert(b["tool_use_id"].s(), numero);
                         l.iter_mut().for_each(|y| y.fond = numero);
-                    } else { for (n, v) in juger(&l, code, &s).into_iter().enumerate() { l[n].etat = v; } }
+                    } else if !l.is_empty() { renseigner(&mut l, code, &sortie_entiere(s)); }
                     r.essais.append(&mut l);
                 }
                 _ => {}
@@ -550,10 +630,10 @@ fn lire_codex(evts: &[Value]) -> Tour {
             if (refuse || i["exit_code"] != 0) && refus::noter(&mut r, t, "Terminal", i["aggregated_output"].s(), c, &cwd, refuse) { continue; }
             if ecrit(c) { r.flou += 1; }
             let mut l = essais_de(c);
-            for (n, v) in juger(&l, i["exit_code"].as_i64(), i["aggregated_output"].s()).into_iter().enumerate() {
-                let y = &mut l[n];
+            renseigner(&mut l, i["exit_code"].as_i64(), i["aggregated_output"].s());
+            for y in &mut l {
                 y.dossier = dossier_de(&y.dossier, &cwd);
-                (y.t, y.etat) = (t, v);
+                y.t = t;
             }
             r.essais.append(&mut l);
         }
@@ -716,6 +796,9 @@ pub fn composer(tours: &[Tour], racines: &[String], relancable: impl Fn(&[Essai]
         let avant = dernier_code.is_some_and(|t| g.restes.iter().any(|x| x.t > 0 && x.t < t));
         let apres = dernier_code.is_some_and(|t| t > 0 && g.restes.iter().all(|x| x.t > t));
         let mut o = Map::from_iter([("genre".to_string(), g.genre.into()), ("nom".into(), g.nom.into()), ("etat".into(), etat.nom().into()), ("n".into(), g.n.into())]);
+        if g.genre == "tests" {
+            o.insert("details".into(), g.restes.iter().map(|e| preuves::detail(e, dernier_code)).collect());
+        }
         if avant { o.insert("avant".into(), true.into()); } else if apres { o.insert("apres".into(), true.into()); }
         if let Some(r) = g.restes.iter().rfind(|x| x.relance) { o.insert("relance".into(), r.t.into()); o.insert("sortie".into(), r.sortie.clone().into()); }
         o.insert("cle".into(), g.cle().into());
