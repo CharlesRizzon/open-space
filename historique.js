@@ -15,6 +15,8 @@ function etapesVersion(ligne, niveau, ton, nombre=4, direct=false) {
 const fichesProjets = (() => {
   let nom = '', page = 0, fils, depots, projets, attente, prochain, numero = 0, lectureGit = 0;
   let depot = 0, rubrique = 'commits', panne = false, erreurGit = false, revision = 0;
+  // La période : tout l’historique, ou une semaine. `decalage` vaut 0 pour celle en cours, -1 pour la précédente.
+  let semaine = false, decalage = 0, journal = null, tousCommits = false, seulesReprises = false;
   const actif = () => !parId('avancement').hidden && !document.hidden;
   // En cas d’échec de la première lecture, le suivi Git reste accessible.
   const disponibles = () => projets ?? (panne ? suiviProjets : new Set());
@@ -25,8 +27,8 @@ const fichesProjets = (() => {
     b.dataset.fiche = action;
     return b;
   };
-  async function lire(url) {
-    const r = await fetch('/api/' + url, {signal:AbortSignal.timeout(25000)});
+  async function lire(url, delai=25000) {
+    const r = await fetch('/api/' + url, {signal:AbortSignal.timeout(delai)});
     if (!r.ok) throw new Error();
     return r.json();
   }
@@ -34,16 +36,23 @@ const fichesProjets = (() => {
     clearTimeout(attente);
     const n = ++numero;
     try {
-      const r = DEMO ? filsDemo(nom, page) : await lire('conversations-projet?projet=' + encodeURIComponent(nom) + '&page=' + page);
+      // L’historique dit aussi quels projets ont encore leur dossier : la semaine ne montre que ceux-là.
+      const [r, s] = await Promise.all([
+        DEMO ? filsDemo(nom, page) : lire('conversations-projet?projet=' + encodeURIComponent(nom) + '&page=' + (semaine ? 0 : page)),
+        semaine && (DEMO ? semaineProjets.demo(decalage) : lire('semaine?decalage=' + decalage, 40000))
+      ]);
       if (n !== numero) return;
       projets = new Set(r.projets.map(p => p.nom));
       if (nom && !projets.has(nom)) return afficherProjet('');
       fils = r;
-      page = r.page;
+      if (s) {
+        for (const [p, c] of s.couleurs || []) rangs.set(p, c);
+        journal = s;
+      } else page = r.page;
       panne = false;
     } catch { if (n !== numero) return; panne = true; }
     redessiner();
-    attente = setTimeout(() => { if (actif()) conversations(); }, fils?.etat.enCours && !panne ? 2000 : 60000);
+    attente = setTimeout(() => { if (actif()) conversations(); }, (fils?.etat.enCours || semaine && journal?.etat?.enCours) && !panne ? 2000 : 60000);
   }
   async function revisions() {
     clearTimeout(prochain);
@@ -64,13 +73,58 @@ const fichesProjets = (() => {
     if (nom !== projet) {
       nom = projet;
       page = depot = 0;
-      details = false;
+      details = tousCommits = seulesReprises = false;
       fils = depots = null;
       panne = erreurGit = false;
       rubrique = 'commits';
     }
     conversations();
     revisions();
+  }
+  function choisirPeriode(parSemaine, pas=0) {
+    const suivant = Math.min(0, decalage + pas);
+    if (semaine === parSemaine && suivant === decalage) return;
+    const fiche = parId('a-fiche'), etat = [parId('a-bureau'), parId('a-versions')];
+    if (semaine !== parSemaine) parSemaine ? fiche.append(...etat) : fiche.prepend(...etat); // l’activité de la semaine passe avant l’état des versions
+    semaine = parSemaine;
+    decalage = suivant;
+    journal = null;
+    page = 0;
+    panne = tousCommits = seulesReprises = false;
+    conversations();
+    redessiner();
+  }
+  // Les projets de la semaine qui ont encore leur dossier, ou seulement celui choisi.
+  const actifs = () => (journal?.projets || []).filter(p => nom ? p.nom === nom : disponibles().has(p.nom));
+  function filsSemaine() {
+    const taille = 8, l = actifs().flatMap(p => (nom && seulesReprises ? bilanReprises(p.conversations).reprises : p.conversations).map(c => ({...c, projet:p.nom}))).sort((a,b) => b.t - a.t);
+    page = Math.max(0, Math.min(page, Math.ceil(l.length / taille) - 1));
+    return {total:l.length, conversations:l.slice(page * taille, (page + 1) * taille), page, suite:l.length > (page + 1) * taille, etat:journal.etat || {}};
+  }
+  function marquerReprise(c) {
+    const ici = decalage, choix = choixReprise(c, motif => {
+      if (!semaine || decalage !== ici) return;
+      for (const p of journal?.projets || []) for (const x of p.conversations) if (x.id === c.id) x.motif = motif;
+      if (document.activeElement === choix) choix.blur();
+      redessiner();
+      parId('a-historique').querySelector('[data-fiche="' + CSS.escape('motif-' + c.id) + '"]')?.focus({preventScroll:true});
+      conversations(); // une lecture partie avant ce choix ne doit pas l’effacer
+    });
+    choix.dataset.fiche = 'motif-' + c.id;
+    return choix;
+  }
+  function montrerSemaine() {
+    const zone = parId('a-semaine'), l = actifs(), enCours = !!journal?.etat?.enCours;
+    for (const b of parId('a-periode').querySelectorAll('[data-periode]')) b.setAttribute('aria-pressed', (b.dataset.periode === 'semaine') === semaine);
+    parId('a-semaines').hidden = zone.hidden = !semaine;
+    if (!semaine) return zone.replaceChildren();
+    parId('a-dates').textContent = semaineProjets.dates(decalage);
+    parId('a-apres').disabled = !decalage;
+    parId('a-copier').disabled = !l.length || enCours;
+    zone.replaceChildren(...(l.length ? nom ? semaineProjets.fiche(l[0], tousCommits, seulesReprises) : semaineProjets.activite(l) : []));
+    const note = panne ? 'La semaine n’a pas pu être lue. Nouvel essai dans une minute.' : !journal ? 'Lecture…' :
+      enCours ? 'Lecture des conversations : ' + journal.etat.fait + ' sur ' + journal.etat.total + '. Chiffres provisoires.' : l.length ? '' : 'Aucune activité cette semaine-là.';
+    if (note) zone.append(elt('p', 'a-indication', note));
   }
   function changerDepots() {
     if (!nom || !actif()) return;
@@ -84,26 +138,27 @@ const fichesProjets = (() => {
     return prefixe + ', ' + jour.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}).replace(':',' h ');
   }
   function listeFils() {
+    const vus = semaine ? journal && filsSemaine() : fils;
     const cadre = elt('div', 'a-historique');
-    const titre = elt('h3', '', 'Conversations', fils && elt('small', '', String(fils.total)));
+    const titre = elt('h3', '', 'Conversations', vus && elt('small', '', String(vus.total)));
     const pagination = elt('div', 'a-pages');
-    if (fils && (page || fils.suite)) {
+    if (vus && (page || vus.suite)) {
       const avant = bouton('‹', '', 'avant'), apres = bouton('›', '', 'apres');
-      avant.disabled = !page; apres.disabled = !fils.suite;
+      avant.disabled = !page; apres.disabled = !vus.suite;
       avant.setAttribute('aria-label', 'Conversations plus récentes');
       apres.setAttribute('aria-label', 'Conversations plus anciennes');
       pagination.append(avant, apres);
     }
     cadre.append(elt('div', 'a-entete', titre, pagination));
-    const message = panne ? 'Historique indisponible.' : !fils ? 'Lecture…' : fils.etat.enCours ? 'Indexation en cours…' :
-      !fils.total ? 'Aucune conversation enregistrée.' : '';
+    const message = panne ? 'Historique indisponible.' : !vus ? 'Lecture…' : vus.etat.enCours ? 'Indexation en cours…' :
+      !vus.total ? semaine ? 'Aucune conversation cette semaine-là.' : 'Aucune conversation enregistrée.' : '';
     if (message) cadre.append(elt('p', 'a-indication', message));
-    const lignes = (fils?.conversations || []).map(c => {
+    const lignes = (vus?.conversations || []).map(c => {
       const b = bouton('', 'a-conversation', 'fil-' + c.id);
       b.disabled = !c.ouvrable;
-      b.title = [c.nom, c.t && new Date(c.t).toLocaleString('fr-FR'), c.ouvrable ? 'Ouvrir dans ' + nomIA(c.equipe) : 'Ouverture indisponible'].filter(Boolean).join(' · ');
-      b.append(elt('span','a-bulle'),elt('span', 'a-nom-fil', c.nom || 'Sans titre', !nom && elt('small','',c.projet)), elt('small', '', nomIA(c.equipe)), elt('time', '', quand(c.t)), elt('span', 'a-fleche', c.ouvrable ? '↗' : ''));
-      return elt('li', '', b);
+      b.title = [c.nom, c.t && new Date(c.t).toLocaleString('fr-FR'), c.demandes && pluriel(c.demandes, 'demande'), c.ouvrable ? 'Ouvrir dans ' + nomIA(c.equipe) : 'Ouverture indisponible'].filter(Boolean).join(' · ');
+      b.append(elt('span','a-bulle'),elt('span', 'a-nom-fil', c.nom || 'Sans titre', !nom && elt('small','',c.projet)), elt('small', '', [nomIA(c.equipe), c.pannes && pluriel(c.pannes, 'panne')].filter(Boolean).join(' · ')), elt('time', '', quand(c.t)), elt('span', 'a-fleche', c.ouvrable ? '↗' : ''));
+      return semaine && nom ? elt('li', 'a-marquable', b, marquerReprise(c)) : elt('li', '', b);
     });
     cadre.append(elt('ul', '', ...lignes));
     return cadre;
@@ -199,11 +254,13 @@ const fichesProjets = (() => {
     const special = nom === 'Open Space' && !parId('versions').hidden;
     const cle = JSON.stringify([revision,nom,special,nom ? liste : [...suiviProjets],gitVu]);
     if (cle === dernier) return;
+    if (document.activeElement?.matches('#a-historique .motif-reprise')) return; // une liste ouverte ne se referme pas toute seule
     dernier = cle;
     const focus = document.activeElement?.dataset.fiche;
     const avant = parId('a-fiche').querySelector('.a-journal'), position = avant?.scrollTop;
     bureau.hidden = !special;
     if (special && !window.versionsBureau?.initialise) window.versionsBureau?.ouvrir();
+    montrerSemaine();
     historique.replaceChildren(listeFils());
     versions.replaceChildren();
     parId('vs-dossier')?.replaceChildren();
@@ -246,8 +303,15 @@ const fichesProjets = (() => {
       if (DEMO) signaler('Conversation simulée · ' + (nom || 'Tous les projets'));
       else if (!await envoyer('ouvrirTrouve', action.slice(4))) { signaler('Impossible d’ouvrir cette conversation.'); conversations(); }
     } else if (action === 'avant' || action === 'apres') {
-      page = fils.page + (action === 'avant' ? -1 : 1);
-      conversations();
+      page += action === 'avant' ? -1 : 1;
+      if (semaine) redessiner(); else conversations();
+    } else if (action === 'commits-semaine') {
+      tousCommits = !tousCommits;
+      redessiner();
+    } else if (action === 'reprises') {
+      seulesReprises = !seulesReprises;
+      page = 0;
+      redessiner();
     } else if (action === 'relire') {
       await suivreProjets(true);
       revisions();
@@ -258,6 +322,15 @@ const fichesProjets = (() => {
     } else { rubrique = action; redessiner(); }
   });
   document.addEventListener('visibilitychange', () => { if (actif()) ouvrir(nom); });
+  parId('a-periode').addEventListener('click', async e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.periode) return choisirPeriode(b.dataset.periode === 'semaine');
+    if (b.id !== 'a-copier') return choisirPeriode(true, b.id === 'a-avant' ? -1 : 1);
+    try { await navigator.clipboard.writeText(semaineProjets.texte(actifs(), decalage, nom)); b.textContent = 'Copié'; }
+    catch { b.textContent = 'Réessaie'; }
+    setTimeout(() => { b.textContent = 'Copier'; }, 2500);
+  });
   return { ouvrir, montrer, get nom() { return nom; }, changerDepots, get projets() { return disponibles().keys(); } };
 
   // La démonstration n'ouvre aucun logiciel et ne lit aucun dépôt.

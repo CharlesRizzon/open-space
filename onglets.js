@@ -1,5 +1,5 @@
 'use strict';
-// Les blocs du haut : Open Space (le bureau, ou le tableau en mode Sérieux), Semaine, Mémoire. Une seule vue à la fois, la même barre dans tous les modes. Chaque vue dit ici quoi faire quand on y arrive et quand on la quitte.
+// Les blocs du haut : Open Space (le bureau, ou le tableau en mode Sérieux), Projets, Mémoire. Une seule vue à la fois, la même barre dans tous les modes. Chaque vue dit ici quoi faire quand on y arrive et quand on la quitte.
 let ongletActif = 'bureau'; const VUES_ONGLETS = { bureau: { arriver: () => reveiller() } };
 (() => {
   const onglets = [...parId('onglets').children];

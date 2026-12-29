@@ -20,9 +20,9 @@
 /* Ce qui vaut partout : les vues, les fenêtres, les boutons */
 :root[data-theme=serieux]{
   body{font-size:14px;background:var(--menu)}
-  button,#m-cherche,#r-saisie,.l-ia,#l-projet label,#b-projets>span,#s-copier{border-radius:7px}
+  button,#m-cherche,#r-saisie,.l-ia,#l-projet label,#b-projets>span,#a-copier{border-radius:7px}
   :is(#i-saisie,.media,#absence,#defaire,#info,.g-modes button,.g-themes button,.g-themes img,#g-chats button,.m-racine,#v-image,.r-ligne,#b-ia li,#b-gestes li,#b-themes button,#b-themes img,#b-corps .interrupteur){border-radius:9px}
-  :is(.corps,.s-conv,.fiche>button,#absence p button,.retirer){border-radius:5px}
+  :is(.corps,.fiche>button,#absence p button,.retirer){border-radius:5px}
   button{transition:background-color .12s,border-color .12s}
   button:focus-visible{outline-color:var(--inter-on)}
   :is(#r-saisie,#m-cherche):focus{outline:2px solid var(--inter-on);outline-offset:-1px}
@@ -31,7 +31,7 @@
   :is(h1,.d-tete h2,#g-menu h2,#g-corps h3,#s-chiffres dd){font-family:var(--chiffres);font-weight:600;letter-spacing:-.005em}
   :is(.quand,.x-avance,.x-charge,#pc b,#quotas :is(b,small),#x-vues b,#listes h2 span,kbd,.s-temps){font-family:var(--chiffres);font-variant-numeric:tabular-nums}
   dialog{border:1px solid var(--bord);border-radius:14px}
-  .d-tete{padding:16px 14px 12px 20px}:is(.d-tete h2,#g-menu h2,#g-corps h3){font-size:20px;line-height:26px}:is(#memoire,#semaine,#avancement) h1{font-size:22px}#s-chiffres dd{font-size:30px}
+  .d-tete{padding:16px 14px 12px 20px}:is(.d-tete h2,#g-menu h2,#g-corps h3){font-size:20px;line-height:26px}:is(#memoire,#avancement) h1{font-size:22px}
   #listes .neuf{border-radius:4px;background:var(--tonal);color:var(--tonal-texte)}
   #g-menu button[aria-selected=true],.m-projet[aria-current=true]{background:var(--tonal);color:var(--tonal-texte);box-shadow:none}.m-projet[aria-current=true] .m-info{color:inherit}
   #barre{border-color:var(--bord)}#onglets{--bloc:transparent;--bloc-survol:var(--survol);--bloc-actif:var(--survol);--bloc-texte:var(--texte)}#barre button{border-radius:7px}#onglets [aria-selected=true] svg:not(.logo){color:var(--inter-on)}
@@ -67,7 +67,7 @@
   #panneau>header{flex:none;gap:16px;height:64px;padding:0 34px 0 24px}#panneau h1,#x-titre{margin:0;font-size:26px;line-height:32px;white-space:nowrap}
   #panneau>header:has(#x-titre:not([hidden])) h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   /* « Chercher » est ici : la barre du haut ne le montre que dans les autres vues */
-  body:not([data-onglet=avancement],[data-onglet=semaine],[data-onglet=memoire]) #barre #ouvrir-recherche{display:none}
+  body:not([data-onglet=avancement],[data-onglet=memoire]) #barre #ouvrir-recherche{display:none}
   #projets{flex:1;padding:0;border-radius:0;scrollbar-gutter:stable}
   #x-table{container:table/inline-size;display:flex;flex-direction:column;min-height:100%;padding-bottom:24px}#x-table>*{flex:none}
   #listes{display:contents}#listes>*{order:3}#listes>.urgent{order:1}

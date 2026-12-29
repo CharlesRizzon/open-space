@@ -2,6 +2,11 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
+**À la prochaine version**
+
+- **Semaine** rejoint **Projets**. Choisis « Par semaine » pour voir l’activité, les commits, les reprises et les conversations de tous tes projets ou d’un seul. « Copier » donne un résumé de dix lignes au plus.
+- L’onglet **Semaine**, son graphique par jour et son total d’heures sont retirés. Tes reprises déjà marquées sont conservées.
+
 ## 1.17.1 · 29 décembre 2026
 
 - **Open Space travaille moins en arrière-plan.** L’état de Git de tes projets demande moins de calcul, surtout si tes agents travaillent dans plusieurs copies d’un même projet. Le suivi des agents est plus léger aussi. Rien ne change à l’écran.

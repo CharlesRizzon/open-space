@@ -99,7 +99,7 @@ Un agent qui attend la fin d'un travail n'a pas terminé : il reste à son burea
 Dès la fin, la ligne résume les contrôles repérés. Clique sur la tâche ou ouvre la fenêtre de l’agent pour lire le bilan. Tu y retrouves ton critère, la compilation, les tests, les fichiers changés et ce que l’agent te laisse à essayer. Clique sur les fichiers pour les voir, puis sur l’un d’eux pour lire les changements.
 
 - **Travail rendu** indique que l’agent a fini. **Valider après essai** enregistre ton propre avis pour cette réponse seulement. Tu peux l’annuler. Ni une lecture, ni un classement, ni la réussite des tests ne valent validation. Une attente de relecture reste visible. Une panne, un blocage ou une question à traiter restent prioritaires.
-- **Demander une correction** te laisse marquer la reprise, avec ou sans motif, puis ouvrir la conversation dans son app pour y écrire. Le motif reste dans Open Space. Tu peux le modifier ou retirer la reprise ici ou dans « Semaine ».
+- **Demander une correction** te laisse marquer la reprise, avec ou sans motif, puis ouvrir la conversation dans son app pour y écrire. Le motif reste dans Open Space. Tu peux le modifier ou retirer la reprise ici ou dans « Projets », par semaine.
 - Les contrôles en échec, inconnus ou à relancer passent en tête. Si le journal montre du code modifié sans trace de tests, la fiche le signale même si la compilation a réussi. Le journal peut être incomplet.
 
 - Quand le journal le permet, le bilan indique combien de tests ont réussi, échoué, été ignorés ou annulés. Il reconnaît les récapitulatifs courants de Node, Cargo, Jest, Vitest, Playwright et pytest, même affichés par un script du projet, dans une boucle ou en arrière-plan. Une sortie que Claude a rangée dans un fichier est relue tant que ce fichier existe. Une commande réussie sans décompte ne dit pas combien de tests ont tourné. Zéro test exécuté ne vaut pas réussite.
@@ -175,17 +175,17 @@ Dans **Projets**, chaque dépôt dit aussi ce qui reste à faire. Tout est en le
 
 Fenêtre affichée, Open Space demande à chaque dépôt distant ce qu'il a de nouveau toutes les cinq minutes (`git fetch`, avec tes accès Git, sans jamais demander de mot de passe). S'il ne répond pas, l'état passe à « À vérifier », et il réessaie un quart d'heure plus tard. Un commit ou un envoi fait ici est vu en quelques secondes, un fichier modifié en une minute environ (`moteur/archives/src/git.rs`).
 
-## Journal de la semaine
+## La semaine d'un projet
 
-L'onglet « Semaine » : les totaux, le temps des agents jour par jour du lundi au dimanche, puis chaque projet avec ses demandes, ses pannes, ses conversations et tes commits. Au survol d'un jour, le détail par projet. Un clic sur un projet montre ses conversations et ses commits. Les flèches changent de semaine. « Copier » donne le même journal en texte.
+Dans « Projets », « Par semaine » ne montre que la semaine choisie, du lundi au dimanche. Les flèches changent de semaine, « Tout l’historique » revient à la vue complète.
 
-Pendant la lecture des journaux, les chiffres sont provisoires. La vue se met à jour automatiquement, même pour quelques conversations. « Copier » devient disponible une fois la lecture terminée.
-
-- **Reprises** apparaît dans le détail de chaque projet. Une tâche correspond à une conversation du projet active cette semaine-là. Marque une reprise dans la liste ou au moment de demander une correction. Le bilan la rattache à la semaine du rendu examiné. Une même conversation compte au plus une fois dans cette semaine, même après plusieurs corrections. Un simple échange supplémentaire ne compte jamais.
+- **Tous les projets** : l'activité de chacun, du plus sollicité au moins sollicité, avec ses demandes, ses conversations, tes commits, tes reprises et ses pannes. La barre compare le nombre de demandes. Clique sur un projet pour ouvrir sa semaine.
+- **Un projet** : ses commits et ses reprises, puis ses conversations de la semaine.
+- **Copier** donne un court résumé, dix lignes au plus : les conversations où tu as le plus écrit et les derniers commits, pour tous les projets ou pour celui choisi (`texte`, dans `semaine.js`). Le bouton attend la fin de la lecture des journaux. D'ici là, les chiffres sont provisoires et se complètent tout seuls.
+- **Reprises.** Une tâche correspond à une conversation du projet active cette semaine-là. Marque une reprise dans la liste ou au moment de demander une correction. Le bilan la rattache à la semaine du rendu examiné. Une même conversation compte au plus une fois dans cette semaine, même après plusieurs corrections. Un simple échange supplémentaire ne compte jamais.
 - Le graphique répartit les reprises marquées, y compris celles sans motif. Un motif précis en tête donne un conseil pour la prochaine tâche. « Voir les reprises » filtre les conversations. Ces annotations locales restent après redémarrage et ne sont pas incluses dans « Copier ».
-- Les conversations viennent de l'index de recherche, sans les sous-agents. Le temps va de ton message à la dernière réponse, et s'additionne quand plusieurs agents travaillent ensemble. Un silence de plus d'une heure compte pour une heure. Il est rangé au jour de la réponse.
-- Les commits sont ceux de ton adresse Git, sur toutes les branches locales.
-- Une conversation lancée dans le dossier temporaire de Windows (`AppData\Local\Temp`), souvent un essai fait par un autre agent, n'est comptée ni ici ni dans « Projets » (`jetable`, dans `moteur/src/lieux.rs`). Un dossier ajouté comme projet compte toujours.
+- Les conversations viennent de l'index de recherche, sans les sous-agents. Les commits sont ceux de ton adresse Git, sur toutes les branches locales.
+- Une conversation lancée dans le dossier temporaire de Windows (`AppData\Local\Temp`), souvent un essai fait par un autre agent, n'est pas comptée dans « Projets » (`jetable`, dans `moteur/src/lieux.rs`). Un dossier ajouté comme projet compte toujours. Un projet dont le dossier a disparu n'apparaît pas.
 
 ## Mémoire
 
@@ -230,7 +230,7 @@ Quatre essais ouvrent la vraie page dans Edge, sans fenêtre ni son. Une erreur 
 - `tests/navigateur.test.mjs` : chaque thème s'affiche, en grand et dans la plus petite fenêtre, même avec des textes très longs ou vides. Chaque vue, rubrique et fenêtre principale s'ouvre à la souris.
 - `tests/boutons.test.mjs` clique sur tous les boutons, en Fun, en Sérieux et en Jeu, puis sur ceux que chaque clic fait apparaître. Un bouton de `index.html` que rien n'atteint le fait échouer. Environ trois minutes.
 - `tests/arrivees.test.mjs` vérifie que la saisie ne fait venir personne et que Claude et Codex apparaissent après l'envoi.
-- `tests/vrai.test.mjs` montre de fausses conversations lues par le vrai moteur, dans chaque thème, avec leurs changements, leurs images, la mémoire, la recherche et la semaine.
+- `tests/vrai.test.mjs` montre de fausses conversations lues par le vrai moteur, dans chaque thème, avec leurs changements, leurs images, la mémoire, la recherche et la semaine d'un projet.
 
 À chaque PR, GitHub lance seulement les règles du moteur et les essais courts (`.github/workflows/essais.yml`), et rien pour du texte seul. Le parcours complet, avec la fabrication de l'app et l'essai de sa mise à jour, se lance à la main ou quand une PR touche à la publication, sans rien publier (`.github/workflows/fabrication.yml`).
 
@@ -260,7 +260,7 @@ La liste des tâches ne montre pas les étapes. La fenêtre de l'agent les donne
 
 ## Projets
 
-**Tous les projets** réunit le suivi des dépôts et les conversations de tous les projets, du dernier échange au plus ancien. Sélectionne un projet en haut ou clique sur sa ligne dans le suivi. Quand les projets sont nombreux, tu peux les filtrer par nom. Sans Git, la fiche ne montre que les conversations.
+**Tous les projets** réunit le suivi des dépôts et les conversations de tous les projets, du dernier échange au plus ancien. Sélectionne un projet en haut ou clique sur sa ligne dans le suivi. Quand les projets sont nombreux, tu peux les filtrer par nom. Sans Git, la fiche ne montre que les conversations. Pour une seule semaine, voir « La semaine d'un projet ».
 
 - **Versions** distingue la branche du dossier et la dernière publication. Pour un dépôt GitHub reconnu, le tableau montre les branches sans PR, les PR ouvertes et les changements fusionnés ou envoyés directement depuis la dernière publication. Le compteur « PR à publier » ne compte que les fusions reconnues. Les données se mettent à jour automatiquement. Si la liste est partielle, le tableau le signale. « Préparer la version » et le suivi de l’installation sont réservés au dépôt d’Open Space. Clique sur la dernière version pour lire ses notes.
 
@@ -435,7 +435,7 @@ Les seuils sont en haut de `moteur/machine/src/quota.rs`.
 
 ## Barre du haut
 
-La barre de titre de Windows est remplacée par celle de l'app : quatre blocs (« Open Space », l'app elle-même, puis « Projets », « Semaine » et « Mémoire »), puis « Chercher » et « Réglages ». On la saisit pour déplacer la fenêtre, un double clic l'agrandit. Les blocs sont les mêmes dans tous les modes, le bloc ouvert est teinté. Au clavier : les flèches passent de l'un à l'autre, Échap ramène à « Open Space ». Un nouveau bloc s'ajoute dans `#onglets` et déclare dans `VUES_ONGLETS` ce qu'il fait à l'arrivée et au départ (`onglets.js`). En mode Sérieux, sur le bureau, « Chercher » est un champ à droite du titre. Elle est dessinée par la page (`#barre` dans `index.html`) ; `Programme.cs` retire le cadre du haut, garde une bande de 4 px pour redimensionner et dessine les trois boutons. Un nouveau thème doit donner à `--barre` la couleur de fond de `Habiller`, et `--haut` (36 px dans l'app) va avec `Page`.
+La barre de titre de Windows est remplacée par celle de l'app : trois blocs (« Open Space », l'app elle-même, puis « Projets » et « Mémoire »), puis « Chercher » et « Réglages ». On la saisit pour déplacer la fenêtre, un double clic l'agrandit. Les blocs sont les mêmes dans tous les modes, le bloc ouvert est teinté. Au clavier : les flèches passent de l'un à l'autre, Échap ramène à « Open Space ». Un nouveau bloc s'ajoute dans `#onglets` et déclare dans `VUES_ONGLETS` ce qu'il fait à l'arrivée et au départ (`onglets.js`). En mode Sérieux, sur le bureau, « Chercher » est un champ à droite du titre. Elle est dessinée par la page (`#barre` dans `index.html`) ; `Programme.cs` retire le cadre du haut, garde une bande de 4 px pour redimensionner et dessine les trois boutons. Un nouveau thème doit donner à `--barre` la couleur de fond de `Habiller`, et `--haut` (36 px dans l'app) va avec `Page`.
 
 ## Si l'app se bloque
 
@@ -520,7 +520,7 @@ Les fichiers en `.rs` sont ceux du moteur, dans `moteur/`. Les autres sont ceux 
 - `moteur/src/versions.rs`, `livraison.rs`, `versions.js` et `versions.css` suivent les PR et préparent la demande de la prochaine version.
 - `onglets.js` : les blocs du haut.
 - `avancement.js`, `historique.js`, `avancement.css` : « Projets », son historique et l'allure des étapes. Le moteur garde encore sept jours de tâches finies (`retenir_faites`, dans `moteur/src/suivi.rs`), mais la page ne les affiche plus.
-- `moteur/archives/src/semaine.rs`, `semaine.js` : le journal de la semaine.
+- `moteur/archives/src/semaine.rs`, `semaine.js` : l'activité d'une semaine, dans « Projets ».
 - `moteur/fiche/src/lieu.rs` : le projet d'une conversation ouverte sans dossier.
 - `moteur/machine/src/conso.rs`, `mesure.rs` : la part de CPU et de GPU de chaque agent.
 - `moteur/socle/src/attente.rs` : le travail qu'un agent attend après avoir rendu la main.

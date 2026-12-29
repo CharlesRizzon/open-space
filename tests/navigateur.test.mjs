@@ -100,7 +100,9 @@ test('chaque thème affiche ses agents, ouvre ses vues et ses fenêtres', { time
   assert.ok(THEMES.length >= 12, THEMES.join()); t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride'));
   for (const [taille, width, height] of [['', 1500, 820], [' en petit', 744, 512]]) for (const theme of THEMES) await t.test(theme + taille, async () => { // la plus petite fenêtre permise par l'app (MinimumSize, dans Programme.cs)
     await p.envoyer('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }); await visiter(theme);
-    for (const v of ['avancement', 'semaine', 'memoire']) { await p.cliquer('#ouvrir-' + v); await p.voir(`!document.getElementById('${v}').hidden && document.getElementById('${v}').innerText.trim().length > 20`, `${theme} : ${v}`); await bien(`${theme} : ${v}`); }
+    for (const v of ['avancement', 'memoire']) { await p.cliquer('#ouvrir-' + v); await p.voir(`!document.getElementById('${v}').hidden && document.getElementById('${v}').innerText.trim().length > 20`, `${theme} : ${v}`); await bien(`${theme} : ${v}`); }
+    await p.cliquer('#ouvrir-avancement'); await p.cliquer('[data-periode=semaine]'); await p.voir("document.querySelectorAll('.a-activite button').length === 2", `${theme} : la semaine`); await p.cliquer('[data-semaine="Projet A"]'); await p.voir("document.querySelectorAll('.a-marquable select').length === 5", `${theme} : la semaine d'un projet`);
+    assert.equal(await p.evaluer("document.getElementById('a-page').scrollWidth - document.getElementById('a-page').clientWidth"), 0, `${theme} : la semaine tient en largeur`); await bien(`${theme} : la semaine`);
     await p.cliquer('#ouvrir-bureau');
     await p.cliquer('#nouvelle'); await p.voir(ouverte('lanceur'), 'Nouvelle tâche'); await p.cliquer('#l-fermer'); await p.voir(fermee('lanceur'), 'Nouvelle tâche se ferme');
     await p.cliquer('#regler'); await p.voir(ouverte('reglages'), 'Réglages'); await p.cliquer('#g-fermer'); await p.voir(fermee('reglages'), 'Réglages se ferme');
@@ -446,6 +448,85 @@ test('Projets : depuis la démo des versions, changer de projet, réunir les con
   await p.cliquer('[data-projet="Open Space"]');
   assert.match(await texte(), /Préparer la version/);
   await bien('sélecteur de projets');
+});
+
+test('Projets par semaine : activité, commits, reprises, copie et retour à tout l’historique', async () => {
+  await visiter('geek');
+  assert.equal(await p.evaluer("!!document.querySelector('#ouvrir-semaine, #semaine')"), false);
+  await p.cliquer('#ouvrir-avancement');
+  assert.ok(await p.evaluer("parId('a-semaine').hidden && parId('a-semaines').hidden && !document.querySelector('.motif-reprise:not(#listes *)')"));
+  await p.cliquer('[data-periode=semaine]');
+  const texte = sel => p.evaluer(`document.querySelector(${JSON.stringify(sel)}).innerText`), nombre = sel => p.evaluer(`document.querySelectorAll(${JSON.stringify(sel)}).length`);
+  await p.voir("document.querySelector('.a-activite button')", 'activité par projet');
+  assert.match(await texte('#a-semaine'), /31 demandes · 6 conversations · 6 commits · 1 panne[\s\S]*Projet A[\s\S]*3 reprises[\s\S]*Projet B/);
+  assert.equal(await nombre('#a-historique .a-conversation'), 6);
+  assert.equal(await p.evaluer("parId('a-fiche').firstElementChild.id"), 'a-semaine');
+  await p.cliquer('[data-semaine="Projet A"]');
+  assert.equal(await nombre('.s-commits li'), 4);
+  await p.cliquer('[data-fiche=commits-semaine]');
+  assert.equal(await nombre('.s-commits li'), 6);
+  assert.match(await texte('#a-semaine'), /3 tâches reprises sur 5[\s\S]*Pour la prochaine tâche/);
+  await p.cliquer('[data-fiche=reprises]');
+  assert.equal(await nombre('.a-marquable'), 3);
+  await p.cliquer('[data-fiche=reprises]');
+  // Marquer une reprise met le bilan à jour et garde le focus. Une liste en cours d'usage n'est pas redessinée.
+  await p.evaluer("{ const s = document.querySelector('[data-fiche=motif-demo2]'); s.focus(); s.value = 'regression'; s.dispatchEvent(new Event('change')); }");
+  await p.voir("document.querySelector('.s-motifs')?.innerText.includes('4 tâches reprises')", 'reprise ajoutée');
+  assert.equal(await p.evaluer("document.activeElement.dataset.fiche"), 'motif-demo2');
+  assert.equal(await p.evaluer("(async () => { const s = document.activeElement; fichesProjets.ouvrir(fichesProjets.nom); await new Promise(r => setTimeout(r, 100)); suivreAvancement(); return s.isConnected && s === document.activeElement; })()"), true);
+  await p.evaluer("navigator.clipboard.writeText = async t => { window.copie = t; }");
+  await p.cliquer('#a-copier');
+  assert.match(await p.evaluer('copie'), /^Projet A, semaine du /);
+  assert.ok((await p.evaluer('copie')).split('\n').length <= 10);
+  // La semaine d'avant a ses propres reprises, et celle-ci garde les siennes.
+  assert.ok(await p.evaluer("parId('a-apres').disabled"));
+  const dates = await texte('#a-dates');
+  await p.cliquer('#a-avant');
+  assert.notEqual(await texte('#a-dates'), dates);
+  await p.voir("document.querySelector('.a-marquable') && !document.querySelector('.s-motifs')", 'semaine précédente sans reprise');
+  await p.cliquer('#a-apres');
+  await p.voir("document.querySelector('.s-motifs')?.innerText.includes('4 tâches reprises')", 'retour à cette semaine');
+  await p.cliquer('#a-projets [data-projet="Projet C"]');
+  await p.voir("parId('a-semaine').innerText.includes('Aucune activité')", 'projet sans activité');
+  assert.ok(await p.evaluer("parId('a-copier').disabled"));
+  await p.cliquer('#a-projets [data-projet="Open Space"]'); await p.cliquer('[data-periode=tout]');
+  assert.ok(await p.evaluer("parId('a-semaine').hidden && parId('a-fiche').lastElementChild.id === 'a-historique' && !parId('a-bureau').hidden"));
+  await bien('Projets par semaine');
+});
+
+test('Projets par semaine : une lecture partielle se complète, un dossier supprimé ne revient pas', async () => {
+  await p.aller(`http://localhost:${port}/?semaine`);
+  await p.evaluer(`{
+    accueilFerme = true; if (accueil.open) accueil.close();
+    const origine = window.fetch, projet = (nom, n) => ({ nom, demandes: n, pannes: 0, commits: [], conversations: Array.from({ length: n }, (_, i) => ({ id: 'claude:' + nom + i, nom: 'Fil ' + i, equipe: 'claude', demandes: 1, pannes: 0, t: Date.now() - i, ouvrable: false })) });
+    window.essai = { lectures: 0, complet: false };
+    window.fetch = async (url, options) => {
+      if (String(url).startsWith('/api/conversations-projet?')) return Response.json({ projets: [{ nom: 'Atelier', nombre: 9, t: 1 }], conversations: [], page: 0, total: 0, suite: false, etat: { enCours: false } });
+      if (!String(url).startsWith('/api/semaine?')) return origine(url, options);
+      essai.lectures++;
+      if (essai.panne) return new Response('', { status: 500 });
+      return Response.json({ de: 1, a: 2, couleurs: [], etat: { total: 9, fait: essai.complet ? 9 : 1, enCours: !essai.complet }, projets: [projet('Atelier', essai.complet ? 9 : 1), projet('Disparu', 3)] });
+    };
+  }`);
+  await p.cliquer('#ouvrir-avancement'); await p.cliquer('[data-periode=semaine]');
+  await p.voir("parId('a-semaine').innerText.includes('1 sur 9')", 'chiffres provisoires');
+  assert.ok(await p.evaluer("parId('a-copier').disabled && !parId('a-fiche').innerText.includes('Disparu')"));
+  await p.evaluer('essai.complet = true');
+  await p.voir("!parId('a-copier').disabled && parId('a-semaine').innerText.includes('9 conversations')", 'lecture terminée');
+  assert.doesNotMatch(await p.evaluer("parId('a-semaine').innerText"), /provisoires/);
+  assert.equal(await p.evaluer("document.querySelectorAll('.a-conversation').length"), 8);
+  await p.cliquer('[data-fiche=apres]');
+  assert.equal(await p.evaluer("document.querySelectorAll('.a-conversation').length"), 1);
+  const lectures = await p.evaluer('essai.lectures');
+  await dormir(2300);
+  assert.equal(await p.evaluer('essai.lectures'), lectures, 'plus de relecture rapprochée une fois complet');
+  await p.evaluer('essai.complet = false'); await p.cliquer('#a-avant');
+  await p.voir("parId('a-semaine').innerText.includes('1 sur 9')", 'autre semaine, de nouveau partielle');
+  await p.cliquer('#ouvrir-bureau');
+  const parti = await p.evaluer('essai.lectures');
+  await dormir(2300);
+  assert.equal(await p.evaluer('essai.lectures'), parti, 'aucune lecture une fois la vue quittée');
+  await p.sain('semaine partielle');
 });
 
 test('versions : le compteur suit uniquement les PR fusionnées, même avec le focus dans le panneau', async () => {

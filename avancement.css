@@ -74,5 +74,27 @@
 .a-bilan .suivi-git[data-etat=a_jour]{color:var(--fini)}
 .a-choix{margin-top:6px}
 .a-depot{padding-inline:0}
+/* La période, et l'activité de la semaine choisie. */
+#a-periode{margin:0 0 16px;min-height:32px}
+#a-periode>button{font-size:14px;padding:6px 12px}
+#a-periode button:enabled:hover{background:var(--survol)}
+#a-periode button[aria-pressed=true]{background:var(--bouton)}
+#a-semaines:not([hidden]){display:flex;flex:1;min-width:0;margin-left:8px;font-size:14px;color:var(--texte)}
+#a-semaines button{display:grid;place-items:center;padding:0}
+#a-semaines button:not(#a-copier){font-size:23px;line-height:1;padding-bottom:4px}
+#a-semaines #a-copier{width:auto;height:32px;margin-left:auto;padding:0 14px;font-size:13px;font-weight:600}
+#a-semaine{min-width:0;margin-bottom:18px;padding:12px 16px 15px;border:1px solid var(--trait);border-radius:12px;background:var(--verre)}
+#a-historique:not(:last-child){margin-bottom:18px}
+#a-semaine h3{margin:0;font-size:21px;font-weight:600;color:var(--texte)}
+#a-semaine h4{margin:10px 0 2px;font-size:13px;font-weight:600;color:var(--texte2)}
+#a-semaine .a-indication{font-size:13px}
+#a-semaine .plus{margin:4px 0 0 -8px}
+.s-commits li{padding:4px 0;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.a-activite button{grid-template-columns:minmax(105px,20%) minmax(0,1fr) minmax(60px,150px) 16px}
+.a-activite button>span:nth-child(2){font-size:14px;color:var(--texte2)}
+.a-marquable{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;border-top:1px solid var(--trait)}
+.a-marquable .a-conversation{border-top:0}
+.a-marquable select{width:172px}
+@media(max-width:800px){.a-marquable{grid-template-columns:minmax(0,1fr);gap:0}.a-marquable select{margin:0 0 9px 36px}.a-activite button{grid-template-columns:minmax(90px,24%) minmax(0,1fr) 16px}.a-activite .s-barre{display:none}}
 @media(max-width:800px){.a-conversation{grid-template-columns:20px minmax(0,1fr) 90px 145px 16px;font-size:14px;gap:8px}.a-conversation time,.a-conversation>small{font-size:12px}}
 @media(max-width:560px){.a-conversation{grid-template-columns:20px minmax(0,1fr) 100px 16px}.a-conversation time{grid-row:2;grid-column:2/4}.a-resume-git{grid-template-columns:1fr}}
