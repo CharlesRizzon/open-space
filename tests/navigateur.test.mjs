@@ -559,7 +559,10 @@ test('Projets par semaine : une lecture partielle se complète, un dossier suppr
       return Response.json({ de: 1, a: 2, couleurs: [], etat: { total: 9, fait: essai.complet ? 9 : 1, enCours: !essai.complet }, projets: [projet('Atelier', essai.complet ? 9 : 1), projet('Disparu', 3)] });
     };
   }`);
-  await p.cliquer('#ouvrir-avancement'); await p.cliquer('[data-sous-onglet=conversations]'); await p.cliquer('[data-periode=semaine]');
+  await p.cliquer('#ouvrir-avancement');
+  // Sans dépôt Git, « Versions » disparaît à la fin de la lecture et décale les boutons : cliquer avant toucherait « Mémoire ».
+  await p.voir("document.querySelector('[data-sous-onglet=versions]').hidden", 'suivi des projets lu');
+  await p.cliquer('[data-sous-onglet=conversations]'); await p.cliquer('[data-periode=semaine]');
   await p.voir("parId('a-semaine').innerText.includes('1 sur 9')", 'chiffres provisoires');
   assert.ok(await p.evaluer("parId('a-copier').disabled && !parId('a-fiche').innerText.includes('Disparu')"));
   await p.evaluer('essai.complet = true');
