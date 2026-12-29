@@ -132,14 +132,9 @@ function suivreSortie(piece) {
   if (!filLa || envoiReponse || filEchos.length || !filRelais && !zoneReponse.hidden && champReponse.value.trim()) return;
   lue = ''; lecture.close(); // sans numéro, le clavier reste où tu l'as laissé
 }
-// Un clic dans le vide la ferme, comme il désélectionne l'agent. Un texte commencé la retient ; les choix des cartes, eux, sont gardés.
+// Ouverte, elle passe à l'agent que tu choisis, dans la pièce ou la liste, sans bouger. Un texte commencé la retient sur le sien ; les choix des cartes, eux, sont gardés. Seuls sa croix, Échap et ses boutons la ferment.
 const filRetenu = () => { const critere = filCritere.querySelector('textarea'); return envoiReponse || filEchos.length > 0 || filRelais && champReponse.value !== DEMANDE || !!critere && critere.value.trim() !== (filVu?.critere || ''); };
-function fermerFil() { clearTimeout(attenteFil); if (!lecture.open || filRetenu()) return; lue = ''; lecture.close(); }
-{ // hors de la pièce, qui sait seule où est le vide (cliquerAgent)
-  const vide = e => !e.target.closest?.('canvas,button,a,input,select,textarea,label,summary,li,dialog,#barre,#x-detail'); let presse = false; // un geste commencé dans la fenêtre, comme l'agrandir, peut finir dehors
-  addEventListener('pointerdown', e => { presse = vide(e); }, true);
-  addEventListener('click', e => { if (presse && vide(e) && !String(getSelection())) fermerFil(); presse = false; }, true);
-}
+function changerFil(id) { if (id && id !== vigile?.id && lecture.open && filDe !== ligneDe(id, derniers) && !filRetenu()) suivreAgent(id); }
 const quitterFil = () => { filN++; filDe = ''; filVu = null; filRelais = false; };
 // Après un départ d'ici, sa fenêtre s'ouvre. Vrai si un agent est bien parti.
 function suivreDepart() { const id = suiteFil; suiteFil = ''; if (id) suivreAgent(id); return !!id; }
