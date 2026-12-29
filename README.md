@@ -102,7 +102,9 @@ Dès la fin, la ligne résume les contrôles repérés. Clique sur la tâche ou 
 - **Demander une correction** te laisse marquer la reprise, avec ou sans motif, puis ouvrir la conversation dans son app pour y écrire. Le motif reste dans Open Space. Tu peux le modifier ou retirer la reprise ici ou dans « Semaine ».
 - Les contrôles en échec, inconnus ou à relancer passent en tête. Si le journal montre du code modifié sans trace de tests, la fiche le signale même si la compilation a réussi. Le journal peut être incomplet.
 
-- « Réussi » demande une preuve dans le journal : le bilan écrit par l'outil de test, ou un code de sortie que rien ne masque. Sinon, « résultat inconnu ». Un essai plus vieux que le dernier changement le dit.
+- Quand le journal le permet, le bilan indique combien de tests ont réussi, échoué, été ignorés ou annulés. Il reconnaît les récapitulatifs courants de Node, Cargo, Jest, Vitest, Playwright et pytest, même affichés par un script du projet, dans une boucle ou en arrière-plan. Une sortie que Claude a rangée dans un fichier est relue tant que ce fichier existe. Une commande réussie sans décompte ne dit pas combien de tests ont tourné. Zéro test exécuté ne vaut pas réussite.
+- Si le même outil a vérifié plusieurs cibles, **Voir les résultats** montre les derniers essais retenus, avec les échecs en tête. Les comptes restent séparés car les essais peuvent se recouper. Le détail reprend les noms des fichiers reconnus, sans les chemins complets ni la commande. « Voir la sortie » reste disponible pour les relances lancées ici.
+- « Réussi » demande une preuve dans le journal : le bilan écrit par l'outil de test, ou un code de sortie que rien ne masque. Sinon, la fiche dit ce qui manque : sortie filtrée, boucle incomplète, script sans bilan. Un essai plus vieux que le dernier changement le dit.
 - « Fais le commit » ou « Réinstalle » ne change rien : la fiche montre alors le dernier message qui a changé des fichiers, et les essais faits depuis.
 - Une commande peut changer un fichier sans que le journal le dise : la liste le signale.
 - Un nouvel outil de test s'ajoute dans `OUTILS`, dans `moteur/fiche/src/bilan.rs`.

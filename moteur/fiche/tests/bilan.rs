@@ -206,3 +206,117 @@ fn un_test_en_arriere_plan_fini_pendant_que_claude_travaille_a_son_resultat() {
         assert_eq!(paires(&fiche(&f, "claude")["essais"], "nom", "etat"), deux(&[("cargo test", attendu)]));
     }
 }
+
+#[test]
+fn bilan_node_affiche_les_comptes_par_cible_sans_commande_ni_sortie_privee() {
+    let d = Dossier::neuf("preuves");
+    let commande = |c: &str, sortie: &str| json!({"payload":{"type":"item_completed","item":{"type":"CommandExecution","command":["pwsh","-Command",c],"cwd":P,"exit_code":0,"aggregated_output":sortie}}});
+    let b = fiche(&d.journal("x.jsonl", &[
+        commande("node --test tests/a.test.mjs", "ℹ pass 1\nℹ fail 0"),
+        commande("node --test tests/a.test.mjs 2>&1 | tail -60", "secret\nℹ tests 56\nℹ pass 54\nℹ fail 1\nℹ cancelled 0\nℹ skipped 1\nℹ todo 0"),
+        commande("node --test C:/secret/b.test.mjs --token secret", ""),
+    ]), "codex");
+    let e = &b["essais"][0];
+    assert_eq!(e["etat"], "echoue");
+    assert_eq!(e["details"].as_array().map(Vec::len), Some(2));
+    let a = &e["details"][0];
+    assert_eq!(a["cible"], "a.test.mjs");
+    assert_eq!(a["compte"], json!({"reussis":54,"echoues":1,"ignores":1,"annules":0}));
+    assert!(a["code"].is_null());
+    assert_eq!(e["details"][1]["code"], 0);
+    assert!(!b.to_string().contains("secret"));
+}
+
+#[test]
+fn bilan_claude_distingue_script_filtre_aucun_test_et_resultats_partages() {
+    let d = Dossier::neuf("preuves");
+    let lire = |c: &str, s: &str| fiche(&d.journal("c.jsonl", &[
+        moi("Vérifie"), outil("a", "Bash", json!({"command":c})), rendu("a", s, json!({}), false)
+    ]), "claude")["essais"][0].clone();
+    let script = lire("node tests/essais.mjs dev arrivees 2>&1 | tail -60", "ℹ pass 2\nℹ fail 1");
+    assert_eq!(script["etat"], "echoue");
+    assert_eq!(script["details"][0]["compte"]["reussis"], 2);
+    assert_eq!(lire("node --test", "# tests 0\n# pass 0\n# fail 0")["etat"], "inconnu");
+    assert_eq!(lire("cargo test", "test result: ok. 0 passed; 0 failed; 0 ignored; 1 filtered out")["etat"], "inconnu");
+    let rust = lire("cargo test", "test result: ok. 3 passed; 0 failed; 2 ignored;\ntest result: ok. 0 passed; 0 failed; 0 ignored;");
+    assert_eq!(rust["details"][0]["compte"]["reussis"], 3);
+    for (c, s) in [
+        ("pytest", "=== 1 failed, 4 passed, 2 skipped in 0.41s ==="),
+        ("npx jest", "Test Suites: 1 failed, 1 total\nTests: 1 failed, 2 skipped, 4 passed, 7 total"),
+        ("npx vitest run", "Test Files  1 failed (1)\nTests  1 failed | 4 passed | 2 skipped (7)"),
+    ] {
+        let b = lire(c, s);
+        assert_eq!(b["etat"], "echoue");
+        assert_eq!(b["details"][0]["compte"], json!({"reussis":4,"echoues":1,"ignores":2,"annules":0}), "{c}");
+    }
+    let deux = "node --test a.js | tail; node --test b.js | tail";
+    let b = lire(deux, "# pass 2\n# fail 1\n# pass 6\n# fail 0");
+    assert_eq!(b["details"][0]["compte"]["echoues"], 1);
+    assert_eq!(b["details"][1]["compte"]["reussis"], 6);
+    let incomplet = lire(deux, "# pass 6\n# fail 0");
+    assert_eq!(incomplet["etat"], "inconnu");
+    assert!(incomplet["details"][0]["compte"].is_null());
+}
+
+#[test]
+fn un_script_du_projet_qui_affiche_le_bilan_de_son_outil_est_cru() {
+    let z = Some(0);
+    assert_eq!(etats("node tests/essais.mjs dev sons", z, "ℹ tests 5\nℹ pass 5\nℹ fail 0\nℹ skipped 0"), ["reussi"]);
+    assert_eq!(etats("node tests/essais.mjs dev sons", z, "ℹ pass 5\nℹ fail 0\nℹ pass 2\nℹ fail 1"), ["echoue"]);
+    assert_eq!(etats("bash tests/essais.sh", z, "test result: ok. 4 passed; 0 failed; 0 ignored;"), ["reussi"]);
+    assert_eq!(etats("./Outils/Essai.ps1 -Nom a", z, "PROOF TEST PASS | Un saut\nPROOF GEODE PASS etape=0"), ["reussi"]);
+    assert_eq!(etats("./Outils/Essai.ps1 -Nom a", z, "PROOF TEST FAIL | Un saut\nPROOF GEODE PASS etape=0"), ["echoue"]);
+    assert_eq!(etats("./Outils/Essai.ps1 -Nom a", z, "PROOF TEST PASS | Un saut"), ["inconnu"]); // un test sur plusieurs ne dit pas la fin
+    assert_eq!(etats("node tests/essais.mjs", z, "Moteur prêt"), ["inconnu"]);
+}
+#[test]
+fn une_boucle_sur_une_liste_ecrite_a_un_bilan_par_tour() {
+    let c = |filtre: &str| format!("for f in src/a.spec.ts src/b.spec.ts; do npx vitest run $f 2>&1 | {filtre}; done");
+    let bon = " Test Files  1 passed (1)\n      Tests  4 passed (4)\n";
+    assert_eq!(etats(&c("tail -6"), Some(0), &bon.repeat(2)), ["reussi"]);
+    assert_eq!(etats(&c("tail -6"), Some(0), bon), ["inconnu"]); // un tour n'a rien affiché
+    assert_eq!(etats(&c("tail -6"), Some(0), &format!("{bon} Test Files  1 failed (1)\n      Tests  1 failed | 3 passed (4)")), ["echoue"]);
+    assert_eq!(etats(&c("grep Tests"), Some(0), "      Tests  4 passed (4)\n      Tests  2 passed (2)"), ["reussi"]); // un seul fichier par tour
+    assert_eq!(etats("for d in src/a src/b; do npx vitest run $d | grep Tests; done", Some(0), "      Tests  4 passed (4)\n      Tests  2 passed (2)"), ["inconnu"]);
+    assert_eq!(etats("for f in $(ls src); do npx vitest run $f; done", Some(0), &bon.repeat(2)), ["inconnu"]); // liste inconnue
+    assert_eq!(etats("for x in a b; do echo $x; done; node --test tests/", Some(0), "a\nb\nℹ pass 3\nℹ fail 0"), ["reussi"]); // l'essai est après la boucle
+}
+#[test]
+fn un_seul_fichier_teste_suffit_avec_le_compte_des_tests() {
+    assert_eq!(etats("npx jest src/a.spec.ts | grep Tests:", Some(0), "Tests: 9 passed, 9 total"), ["reussi"]);
+    assert_eq!(etats("npx jest src/a.spec.ts src/b.spec.ts | grep Tests:", Some(0), "Tests: 9 passed, 9 total"), ["inconnu"]);
+    assert_eq!(etats("npx jest src/a.spec.ts | grep Tests:", Some(0), "Tests: 0 total"), ["inconnu"]);
+    assert_eq!(etats("npx jest src/a.spec.ts | grep Tests:", Some(0), "Tests: 1 failed, 8 passed, 9 total"), ["echoue"]);
+    assert_eq!(etats("node --test tests/ | grep -A9 failing", Some(0), "✖ failing tests:\n    code: 'ERR_ASSERTION',"), ["echoue"]); // l'échec se voit sans son bilan
+    assert_eq!(etats("uv run pytest -q tests/a.py | tail -3", Some(0), "error: Failed to spawn: `pytest`\n  Caused by: program not found"), ["echoue"]);
+}
+#[test]
+fn plusieurs_lancements_reussissent_seulement_si_aucun_echec_ne_peut_se_cacher() {
+    let ok = "test result: ok. 3 passed; 0 failed; 0 ignored;\n";
+    assert_eq!(etats("cargo test -p a | tail -3; cargo test -p b | tail -3", Some(0), &ok.repeat(3)), ["reussi", "reussi"]);
+    assert_eq!(etats("cargo test -p a | tail -3; cargo test -p b | tail -3", Some(0), ok), ["inconnu", "inconnu"]);
+    assert_eq!(etats("cargo test -p a | grep result; cargo test -p b | grep result", Some(0), &ok.repeat(3)), ["inconnu", "inconnu"]); // une erreur de compilation serait passée inaperçue
+    assert_eq!(etats("cargo test -p a | tail -3; cargo test -p b | tail -3", Some(0), &format!("{ok}test result: FAILED. 1 passed; 1 failed; 0 ignored;")), ["inconnu", "inconnu"]);
+}
+#[test]
+fn une_sortie_rangee_a_part_est_relue() {
+    let d = Dossier::neuf("sorties");
+    let fichier = |sous: &str, nom: &str, s: &str| d.poser(&format!("{sous}\\{nom}"), s);
+    let bon = "ℹ tests 9\nℹ pass 9\nℹ fail 0\n";
+    // En arrière-plan, derrière un tuyau : le code de sortie ne prouve rien, le fichier de sortie oui.
+    let fond = |f: &str| fiche(&d.journal("f.jsonl", &[
+        moi("Vérifie"), outil("a", "Bash", json!({"command":"node --test tests/ 2>&1 | tail -20","run_in_background":true})),
+        rendu("a", "Command running in background", json!({"backgroundTaskId":"b1"}), false),
+        json!({"type":"user","origin":{"kind":"task-notification"},"message":{"role":"user","content":format!("<task-notification><tool-use-id>a</tool-use-id><output-file>{f}</output-file><status>completed</status><summary>terminé (exit code 0)</summary></task-notification>")}}),
+    ]), "claude")["essais"][0].clone();
+    let e = fond(&fichier("tasks", "b1.output", bon));
+    assert_eq!((e["etat"].as_str(), e["details"][0]["compte"]["reussis"].as_i64()), (Some("reussi"), Some(9)));
+    assert_eq!(fond(&fichier("tasks", "b1.output", "ℹ pass 8\nℹ fail 1"))["etat"], "echoue");
+    assert_eq!(fond(&fichier("ailleurs", "b1.output", bon))["etat"], "inconnu"); // seulement les sorties de Claude
+    assert_eq!(fond("C:/absent/tasks/b1.output")["etat"], "inconnu");
+    // Trop longue, Claude n'en garde que le début dans le journal.
+    let longue = fichier("tool-results", "l.txt", &format!("{}\n{bon}", "✔ un test\n".repeat(400)));
+    let b = fiche(&d.journal("l.jsonl", &[moi("Vérifie"), outil("a", "Bash", json!({"command":"node --test tests/ 2>&1 | tee x"})),
+        rendu("a", &format!("<persisted-output>\nOutput too large (33.7KB). Full output saved to: {longue}\n\nPreview (first 2KB):\n✔ un test\n</persisted-output>"), json!({}), false)]), "claude");
+    assert_eq!(b["essais"][0]["etat"], "reussi");
+}
