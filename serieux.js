@@ -8,7 +8,7 @@ const dessinIcone = d => { const m = document.createElement('template'); m.inner
 const ICONES_VUES = { '': 'M4 7h16M4 12h16M4 17h10', 'À traiter': 'M4 13.500L6.500 5.500h11L20 13.500v5H4zM4 13.500h5a3 3 0 0 0 6 0h5', 'En cours': CERCLE + 'M10.500 9v6l4.500-3z', 'À lancer': 'M5 5l15 7-15 7 2-7zM7 12h6', 'En attente': 'M7 4h10M7 20h10M8 4c0 5 8 6 8 16M16 4c0 5-8 6-8 16', 'Terminé': CERCLE + 'M8.500 12.200l2.500 2.500 4.500-5', 'Plus tard': CERCLE + 'M12 8v4.500l3 2', 'En pause': CERCLE + 'M10 9.500v5M14 9.500v5' };
 // L'état d'une ligne : son nom, et son dessin.
 const ETATS = { question: ['Te demande', 'M5 5.500h14v10.500h-7.500L8 19.500V16H5zM10.400 9.200a1.700 1.700 0 1 1 2.400 1.500c-.5.250-.8.550-.8 1.050M12 13.800v.1'], panne: ['En panne', 'M12 4.500L20.500 19h-17zM12 10v4M12 16.500v.1'], cours: ['En cours', 'M9 6.500v11l8.500-5.500z'], attente: ['En attente', 'M7 4h10M7 20h10M8 4c0 5 8 6 8 16M16 4c0 5-8 6-8 16'], fini: ['Terminé', 'M6 12.500l4 4 8-9'], tard: ['Plus tard', 'M12 7v5.500l3.500 2' + CERCLE], pause: ['En pause', 'M9 7v10M15 7v10'] };
-const etatLigne = x => / panne$/.test(x.k) ? 'panne' : x.gestes.some(([g]) => g === 'annuler') ? 'tard' : x.mode === 'appel' ? 'question' : /attente/.test(x.k) ? 'attente' : /fini|fait/.test(x.k) ? 'fini' : x.mode === 'ouverts' ? 'cours' : 'pause';
+const etatLigne = x => / panne$/.test(x.k) ? 'panne' : x.gestes.some(([g]) => g === 'annuler') ? 'tard' : x.mode === 'appel' ? 'question' : /attente/.test(x.k) ? 'attente' : /fini|fait| or/.test(x.k) ? 'fini' : x.mode === 'ouverts' ? 'cours' : 'pause';
 const ICONES_GESTES = { repondre: 'M5 5.500h14v10.500h-7.500L8 19.500V16H5z', tardVu: ETATS.tard[1], vu: ETATS.fini[1], retirer: 'M7 7l10 10M17 7L7 17', annuler: 'M9 5L5 9l4 4M5 9h9a5 5 0 0 1 0 10h-3' };
 const boutonChercher = elt('button', 'x-seul', dessinIcone('M11 5a6 6 0 1 0 0 12a6 6 0 0 0 0-12zM15.500 15.500L20 20'), elt('span', '', 'Chercher dans les conversations'), elt('kbd', '', 'Ctrl + K')); boutonChercher.id = 'x-chercher';
 boutonChercher.addEventListener('click', () => parId('ouvrir-recherche').click()); 
@@ -26,24 +26,27 @@ function cellules(x) {
   const longue = x.ctx?.niveau > 0 && elt('span', 'x-longue n' + x.ctx.niveau, 'Longue'); if (longue) longue.title = longueur(x.ctx, x.relais).textContent;
   return [motIcone(etat, 'x-icone'), elt('span', 'x-conv', nom, elt('span', 'x-info', elt('span', 'proj', x.projet), elt('span', '', nomIA(x.equipe)), n > 0 && elt('span', '', `${n} liée${n > 1 ? 's' : ''}`), longue)), activite(x, etat), elt('span', 'x-mesure'), depuis(x, etat)];
 }
-// Le panneau de droite : la fenêtre d'un agent (lire.js, fil.js), ancrée ici. Elle s'ouvre avec la ligne choisie et se ferme avec elle.
-// S'y ajoutent, en Sérieux : son état en tête, ce qu'il fait ou ce qu'il a rendu, sa charge, son relais, et ses conversations liées.
+// La fiche d'un agent, à droite dans les trois modes (lire.js, fil.js). Elle s'ouvre avec la ligne choisie et se ferme avec elle.
+// S'y ajoutent ici : son état en tête, ce qu'il fait ou ce qu'il a rendu, sa charge, son relais, et ses conversations liées.
 let ligneVue = ''; // l'agent du panneau dont on a déjà vu la ligne : si elle disparaît, le panneau se ferme. Un agent qui vient de partir n'en a pas encore
-const detailTete = elt('div', 'x-seul'), detailInfo = elt('p', 'x-seul x-info'), detailVif = elt('div', 'x-seul'), detailLong = elt('div', 'x-seul'), detailSuite = elt('div', 'x-seul');
+const detailTete = elt('div'), detailInfo = elt('p', 'x-info'), detailVif = elt('div'), detailLong = elt('div'), detailSuite = elt('div');
 detailTete.id = 'x-tete'; detailInfo.id = 'x-projet'; detailVif.id = 'x-vif'; detailSuite.id = 'x-suite';
 parId('i-titre').before(detailTete); parId('i-info').after(detailInfo);
 function detailler(listes) {
   const zone = parId('listes'), li = zone.querySelector('li.vise'), id = li?.querySelector(':scope > .corps').dataset.id, x = id && listes.flatMap(l => l[1]).find(x => x.id === id);
+  const etat = x && etatLigne(x); for (const e in ETATS) lecture.classList.toggle('e-' + e, e === etat); situerFil(listes, id);
   if (!x) {
     lecture.classList.remove('x-ligne'); delete lecture.dataset.agent; for (const z of [detailTete, detailInfo, detailVif, detailLong, detailSuite]) z.replaceChildren();
-    if (lecture.open && (!choisi || ligneVue === filDe) && !filRetenu()) { choisi = null; lecture.close(); } return;
+    const ecrit = !filRelais && !zoneReponse.hidden && champReponse.value.trim(); // une réponse commencée retient la fiche d'un agent qui part
+    if (lecture.open && !filRetenu() && (!choisi || ligneVue === filDe && !ecrit)) { if (choisi === ligneVue) choisi = null; lecture.close(); } return;
   }
   ligneVue = id; if (!lecture.open || filDe !== id) suivreAgent(id, null, false, true);
-  const actif = document.activeElement, foyer = detailLong.contains(actif) && actif.dataset.geste, etat = etatLigne(x), liees = li.querySelector(':scope > .sous')?.cloneNode(true);
+  const actif = document.activeElement, foyer = detailLong.contains(actif) && actif.dataset.geste, liees = li.querySelector(':scope > .sous')?.cloneNode(true);
   lecture.classList.add('x-ligne'); lecture.dataset.agent = id; lecture.dataset.tache = li.classList.contains('tache') || '';
   const long = /^(relais|envoye|pret)$/.test(x.relais) ? elt('div', 'x-long n' + x.ctx?.niveau, relais(x)) : x.ctx?.niveau > 0 && elt('div', 'x-long n' + x.ctx.niveau, longueur(x.ctx, x.relais), elt('p', '', longueur(x.ctx).title));
-  detailTete.replaceChildren(motIcone(etat, 'x-icone'), elt('p', 'x-etat e-' + etat, elt('span', '', etat === 'panne' || x.verification && etat === 'question' ? x.quand.split(' · ')[0] : ETATS[etat][0]), depuis(x, etat)));
-  detailInfo.replaceChildren(elt('span', 'proj', x.projet), elt('span', '', nomIA(x.equipe)));
+  const mot = elt('p', 'x-etat e-' + etat, elt('span', '', etat === 'panne' || x.verification && etat === 'question' ? x.quand.split(' · ')[0] : ETATS[etat][0]), depuis(x, etat));
+  if (SERIEUX) { detailTete.replaceChildren(motIcone(etat, 'x-icone'), mot); detailInfo.replaceChildren(elt('span', 'proj', x.projet), elt('span', '', nomIA(x.equipe))); }
+  else { const im = elt('img', 'tete'); im.src = portrait(x); im.alt = ''; detailTete.replaceChildren(im, elt('p', 'i-qui', elt('span', 'proj', `${x.projet} · ${nomIA(x.equipe)}`), x.neuf && elt('span', 'neuf', 'Nouveau')), mot); detailInfo.replaceChildren(); }
   detailVif.classList.toggle('repond', /^(question|panne)$/.test(etat)); // son message est alors plus bas, mis en forme, avec de quoi répondre
   detailVif.replaceChildren(...[activite({ ...x, quand: etat === 'panne' ? '' : x.quand }, etat === 'panne' ? '' : etat), elt('div', 'x-mesure')]); detailLong.replaceChildren(...(long ? [long] : []));
   detailSuite.replaceChildren(...(liees ? [elt('h4', '', 'Conversations liées'), liees] : []));
@@ -51,18 +54,16 @@ function detailler(listes) {
   if (foyer) queueMicrotask(() => (detailLong.querySelector(`[data-geste="${foyer}"]`) || lectureCorps).focus({ preventScroll: true })); // bureau.js rend d'abord le focus à la liste
 }
 for (const z of [detailLong, detailSuite]) z.addEventListener('click', e => { const b = e.target.closest('button'); if (b) b.dataset.geste ? geste(b.dataset.id, b.dataset.geste) : choisir(b.dataset.id); });
-// Le mode change : la fenêtre s'ancre à droite, ou flotte de nouveau. Un texte commencé la garde ouverte.
+// Le mode change : la fiche reste sur le même agent. Ses boutons sont en haut en Sérieux, en bas ailleurs.
 function ancrerLecture() {
-  rangerFil(); lecture.insertBefore(lectureGestes, SERIEUX ? lectureCorps : null); dessinerNotes(); if (!lecture.open) return;
-  if (SERIEUX) choisi = filDe; else if (filRetenu()) rentrerLecture(); else lecture.close();
+  rangerFil(); lecture.insertBefore(lectureGestes, SERIEUX ? lectureCorps : null); dessinerNotes(); if (lecture.open) choisi = filDe;
 }
 // Un texte commencé dans le panneau le garde sur son agent, et la ligne choisie aussi : les deux montrent toujours le même.
 function retenirLecture() {
-  if (!SERIEUX || !lecture.open || !filRetenu()) return false;
+  if (!lecture.open || !filRetenu()) return false;
   signaler("Tu as un texte en cours dans le panneau. Enregistre-le, annule-le, ou ferme le panneau."); (filCritere.querySelector('textarea') || (zoneReponse.hidden ? lectureCorps : champReponse)).focus({ preventScroll: true }); return true;
 }
-function fermerLecture() { // la croix, Échap, et un relais parti
-  if (!SERIEUX) { lecture.close(); return; }
+function fermerLecture() { // la croix, « Toutes les tâches », Échap, et un relais parti
   choisi = null; lecture.close(); panneau(derniers, lesTaches);
 }
 // Dans les lignes, « Plus tard » et « Fait » sont des icônes, avec leur nom au survol.
@@ -73,7 +74,7 @@ function alleger() {
 }
 const fermerMenu = () => { tardVu = null; panneau(derniers, lesTaches); };
 addEventListener('click', e => { if (SERIEUX && tardVu && !e.target.closest('.quand-tard, [data-geste=tardVu]')) fermerMenu(); });
-addEventListener('keydown', e => { if (e.key !== 'Escape' || !SERIEUX || document.querySelector('dialog:modal') || ongletActif !== 'bureau') return; if (tardVu) fermerMenu(); else if (lecture.open) fermerLecture(); });
+addEventListener('keydown', e => { if (e.key !== 'Escape' || document.querySelector('dialog:modal') || ongletActif !== 'bureau') return; if (tardVu) fermerMenu(); else if (lecture.open) fermerLecture(); });
 // Avancement, charge, logiciels et durée bougent sans cesse : on les écrit en place, sans redessiner la liste.
 function mesurer(agents) {
   const ecrire = (z, cle, l) => { if (z && z.dataset.vu !== cle) { z.dataset.vu = cle; z.replaceChildren(...l()); } };
@@ -84,12 +85,12 @@ function mesurer(agents) {
       if (charge) { const x = elt('span', 'x-charge' + (c.premier ? ' premier' : ''), charge); x.title = c.quoi || ''; r.push(x); } return r;
     });
     ecrire(b.querySelector('.x-log'), log, () => [log]);
-    if (actif && !b.closest('.tache') && !b.dataset.tache && a.depuis) { const t = passe(heure() - a.depuis), q = b.querySelector('.quand'); if (q.textContent !== t) q.textContent = t; }
+    if (actif && !b.closest('.tache') && !b.dataset.tache && a.depuis) { const t = passe(heure() - a.depuis), q = b.querySelector('.quand'); const dit = SERIEUX || b === lecture ? t : `${nomIA(a.equipe)} · ${t}`; if (q && q.textContent !== dit) q.textContent = dit; }
   }
 }
 // Les vues : une par liste, avec son nombre. Celle qu'on choisit cache les autres.
 function dessinerVues(listes = listesVues) {
-  const neuves = listes !== listesVues; listesVues = listes; if (!SERIEUX) return; if (neuves) { detailler(listes); alleger(); }
+  const neuves = listes !== listesVues; listesVues = listes; if (neuves) detailler(listes); if (!SERIEUX) return; if (neuves) alleger();
   const nombres = new Map(listes.map(([t, l, , n = l.length]) => [t, n])); nombres.set('À lancer', travailVu.file.length);
   for (const s of parId('listes').querySelectorAll(':scope > section')) s.classList.toggle('x-cache', !!vueListe && (s.id === 'notes' ? 'À lancer' : s.dataset.liste) !== vueListe);
   entetes.hidden = /^À (lancer|traiter)$/.test(vueListe) || !listes.some(([t, l]) => t !== 'À traiter' && l.length); grille.classList.toggle('x-une', !!vueListe); titreVue.hidden = !vueListe; titreVue.replaceChildren(vueListe, elt('span', '', String(nombres.get(vueListe) || '')));

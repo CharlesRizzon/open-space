@@ -199,7 +199,7 @@ zoneNotes.addEventListener('click', async e => {
   else if (n && await envoyer(fait, id)) { if (suivreDepart()) return; defaire.hidden = false; defaire.dataset.id = id; defaire.dataset.note = '1'; defaire.querySelector('span').textContent = `${fait !== 'lancerNote' ? 'Retirée' : n.texte && n.equipe === 'gemini' ? 'Copiée, à coller dans Gemini' : 'Ouverte'} : ${titreNote(n)}`; clearTimeout(minuteur); minuteur = setTimeout(() => { defaire.hidden = true; }, 8000); }
   else if (n) { signaler(fait === 'lancerNote' ? `${n.direct ? `${nomIA(n.equipe)} n'a pas pu démarrer` : "La conversation n'a pas pu s'ouvrir"}.${n.projet ? ` Vérifie que « ${n.projet} » est disponible dans ${nomIA(n.equipe)}.` : ''}` : "Ça n'a pas été enregistré. Réessaie."); }
 });
-function poserNotes(zone) { const u = zone.querySelector(':scope > .cours') || zone.querySelector(':scope > .urgent') || zone.querySelector(':scope > .en-tete'); u ? u.after(zoneNotes) : zone.prepend(zoneNotes); } // juste après ce qui est en cours
+function poserNotes(zone) { const u = zone.querySelector(':scope > .cours') || zone.querySelector(':scope > .urgent'); u ? u.after(zoneNotes) : zone.prepend(zoneNotes); } // juste après ce qui est en cours
 
 // ---------- Pendant ton absence ----------
 // Une ligne : combien de pannes, de questions et de tâches finies. Chaque nombre mène à la première ; les cartes concernées portent « Nouveau ».

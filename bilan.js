@@ -1,8 +1,9 @@
 'use strict';
-// La fiche de fin de tâche, sous une carte : tests, à relancer d'un clic, fichiers changés, à ouvrir (changements.js), et ce qu'il te reste à essayer.
+// Le bilan de fin de tâche, dans la fiche d'un agent (fil.js), et son résumé sur sa carte, en Fun et en Jeu : tests, à relancer d'un clic, fichiers changés, à ouvrir (changements.js), et ce qu'il te reste à essayer.
 // Chargé avant bureau.js, qui appelle poserBilans à chaque dessin de la liste.
 const fiches = new Map(); // id -> { t, vu, bilan, ouverte, sortie : l'essai dont on lit la sortie, zone }
 const NOM_ESSAI = { tests: ['Tests réussis', 'Tests échoués', 'Tests lancés, résultat inconnu'], build: ['Compilation réussie', 'Compilation échouée', 'Compilation lancée, résultat inconnu'], controle: ['Contrôle réussi', 'Contrôle échoué', 'Contrôle lancé, résultat inconnu'] };
+const A_RELANCER = { tests: 'Tests à relancer', controle: 'Contrôle à relancer', build: 'Compilation à relancer' }, A_VERIFIER = { tests: 'Tests à vérifier', controle: 'Contrôle à vérifier', build: 'Compilation à vérifier' };
 const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
 function resultatTest(r) {
   const c = r.compte, morceaux = [];
@@ -23,7 +24,7 @@ function ligneEssai(e, d) {
   const court = d.bilan.relance === e.cle && !!e.cle;
   const k = ['reussi', 'echoue', 'inconnu'].indexOf(e.etat), perime = e.avant && k === 0;
   const details = e.details || [], plusieurs = details.length > 1, ouvert = d.details === e.cle;
-  let titre = perime ? { tests: 'Tests à relancer', controle: 'Contrôle à relancer', build: 'Compilation à relancer' }[e.genre] : NOM_ESSAI[e.genre][k];
+  let titre = perime ? A_RELANCER[e.genre] : NOM_ESSAI[e.genre][k];
   if (details.length === 1) titre = resultatTest(details[0]);
   if (plusieurs) {
     const n = details.filter(r => r.etat === e.etat && (!perime || r.avant)).length;
@@ -97,17 +98,31 @@ function quetePrincipale(q) {
 function rendu(q) {
   return q?.type === 'fini' && !q.enCours && !q.poste && !q.accord && !q.verification && !q.panne && !q.geste;
 }
-// Une validation s'annule seulement dans la fenêtre de suivi (d.fil), pas dans la liste.
 function actionsBilan(d, q, valide) {
   const l = [];
   if (q.motif || !q.lien) l.push(choixReprise(q, () => rafraichirBilans(q.id)));
-  if (valide && (!q.valide || d.fil)) { const coup = !q.valide && enJeu() && quetePrincipale(q), b = bouton('valider', '', q.valide ? 'Annuler ma validation' : coup ? coupDe(q) : 'Valider après essai', coup ? 'Valider ce travail après ton essai' : ''); b.classList.toggle('coup', coup); l.push(b); }
+  if (valide) { const coup = !q.valide && enJeu() && quetePrincipale(q), b = bouton('valider', '', q.valide ? 'Annuler ma validation' : coup ? coupDe(q) : 'Valider après essai', coup ? 'Valider ce travail après ton essai' : ''); b.classList.toggle('coup', coup); l.push(b); }
   return l.length ? [elt('div', 'f-actions', ...l)] : [];
 }
+// Sur la carte : ce qui a raté ou reste à vérifier, sinon le premier contrôle réussi, puis les fichiers et l'essai à faire. Le détail est dans la fiche.
+function resumerFiche(d) {
+  const b = d.bilan, mot = (etat, ...t) => elt('span', etat, ...t), l = [];
+  if (b) {
+    const rang = e => e.etat === 'echoue' ? 0 : e.etat === 'inconnu' ? 1 : e.avant ? 2 : 3, dits = new Set(), essais = [...b.essais].sort((x, y) => rang(x) - rang(y)), rates = essais.filter(e => rang(e) < 3);
+    for (const e of rates.length ? rates : essais.slice(0, 1)) {
+      const k = rang(e), t = k === 0 ? '✕ ' + NOM_ESSAI[e.genre][1] : k === 3 ? '✓ ' + NOM_ESSAI[e.genre][0] : '? ' + (k === 2 ? A_RELANCER : A_VERIFIER)[e.genre];
+      if (!dits.has(t)) { dits.add(t); l.push(mot(['echoue', 'inconnu', 'inconnu', 'reussi'][k], t)); }
+    }
+    if (b.nonLance) l.push(mot('inconnu', '! Aucun test repéré'));
+    if (b.total) l.push(mot('', '± ' + pluriel(b.total, 'fichier')));
+    if (b.reste.length) { const x = mot('', '→ À essayer'); x.title = b.reste.join('\n'); l.push(x); }
+  }
+  d.zone.replaceChildren(...l); d.zone.hidden = !l.length;
+}
 function dessinerFiche(d) {
-  const q = d.q, b = d.bilan, l = [], simple = s => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(), dit = simple((d.fil && SERIEUX ? detailVif : d.zone.parentNode)?.querySelector('.act')?.textContent || ''); const fin = rendu(q) && !b?.bloque?.length, corrigeable = fin || q?.verification || (rendu(q) && b?.bloque?.length);
+  if (!d.fil) return resumerFiche(d);
+  const q = d.q, b = d.bilan, l = [], simple = s => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(), dit = simple(detailVif.querySelector('.act')?.textContent || ''); const fin = rendu(q) && !b?.bloque?.length, corrigeable = fin || q?.verification || (rendu(q) && b?.bloque?.length);
   if (fin) l.push(elt('b', '', 'Travail rendu' + (q.attente ? ' · À relire' : '')));
-  if (!d.fil && q?.critere && corrigeable) l.push(elt('span', 'f-critere', 'Critère de réussite · ' + q.critere));
   if (b) {
   if (b.ancien) l.push(elt('small', '', 'Changements antérieurs à ta dernière demande'));
   if (b.partiel) l.push(elt('small', '', 'Journal incomplet'));
@@ -181,15 +196,15 @@ function actualiserFiche(d, q) {
   d.vue = vue; chargerFiche(q.id, d);
 }
 function poserBilans(zone) {
-  for (const li of zone.querySelectorAll('li.tache:not(.or:not(.vise))')) { // un champignon à achever montre son bilan une fois choisi
-    const id = li.querySelector(':scope > .corps')?.dataset.id, q = lesTaches.find(x => x.id === id);
+  for (const bref of zone.querySelectorAll('.bref')) {
+    const { id } = bref.dataset, q = lesTaches.find(x => x.id === id);
     if (!q) continue;
     let d = fiches.get(id);
     if (!d) {
       if (fiches.size > 60) for (const [cle, f] of fiches) if (!f.zone.isConnected) fiches.delete(cle);
-      d = nouvelleFiche(id); fiches.set(id, d);
+      d = nouvelleFiche(id); d.zone.className = 'essais'; fiches.set(id, d);
     }
-    if (d.zone.parentNode !== li) li.insertBefore(d.zone, li.querySelector(':scope > :is(.medias, .relais, .gestes, .sous)'));
+    if (d.zone.parentNode !== bref) bref.prepend(d.zone);
     actualiserFiche(d, q);
   }
 }
