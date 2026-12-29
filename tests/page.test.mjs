@@ -146,7 +146,7 @@ function vallee() {
   const faits = [], c = { console, performance: { now: () => 1000 }, Path2D: class {}, Image: class {}, document: { body: { dataset: {} }, activeElement: null, querySelector: () => null, createElement: E }, elt: (n, k) => { const x = E(); faits.push(x); if (k) x.classe = k; x.balise = n; return x; }, parId: id => ids[id] ||= E(), addEventListener: (n, f) => { touches[n] = f; }, ResizeObserver: class { observe() {} }, setTimeout: f => { f(); return 0; }, clearTimeout: rien, devicePixelRatio: 1, innerWidth: 1600, replie: true, DEMO: false, CALME: true, K: .5, DPR: 1, images: new Map(), LUM: { cle: '' }, fetch: async (u, o) => { fetchs.push(JSON.parse(o.body)); },
     CHAPEAUX: { nu: { haut: 90 } }, HABITS: { taverne: {} }, TEINTS: [[]], TIFS: [[], [], [], [], []], manieDe: () => rien, reveiller: rien, hash: s => [...s].reduce((a, b) => a + b.charCodeAt(0), 0), enPanne: a => a.signal === 'panne', nomCourt: a => a.nom, nomIA: e => e, portrait: () => '', gestesDe: () => [['ouvrir', 'Ouvrir'], ['vu', 'Retirer']], dessinIcone: rien, travailVu: { file: [] }, geste: (...a) => gestes.push(a), suivreAgent: (...a) => gestes.push(a), lesTaches: [] };
   c.scene = c.parId('scene'); vm.createContext(c); vm.runInContext(source('jeu.js') + ';globalThis.T = { jouer: (...a) => jouer(...a), entrer: v => entrerJeu(v) };', c); c.T.entrer(true);
-  return { ...c.T, touches, gestes, fetchs, carte: faits.find(x => x.balise === 'section'), pierres: () => fetchs.at(-1)?.valeur.pierres.Acme ?? 0 };
+  return { ...c.T, touches, gestes, fetchs, toile: faits.find(x => x.balise === 'canvas'), echelle: () => c.K, carte: faits.find(x => x.balise === 'section'), pierres: () => fetchs.at(-1)?.valeur.pierres.Acme ?? 0 };
 }
 test('un coffre donne ses pierres une seule fois, et le clavier ne lance aucune action', () => {
   const v = vallee(), a = { id: 'a', nom: 'Menu', projet: 'Acme', equipe: 'codex', etat: 'pause', genre: 'pause', action: '' }, q = { id: 'a', type: 'fini', t: 5000, texte: 'Fini' };
@@ -154,5 +154,20 @@ test('un coffre donne ses pierres une seule fois, et le clavier ne lance aucune 
   v.jouer([], { taches: [] }); assert.equal(v.pierres(), 5); v.jouer([a], { taches: [q] }); v.jouer([], { taches: [] }); assert.equal(v.pierres(), 5, 'après « Annuler », pas deux fois');
   const e = (code, key = code) => v.touches.keydown({ code, key, preventDefault() {}, target: { closest: () => null } }); v.jouer([a], { taches: [q] });
   for (const k of ['KeyE', 'Enter', 'Space', 'KeyE', 'KeyE', 'Space', 'Enter', 'KeyW', 'KeyE']) e(k); assert.deepEqual(v.gestes, []);
-  v.carte.hidden = true; e('KeyE'); assert.equal(v.carte.hidden, false, 'E ouvre la carte de ce qui est à côté'); e('Escape'); assert.equal(v.carte.hidden, true);
+  v.carte.hidden = true; e('KeyE'); assert.equal(v.carte.hidden, false, 'E ouvre le panneau des missions'); e('Escape'); assert.equal(v.carte.hidden, true);
+});
+
+test('La Vallée : une pierre se ramasse au clic, une seule fois et sans geste sur l’agent', () => {
+  const v = vallee(), a = { id: 'a', nom: 'Menu', projet: 'Acme', etat: 'travail', avancement: { fait: 1, total: 3 } };
+  v.jouer([a], { taches: [] });
+  assert.equal(v.fetchs.length, 0);
+  // Une terre à droite du village. La première pierre est au pied du monstre.
+  const k = v.echelle(), clic = { clientX: 800 + (820 + 70 - 215 + 8 - 260) * k, clientY: 532 + (355 + 46 + 11 - 24 - 50) * k };
+  v.toile.l.click(clic);
+  assert.equal(v.pierres(), 1);
+  assert.equal(v.fetchs[0].valeur.pris.a, 1);
+  v.jouer([a], { taches: [] });
+  v.toile.l.click(clic);
+  assert.equal(v.fetchs.length, 1);
+  assert.deepEqual(v.gestes, []);
 });

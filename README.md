@@ -6,8 +6,8 @@ Open Space réunit tes agents Claude, Codex et Antigravity dans un bureau virtue
 
 | Mode Sérieux | Mode Jeu |
 | --- | --- |
-| [![Tableau des conversations avec les cinq étapes de la tâche « Documenter les métiers »](docs/tableau.png)](docs/tableau.png) | [![Village de Valbois avec trois quêtes à tester et sept en cours](docs/village.png)](docs/village.png) |
-| Clique sur une conversation pour voir les étapes de la tâche. | Teste et valide les résultats de tes agents pour faire grandir ton village. |
+| [![Tableau des conversations avec les cinq étapes de la tâche « Documenter les métiers »](docs/tableau.png)](docs/tableau.png) | [![La Vallée avec les agents de Valbois et Clairière, trois quêtes à tester et sept en cours](docs/village.png)](docs/village.png) |
+| Clique sur une conversation pour voir les étapes de la tâche. | Suis tous tes projets dans la Vallée et valide les quêtes pour faire grandir tes villages. |
 
 *Captures en mode démo avec des projets fictifs. Clique sur une image pour l’agrandir.*
 
@@ -386,9 +386,11 @@ Dans Taverne, Station, Jardin, Île et Usine, l'activité de l'agent choisit son
 
 ## Mode Jeu
 
-Le mode Jeu ouvre le village isométrique de Taverne. En bas à gauche, « La Vallée » ou « Taverne » permet de changer de carte. Le thème Taverne du mode Fun reste indépendant.
+Le mode Jeu ouvre directement la Vallée. Comme en mode Fun, tu vois les agents de tous tes projets en même temps, y compris les sous-agents. Chaque projet a sa terre, son château et ses quêtes. Taverne reste un thème du mode Fun.
 
-### Taverne
+Fais glisser la carte avec le bouton gauche ou central. La molette zoome sur le pointeur, les touches + et − sur le centre. Double-clique dans le vide ou appuie sur 0 pour retrouver la vue d’ensemble.
+
+### Quêtes et progression
 
 Chaque projet possède son village. « Nouvelle quête » ouvre la création habituelle d’une tâche. Le panneau « Quêtes » présente les résultats à tester et les étapes en cours. Clique sur la quête sous les ressources pour retrouver sa fiche. Le travail de l’agent remplit les réserves. Seule ta validation fait évoluer la place du village.
 
@@ -396,7 +398,7 @@ Teste le résultat puis clique sur « Valider après essai » dans le bilan. La 
 
 Dès 100 XP, le hameau devient village et reçoit une fontaine. À 300, 600 et 1 000 XP, le bourg, la cité puis le royaume embellissent le monument. L’objectif du jour est une validation, sans pénalité en cas de pause. Annuler une validation retire ses XP et réduit les chantiers disponibles. Les coffres et les constructions réalisées restent acquis. Revalider le même résultat rétablit le score sans offrir de nouveaux coffres.
 
-Choisis un projet en haut à gauche du bandeau. Fais glisser la carte avec le bouton gauche ou central. La molette zoome sur le pointeur, les touches + et − sur le centre. Double-clique dans le vide ou appuie sur 0 pour retrouver la vue d’ensemble. Clique sur un agent pour ouvrir sa fiche ou sur un bâtiment pour voir ses améliorations. E ou Espace ouvre aussi le panneau de construction. Seuls les boutons de la fiche envoient des demandes.
+Choisis le projet à gérer dans le bandeau, ou clique sur son château ou un de ses agents. Les agents des autres projets restent visibles et la caméra garde sa position. Le bandeau indique l’XP, les stocks et les chantiers du projet choisi. La place autour du feu montre ses bâtiments, ses améliorations et son monument. Clique sur un bâtiment ou sur « Construire » pour ouvrir les travaux. La touche Espace ouvre aussi ce panneau.
 
 La récolte automatique est activée au départ. En bas de la carte, désactive « Récolte auto » pour mettre les gains du village en réserve. « Récolter » verse le tout dans le stock, tout comme la réactivation du mode automatique. Le choix et la réserve sont conservés par projet, même après fermeture.
 
@@ -404,22 +406,22 @@ Chaque étape terminée produit des ressources pour son projet. Les villages dé
 
 « Construire » indique les chantiers disponibles. Chaque construction ou amélioration consomme un chantier et les ressources indiquées. Les bâtiments acquis avant les quêtes sont conservés. Tu peux améliorer deux fois le château, l’auberge et les ateliers. Le château augmente le contenu des coffres. L’auberge augmente la production de vivres et d’influence. Les ateliers augmentent celle de bois, de fer et de savoir. Le troc échange deux unités contre une d’une autre sorte. Les anciens lots en attente sont crédités automatiquement à la reprise. Les stocks et les bâtiments sont enregistrés séparément par projet dans `taches.json` sous `villages`.
 
-Les six améliorations ouvrent un quartier au bord du ruisseau. « Construire » propose alors le moulin, puis le laboratoire, puis l’observatoire. Le meunier fournit du bois et des vivres toutes les deux nouvelles étapes, l’alchimiste du fer et du savoir toutes les trois, l’astronome de l’influence toutes les quatre. Leurs compteurs sont conservés à la fermeture. Chaque rang supplémentaire multiplie le rendement de base par le nouveau rang. Le coût augmente dans la même proportion. Les bâtiments s’ornent au rang 2, puis le rang et la production continuent de progresser jusqu’à 1 000 000.
+Les six améliorations ouvrent le quartier des artisans au sud du feu. « Construire » propose alors le moulin, puis le laboratoire, puis l’observatoire. Le meunier fournit du bois et des vivres toutes les deux nouvelles étapes, l’alchimiste du fer et du savoir toutes les trois, l’astronome de l’influence toutes les quatre. Leurs compteurs sont conservés à la fermeture. Chaque rang supplémentaire multiplie le rendement de base par le nouveau rang. Le coût augmente dans la même proportion. Les bâtiments s’ornent au rang 2, puis le rang et la production continuent de progresser jusqu’à 1 000 000.
 
 Pour tester dans la fenêtre Windows après fabrication, lance `"Open Space.exe" --demo-village`. Les agents sont fictifs et la progression est enregistrée dans un profil de démonstration temporaire distinct. Avec `--demo-quartier` à la place de `--demo-village`, Valbois commence avec le moulin et des réserves dans un autre profil. Ajoute `--essai-jetable` pour faire un essai sans reprendre de sauvegarde. Trois résultats fictifs permettent de tester le zoom, le panneau des quêtes et la récolte. Seules les étapes des agents avancent automatiquement dans la démo. La validation reste manuelle.
 
-### La Vallée
+### Explorer la Vallée
 
-Tu y diriges un héros avec ZQSD, les flèches ou un clic. E ou Espace parle à ce qui est devant toi, Échap ferme.
+Clique directement sur un agent, un coffre, un château ou le panneau des missions pour ouvrir sa fiche. E ouvre le panneau des missions. Échap ferme la fiche.
 
 - Chaque projet a sa terre et son château. Chaque agent au travail y affronte un monstre : ses cœurs sont les étapes qu'il lui reste, s'il tient une liste.
-- Une étape finie laisse une pierre. En passant dessus, tu la ramasses : le château grandit et tu montes de niveau.
-- Un « ! » marque un agent qui t'attend ou en panne. S'il est hors de l'écran, une flèche au bord montre où aller. Un travail fini devient un coffre à relire.
-- Au village, le panneau ouvre « Nouvelle tâche », et les agents en pause sont autour du feu.
+- Une étape finie laisse une pierre. Clique dessus pour la ramasser, faire grandir le château et monter de niveau.
+- Un « ! » marque un agent qui t'attend ou en panne. S'il est hors de l'écran, clique sur sa flèche au bord pour le retrouver. Un travail fini devient un coffre à relire.
+- Au village, le panneau ouvre la création d’une quête, et les agents en pause sont autour du feu.
 
-Marcher et parler ne lancent rien. Seuls les boutons de la carte de dialogue agissent sur un agent, avec les mêmes gestes que la liste de droite. Ouvrir un coffre marque le travail comme vu et donne trois pierres, une seule fois.
+Seuls les boutons de la carte de dialogue agissent sur un agent, avec les mêmes gestes que la liste de droite. « Prendre le trésor » marque le travail comme vu et donne trois pierres, une seule fois. Cette progression en pierres reste distincte de l’XP des quêtes validées.
 
-Les pierres et les coffres ouverts sont gardés dans `taches.json` (clé `jeu`, geste `jeu`, `lire_jeu` dans `moteur/src/suivi.rs`). `jeu.js` dessine la carte ; `bureau.js` l'appelle à chaque relevé (`jouer`), à chaque image (`imageJeu`) et au changement de mode (`entrerJeu`). Pour l'essayer sans rien enregistrer : `?demo&theme=jeu`.
+Les pierres et les coffres ouverts sont gardés dans `taches.json` (clé `jeu`, geste `jeu`, `lire_jeu` dans `moteur/src/suivi.rs`). `jeu.js` dessine la carte ; `bureau.js` l'appelle à chaque relevé (`jouer`), à chaque image (`imageJeu`) et au changement de mode (`entrerJeu`). Pour l’essayer sans rien enregistrer, ouvre `?demo&theme=jeu` pour la vue d’ensemble ou `?demo=village&theme=jeu` pour les trois quêtes fictives.
 
 ## Où est quoi
 
@@ -458,7 +460,7 @@ Les fichiers en `.rs` sont ceux du moteur, dans `moteur/`. Les autres sont ceux 
 - `habits.js`, `habits.css` : la charpente commune des cinq thèmes suivants, et leurs couleurs de page.
 - `gens.js` : les visages de ces cinq thèmes, et ce qui sert à dessiner leurs établis.
 - `taverne.js`, `station.js`, `jardin.js`, `ile.js`, `usine.js` : les dessins de chacun.
-- `jeu.js` et `jeu.css` gèrent le mode Jeu. `village-jeu.js` pilote Taverne, `village-gestion.js` les récompenses et les coûts. `village.js`, `village-batiments.js`, `village-metiers.js`, `village-quartier.js` et `village-figurines.js` dessinent le village.
+- `jeu.js` et `jeu.css` gèrent le mode Jeu. `village-jeu.js` pilote la gestion par projet, `village-gestion.js` les récompenses et les coûts. `village-batiments.js`, `village-metiers.js` et `village-quartier.js` dessinent les améliorations de la place et les ressources.
 - `signaux.js` : les poses, les visages et les écrans de ceux qui t'attendent ou sont en panne, dans tous les thèmes.
 - `actions.js` : le clic et le double-clic sur un agent de la pièce.
 - `reglages.js`, `reglages.css` : la fenêtre des réglages.

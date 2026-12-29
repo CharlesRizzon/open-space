@@ -53,10 +53,101 @@ test('chaque rubrique des réglages, les nouveautés, la recherche et la fenêtr
   await bien('fenêtres');
 });
 
-test('Jeu : construire, et passer de la Taverne à la Vallée', { timeout: 60_000 }, async () => {
-  await visiter('jeu');
-  await p.cliquer('.v-barre > .v-or'); await p.voir(`document.querySelector('.v-construction').open && document.querySelector('.v-construction').innerText.trim().length > 20`, 'Construire'); await p.cliquer('.v-construction .v-fermer'); await p.voir(`!document.querySelector('.v-construction').open`, 'Construire se ferme');
-  for (const la of [false, true]) { await p.cliquer('.v-carte'); await p.voir(`document.documentElement.classList.contains('en-village') === ${la}`, la ? 'Taverne' : 'La Vallée'); await dormir(300); await bien(la ? 'Taverne' : 'La Vallée'); }
+// Relever une image réellement dessinée, en coordonnées de la page.
+// Les pieds de chaque agent et du panneau doivent rester sur la carte visible.
+async function positionsVallee() {
+  await p.voir("document.querySelector('.j-score').offsetWidth && images.has('panneauMissions')", 'La Vallée est dessinée');
+  return p.evaluer(`(() => {
+    const toile = document.getElementById('j-carte'), r = toile.getBoundingClientRect(), c = toile.getContext('2d');
+    const dessiner = c.drawImage, objets = {};
+    c.drawImage = function (source, ...args) {
+      dessiner.call(c, source, ...args);
+      const sprite = [...images.values()].find(s => s.c === source);
+      if (!sprite) return;
+      const nom = sprite.cle === 'panneauMissions' ? 'panneau' : /^(b|d|ko)\\|/.test(sprite.cle) ? sprite.cle.split('|')[1] : '';
+      if (!nom) return;
+      const {e, f} = c.getTransform(), x = r.left + e / DPR, y = r.top + f / DPR;
+      objets[nom] = { x, y, visible: document.elementFromPoint(x, y) === toile };
+    };
+    try { imageJeu(performance.now()); } finally { c.drawImage = dessiner; }
+    return objets;
+  })()`);
+}
+
+test('Jeu : tous les agents restent dans la Vallée quand on change de projet ou construit', { timeout: 60_000 }, async t => {
+  // Comparer les positions au pixel près sans le balancement des combattants.
+  await p.envoyer('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  t.after(() => p.envoyer('Emulation.setEmulatedMedia', { features: [] }));
+  await p.aller(`http://localhost:${port}/?demo=village&theme=jeu`);
+  const ici = await positionsVallee();
+  assert.equal(await p.evaluer("document.querySelector('.v-carte')"), null);
+  for (let i=0; i<10; i++) assert.ok(ici['demo'+i]?.visible, 'agent '+i+' sur la carte');
+  const choisir = nom => p.evaluer(`(() => {
+    const choix = document.querySelector('.v-nom select');
+    choix.value = ${JSON.stringify(nom)};
+    choix.dispatchEvent(new Event('change'));
+    return choix.value;
+  })()`);
+  const xp = "document.querySelector('.v-nom small').textContent";
+  assert.equal(await choisir('Clairière'), 'Clairière');
+  assert.deepEqual(await positionsVallee(), ici);
+  await p.cliquer('.v-auto');
+  assert.equal(await choisir('Valbois'), 'Valbois');
+  assert.equal(await p.evaluer("document.querySelector('.v-auto').getAttribute('aria-checked')"), 'true');
+  await p.cliquer('.v-quete');
+  await p.cliquer('#listes [data-fiche=valider]');
+  await p.voir(xp + ".endsWith('100 XP')", 'La première quête donne 100 XP à Valbois');
+  await p.cliquer('.v-barre > .v-or');
+  await p.voir("document.querySelector('.v-construction').open && document.querySelector('.v-construction').innerText.trim().length > 20", 'Construire');
+  await p.cliquer('[data-batiment=chateau]');
+  await p.voir("[...images.keys()].some(k=>k.startsWith('chateauVallee|1'))", 'Château amélioré sur la carte');
+  await p.cliquer('.v-barre > .v-or');
+  await p.cliquer('.v-construction .v-fermer');
+  await p.voir("!document.querySelector('.v-construction').open", 'Construire se ferme');
+  await choisir('Clairière');
+  assert.equal(await p.evaluer(xp), 'Hameau · 0 XP');
+  assert.equal(await p.evaluer("document.querySelector('.v-auto').getAttribute('aria-checked')"), 'false');
+  assert.deepEqual(await positionsVallee(), ici);
+  await choisir('Valbois');
+  assert.equal(await p.evaluer(xp), 'Village · 100 XP');
+  assert.deepEqual(await positionsVallee(), ici);
+  await bien('La Vallée et ses deux projets');
+});
+
+test('Jeu : glisser la Vallée, viser avec la molette et cliquer sans faire marcher de héros', { timeout: 30_000 }, async () => {
+  await p.aller(`http://localhost:${port}/?demo=un&theme=jeu`);
+  const { panneau } = await positionsVallee();
+  assert.equal(await p.evaluer("[...images.keys()].some(k => k.includes('heros'))"), false);
+  const k = await p.evaluer('K'), x = Math.round(panneau.x), y = Math.round(panneau.y - 100*k);
+  const souris = (type, x, y, button = 'left', clickCount = 1) => p.envoyer('Input.dispatchMouseEvent', { type, x, y, button, clickCount });
+  const clic = async (x, y, n = 1) => { for (const type of ['mousePressed', 'mouseReleased']) await souris(type, x, y, 'left', n); };
+  const retour = "document.getElementById('recentrer').hidden", ferme = "document.getElementById('j-dialogue').hidden";
+  for (const bouton of ['left', 'middle']) {
+    await souris('mousePressed', x, y, bouton);
+    await souris('mouseMoved', x - 125, y + 80, bouton);
+    await souris('mouseReleased', x - 125, y + 80, bouton);
+    await p.voir('!' + retour, 'La carte a bougé');
+    assert.ok(await p.evaluer(ferme), 'Le glissement ne déclenche pas de clic');
+    await p.envoyer('Input.dispatchMouseEvent', { type: 'mouseWheel', x: x - 125, y: y + 80, deltaX: 0, deltaY: -240 });
+    await p.voir(`K > ${k * 1.46}`, 'La molette agrandit la carte');
+    await clic(x - 125, y + 80);
+    await p.voir(`!${ferme} && document.querySelector('#j-dialogue h2').textContent === 'Panneau des missions'`, 'Le panneau reste sous la souris');
+    await p.touche('Escape', 'Escape');
+    if (bouton === 'left') await p.touche('0', 'Digit0');
+    else { await clic(x, y - 180); await clic(x, y - 180, 2); }
+    await p.voir(`${retour} && K === ${k}`, 'Retour à la vue initiale');
+  }
+  await bien('Caméra de la Vallée');
+  const initial = await p.evaluer('K');
+  await souris('mousePressed', x, y);
+  await souris('mouseMoved', x + 80, y);
+  await souris('mouseReleased', x + 80, y);
+  await p.voir('!' + retour, 'Glissement avant le zoom par bouton');
+  await p.cliquer('#plus');
+  await p.voir('K > ' + initial, 'Zoom par bouton');
+  await p.cliquer('#recentrer');
+  await p.voir(`${retour} && K === ${initial}`, 'Vue d’ensemble de la Vallée');
+  await bien('Boutons de la caméra');
 });
 
 test("l'accueil se suit jusqu'au bout, et les choix restent après une réouverture", { timeout: 60_000 }, async () => {

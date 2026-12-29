@@ -170,7 +170,7 @@ function simulerVillage(agents) {
 
 // Trois résultats que le joueur peut réellement vérifier dans la fenêtre de démonstration.
 const essaisQuetes = {
-  demo7:{prime:1,etapesFaites:1,fichiersQuete:1,nom:'Zoomer sur le village',texte:'La molette garde le point visé sous la souris.',essai:'Vise le toit de la taverne et zoome. Double-clique dans le vide pour revenir.'},
+  demo7:{prime:1,etapesFaites:1,fichiersQuete:1,nom:'Zoomer sur la Vallée',texte:'La molette garde le point visé sous la souris.',essai:'Vise le feu de camp et zoome. Double-clique dans le vide pour revenir.'},
   demo8:{prime:2,etapesFaites:3,fichiersQuete:2,nom:'Garder les tâches ouvertes',texte:'Le panneau reste ouvert quand les missions changent.',essai:'Laisse ce panneau ouvert cinq secondes. Il doit rester visible.'},
   demo9:{prime:3,etapesFaites:5,fichiersQuete:4,controlesQuete:true,nom:'Récolter à la demande',texte:'La récolte manuelle met les ressources de côté.',essai:'Désactive Récolte auto, attends un gain puis clique sur Récolter.'}
 };

@@ -2,6 +2,10 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
+**À venir**
+
+- **Tous tes projets dans la Vallée.** Le mode Jeu s’ouvre sur une carte unique. Le choix du projet change les stocks, l’XP et les bâtiments de la place. Tous tes agents restent visibles. La carte séparée de Taverne et le héros à diriger ont été retirés. Fais glisser la carte, zoome à la molette et clique sur les agents, les coffres ou les pierres. Le thème Taverne reste disponible en mode Fun.
+
 ## 1.8.1 · 29 décembre 2026
 
 - **Mises à jour plus sûres.** Si une nouvelle version ne s'ouvre pas sur ton PC, Open Space remet tout seul la précédente, avec tes réglages.

@@ -96,7 +96,7 @@ sealed partial class Fenetre : Form
     public Fenetre(string? temoin)
     {
         this.temoin = temoin;
-        Text = Programme.DemoVillage ? "Open Space · Taverne en démo" : "Open Space"; BackColor = Fond; MinimumSize = new Size(760, 520);
+        Text = Programme.DemoVillage ? "Open Space · La Vallée en démo" : "Open Space"; BackColor = Fond; MinimumSize = new Size(760, 520);
         using (var ico = typeof(Fenetre).Assembly.GetManifestResourceStream("icone.ico")!) Icon = new Icon(ico, SystemInformation.IconSize); // toutes les tailles, pour une barre des tâches nette
         StartPosition = FormStartPosition.CenterScreen; ClientSize = LogicalToDeviceUnits(new Size(1500, 860));
         Restaurer();

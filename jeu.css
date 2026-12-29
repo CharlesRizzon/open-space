@@ -1,31 +1,46 @@
 /* Mode Jeu : la carte, le bandeau du haut et la carte de dialogue. Les couleurs de la page sont celles de Jardin japonais, dans habits.css, avec les verts d'ici. */
 :root[data-theme=jeu]{--fond:#58bfd0;--barre:#e4edd2;--fort:#35682f;--fort-survol:#28521f;--inter-on:#4f8a3a;--verre:#fdfbf1;--carte:#f3f2df;--survol:#e9edd3;--bouton:#e6ebcf;--bouton-survol:#d5deb8}
-#j-carte,#j-haut,#j-dialogue,.j-aide{display:none}
+#j-carte,#j-haut,#j-dialogue{display:none}
 :root[data-theme=jeu] #jeu{display:none}:root[data-theme=jeu] #j-carte{display:block;position:absolute;inset:0;width:100%;height:100%}
-:root[data-theme=jeu] #j-haut{position:absolute;top:16px;left:332px;right:396px;display:flex;flex-wrap:wrap;justify-content:center;gap:8px;pointer-events:none}:root[data-theme=jeu] .replie #j-haut{right:190px}
-.j-score,.j-but,.j-aide{pointer-events:auto;background:var(--verre);border:1px solid var(--trait);border-radius:16px;color:var(--texte)}
+:root[data-theme=jeu] #j-haut{position:absolute;bottom:16px;left:154px;right:396px;display:flex;align-items:center;justify-content:center;gap:8px;pointer-events:none}
+:root[data-theme=jeu] .replie #j-haut{right:210px}
+.j-score,.j-but{pointer-events:auto;background:var(--verre);border:1px solid var(--trait);border-radius:16px;color:var(--texte)}
 .j-score{display:flex;align-items:center;gap:12px;height:44px;padding:0 18px;white-space:nowrap;font-size:14px}.j-score span:last-child{color:var(--doux)}
-.j-jauge{width:120px;height:10px;border-radius:5px;background:var(--rail);overflow:hidden}.j-jauge i{display:block;height:100%;background:#ffc23d;border-radius:5px;transition:width .4s}
-.j-but{height:44px;padding:0 18px;font-weight:600;font-size:13.500px}.j-but:hover{background:var(--survol)}.j-but.appel{background:#ffd75a;border-color:#d99a2a;color:#2a1a10}.j-but.appel:hover{background:#ffe07a}
-[data-theme=jeu] .j-aide:not([hidden]){display:block;position:absolute;left:120px;right:404px;bottom:22px;width:max-content;max-width:calc(100% - 540px);margin:0 auto;padding:5px 14px;font-size:13px;color:var(--doux)}.j-aide kbd{padding:1px 6px;border-radius:5px;background:var(--bouton);color:var(--bouton-texte);font:600 12px "Segoe UI",system-ui,sans-serif}
+.j-jauge{width:64px;height:8px;border-radius:5px;background:var(--rail);overflow:hidden}.j-jauge i{display:block;height:100%;background:#ffc23d;border-radius:5px;transition:width .4s}
+.j-but{height:44px;min-width:76px;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;padding:0 18px;font-weight:600;font-size:13.500px}.j-but:hover{background:var(--survol)}.j-but.appel{background:#ffd75a;border-color:#d99a2a;color:#2a1a10}.j-but.appel:hover{background:#ffe07a}
 :root[data-theme=jeu] #j-dialogue:not([hidden]){position:absolute;z-index:2;left:120px;right:404px;bottom:16px;max-width:640px;margin:0 auto;display:grid;grid-template-columns:auto 1fr auto;gap:4px 16px;align-items:start;padding:16px;border-radius:20px;background:var(--verre);border:3px solid #b98a4e;box-shadow:0 14px 40px var(--portee);color:var(--texte);outline:none}
 :root[data-theme=jeu] .replie #j-dialogue:not([hidden]){right:220px}
 #j-dialogue img{width:84px;height:78px;border-radius:14px;background:#cfe5a8;padding-top:4px}#j-dialogue .j-texte{grid-column:2;min-width:0}#j-dialogue h2{margin:0;font-size:18px;color:var(--texte)}#j-dialogue p{margin:6px 0 0;line-height:1.45;overflow-wrap:anywhere}#j-dialogue .j-sous{margin-top:2px;color:var(--doux);font-size:13px}
 .j-gestes{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}.j-gestes button{padding:9px 16px;border-radius:12px;background:var(--bouton);color:var(--bouton-texte);font-weight:600}.j-gestes button:hover{background:var(--bouton-survol)}.j-gestes button:first-child{background:var(--fort);color:var(--fort-texte)}.j-gestes button:first-child:hover{background:var(--fort-survol)}.j-gestes small{color:var(--doux);font-size:12.500px}
 :root:not([data-theme=jeu]) .jeu-seul{display:none!important}:root[data-theme=jeu] .fun-seul{display:none!important}
-@media(max-width:1180px){:root[data-theme=jeu] body:not(.replie) #tableau{display:none}:root[data-theme=jeu] body:not(.replie) #j-haut{left:16px}[data-theme=jeu] .j-aide:not([hidden]){display:none}:root[data-theme=jeu] #j-dialogue:not([hidden]){left:16px;bottom:76px}}
-@media(max-width:800px){:root[data-theme=jeu] .replie #j-haut{left:16px;right:16px;top:auto;bottom:76px}:root[data-theme=jeu] #j-dialogue:not([hidden]),:root[data-theme=jeu] .replie #j-dialogue:not([hidden]){right:16px}}
+@media(max-width:1180px){
+  :root[data-theme=jeu] body:not(.replie) #tableau{display:none}
+  :root[data-theme=jeu] #j-dialogue:not([hidden]){left:16px;bottom:76px}
+  .j-score{font-size:12px;padding:0 10px;gap:6px}.j-jauge{width:34px}
+}
+@media(max-width:1080px){
+  :root[data-theme=jeu] body:not(.replie) #j-haut{left:12px;bottom:70px;flex-wrap:wrap;gap:4px}
+  :root[data-theme=jeu] .replie #j-haut{left:12px;right:12px;bottom:70px;flex-wrap:wrap}
+  .j-score,.j-but{height:34px}.j-but{max-width:100%;padding:0 10px}
+  .j-gestes button{padding:7px 8px}
+}
+@media(max-width:800px){
+  :root[data-theme=jeu] #j-dialogue:not([hidden]),:root[data-theme=jeu] .replie #j-dialogue:not([hidden]){right:16px}
+}
 [data-theme=jeu] p.jeu-seul{grid-column:1/-1;margin:0;color:var(--doux)}
 
-/* Taverne. Les commandes de travail restent dans le panneau habituel. */
-.en-village #j-haut,.en-village .j-aide,.en-village #tableau{display:none!important}
-.v-barre,.v-conseil,.v-carte,.v-message,.v-construction{
+/* La Vallée. Les commandes de travail restent dans le panneau habituel. */
+.v-barre,.v-conseil,.v-message,.v-construction{
   color:#fff1cf;background:#241d29f7;border:1px solid #855b40;box-shadow:0 6px 20px #0e0a1a42;
   font:600 14px "Segoe UI",sans-serif;border-radius:16px
 }
-.v-barre,.v-conseil,.v-message{position:absolute;left:calc(50% - 193px);transform:translateX(-50%)}
-.replie :is(.v-barre,.v-conseil,.v-message){left:50%}
-.v-barre{top:12px;display:flex;align-items:center;padding:8px;gap:14px;white-space:nowrap;max-width:calc(100% - 20px)}
+.v-barre,.v-message{position:absolute;left:330px;right:396px;margin-inline:auto;width:fit-content}
+.replie :is(.v-barre,.v-message){right:180px}
+.v-barre{top:14px;display:flex;align-items:center;padding:8px;gap:14px;white-space:nowrap}
+.v-nom select{width:clamp(110px,10vw,170px)}
+@media(max-width:1180px){body:not(.replie) :is(.v-barre,.v-message){left:10px}}
+@media(max-width:1380px){body:not(.replie) .v-barre{gap:7px}body:not(.replie) .v-stocks small{display:none}body:not(.replie) .v-stocks span{display:flex;min-width:auto}}
+@media(max-width:1240px){.v-stocks canvas{width:24px;height:24px}.v-stocks{gap:6px}.v-barre>.v-or{padding:10px}}
 .v-nom{display:grid;padding-left:9px;min-width:100px}
 .v-nom small{font-size:12px;color:#edc388}
 .v-barre select,.v-construction select{color:#fff1cf;font:inherit;border:0;background:#29202b;cursor:pointer;max-width:174px;text-overflow:ellipsis}
@@ -38,21 +53,16 @@
 .v-or.possible{box-shadow:0 0 0 2px #fff3b7 inset,0 0 13px #ffa92755}
 .v-or:hover:not(:disabled){background:#ffe5a1}
 .v-or:disabled{background:#463b43;color:#c0a99c;cursor:default}
-.v-carte{position:absolute;bottom:18px;left:110px;padding:12px 17px}
-.en-village #j-carte{touch-action:none;cursor:grab}
-body:has(#recentrer:not([hidden])) .v-carte{left:148px}
-.v-conseil{bottom:18px;padding:3px;white-space:nowrap}
+#j-carte{touch-action:none;cursor:grab}
+.v-conseil{pointer-events:auto;padding:3px;white-space:nowrap}
 .v-conseil button{font:600 13px "Segoe UI";padding:8px 12px;border-radius:12px}
 .v-auto{color:#ffe1a3}
 .v-auto:hover{background:#443039}
 .v-auto::before{content:"";display:inline-block;width:28px;height:16px;border-radius:10px;vertical-align:-3px;margin-right:9px;background:radial-gradient(circle at 8px,#eee3d7 5px,transparent 6px),#766672}
 .v-auto[aria-checked=true]::before{background:radial-gradient(circle at 20px,#173932 5px,transparent 6px),#a4eba6}
-@media(max-width:750px){.replie .v-conseil{bottom:72px}}
-@media(max-width:1190px){body:not(.replie) .v-conseil{bottom:72px}}
 .v-stocks b{transform-origin:left center}
-.v-carte:hover{background:#443039}
 .v-message{bottom:74px;padding:10px 18px;pointer-events:none}
-.v-message:empty,#scene:has(#j-dialogue:not([hidden])) .v-conseil{display:none}
+.v-message:empty{display:none}#scene:has(#j-dialogue:not([hidden])) #j-haut{visibility:hidden}
 .v-construction{margin:auto;padding:22px;width:min(575px,96vw);max-height:92vh;overflow-y:auto;text-align:left;background:#251d27}
 .v-construction::backdrop{background:#0e102069;backdrop-filter:blur(3px)}
 .v-construction :is(header,section,footer){display:flex;align-items:center;justify-content:space-between;gap:14px}
@@ -68,9 +78,8 @@ body:has(#recentrer:not([hidden])) .v-carte{left:148px}
 .v-construction select{padding:8px;background:#42343e;border-radius:8px}
 .v-couts{display:flex;gap:9px;color:#9be0ba;font-size:12px}
 .v-couts .manque{color:#ffaf96}
-@media(max-width:1220px){body:not(.replie) .v-stocks small{display:none}body:not(.replie) .v-stocks span{display:flex;min-width:auto}body:not(.replie) .v-barre select{max-width:100px}}
-@media(max-width:990px){body:not(.replie) .v-barre{gap:6px;flex-wrap:wrap;width:350px;justify-content:space-between}body:not(.replie) .v-stocks{order:3;flex:0 0 100%;justify-content:space-around;border:0}body:not(.replie) .v-conseil{bottom:72px;white-space:nowrap}}
-@media(max-width:1070px){.replie .v-stocks small{display:none}.replie .v-stocks span{display:flex;min-width:auto}.replie .v-barre{left:12px;transform:none;gap:6px}.v-nom select{max-width:110px}}
+@media(max-width:990px){body:not(.replie) .v-barre{gap:6px;flex-wrap:wrap;width:350px;justify-content:space-between}body:not(.replie) .v-stocks{order:3;flex:0 0 100%;justify-content:space-around;border:0}body:not(.replie) .v-stocks small{display:none}body:not(.replie) .v-stocks span{display:flex;min-width:auto}}
+@media(max-width:1070px){.replie .v-stocks small{display:none}.replie .v-stocks span{display:flex;min-width:auto}.replie .v-barre{left:12px;gap:6px}:root[data-theme=jeu] .replie #tableau{top:120px}.v-nom select{max-width:110px}}
 
 /* La quête se lit au-dessus du village. Son bilan reste dans le panneau de travail. */
 .v-quete{position:absolute;top:calc(100% + 6px);left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:12px;padding:9px 14px;max-width:100%;border-radius:11px;background:#241d29ed;color:#fff4db;font:500 13px "Segoe UI";overflow:hidden;box-shadow:0 3px 12px #100f231c}
@@ -92,3 +101,29 @@ body:has(#recentrer:not([hidden])) .v-carte{left:148px}
 .en-village .v-prime.offre+.f-actions{align-items:center;margin-bottom:3px}
 @media(max-width:990px){body:not(.replie) .v-quete span{display:none}}
 @media(max-height:650px){.v-quete{padding-block:6px}}
+
+/* Garder les boutons accessibles quand les réserves ou les titres s’allongent. */
+.v-nom small,.v-stocks b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v-nom small{max-width:170px}.v-stocks b{max-width:57px}
+.v-barre select{min-width:0}
+.v-quete{min-width:min(100%,290px);justify-content:center}
+.v-quete span,.v-quete::after{flex-shrink:0}
+@media(max-width:1480px){body:not(.replie) .v-stocks span{min-width:0}}
+@media(max-width:1310px){
+  body:not(.replie) .v-nom{padding-left:0}body:not(.replie) .v-nom select{width:110px}
+  .v-stocks b{max-width:38px}
+}
+@media(max-width:1180px){.v-barre{max-width:calc(100% - 405px)}.replie .v-barre{max-width:calc(100% - 205px)}}
+@media(max-width:1080px){body:not(.replie) .v-conseil button{padding:7px 8px}body:not(.replie) #j-haut{right:390px}}
+
+@media(min-width:1181px) and (max-width:1290px){
+  body:not(.replie) .v-barre{padding:5px;gap:4px;max-width:calc(100% - 724px)}
+  body:not(.replie) .v-stocks{flex:1;min-width:0;gap:4px;padding-left:4px;justify-content:space-between}
+  body:not(.replie) .v-stocks span{flex-direction:column;gap:0;font-size:12px}
+  body:not(.replie) .v-barre>.v-or{padding:10px 7px;font-size:13px}
+}
+@media(min-width:1081px) and (max-width:1260px){
+  body:not(.replie) .j-score{font-size:12px;gap:6px;padding:0 10px}
+  body:not(.replie) .j-jauge{width:34px}
+  body:not(.replie) .v-conseil button{padding:7px 8px}
+}
