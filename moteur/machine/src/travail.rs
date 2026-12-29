@@ -14,19 +14,23 @@ const MIN: i64 = 60_000;
 const JOURNEE: i64 = 12 * 60 * MIN;
 
 // ---------- Projets où lancer une conversation ----------
-// Le dossier vient toujours des traces de Claude, de Codex et d'Antigravity, ou du sélecteur de Windows : la page ne donne qu'un nom, jamais un chemin.
+// La destination vient toujours des traces des logiciels ou du sélecteur de Windows.
+// La page renvoie le dossier affiché pour détecter les changements de projet à nom égal.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Source { Claude, Codex, Autre, Ajout }
 #[derive(Clone, Debug)]
 pub struct Lieu {
     pub cwd: String,
     pub t: f64,
-    /// Ajouté à la main.
-    pub ajoute: bool,
+    pub source: Source,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct Projet {
     pub nom: String,
     pub dossier: String,
     pub t: f64,
+    pub claude: bool,
+    pub codex: bool,
 }
 #[derive(Default)]
 struct Connus { t: i64, tour: u32, liste: Arc<Vec<Projet>> }
@@ -35,18 +39,25 @@ pub fn oublier_projets() { let mut c = verrou(&CONNUS); c.t = 0; c.tour += 1; }
 pub fn projets(lieux: impl FnOnce() -> Vec<Lieu>, projet: impl Fn(&str) -> String, racine: impl Fn(&str) -> Option<String>) -> Arc<Vec<Projet>> {
     let tour = { let c = verrou(&CONNUS); if js::maintenant() - c.t < 30_000 { return c.liste.clone(); } c.tour };
     let mut m: Vec<Projet> = vec![];
-    for Lieu { cwd, t, ajoute } in lieux() {
+    let mut connus = HashMap::new();
+    for Lieu { cwd, t, source } in lieux() {
         let (Some(dossier), nom) = (racine(&cwd).filter(|d| !d.is_empty()), projet(&cwd)) else { continue };
         if nom == "Hors projet" || motif!(r"^[a-z]:\\windows(\\|$)", "i").test(&dossier) { continue; }
+        // Une trace plus ancienne compte aussi, mais seulement pour le même dossier.
+        let ia = connus.entry(dossier.to_lowercase()).or_insert((false, false));
+        match source { Source::Claude => ia.0 = true, Source::Codex => ia.1 = true, _ => {} }
         let v = m.iter().position(|p| p.nom == nom);
         if v.is_some_and(|i| m[i].t >= t) || !Path::new(&dossier).is_dir() { continue; }
         match std::fs::metadata(js::joindre(&dossier, ".git")) {
-            Ok(s) if s.is_file() && !ajoute => continue, // une copie de travail de Git : on lance dans le projet lui-même
+            Ok(s) if s.is_file() && source != Source::Ajout => continue, // une copie de travail de Git : on lance dans le projet lui-même
             Err(e) if !matches!(e.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory) => continue,
             _ => {}
         }
-        let p = Projet { nom, dossier, t };
+        let p = Projet { nom, dossier, t, claude: false, codex: false };
         match v { Some(i) => m[i] = p, None => m.push(p) }
+    }
+    for p in &mut m {
+        if let Some(&ia) = connus.get(&p.dossier.to_lowercase()) { (p.claude, p.codex) = ia; }
     }
     m.sort_by(|a, b| b.t.total_cmp(&a.t));
     let (l, mut c) = (Arc::new(m), verrou(&CONNUS));
@@ -150,6 +161,10 @@ pub fn noter(s: &mut Value, v: &Value, now: i64) -> bool {
         None => { file.push(json!({ "id": format!("note{}{:0>3}", base36(now.max(0) as u64), base36((uuid::Uuid::new_v4().as_u128() % 46_656) as u64)), "t": now })); file.len() - 1 }
     };
     for (c, x) in champs { file[i][c] = x; }
+    if let Some(note) = file[i].as_object_mut() {
+        note.remove("dossier");
+        if let Some(d) = v["dossier"].as_str() { note.insert("dossier".into(), d.into()); }
+    }
     true
 }
 pub fn retirer(s: &mut Value, id: &str) -> Option<Value> {

@@ -185,13 +185,14 @@ fn a_colorer(vus: impl Iterator<Item = String>, suite: impl Iterator<Item = Stri
 impl Moteur {
     fn a_l_ecran(&self) -> Vec<String> { self.dernier.agents.iter().map(|a| a.projet.clone()).chain(self.dernier.taches.iter().map(|q| q["projet"].texte())).collect() }
     fn projets_json(&mut self) -> Value {
+        machine::travail::oublier_projets(); // un dossier a pu être ajouté ou retiré dans l'une des apps
         let (l, vus) = (self.liste_projets(), self.a_l_ecran());
         let notes: Vec<String> = self.s().v["file"].l().iter().map(|n| n["projet"].texte()).collect();
         let couleurs = a_colorer(vus.into_iter().chain(notes), l.iter().map(|p| p.nom.clone()));
         let couleurs = self.colorer(couleurs.iter().map(|p| p.as_str()), js::maintenant());
         let ia: Vec<Value> = self.les_ia().into_iter().map(|(id, la, active)| json!({ "id": id, "la": la, "active": active })).collect();
         let (agy, ajouts, v) = (antigravity::projets(), crate::lieux::ajouts(), &self.s().v);
-        let projets: Vec<Value> = l.iter().map(|p| json!({ "nom": p.nom, "dossier": p.dossier, "equipe": v["choix"][&p.nom].s(), "antigravity": numero_antigravity(p, &agy).is_some(), "ajoute": ajouts.iter().any(|a| a.nom == p.nom) })).collect();
+        let projets: Vec<Value> = l.iter().map(|p| json!({ "nom": p.nom, "dossier": p.dossier, "equipe": v["choix"][&p.nom].s(), "claude": p.claude, "codex": p.codex, "antigravity": numero_antigravity(p, &agy).is_some(), "ajoute": ajouts.iter().any(|a| a.nom == p.nom && a.dossier == p.dossier) })).collect();
         let modes = json!({ "codex": crate::modes::codex(&std::fs::read_to_string(CODEX.join("config.toml")).unwrap_or_default()) }); // celui avec lequel Codex partirait d'ici
         json!({ "dernier": v["dernierProjet"], "iaSansProjet": v["choix"][""], "couleurs": couleurs, "ia": ia, "modes": modes, "projets": projets })
     }

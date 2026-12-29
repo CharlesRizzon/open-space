@@ -28,8 +28,8 @@ async function envoyer(g, id = '', valeur, conflit) {
 // Un projet, une IA, et c'est tout : la demande s'écrit dans son app. Les tâches gardées avant la 1.4.3 ont encore leur texte.
 const titreNote = n => n.texte || `Nouvelle tâche avec ${nomIA(n.equipe)}`;
 const lanceur = parId('lanceur'), choixProjet = parId('l-projet'), erreurLanceur = parId('l-erreur');
-let equipes = {}, iaActives = ['claude', 'codex'], noteOuverte = null, parRaccourci = false, chezAntigravity = new Set(); // chezAntigravity : les projets qu'il connaît déjà
-const equipeChoisie = () => lanceur.querySelector('[data-equipe][aria-pressed=true]')?.dataset.equipe || 'claude';
+let projetsLanceur = new Map(), iaActives = [], noteOuverte = null, parRaccourci = false;
+const equipeChoisie = () => lanceur.querySelector('[data-equipe][aria-pressed=true]')?.dataset.equipe;
 const projetChoisi = () => choixProjet.querySelector('input:checked')?.value ?? '';
 // Si la branche du projet est en retard, on le dit, et on propose ses copies à jour. Rien ne bloque : sans choix, l'agent part du projet tel qu'il est.
 const encartBase = parId('l-base');
@@ -71,12 +71,18 @@ function dessinerProjets(noms, choix, ajoutes = new Set()) {
   if (plus) { plus.id = 'l-autres'; plus.addEventListener('click', () => { for (const x of caches) x.hidden = false; plus.remove(); caches[0].querySelector('input').focus(); }); }
   choixProjet.replaceChildren(...l, ...(plus ? [plus] : []), pastille('', 0), ...(avecApp() ? [boutonAjouter('l-ajouter')] : []));
 }
-// Seules les IA choisies à l'accueil ou dans les réglages sont proposées, plus celle d'une note déjà écrite. S'il n'y en a qu'une, la ligne disparaît : le bouton du bas la nomme.
-function choisirEquipe(e) {
-  const l = [...lanceur.querySelectorAll('[data-equipe]')]; for (const b of l) { b.setAttribute('aria-pressed', b.dataset.equipe === e); b.hidden = b.dataset.equipe !== e && !iaActives.includes(b.dataset.equipe); }
-  parId('l-avec').hidden = l.filter(b => !b.hidden).length < 2; expliquer();
+// Une note peut garder une IA désactivée dans les réglages, si elle connaît encore ce projet.
+function choisirEquipe(voulue) {
+  const nom = projetChoisi(), p = projetsLanceur.get(nom), note = noteOuverte?.projet === nom ? noteOuverte : null;
+  const possibles = [...new Set([...iaActives, note?.equipe])].filter(e => e && p && (!nom || !['claude', 'codex'].includes(e) || p[e]));
+  const e = [voulue, p?.equipe, equipeChoisie(), ...possibles].find(x => possibles.includes(x));
+  for (const b of lanceur.querySelectorAll('[data-equipe]')) {
+    b.hidden = !possibles.includes(b.dataset.equipe); b.setAttribute('aria-pressed', b.dataset.equipe === e);
+  }
+  parId('l-avec').hidden = possibles.length < 2;
+  parId('l-lancer').disabled = parId('l-garder').disabled = !e;
+  expliquer();
 }
-const iaDuProjet = p => iaActives.includes(equipes[p]) ? equipes[p] : iaActives[0]; // la dernière utilisée dans ce projet, si elle est toujours choisie
 // La liste des IA à choisir, à l'accueil et dans les réglages.
 function dessinerIA(liste, l, erreur, classe = '') {
   liste.replaceChildren(...l.map(({ id, la, active }) => {
@@ -91,9 +97,10 @@ function dessinerIA(liste, l, erreur, classe = '') {
 // Ce qui va se passer, selon l'app choisie. Gemini ne reçoit rien d'une autre app : le texte d'une ancienne tâche est copié, à coller soi-même.
 function expliquer() {
   const e = equipeChoisie(), p = projetChoisi(), texte = !!noteOuverte?.texte;
-  parId('l-lancer').textContent = e === 'gemini' && texte ? 'Copier et ouvrir Gemini' : `Ouvrir dans ${nomIA(e)}`;
-  const aide = e === 'gemini' ? `${texte ? 'Colle ton texte dans Gemini avec Ctrl + V. ' : ''}Cette conversation n'apparaîtra pas ici.`
-    : e === 'antigravity' && p && !chezAntigravity.has(p) ? `Antigravity ne connaît pas encore ${p} : choisis son dossier là-bas.`
+  parId('l-lancer').textContent = !e ? 'Ouvrir' : e === 'gemini' && texte ? 'Copier et ouvrir Gemini' : `Ouvrir dans ${nomIA(e)}`;
+  const aide = !e ? "Aucune IA activée ne reconnaît ce projet. Ouvre d’abord son dossier dans ton logiciel, puis reviens ici."
+    : e === 'gemini' ? `${texte ? 'Colle ton texte dans Gemini avec Ctrl + V. ' : ''}Cette conversation n'apparaîtra pas ici.`
+    : e === 'antigravity' && p && !projetsLanceur.get(p)?.antigravity ? `Antigravity ne connaît pas encore ${p} : choisis son dossier là-bas.`
     : !p && e === 'claude' && avecApp() && !texte ? 'Claude s’ouvre sur « Partir de zéro », sans dossier.'
     : !p && e === 'codex' && !texte ? avecApp() ? 'Une conversation indépendante s’ouvre sans dossier.' : 'Dans Codex, fais Ctrl + Alt + O pour ouvrir une conversation sans dossier.'
     : texte ? "Son texte sera déjà écrit : il ne restera qu'à l'envoyer."
@@ -107,10 +114,9 @@ async function ouvrirLanceur(note = null) {
   noteOuverte = note; erreurLanceur.textContent = ''; parId('l-titre').textContent = note ? 'Modifier la tâche' : document.documentElement.classList.contains('en-village') ? 'Nouvelle quête' : 'Nouvelle tâche'; parId('l-garder').textContent = note ? 'Enregistrer' : 'Garder pour plus tard';
   if (!lanceur.open) lanceur.showModal();
   if (!await chargerProjets(note ? note.projet : null)) return;
-  choisirEquipe(note?.equipe || iaDuProjet(projetChoisi()));
   choixProjet.querySelector('input:checked')?.focus(); // les flèches changent de projet, Entrée ouvre
 }
-const lireProjets = async () => DEMO ? { dernier: 'Projet A', ia: iaDemo, projets: [...new Set(derniers.map(a => a.projet))].filter(p => p !== 'Hors projet').map((nom, i) => ({ nom, equipe: '', antigravity: !(i % 2) })) } : (await fetch('/api/projets', { signal: AbortSignal.timeout(8000) })).json();
+const lireProjets = async () => DEMO ? { dernier: 'Projet A', ia: iaDemo, projets: [...new Set(derniers.map(a => a.projet))].filter(p => p !== 'Hors projet').map((nom, i) => ({ nom, equipe: '', claude: true, codex: true, antigravity: !(i % 2) })) } : (await fetch('/api/projets', { signal: AbortSignal.timeout(8000) })).json();
 function projetInitial(voulu, vise, d, noms) {
   if (voulu !== null) return noms.includes(voulu) ? voulu : '';
   if (vise === 'Hors projet' || vise === '' || (d.dernier === '' && d.iaSansProjet)) return '';
@@ -120,17 +126,24 @@ let lectureProjets = 0;
 async function chargerProjets(voulu) {
   const lecture = ++lectureProjets;
   oublierBase(); choixProjet.replaceChildren();
+  projetsLanceur.clear(); parId('l-avec').hidden = true; parId('l-aide').textContent = '';
+  parId('l-lancer').textContent = 'Ouvrir';
+  for (const b of lanceur.querySelectorAll('[data-equipe]')) b.setAttribute('aria-pressed', false);
   parId('l-lancer').disabled = parId('l-garder').disabled = true;
   let d;
   try { d = await lireProjets(); } catch { if (lecture === lectureProjets) erreurLanceur.textContent = "Les projets n'ont pas pu être lus. Ferme et réessaie."; return; }
   if (lecture !== lectureProjets || !lanceur.open) return;
-  parId('l-lancer').disabled = parId('l-garder').disabled = false;
-  equipes = Object.fromEntries(d.projets.map(p => [p.nom, p.equipe])); equipes[''] = d.iaSansProjet; chezAntigravity = new Set(d.projets.filter(p => p.antigravity).map(p => p.nom));
-  if (d.ia) iaActives = d.ia.filter(x => x.active).map(x => x.id);
+  projetsLanceur = new Map(d.projets.map(p => [p.nom, p])); projetsLanceur.set('', { equipe: d.iaSansProjet });
+  iaActives = d.ia.filter(x => x.active).map(x => x.id);
   for (const [p, r] of d.couleurs || []) rangs.set(p, r);
   const noms = d.projets.map(p => p.nom);
   const ajoutes = new Set(d.projets.filter(p => p.ajoute).map(p => p.nom)), vise = [...derniers, ...lesTaches].find(a => a.id === choisi)?.projet; // l'agent choisi dans le bureau donne le projet
-  dessinerProjets(noms, projetInitial(voulu, vise, d, noms), ajoutes); choisirEquipe(equipeChoisie()); chercherBase(); return true;
+  dessinerProjets(noms, projetInitial(voulu, vise, d, noms), ajoutes);
+  if (voulu && !projetsLanceur.has(voulu)) {
+    choixProjet.querySelector('input:checked').checked = false;
+    erreurLanceur.textContent = `Le projet « ${voulu} » est introuvable. Choisis un dossier.`;
+  } else { choisirEquipe(noteOuverte?.projet === voulu ? noteOuverte.equipe : undefined); chercherBase(); }
+  return true;
 }
 async function valider(g) {
   if (envoiEnCours || parId('l-lancer').disabled) return;
@@ -140,16 +153,17 @@ async function valider(g) {
   const projet = projetChoisi(), equipe = equipeChoisie(), base = select?.value ? bases[select.value] : undefined;
   let conflit = false;
   envoiEnCours = true;
-  const ok = await envoyer(g, '', { id: noteOuverte?.id, texte, projet, equipe, lourd: !!noteOuverte?.lourd, base }, () => { conflit = true; });
+  const ok = await envoyer(g, '', { id: noteOuverte?.id, texte, projet, dossier: projetsLanceur.get(projet)?.dossier, equipe, lourd: !!noteOuverte?.lourd, base }, () => { conflit = true; });
   envoiEnCours = false;
   if (conflit) { chercherBase(); erreurLanceur.textContent = 'Cette copie a changé entre-temps. Choisis de nouveau, ou reste sur la branche du projet.'; return; }
   if (ok) { noteOuverte = null; if (g === 'lancer') parRaccourci = false; lanceur.close(); } // gardée depuis une autre app, on te la rend
+  else if (projet && ['claude', 'codex'].includes(equipe) && await chargerProjets(projet) && !projetsLanceur.get(projet)?.[equipe]) erreurLanceur.textContent = `Vérifie que « ${projet} » est toujours disponible dans ${nomIA(equipe)}.`;
   else erreurLanceur.textContent = g === 'lancer' ? "La conversation n'a pas pu être ouverte. Vérifie que le dossier du projet existe encore." : "Ça n'a pas été enregistré. Réessaie.";
 }
 parId('l-form').addEventListener('submit', e => { e.preventDefault(); valider('lancer'); });
 parId('l-form').addEventListener('keydown', e => { if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); valider('noter'); } });
 parId('l-garder').addEventListener('click', () => valider('noter')); parId('l-fermer').addEventListener('click', () => lanceur.close());
-choixProjet.addEventListener('change', () => { chercherBase(); const e = equipes[projetChoisi()]; iaActives.includes(e) ? choisirEquipe(e) : expliquer(); });
+choixProjet.addEventListener('change', () => { erreurLanceur.textContent = ''; choisirEquipe(); chercherBase(); });
 for (const b of lanceur.querySelectorAll('[data-equipe]')) b.addEventListener('click', () => choisirEquipe(b.dataset.equipe));
 for (const d of document.querySelectorAll('dialog')) { d.addEventListener('keydown', e => { if (d !== lecture || !e.ctrlKey && e.key !== 'F11') e.stopPropagation(); }); d.addEventListener('mousedown', e => { if (e.target === d && d !== accueil && d !== lecture) d.close(); }); } // les touches de la caméra ne réagissent pas à ce qu'on écrit
 lanceur.addEventListener('close', () => { if (parRaccourci) window.chrome?.webview?.postMessage('fini'); parRaccourci = false; }); // l'app rend la main à la fenêtre d'avant
@@ -188,7 +202,7 @@ zoneNotes.addEventListener('click', async e => {
   if (fait === 'plus') { notesToutes = !notesToutes; dessinerNotes(); zoneNotes.querySelector('.plus')?.focus({ preventScroll: true }); } else if (fait === 'voir') { noteVue = noteVue === id ? null : id; dessinerNotes(); zoneNotes.querySelector(`[data-note="${id}"][data-fait=voir]`)?.focus({ preventScroll: true }); } else if (fait === 'modifier') ouvrirLanceur(n);
   else if (n && fait === 'lancerNote' && n.texte && n.equipe === 'gemini' && !await copierPourGemini(n.texte)) { signaler("Le texte n'a pas pu être copié. Réessaie."); }
   else if (n && await envoyer(fait, id)) { if (suivreDepart()) return; defaire.hidden = false; defaire.dataset.id = id; defaire.dataset.note = '1'; defaire.querySelector('span').textContent = `${fait !== 'lancerNote' ? 'Retirée' : n.texte && n.equipe === 'gemini' ? 'Copiée, à coller dans Gemini' : 'Ouverte'} : ${titreNote(n)}`; clearTimeout(minuteur); minuteur = setTimeout(() => { defaire.hidden = true; }, 8000); }
-  else if (n) { signaler(fait === 'lancerNote' ? `${n.direct ? `${nomIA(n.equipe)} n'a pas pu démarrer` : "La conversation n'a pas pu s'ouvrir"}. Vérifie que le dossier de ${n.projet} existe encore.` : "Ça n'a pas été enregistré. Réessaie."); }
+  else if (n) { signaler(fait === 'lancerNote' ? `${n.direct ? `${nomIA(n.equipe)} n'a pas pu démarrer` : "La conversation n'a pas pu s'ouvrir"}.${n.projet ? ` Vérifie que « ${n.projet} » est disponible dans ${nomIA(n.equipe)}.` : ''}` : "Ça n'a pas été enregistré. Réessaie."); }
 });
 function poserNotes(zone) { const u = zone.querySelector(':scope > .cours') || zone.querySelector(':scope > .urgent') || zone.querySelector(':scope > .en-tete'); u ? u.after(zoneNotes) : zone.prepend(zoneNotes); } // juste après ce qui est en cours
 

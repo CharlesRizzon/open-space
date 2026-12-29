@@ -31,6 +31,31 @@ async function visiter(theme) {
   await bien(theme);
 }
 
+test('Nouvelle tâche adapte les IA au projet et écarte un choix mémorisé indisponible', async () => {
+  await visiter('geek');
+  await p.evaluer("iaDemo.forEach(x => x.active = ['claude', 'codex'].includes(x.id))");
+  await p.cliquer('#nouvelle'); await p.voir("projetsLanceur.size >= 3", 'deux projets de démonstration');
+  await p.evaluer(`{
+    const [a, b] = [...projetsLanceur.values()];
+    Object.assign(a, { claude: true, codex: false, equipe: 'codex' });
+    Object.assign(b, { claude: false, codex: true, equipe: 'claude' });
+  }`);
+  const choisir = i => p.cliquer(`#l-projet label:nth-child(${i})`);
+  const etat = () => p.evaluer("[equipeChoisie() || '', parId('l-avec').hidden, parId('l-lancer').textContent, parId('l-lancer').disabled, parId('l-garder').disabled]");
+  await choisir(2); assert.deepEqual(await etat(), ['codex', true, 'Ouvrir dans Codex', false, false]);
+  await choisir(1); assert.deepEqual(await etat(), ['claude', true, 'Ouvrir dans Claude', false, false]);
+  await p.evaluer("iaActives = ['claude']");
+  await choisir(2); assert.deepEqual(await etat(), ['', true, 'Ouvrir', true, true]);
+  const avant = await p.evaluer('fileDemo');
+  await p.evaluer("parId('l-form').requestSubmit(); parId('l-form').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true }))");
+  assert.ok(await p.evaluer("lanceur.open && parId('l-aide').textContent.includes('Aucune IA')"));
+  assert.deepEqual(await p.evaluer('fileDemo'), avant);
+  await p.evaluer("iaActives = ['claude', 'codex']");
+  await p.cliquer('#l-projet label:has(input[value=""])'); await p.cliquer('[data-equipe=codex]');
+  assert.deepEqual(await etat(), ['codex', false, 'Ouvrir dans Codex', false, false]);
+  await p.cliquer('#l-fermer'); await bien('Nouvelle tâche');
+});
+
 test('versions : état des PR, sélection, confirmation et préparation isolée', { timeout: 60000 }, async t => {
   t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride'));
   for (const [theme, width, height] of [['geek',1500,860],['light',744,512]]) {
