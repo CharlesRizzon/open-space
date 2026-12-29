@@ -11,26 +11,37 @@ pub fn court(s: &str, n: usize) -> String {
 }
 
 // ---------- Ce que dit un message ----------
-// Un agent te demande quelque chose quand son app te montre une carte à boutons (`carte`, voir cartes.rs), ou quand son message finit par une question. Plus haut dans le texte, elle ne compte pas.
+// Un agent te demande quelque chose quand son app te montre une carte à boutons (`carte`, voir cartes.rs), quand son message finit par une question, ou quand sa fin dit qu'il t'attend (`demande`). Plus haut dans le texte, elle ne compte pas.
 const PANNE: &str = r"^(?:API Error|You['’]ve (?:hit|reached) your|Claude (?:AI )?usage limit|Prompt is too long|Credit balance|Invalid API key|Please run \/login)";
 
-// Sans question à la fin, il peut quand même attendre : ton retour, une autre conversation, une relecture. Il ne passe pas dans « À traiter », mais il n'est pas « fait » non plus.
+// Sans question à la fin, il peut quand même attendre. Toi (`TOI`) : c'est à traiter. Une autre conversation ou une relecture : il est « En attente », ou « À relire ».
 // On regarde ses deux derniers paragraphes, phrase par phrase.
 const ATTENTE: &str = r"\bj['’]attend(?:s|rai)\b|\battend(?:ent)? (?:(?:toujours|encore|maintenant) )?(?:ton|ta|tes|que tu)\b|\b(?:l['’](?:installation|envoi|essai)|la (?:suite|fusion|publication|pr|pull request)|le (?:commit|déploiement)) attend\b|\ben attente (?:de|d['’]|du|des|que)\b|\b(?:dis|préviens)(?:-le)?[- ]moi\b|(?<!\p{L})à toi de\b|\bil reste (?:donc )?(?:ton|ta) (?:essai|test|réponse|avis|accord|validation)|\b(?:avant|donnes?|jusqu['’]à|besoin de|il me faut|il me manque|donne-moi|donner|demande) (?:ton|ta) (?:avis|accord|feu vert|réponse|décision|choix|validation|signal|retour|go|oui)\b|\b(?:ton|ta) (?:avis|accord|feu vert|réponse|décision|choix|validation)\b[^.]*\b(?:reste|manque|attend)|\bj['’]ai besoin (?:de toi|que tu)|\b(?:reste|restent) à (?:valider|confirmer|choisir) (?:avec|par) toi|^(?:choisis|confirme|valide|réponds)\b|\blet me know\b|\b(?:i['’]?m|i am|still|currently) waiting (?:for|on)\b|\bwaiting (?:for|on) (?:you|your)|\bneeds? your (?:approval|decision|input|review)";
 // « Sans ton accord » est le plus souvent une règle ou un rappel : « rien n'est installé sans ton accord ». Il n'attend quelque chose qu'en tête de phrase, ou dans « je ne publie pas sans ton accord ». « Avec ton accord, j'ai publié » : c'est fait.
 const ACCORD: &str = r"^sans (?:ton|ta) |^(?!.*\bai\b).*(?:\bje n(?:e |['’]).*\bsans|\b(?:avec|sur)) (?:ton|ta) (?:avis|accord|feu vert|réponse|décision|choix|validation|signal|go|oui)\b";
-const FACULTATIF: &str = r"^(?:si|s['’]ils?|quand|dès que|lorsque|if|when)\b|\b(?:aucune?|rien|plus|sans)\b.*\ben attente\b"; // « Si ça te plaît, dis-le-moi » n'oblige à rien
+const TOI: &str = r"\b(?:j['’]attend(?:s|rai)|attend(?:ent)?|(?:en )?attente) (?:(?:toujours|encore|maintenant|donc|plus que|juste|seulement|que|de|d['’]avoir|sur) )*(?:ton|ta|tes|toi|tu)\b|\b(?:dis|préviens)(?:-le)?[- ]moi\b|(?<!\p{L})à toi de\b|\bil reste (?:donc )?(?:ton|ta)\b|\b(?:avant|donnes?|jusqu['’]à|besoin de|il me faut|il me manque|donne-moi|donner|demande) (?:ton|ta) (?:« ?)?(?:avis|accord|feu vert|réponse|décision|choix|validation|signal|retour|verdict|ressenti|connexion|reconnexion|go|oui|ok)\b|\b(?:ton|ta) (?:avis|accord|feu vert|réponse|décision|choix|validation)\b[^.]*\b(?:reste|manque|attend)|\bj['’]ai besoin (?:de toi|que tu)|\b(?:reste|restent) à (?:valider|confirmer|choisir) (?:avec|par) toi|^(?:choisis|confirme|valide|réponds)\b|\blet me know\b|\bwaiting (?:for|on) (?:you|your)\b|\bneeds? your (?:approval|decision|input|review)";
+const PLUS_TARD: &str = r"\b(?:dis|préviens)(?:-le)?[- ]moi à ce moment"; // il attend d'abord autre chose
+// Le statut d'une étape ultérieure ne demande rien à lui seul. La phrase entière doit être un rappel.
+const RAPPEL_ETAPE: &str = r"^(?:la suite|(?:la |l['’])?(?:(?:prochaine|deuxième|seconde) (?:phase|étape)|(?:phase|étape) (?:suivante|prochaine|\d+|[ivx]+)))\s*(?:[:–—-]\s*)?(?:attend|(?:(?:reste|est) )?en attente de) (?:ton (?:feu vert|accord|go|ok)|ta (?:validation|confirmation|autorisation))[.!…]?$";
+const FACULTATIF: &str = r"^(?:si|s['’]ils?|quand|dès que|lorsque|if|when)\b|\bs(?:i |['’]ils? )[^.;]*, (?:dis|préviens)(?:-le)?[- ]moi\b|^pour (?:reprendre|continuer|relancer|revenir|annuler)\b.*\b(?:dis|préviens)(?:-le)?[- ]moi\b|\b(?:aucune?|rien|plus|sans)\b.*\ben attente\b"; // « Si ça te plaît, dis-le-moi » n'oblige à rien
 const SUITE: &str = r"^(?:quand|dès que|lorsque|une fois)\b.*\b(?:dis|préviens)(?:-le)?[- ]moi\b.*\bje\b.*\p{L}rai\b"; // « Quand elle aura fini, dis-le-moi et je fusionnerai » : il lui reste du travail
+// Il attend qu'un autre agent ait fini : « mieux vaut attendre que l'autre agent ait commité », « une fois ces sessions terminées », « je reprends dès que la session a fini ».
+// « Quand l'agent a fini, il part » décrit seulement ce que fait un programme : il faut un futur, « ces sessions-là », ou que ce soit lui qui reprenne.
+const AUTRE: &str = r"\b(?:mieux vaut|vaut mieux|(?:simple|mieux|prudent|sûr) est|(?<!ne )faut|faudra|dois|devra|préfère|conseille|propose)\b.*\battendre (?:que |qu['’]|la fin )|\b(?:quand|lorsque|que|qu['’]|lorsqu['’]) ?(?:\S+ ){0,3}?(?:sessions?|agents?|conversations?|fils?|travail|travaux|tâches?|autres?|elles?|ils?)\b.{0,80}?\b(?:aura|auront|ait|aient|sera|seront|soit|soient) (?:(?:bien|tout|enfin) )?(?:fini|terminé|committ?é|rendu|livré|libéré|à l['’]arrêt|au repos)|\bune fois (?:l['’]autre|les (?:deux )?autres|cette|cet|ces|ce) (?:sessions?|agents?|conversations?|fils?|travail|travaux|tâches?)\b.{0,60}?(?:fini|terminé|committ?é|libéré|à l['’]arrêt|au repos)|\b(?:je |j['’]).*\b(?:dès que|quand) (?:la|l['’]autre|les autres|cette|cet|ces) ?(?:sessions?|agents?|conversations?)\b|\bj(?:e |['’]).*\bdès qu['’]elles?\b|\b(?:once|until|when) (?:the|that) other (?:session|agent|conversation)s?\b";
+const DONNE: &str = r"(?<!\p{L})(?:déjà|été)(?!\p{L})"; // « déjà réglée, avec ton accord » : tu l'as donné
+const AILLEURS: &str = r"\b(?:sessions?|conversations?)\b[^.]*\battend(?:ent)?\b|\bchez elles?\b|\bdans (?:sa|leurs?) (?:session|conversation|fenêtre)s?\b|\bdans chacune\b"; // « l'autre session attend ton accord » : elle te le demande elle-même
+const CONSEIL: &str = r"(?<!\bj['’])\battends (?:bien |donc |d['’]abord )?(?:que|qu['’]|la fin)"; // « avant de fermer l'app, attends que les agents aient fini » : un conseil pour toi, lui a fini
+const PASSE: &str = r"\bj['’]ai\b|\bne serai pas\b"; // « une fois ces sessions terminées, j'ai fusionné » : c'est fait
 
 // Parmi ceux qui attendent, son travail est fini quand il n'y manque qu'un regard : une relecture, ou ton essai. Une question n'en est une que si elle te propose de regarder.
-const RELECTURE: &str = r"\b(?:attend(?:s|ent|rai|re)?|attente|reste|manque|besoin|needs?|waiting) (?:(?:toujours|encore|maintenant|donc|plus que|de|du|la|le|une|ta|ton|sa|leur|for|on|a|the|your|code) |d['’]une )*(?:relecture|review|revue|essai|test)\b|(?:\battend(?:s|rai)? (?:que tu (?:la |le |les |l['’])?|d['’]être )|(?<!\p{L})à toi (?:de |d['’])(?:la |le |les |l['’])?)(?:relire|relises|relue?|tester|testes|essayer|essaies|vérifier|vérifies|regarder|regardes)\b|\b(?:pr|pull request) attend(?! (?:que|ton (?:accord|feu vert|go)))\b|\b(?:dis|préviens)(?:-le)?[- ]moi (?:si|ce que tu en penses)\b";
+const RELECTURE: &str = r"\b(?:attend(?:s|ent|rai|re)?|attente|reste|manque|besoin|needs?|waiting) (?:(?:toujours|encore|maintenant|donc|plus que|de|du|la|le|une|ta|ton|sa|leur|for|on|a|the|your|code) |d['’]une )*(?:relecture|review|revue|(?:essai|test)(?! (?:de |d['’])(?:l['’]autre|une autre|cette|la) (?:session|agent|conversation)))\b|(?:\battend(?:s|rai)? (?:que tu (?:la |le |les |l['’])?|d['’]être )|(?<!\p{L})à toi (?:de |d['’])(?:la |le |les |l['’])?)(?:relire|relises|relue?|tester|testes|essayer|essaies|vérifier|vérifies|regarder|regardes)\b|\b(?:pr|pull request) attend(?! (?:que|ton (?:accord|feu vert|go)))\b|\b(?:dis|préviens)(?:-le)?[- ]moi (?:si|ce que tu en penses)\b";
 const PROPOSE: &str = r"\b(?:(?:peux|pourrais|veux)-tu|tu (?:peux|pourrais|veux)) (?:la |le |les |l['’])?(?:relire|tester|essayer|vérifier|regarder)\b";
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Extrait {
     pub question: bool,
     pub panne: bool,
-    pub attente: Option<String>, // terminé, mais il attend quelque chose : la phrase qui le dit
+    pub attente: Option<String>, // terminé, mais il attend autre chose que toi, ou une relecture : la phrase qui le dit
     pub texte: String,
 }
 fn paragraphes(texte: &str) -> Vec<String> {
@@ -41,12 +52,12 @@ fn paragraphes(texte: &str) -> Vec<String> {
         net(&motif!(r"[*`]|__").remplace(&p, |_| String::new())).to_string()
     }).filter(|p| !p.is_empty() && !p.starts_with('|') && !p.starts_with("::") && !p.starts_with('<')).collect()
 }
-/// La panne, la question de sa carte, ou celle qui finit son message ; sinon le premier paragraphe, là où se trouve le résultat.
+/// La panne, la question de sa carte, celle qui finit son message ou ce qu'il attend de toi ; sinon le premier paragraphe, là où se trouve le résultat.
 pub fn extrait(texte: &str, panne: bool, carte: Option<&str>) -> Extrait {
     let p = paragraphes(texte);
     let premier = p.first().map_or("", |s| s);
     let panne = panne || motif!(PANNE, "i").test(premier);
-    let finale = if panne || carte.is_some() { None } else { question_finale(&p) };
+    let finale = if panne || carte.is_some() { None } else { question_finale(&p).or_else(|| demande(&p)) };
     let carte = carte.or(finale.as_deref());
     let texte = if panne && premier.is_empty() { "Claude a renvoyé une erreur." } else if panne { premier } else { carte.unwrap_or(premier) };
     let question = panne || carte.is_some();
@@ -59,11 +70,24 @@ fn question_finale(paragraphes: &[String]) -> Option<String> {
     let s = net(phrases(paragraphes.last()?).last()?).to_string();
     (sans_citation(&s).trim_end_matches([')', ' ']).ends_with('?') && !relecture(&s)).then_some(s)
 }
-fn attente(paragraphes: &[String]) -> Option<String> {
-    paragraphes.iter().rev().take(2).flat_map(|p| phrases(p)).find(|s| {
+fn dernieres(paragraphes: &[String]) -> impl Iterator<Item = &str> {
+    paragraphes.iter().rev().take(2).flat_map(|p| phrases(p))
+        .filter(|s| !motif!(RAPPEL_ETAPE, "iu").test(net(s)))
+}
+fn d_un_autre(nu: &str) -> bool { motif!(AUTRE, "iu").test(nu) && !motif!(PASSE, "iu").test(nu) && !motif!(CONSEIL, "iu").test(nu) }
+/// Sans finir par une question, il s'arrête sur ce qu'il attend de toi : « J'attends ton retour avant d'aller plus loin », « Dis-moi quand c'est fait ».
+fn demande(paragraphes: &[String]) -> Option<String> {
+    dernieres(paragraphes).find(|s| {
         let nu = sans_citation(s);
         let nu = nu.as_str();
-        nu.ends_with('?') || motif!(SUITE, "iu").test(nu) || (motif!(ATTENTE, "iu").test(nu) || motif!(ACCORD, "iu").test(nu)) && !motif!(FACULTATIF, "iu").test(nu)
+        !relecture(nu) && !d_un_autre(nu) && !motif!(SUITE, "iu").test(nu) && !motif!(PLUS_TARD, "iu").test(nu) && !motif!(FACULTATIF, "iu").test(nu) && (nu.ends_with('?') || (motif!(TOI, "iu").test(nu) || motif!(ACCORD, "iu").test(nu) && !motif!(DONNE, "iu").test(nu)) && !motif!(AILLEURS, "iu").test(nu))
+    }).map(|s| net(s).into())
+}
+fn attente(paragraphes: &[String]) -> Option<String> {
+    dernieres(paragraphes).find(|s| {
+        let nu = sans_citation(s);
+        let nu = nu.as_str();
+        nu.ends_with('?') || motif!(SUITE, "iu").test(nu) || d_un_autre(nu) || motif!(ATTENTE, "iu").test(nu) && !motif!(FACULTATIF, "iu").test(nu)
     }).map(|s| court(s, 220))
 }
 /// Ce qu'il attend (`attente`) est une relecture : son travail à lui est fini.

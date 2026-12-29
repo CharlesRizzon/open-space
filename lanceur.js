@@ -11,7 +11,7 @@ const fileDemo = [], iaDemo = Object.keys(NOMS_IA).map(id => ({ id, la: true, ac
 // Un geste sur une note ou une nouvelle tâche. Vrai si le serveur l'a accepté.
 async function envoyer(g, id = '', valeur, conflit) {
   if (DEMO) {
-    if (g === 'repondre') gestesDemo.set(id, 'vu');
+    if (g === 'choisir') gestesDemo.set(id, 'vu');
     const i = fileDemo.findIndex(n => n.id === (id || valeur?.id));
     if (g === 'noter') i >= 0 ? Object.assign(fileDemo[i], valeur) : fileDemo.push({ ...valeur, id: 'note' + noteDemo++, t: Date.now() }); else if (/^(lancerNote|oublierNote)$/.test(g) || g === 'lancer' && valeur.id) envoyer.retiree = fileDemo.splice(i, 1)[0]; else if (g === 'remettreNote') fileDemo.push(envoyer.retiree); else if (g === 'absenceVue') envoyer.absenceVue = true; else if (g === 'revoirAccueil') envoyer.accueil = true; else if (g === 'accueilVu') envoyer.accueil = false; else if (g === 'ia') iaDemo.find(x => x.id === id).active = valeur;
     if (g === 'lancerNote' && envoyer.retiree?.texte && envoyer.retiree.projet && envoyer.retiree.equipe === 'codex') suiteFil = derniers.find(a => a.etat === 'travail' && a.equipe === 'codex')?.id || '';
@@ -94,6 +94,8 @@ function expliquer() {
   parId('l-lancer').textContent = e === 'gemini' && texte ? 'Copier et ouvrir Gemini' : `Ouvrir dans ${nomIA(e)}`;
   const aide = e === 'gemini' ? `${texte ? 'Colle ton texte dans Gemini avec Ctrl + V. ' : ''}Cette conversation n'apparaîtra pas ici.`
     : e === 'antigravity' && p && !chezAntigravity.has(p) ? `Antigravity ne connaît pas encore ${p} : choisis son dossier là-bas.`
+    : !p && e === 'claude' && avecApp() && !texte ? 'Claude s’ouvre sur « Partir de zéro », sans dossier.'
+    : !p && e === 'codex' && !texte ? avecApp() ? 'Une conversation indépendante s’ouvre sans dossier.' : 'Dans Codex, fais Ctrl + Alt + O pour ouvrir une conversation sans dossier.'
     : texte ? "Son texte sera déjà écrit : il ne restera qu'à l'envoyer."
     : e === 'antigravity' ? "Antigravity s'ouvre sur son accueil." : `Une conversation vide s'ouvre${p ? ` dans ${p}` : ''} : tu écris ta demande dans ${nomIA(e)}.`;
   if (parId('l-aide').textContent !== aide) parId('l-aide').textContent = aide; // relu à voix haute seulement s'il change
@@ -102,26 +104,36 @@ function expliquer() {
 async function copierPourGemini(texte) { try { await navigator.clipboard.writeText(texte); return true; } catch { return false; } }
 async function ouvrirLanceur(note = null) {
   if (lanceur.open && !note) return;
-  noteOuverte = note; erreurLanceur.textContent = ''; parId('l-titre').textContent = note ? 'Modifier la tâche' : 'Nouvelle tâche'; parId('l-garder').textContent = note ? 'Enregistrer' : 'Garder pour plus tard';
+  noteOuverte = note; erreurLanceur.textContent = ''; parId('l-titre').textContent = note ? 'Modifier la tâche' : document.documentElement.classList.contains('en-village') ? 'Nouvelle quête' : 'Nouvelle tâche'; parId('l-garder').textContent = note ? 'Enregistrer' : 'Garder pour plus tard';
   if (!lanceur.open) lanceur.showModal();
-  await chargerProjets(note ? note.projet : null); choisirEquipe(note?.equipe || iaDuProjet(projetChoisi()));
+  if (!await chargerProjets(note ? note.projet : null)) return;
+  choisirEquipe(note?.equipe || iaDuProjet(projetChoisi()));
   choixProjet.querySelector('input:checked')?.focus(); // les flèches changent de projet, Entrée ouvre
 }
 const lireProjets = async () => DEMO ? { dernier: 'Projet A', ia: iaDemo, projets: [...new Set(derniers.map(a => a.projet))].filter(p => p !== 'Hors projet').map((nom, i) => ({ nom, equipe: '', antigravity: !(i % 2) })) } : (await fetch('/api/projets', { signal: AbortSignal.timeout(8000) })).json();
-// voulu : le projet à choisir ; null pour celui de l'agent choisi dans le bureau, ou le dernier utilisé
+function projetInitial(voulu, vise, d, noms) {
+  if (voulu !== null) return noms.includes(voulu) ? voulu : '';
+  if (vise === 'Hors projet' || vise === '' || (d.dernier === '' && d.iaSansProjet)) return '';
+  return [vise, d.dernier, noms[0]].find(n => noms.includes(n)) ?? '';
+}
+let lectureProjets = 0;
 async function chargerProjets(voulu) {
-  oublierBase();
-  let d = { dernier: '', projets: [] };
-  try { d = await lireProjets(); } catch { erreurLanceur.textContent = "Les projets n'ont pas pu être lus. Ferme et réessaie."; }
-  equipes = Object.fromEntries(d.projets.map(p => [p.nom, p.equipe])); chezAntigravity = new Set(d.projets.filter(p => p.antigravity).map(p => p.nom));
+  const lecture = ++lectureProjets;
+  oublierBase(); choixProjet.replaceChildren();
+  parId('l-lancer').disabled = parId('l-garder').disabled = true;
+  let d;
+  try { d = await lireProjets(); } catch { if (lecture === lectureProjets) erreurLanceur.textContent = "Les projets n'ont pas pu être lus. Ferme et réessaie."; return; }
+  if (lecture !== lectureProjets || !lanceur.open) return;
+  parId('l-lancer').disabled = parId('l-garder').disabled = false;
+  equipes = Object.fromEntries(d.projets.map(p => [p.nom, p.equipe])); equipes[''] = d.iaSansProjet; chezAntigravity = new Set(d.projets.filter(p => p.antigravity).map(p => p.nom));
   if (d.ia) iaActives = d.ia.filter(x => x.active).map(x => x.id);
   for (const [p, r] of d.couleurs || []) rangs.set(p, r);
   const noms = d.projets.map(p => p.nom);
   const ajoutes = new Set(d.projets.filter(p => p.ajoute).map(p => p.nom)), vise = [...derniers, ...lesTaches].find(a => a.id === choisi)?.projet; // l'agent choisi dans le bureau donne le projet
-  dessinerProjets(noms, (voulu !== null ? [voulu] : [vise, d.dernier, noms[0]]).find(n => noms.includes(n)) ?? '', ajoutes); choisirEquipe(equipeChoisie()); chercherBase();
+  dessinerProjets(noms, projetInitial(voulu, vise, d, noms), ajoutes); choisirEquipe(equipeChoisie()); chercherBase(); return true;
 }
 async function valider(g) {
-  if (envoiEnCours) return;
+  if (envoiEnCours || parId('l-lancer').disabled) return;
   const texte = noteOuverte?.texte || '';
   if (g === 'lancer' && texte && equipeChoisie() === 'gemini' && !await copierPourGemini(texte)) { erreurLanceur.textContent = "Le texte n'a pas pu être copié. Réessaie."; return; }
   const select = g !== 'noter' && !encartBase.hidden && encartBase.querySelector('select');
@@ -145,6 +157,7 @@ parId('nouvelle').addEventListener('click', () => ouvrirLanceur());
 window.chrome?.webview?.addEventListener('message', e => {
   if (e.data === 'nouvelle') { parRaccourci = true; document.querySelectorAll('dialog:modal').forEach(d => { if (d !== lanceur) d.close(); }); ouvrirLanceur(); }
   else if (String(e.data).startsWith('projet ')) projetAjoute(JSON.parse(e.data.slice(7)));
+  else if (String(e.data).startsWith('debloque ')) { signaler(`L'affichage s'était bloqué. Open Space est passé en « ${e.data.slice(9) === 'light' ? 'Light' : 'Geek'} » pour repartir. Ton thème d'avant est toujours dans les réglages.`); finSignal = Date.now() + 60_000; }
   else if (String(e.data).startsWith('raccourci ')) { const k = parId('nouvelle').querySelector('kbd'); k.textContent = e.data.slice(10); k.hidden = false; const r = parId('b-raccourci'); r.querySelector('kbd').textContent = e.data.slice(10); r.hidden = false; }
 });
 
@@ -234,7 +247,8 @@ function suivreTravail(d) {
 
 // ---------- Démo ----------
 function travailDemo(agents, taches) {
-  if (!noteDemo) for (const [texte, projet, equipe, lourd] of [['Ajoute un écran de pause avec le volume et la sensibilité de la souris', 'Projet A', 'claude'], ['Relis le système de sauvegarde et cherche les cas où on perd la progression', 'Projet B', 'codex'], ['', '', 'claude'], ['Compile le jeu et lance les tests Unreal', '', 'claude', true], ['', 'Projet A', 'claude']]) fileDemo.push({ id: 'note' + noteDemo++, t: Date.now(), texte, projet, equipe, lourd });
+  const village=new URLSearchParams(location.search).get('demo')==='village';
+  if (!village && !noteDemo) for (const [texte, projet, equipe, lourd] of [['Ajoute un écran de pause avec le volume et la sensibilité de la souris', 'Projet A', 'claude'], ['Relis le système de sauvegarde et cherche les cas où on perd la progression', 'Projet B', 'codex'], ['', '', 'claude'], ['Compile le jeu et lance les tests Unreal', '', 'claude', true], ['', 'Projet A', 'claude']]) fileDemo.push({ id: 'note' + noteDemo++, t: Date.now(), texte, projet, equipe, lourd });
   const vus = new Set(), now = Date.now(), l = taches.filter(q => q.geste !== 'tard').slice(0, 3).map(q => ({ id: q.id, nom: q.nom, projet: q.projet, etat: q.panne ? 'panne' : q.type, texte: q.texte, lien: true }));
-  return { file: fileDemo.map(n => { const p = !vus.has(n.projet); vus.add(n.projet); if (n.lourd && now % 60000 < 40000) return { ...n, pret: false, attend: true }; return { ...n, direct: !!n.texte && !!n.projet && n.equipe === 'codex', pret: !n.projet || p && !agents.some(a => a.projet === n.projet && a.etat !== 'pause') }; }), absence: envoyer.absenceVue || !l.length ? null : { de: now - 52 * 60000, a: now - 60000, lignes: l }, machine: now % 60000 < 40000 ? [{ quoi: 'Éditeur', projet: agents[0]?.projet, t: now - 240000 }] : [], quotas: [{ equipe: 'claude', minutes: 300, reste: 72, fin: now + 2 * 36e5, temps: 40, vide: 0, niveau: '' }, { equipe: 'claude', minutes: 10080, reste: 46, fin: now + 22 * 36e5, temps: 13, vide: 0, niveau: '' }, { equipe: 'claude', nom: 'Fable', minutes: 10080, reste: 84, fin: now + 22 * 36e5, temps: 13, vide: 0, niveau: '' }, { equipe: 'codex', minutes: 10080, reste: 28, fin: now + 3.5 * 864e5, temps: 50, vide: now + 1.4 * 864e5, niveau: 'moyen' }].map(q => ({ ...q, t: now - 180000 })) };
+  return { file: fileDemo.map(n => { const p = !vus.has(n.projet); vus.add(n.projet); if (n.lourd && now % 60000 < 40000) return { ...n, pret: false, attend: true }; return { ...n, direct: !!n.texte && !!n.projet && n.equipe === 'codex', pret: !n.projet || p && !agents.some(a => a.projet === n.projet && a.etat !== 'pause') }; }), absence: village || envoyer.absenceVue || !l.length ? null : { de: now - 52 * 60000, a: now - 60000, lignes: l }, machine: now % 60000 < 40000 ? [{ quoi: 'Éditeur', projet: agents[0]?.projet, t: now - 240000 }] : [], quotas: [{ equipe: 'claude', minutes: 300, reste: 72, fin: now + 2 * 36e5, temps: 40, vide: 0, niveau: '' }, { equipe: 'claude', minutes: 10080, reste: 46, fin: now + 22 * 36e5, temps: 13, vide: 0, niveau: '' }, { equipe: 'claude', nom: 'Fable', minutes: 10080, reste: 84, fin: now + 22 * 36e5, temps: 13, vide: 0, niveau: '' }, { equipe: 'codex', minutes: 10080, reste: 28, fin: now + 3.5 * 864e5, temps: 50, vide: now + 1.4 * 864e5, niveau: 'moyen' }].map(q => ({ ...q, t: now - 180000 })) };
 }

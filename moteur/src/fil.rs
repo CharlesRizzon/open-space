@@ -5,8 +5,8 @@ use machine::repondre::{detail_claude, nue};
 use serde_json::{Value, json};
 use socle::annonces::court;
 use socle::js::{self, Lire, debut, net, nom_de};
+use socle::journal::Ouvert;
 use socle::{antigravity, journal, motif};
-use std::fs::File;
 
 const PAS: [u64; 2] = [512 << 10, 8 << 20];
 const MAX: usize = 300;
@@ -141,31 +141,48 @@ fn relire(b: &[u8], entame: bool, equipe: &str) -> Fil {
     }
     r
 }
+fn demande_utile(e: &Value) -> bool {
+    e["k"] == "moi" && e["texte"] != "Une image" && !motif!(r"^(?:\s*# AGENTS\.md|\[Request interrupted|<[^>]+>|\/(?:clear|compact|model|effort|fast|config|status|usage|resume|login|cost|context|help|permissions)\b)", "i").test(e["texte"].s())
+}
+fn precision(l: &[Value], tache: &str) -> String {
+    let normaliser = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase().trim_matches(|c: char| !c.is_alphanumeric()).to_owned();
+    let depart = normaliser(tache);
+    if depart.is_empty() { return String::new(); }
+    for e in l.iter().rev().filter(|e| demande_utile(e)) {
+        let s = normaliser(e["texte"].s());
+        if s.is_empty() || s == depart || motif!(r"^(?:(?:ok(?:ay)?|oui|ouais|yes|yep|bien|super|parfait|merci(?: beaucoup)?|top|ça marche|d['’ ]accord|go|vas[ -]?y|continue|poursuis|c['’ ]est bon|je valide|validé|fais[ -]le|très bien)(?:[\s,.!]+|$))+$").test(&s) { continue; }
+        return e["texte"].texte();
+    }
+    String::new()
+}
+
 /// Ta première demande : pourquoi il travaille. Ni une image seule, ni une commande de réglage. Vide si elle est trop loin.
-fn tache(f: &File, taille: u64, equipe: &str) -> String {
+fn tache(f: &Ouvert, taille: u64, equipe: &str) -> String {
     for n in PAS {
-        let Ok(b) = journal::morceau(f, 0, taille.min(n) as usize) else { break };
+        let Ok(b) = f.morceau(0, taille.min(n) as usize) else { break };
         let r = relire(&b, false, equipe);
-        if let Some(e) = r.l.iter().find(|e| e["k"] == "moi" && e["texte"] != "Une image" && !motif!(r"^\/(clear|compact|model|effort|fast|config|status|usage|resume|login)\b").test(e["texte"].s())) { return e["texte"].texte(); }
+        if let Some(e) = r.l.iter().find(|e| demande_utile(e)) { return e["texte"].texte(); }
         if taille <= n { break; }
     }
     String::new()
 }
 /// `{ tache, entrees, avant }` ; avant : la conversation commence plus haut. Les gestes gardent leur numéro, pour `completer`. Rien si le journal n'est pas lisible.
 pub fn lire(fichier: &str, equipe: &str) -> Option<Value> {
-    let f = File::open(fichier).ok()?;
-    let (taille, mut r, mut avant) = (f.metadata().ok()?.len(), Fil::default(), false);
+    let f = journal::ouvrir(fichier).ok()?;
+    let (taille, mut r, mut avant) = (f.taille(), Fil::default(), false);
     for n in PAS {
         let de = taille.saturating_sub(n);
-        (r, avant) = (relire(&journal::morceau(&f, de, (taille - de) as usize).ok()?, de > 0, equipe), de > 0);
+        (r, avant) = (relire(&f.morceau(de, (taille - de) as usize).ok()?, de > 0, equipe), de > 0);
         if r.moi || de == 0 { break; }
     }
+    let tache = tache(&f, taille, equipe);
+    let precision = precision(&r.l, &tache); // avant de couper les gestes et les messages plus anciens
     if r.l.len() > MAX { // ta dernière demande reste, même quand l'agent a fait plus de gestes que ça depuis
         let mut coupes: Vec<Value> = r.l.drain(..r.l.len() - MAX).collect();
         if !r.l.iter().any(|e| e["k"] == "moi") && let Some(n) = coupes.iter().rposition(|e| e["k"] == "moi") { r.l.insert(0, coupes.swap_remove(n)); }
         avant = true;
     }
-    Some(json!({ "tache": tache(&f, taille, equipe), "entrees": r.l, "avant": avant }))
+    Some(json!({ "tache": tache, "precision": precision, "entrees": r.l, "avant": avant }))
 }
 
 #[cfg(test)]
@@ -195,6 +212,13 @@ mod essais {
         ]);
         assert_eq!(resume(&l), [("moi", "Corrige", ""), ("dit", "Je regarde.", ""), ("fait", "npm test", "rate"), ("moi", "Et la doc", ""), ("fait", "Écrit a.js", "cours")]);
         assert!(l[4]["detail"].s().contains("- x\n+ y") && l[4].get("id").is_none());
+    }
+    #[test]
+    fn derniere_precision_sans_bruit() {
+        let messages = ["Corrige le menu.", "Garde la manette !", "Oui, merci !", " OK 👍", "CORRIGE  le menu", "/compact", "# AGENTS.md instructions", "Une image"];
+        let l: Vec<_> = messages.iter().map(|s| json!({"k":"moi","texte":s})).collect();
+        assert_eq!(precision(&l, messages[0]), messages[1]);
+        assert!(precision(&l[2..], messages[0]).is_empty());
     }
     #[test]
     fn ta_demande_reste_apres_un_long_travail() {

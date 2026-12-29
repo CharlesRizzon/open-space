@@ -74,19 +74,32 @@ impl Moteur {
                 (q["type"], q["panne"], q["texte"]) = ("question".into(), true.into(), "Ton message n'est pas parti : le dossier de la conversation est introuvable.".into());
                 q["brouillon"] = self.s().v["messages"][&id]["texte"].clone();
             }
+            let v = &self.s().v;
+            if v["criteres"][&id].is_string() { q["critere"] = v["criteres"][&id].clone(); }
+            let cle = format!("{}|{id}", archives::semaine::bornes(0, q["t"].n()).de);
+            if v["reprises"][&cle].is_string() { q["motif"] = v["reprises"][&cle].clone(); }
             q["enCours"] = agents.iter().any(|a| a.etat != "pause" && a.parent.as_ref() == Some(&id)).into(); // ses sous-conversations travaillent encore
         }
         crate::fiches::signaler_blocages(&mut a_faire);
-        // La zone AFK est pour ceux qui ont fini, ou dont le travail attend une relecture. Celui qui attend autre chose reste à son poste.
-        for q in a_faire.iter_mut() { if q["type"] == "fini" && !q["geste"].vrai() && !q["enCours"].vrai() && q["attente"].vrai() && !annonces::relecture(q["attente"].s()) { q["poste"] = true.into(); } }
-        // Tant que tu ne t'en es pas occupé, il reste là, même si sa conversation est fermée. Une sous-conversation n'est pas annoncée : elle part plus tôt.
-        let derniers = |poste: bool| {
-            let mut l: Vec<(i64, String)> = a_faire.iter().filter(|q| q["type"] == "fini" && !q["geste"].vrai() && !q["parent"].vrai() && !q["enCours"].vrai() && q["poste"].vrai() == poste).map(|q| (-q["t"].n(), q["id"].texte())).collect();
-            l.sort_by_key(|x| x.0);
-            l.into_iter().take(SALON).map(|x| x.1).collect::<HashSet<String>>()
-        };
-        let restent: HashSet<String> = derniers(false).into_iter().chain(derniers(true)).collect();
-        for q in a_faire.iter_mut() { if restent.contains(q["id"].s()) { q["reste"] = true.into(); } }
+        // Chaque conversation principale non traitée garde sa place, même fermée.
+        // En zone AFK pour une fin ou une relecture, au poste pour les autres attentes.
+        let mut restent = HashSet::new();
+        for q in &mut a_faire {
+            // Même après annulation, un bilan plus récent ne peut plus changer la prime du rendu.
+            let cle = format!("{}|{}", q["id"].s(), q["t"].n());
+            if let Some(r) = self.s().v["registreValidations"].get(&cle) {
+                q["prime"] = prime_resultat(r).into();
+                q["primeFixee"] = true.into();
+                if let Some(m) = q.as_object_mut() { m.shift_remove("estimationEnCours"); }
+            }
+            if q["type"] != "fini" || q["geste"].vrai() || q["enCours"].vrai() { continue; }
+            if q["attente"].vrai() && !annonces::relecture(q["attente"].s()) { q["poste"] = true.into(); }
+            if crate::suivi::rendu(q) && self.s().v["validations"][q["id"].s()] == q["t"] { q["valide"] = true.into(); }
+            if !q["parent"].vrai() {
+                q["reste"] = true.into();
+                restent.insert(q["id"].texte());
+            }
+        }
         let tard: HashSet<String> = a_faire.iter().filter(|q| q["type"] == "question" && q["geste"] == "tard").map(|q| q["id"].texte()).collect();
 
         // après les départs : un programme laissé par un agent parti compte à part
@@ -111,7 +124,8 @@ impl Moteur {
         let v = &self.s().v;
         let mut corps = json!({ "heure": now, "agents": reste.iter().map(Agent::json).collect::<Vec<_>>(), "erreurs": erreurs, "git": etats_git(), "file": file, "absence": absence, "machine": travail::machine(vue.as_ref().map(|v| &v.seuls)) });
         if let Some(c) = &vue { corps["pc"] = c.pc.clone(); }
-        let corps = avec(corps, json!({ "quotas": quota::quotas(&v["quotaClaude"], &v["quota"], now), "vigile": vigile, "paroles": crate::paroles::paroles(&reste, now), "taches": a_faire, "notif": v["notif"], "panneau": v["panneau"], "theme": v["theme"], "son": v["son"], "nomSon": v["nomSon"], "chat": v["chat"], "accueil": accueil, "maj": etat_maj, "couleurs": couleurs }));
+        corps["exploits"] = exploits(v, now);
+        let corps = avec(corps, json!({ "quotas": quota::quotas(&v["quotaClaude"], &v["quota"], now), "vigile": vigile, "paroles": crate::paroles::paroles(&reste, now), "taches": a_faire, "notif": v["notif"], "panneau": v["panneau"], "theme": v["theme"], "son": v["son"], "nomSon": v["nomSon"], "chat": v["chat"], "jeu": v["jeu"], "villages": v["villages"], "accueil": accueil, "maj": etat_maj, "couleurs": couleurs }));
         (self.dernier.t, self.dernier.taches, self.dernier.corps) = (now, a_faire, corps.to_string());
         self.dernier.corps.clone()
     }

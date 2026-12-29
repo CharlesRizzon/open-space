@@ -1,62 +1,73 @@
 'use strict';
-// « Répondre », en bas de la fenêtre d'un agent : écris, et la réponse part dans sa conversation. Son moteur : repondre.rs.
-// Seul Codex en reçoit d'ici. Pour Antigravity, la réponse est copiée, à toi de la coller. Une conversation de Claude s'ouvre dans son app : le champ n'est pas là.
-const zoneReponse = parId('i-reponse'), champReponse = parId('i-texte'), envoyerReponse = parId('i-envoyer'), erreurReponse = parId('i-erreur'), brouillons = new Map(); // brouillons : id -> { t, texte } pas encore parti, oublié quand l'agent a reparlé
-let reponseA = '', envoiReponse = false;
-const tacheLue = () => lesTaches.find(q => q.id === reponseA);
-// « choix » : il attend tes choix ici même ; « ici » : il travaille ici, ton message le rejoint tout de suite ; « bientot » : il n'a pas encore lu le premier ; sinon, celui du moteur (`mode_reponse`).
-const modeReponse = () => { const f = filDe && filDe === reponseA ? filVu : null, q = tacheLue(); if (cartes?.cle) return (f || q)?.accord?.cle === cartes.cle ? 'choix' : ''; return f?.accord || q?.accord ? '' : f?.ici ? f.ecoute ? 'ici' : 'bientot' : f?.repondre || q?.repondre || ''; };
-// Le champ ne se montre que s'il sert : l'agent attend quelque chose de toi, ou tu as demandé à lui écrire.
-const champVoulu = () => { const q = tacheLue(); return !!cartes || filEcrire || !!q && q.type !== 'fini'; };
+// Seuls le relais et les choix d’un agent lancé ici passent par ce formulaire.
+// Les conversations des autres applications s’ouvrent directement, sans saisie ni copie.
+const zoneReponse = parId('i-reponse'), champReponse = parId('i-texte'), envoyerReponse = parId('i-envoyer'), erreurReponse = parId('i-erreur');
+let envoiReponse = false, filRelais = false;
+const cartesGardees = new Map(); let cartes = null;
 
-function poserReponse(id) { // à l'ouverture de la fenêtre
-  reponseA = id; cartes = null; const q = tacheLue(); erreurReponse.textContent = ''; const b = brouillons.get(id); champReponse.value = (b?.t === q?.t ? b?.texte : null) ?? q?.brouillon ?? ''; if (champReponse.value) filEcrire = true; suivreReponse(); if (!zoneReponse.hidden && (q?.type === 'question' || champReponse.value)) champReponse.focus({ preventScroll: true });
+function poserReponse() {
+  cartes = null;
+  erreurReponse.textContent = '';
+  champReponse.value = filRelais ? DEMANDE : '';
+  suivreReponse();
 }
-function suivreReponse() { // à chaque relevé : la conversation a pu s'ouvrir ou se fermer ailleurs
-  if (!lecture.open) return; const q = tacheLue(), mode = modeReponse(), copie = mode === 'copie', equipe = reponseA.split(':')[0]; zoneReponse.hidden = !mode || !champVoulu(); if (cartes) suivreCartes(); if (zoneReponse.hidden) return;
-  const vide = cartes ? cartes.questions[cartes.n].choix.length ? 'Autre réponse, ou une précision' : 'Ta réponse' : /^(ici|bientot|apres)$/.test(mode) ? "Écris-lui pendant qu'il travaille" : 'Ta réponse'; if (champReponse.placeholder !== vide) champReponse.placeholder = vide; envoyerReponse.disabled = mode === 'bientot';
-  const t = cartes && resteCarte() >= 0 ? 'Suivante' : copie ? `Copier et ${motOuvrir(equipe).replace('Ouvrir', 'ouvrir')}` : 'Envoyer', aide = mode === 'bientot' ? 'Il démarre : tu pourras lui écrire dans un instant.' : mode === 'apres' ? `Il travaille dans ${nomIA(equipe)}. Ton message partira dès qu'il aura fini.` : !copie ? '' : equipe === 'antigravity' ? 'Antigravity ne reçoit pas de texte d\'ici : colle ta réponse avec Ctrl + V.' : equipe === 'codex' && !cartes ? 'Le programme de Codex est introuvable : colle ta réponse dans son app avec Ctrl + V.' : `Cette conversation est ouverte dans ${nomIA(equipe)} : colle ta réponse là-bas avec Ctrl + V.`;
-  if (envoyerReponse.textContent !== t) envoyerReponse.textContent = t; if (parId('i-aide').textContent !== aide) parId('i-aide').textContent = aide;
+function suivreReponse() {
+  if (!lecture.open) return;
+  const q = lesTaches.find(q => q.id === filDe);
+  const choix = cartes && filVu?.accord?.cle === cartes.cle;
+  zoneReponse.hidden = !filRelais && !choix;
+  if (cartes) suivreCartes();
+  if (zoneReponse.hidden) return;
+  if (filRelais) {
+    envoyerReponse.disabled = q?.repondre !== 'direct' || q.relais !== 'relais' || !!filVu?.accord;
+    envoyerReponse.textContent = 'Demander le résumé';
+    champReponse.placeholder = 'Demande de résumé';
+    parId('i-aide').textContent = envoyerReponse.disabled ? 'Le relais n’est plus disponible.' : 'La suite s’ouvrira avec le résumé. Tu pourras le relire avant l’envoi.';
+  } else {
+    envoyerReponse.disabled = false;
+    envoyerReponse.textContent = resteCarte() >= 0 ? 'Suivante' : 'Envoyer';
+    champReponse.placeholder = cartes.questions[cartes.n].choix.length ? 'Autre réponse, ou une précision' : 'Ta réponse';
+    parId('i-aide').textContent = '';
+  }
 }
 async function partirReponse() {
-  const mode = modeReponse(), c = cartes, id = reponseA; if (envoiReponse || !mode || mode === 'bientot') return;
-  if (c && !faite(c.reponses[c.n])) { erreurReponse.textContent = "Fais d'abord un choix, ou écris ta réponse."; return; } if (c && resteCarte() >= 0) { montrerCarte(resteCarte()); return; }
-  const texte = c ? enMessage(c) : champReponse.value.trim(); if (!texte) { erreurReponse.textContent = "Écris d'abord ta réponse."; champReponse.focus(); return; }
+  if (envoiReponse || zoneReponse.hidden || envoyerReponse.disabled) return;
+  const c = cartes, id = filDe, n = filN, texte = champReponse.value.trim();
+  if (filRelais) {
+    if (!texte) { erreurReponse.textContent = 'Écris la demande de résumé.'; champReponse.focus(); return; }
+  } else {
+    if (!c || filVu?.accord?.cle !== c.cle) return;
+    if (!faite(c.reponses[c.n])) { erreurReponse.textContent = "Fais d'abord un choix, ou écris ta réponse."; return; }
+    if (resteCarte() >= 0) { montrerCarte(resteCarte()); return; }
+  }
   envoiReponse = true; erreurReponse.textContent = '';
-  const n = filN, la = () => n === filN || reponseA === id, rater = t => { if (la()) erreurReponse.textContent = t; }; // la fenêtre a pu passer à un autre agent pendant l'envoi
   try {
-    if (mode === 'choix') { // ils lui reviennent comme s'il les avait posés dans son app
-      if (await envoyer('choisir', id, { cle: c.cle, reponses: c.reponses })) { cartesGardees.delete(id); brouillons.delete(id); } else rater("Ta réponse n'est pas partie. Il n'attend peut-être plus de réponse."); return;
-    }
-    if (mode === 'copie') {
-      try { await navigator.clipboard.writeText(texte); } catch { erreurReponse.textContent = "Ta réponse n'a pas pu être copiée. Réessaie."; return; }
-      const range = filConnu && !tacheLue() && !derniers.some(a => a.id === id); lecture.close(); range ? envoyer('ouvrirTrouve', id) : geste(id, 'ouvrir'); return; // le brouillon reste, au cas où
-    }
-    if (await envoyer('repondre', id, texte)) { if (la()) champReponse.value = ''; brouillons.delete(id); cartesGardees.delete(id); if (filDe === id) envoyeDuFil(texte); }
-    else if (mode === 'ici') rater("Il vient de finir. Renvoie ton message dans un instant.");
-    else rater("Ta réponse n'est pas partie. Le dossier de la conversation n'existe peut-être plus.");
+    if (filRelais) {
+      if (DEMO) { relaisDemo.add(id); recevoir(demo()); }
+      else if (await envoyer('relaisDirect', id, texte)) relaisDemandes.add(id);
+      else { if (n === filN) erreurReponse.textContent = 'Le relais n’a pas pu démarrer. Réessaie.'; return; }
+      if (n === filN) lecture.close();
+    } else if (await envoyer('choisir', id, { cle: c.cle, reponses: c.reponses })) {
+      if (cartesGardees.get(id) === c) cartesGardees.delete(id);
+    } else if (n === filN) erreurReponse.textContent = "Ta réponse n'est pas partie. Il n'attend peut-être plus de réponse.";
   } finally { envoiReponse = false; }
 }
 envoyerReponse.addEventListener('click', partirReponse);
-champReponse.addEventListener('input', () => { if (cartes) { cartes.reponses[cartes.n].texte = champReponse.value; suivreReponse(); } else brouillons.set(reponseA, { t: tacheLue()?.t, texte: champReponse.value }); erreurReponse.textContent = ''; });
+champReponse.addEventListener('input', () => { if (cartes) { cartes.reponses[cartes.n].texte = champReponse.value; suivreReponse(); } erreurReponse.textContent = ''; });
 champReponse.addEventListener('keydown', e => { if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return; e.preventDefault(); partirReponse(); });
 parId('i-saisie').addEventListener('click', e => { if (e.target === e.currentTarget) champReponse.focus(); });
 
 // ---------- Cartes de choix ----------
-// Une question posée avec des choix se montre comme dans son app : une carte par choix, une question à la fois. Le champ sert à répondre autre chose, ou à préciser.
-// cle : il attend tes choix ici même. Sans clé, la question est posée ailleurs : tes choix deviennent un message.
-const cartesGardees = new Map(); let cartes = null; // id -> { marque, cle, questions, reponses: [{ choix, texte }], n }, gardé si tu fermes la fenêtre
 const faite = r => r.choix.length > 0 || !!r.texte.trim();
 const resteCarte = () => { const { reponses: l, n } = cartes; for (let i = 1; i < l.length; i++) if (!faite(l[(n + i) % l.length])) return (n + i) % l.length; return -1; }; // la prochaine sans réponse
-const enMessage = c => c.questions.map((q, i) => { const r = c.reponses[i], t = [...r.choix, r.texte.trim()].filter(Boolean).join(', '); return c.questions.length > 1 ? `${q.question.trim()}\n${t}` : t; }).join('\n\n');
 const marqueCartes = (questions, cle) => JSON.stringify([cle, questions]);
 function poserCartes(questions, cle) { // la zone à mettre sous son message
-  const marque = marqueCartes(questions, cle), ecrit = champReponse.value; let c = cartesGardees.get(reponseA);
-  if (c?.marque !== marque) { c = { marque, cle, questions, reponses: questions.map(() => ({ choix: [], texte: '' })), n: 0 }; c.reponses[0].texte = ecrit; cartesGardees.set(reponseA, c); }
+  const marque = marqueCartes(questions, cle); let c = cartesGardees.get(filDe);
+  if (c?.marque !== marque) { c = { marque, cle, questions, reponses: questions.map(() => ({ choix: [], texte: '' })), n: 0 }; cartesGardees.set(filDe, c); }
   cartes = c; const zone = elt('section', 'i-cartes'); zone.id = 'i-cartes'; zone.setAttribute('aria-label', 'Ses questions'); return zone;
 }
-function quitterCartes() { // il a eu ta réponse, ou n'en attend plus : le champ redevient celui des messages
-  if (!cartes) return; cartes = null; champReponse.value = brouillons.get(reponseA)?.texte ?? '';
+function quitterCartes() {
+  cartes = null; champReponse.value = ''; erreurReponse.textContent = '';
 }
 function montrerCarte(n) {
   const c = cartes, zone = parId('i-cartes'); c.n = n; const q = c.questions[n], r = c.reponses[n];

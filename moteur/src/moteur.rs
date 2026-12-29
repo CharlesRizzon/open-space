@@ -170,7 +170,7 @@ impl Moteur {
 
     // ---------- Bases et journaux ----------
     pub fn journal_claude(&mut self, id: &str) -> Option<String> {
-        if let Some(p) = self.chemins.get(id) { return Some(p.clone()); }
+        if let Some(p) = self.chemins.get(id).filter(|p| Path::new(p).exists()) { return Some(p.clone()); } // Claude Code le déplace quand la conversation change de dossier, vers un worktree par exemple
         let racine = CLAUDE.join("projects");
         let p = noms(&racine).into_iter().map(|d| racine.join(d).join(format!("{id}.jsonl"))).find(|p| p.exists())?;
         let p = chaine(&p);

@@ -176,6 +176,8 @@ pub struct FinClaude {
     pub mots: Vec<Mot>,
 }
 impl FinClaude {
+    /// Un sous-agent de workflow a rendu son résultat : c'est son dernier geste, et rien d'autre ne dit qu'il a fini.
+    pub fn rendu(&self) -> bool { self.action.1 == "Utilise StructuredOutput" && self.en_cours.is_empty() }
     pub fn carte(&self) -> Option<String> { self.boite.as_ref().map(|b| b.1.clone()) }
     /// Ce qu'attend une session arrêtée sur toi, d'après son dernier outil. Un autre outil, encore sans résultat, attend ton accord.
     pub fn attendu(&self) -> &'static str {

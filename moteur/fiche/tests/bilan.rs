@@ -146,6 +146,10 @@ fn un_dernier_message_qui_ne_change_rien_laisse_voir_le_travail_d_avant() {
 fn une_modification_apres_le_dernier_test_est_signalee_et_du_code_sans_test_aussi() {
     let d = Dossier::neuf("bilan");
     let base = [moi("Vas-y"), outil("1", "Bash", json!({ "command": "npx vitest run" })), ok("1"), outil("2", "Edit", json!({ "file_path": sous("a.js") })), ok("2")];
+    let suite = [outil("3", "Bash", json!({ "command": "npm run build" })), ok("3")];
+    let b = fiche(&d.journal("mixte.jsonl", &[&base[..], &suite[..]].concat()), "claude");
+    assert_eq!(b["essais"][0]["avant"], true);
+    assert_eq!(b["essais"][1]["apres"], true);
     assert_eq!(fiche(&d.journal("d.jsonl", &base), "claude")["essais"][0]["avant"], true);
     assert_eq!(fiche(&d.journal("e.jsonl", &[&base[..1], &base[3..]].concat()), "claude")["nonLance"], true);
     assert_eq!(fiche(&d.journal("f.jsonl", &[base[0].clone(), outil("3", "Edit", json!({ "file_path": sous("LISEZ.md") })), ok("3")]), "claude")["nonLance"], false);

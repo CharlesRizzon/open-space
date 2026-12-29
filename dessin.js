@@ -5,8 +5,8 @@ let g = null, OX = 0, OY = 0;
 const U = 122, KX = .87, KY = .5, AX = U * KX, AY = U * KY;
 const P = (x, y, z = 0) => [OX + (x - y) * AX, OY + (x + y) * AY - z * U];
 const ROSE = '#ff3f9f', CYAN = '#3fdcff', AMBRE = '#ffb45e', VIOLET = '#8d6bff', VERT = '#63f2a0', JAUNE = '#ffd75a', ORANGE = '#ff7d42', NUIT = '#0b0820';
-// Chaque pièce du mode Fun a son habit : ses réglages, et ses dessins quand ils remplacent ceux de Geek, qui sont ici. Les autres habits sont dans office.js, taverne.js, station.js, jardin.js, ile.js et usine.js.
-// page : 'claire' ou rien. claire : la pièce est claire, sans halo au sol. sobre : ni « Zzz » ni gestes de joueur. nuit, jour : la teinte que prend la pièce à cette heure, et sa force. ciel : le fond autour, au milieu puis au bord, voir `selon`.
+// Chaque pièce du mode Fun a son habit : ses réglages, et ses dessins quand ils remplacent ceux de Geek, qui sont ici. Les autres habits sont dans office.js, taverne.js, station.js, jardin.js, ile.js, usine.js, labo.js et planque.js.
+// tete, teteDos, auPoste, etabli, manie : des gens et leur métier à la place des robots et de leur PC, voir gens.js. page : 'claire' ou rien. claire : la pièce est claire, sans halo au sol. sobre : ni « Zzz » ni gestes de joueur. nuit, jour : la teinte que prend la pièce à cette heure, et sa force. ciel : le fond autour, au milieu puis au bord, voir `selon`.
 const HABITS = { geek: { ombre: ['#0a0720', 1], nuit: ['#cfdcff', 0], jour: ['#cfdcff', .1], ciel: [['#17123a', '#54305e', '#3f5296'], ['#06050f', '#1f1030', '#1b2452']], fumee: '#8d84bd', vapeur: 'rgba(255,255,255,.62)', absent: 'AFK', coiffes: ['antenne', 'chat', 'lapin', 'antennes', 'ours', 'casquette', 'bonnet', 'casque', 'crete'],
   horloge: { z: 3.03, genre: 'neon', r: 12, boitier: ['#5a469c', '#8d75d8', '#2c2258'], ecran: '#0c0a24', chiffre: '#3fdcff', date: '#ff9fd0' } } };
 let HABIT = HABITS.geek, CLAIR = false; // CLAIR : la page est claire
@@ -127,12 +127,12 @@ const looks = new Map();
 // Le gardien n'est d'aucun projet : uniforme marine, coque acier, regard en visière, écusson.
 const ACIER = '#c3d0f5', GARDE = { id: 'garde', garde: true, coque: ['#dbe2f7', '#7681b4'], peau: ['#e6ebfa', '#7681b4'], pull: ['#46538f', '#1d2350', '#5b6aad'], jean: ['#2c3466', '#151a3c'], accent: ACIER, coiffe: 'casquette', haut: HAUTEUR.casquette, casque: false, carre: true, yeux: 7, bouche: 2 }, ECUSSON = 'M0 -17 C7 -11 13 -11 17 -11 C17 5 11 14 0 20 C-11 14 -17 5 -17 -11 C-13 -11 -7 -11 0 -17Z';
 function look(a) {
-  if (a.gardien) return GARDE;
+  if (a.gardien) return HABIT.gens ? GARDIEN : GARDE;
   const cle = a.id + '|' + teinte(a.projet); if (looks.has(cle)) return looks.get(cle);
   const h = hash(a.id), n = (m, d) => Math.floor(h / d) % m, coiffe = HABIT.coiffes[n(HABIT.coiffes.length, 311)];
   const k = teinte(a.projet), coque = [melange(k, '#ffffff', .45), melange(k, '#2a1a60', .32)]; // tout le robot est à la couleur du projet : tête claire, pull vif, pantalon sombre
   const l = { id: cle, coque, peau: [melange(coque[0], '#ffffff', .1), coque[1]], pull: [melange(k, '#2a1a60', .12), melange(k, '#2a1a60', .58), melange(k, '#ffffff', .12)], jean: [melange(k, '#1d1850', .68), melange(k, '#120e36', .84)], accent: melange(k, '#ffffff', .3), coiffe, haut: CHAPEAUX[coiffe]?.haut ?? HAUTEUR[coiffe], casque: coiffe === 'casque' || ['antenne', 'chat'].includes(coiffe) && n(10, 20011) < 4, carre: n(2, 40009) === 1, yeux: n(9, 2003), bouche: n(5, 100003) };
-  Object.assign(l, HABIT.tenue?.(k, n)); // les vêtements de cet habit
+  Object.assign(l, HABIT.tenue?.(k, n, coiffe)); // les vêtements de cet habit
   looks.set(cle, l); return l;
 }
 function coiffeDerriere(l, dos) { // ce qui dépasse derrière le crâne
@@ -151,7 +151,7 @@ function coiffeDevant(l, dos) {
 }
 const CRANE = l => rr(-64, -66, 134, 118, l.carre ? 36 : 50);
 function tete(l, yeux = 'ouverts', lueur, tourne, miroir) { // trois quarts, regard vers la gauche, centre du visage en 0,0 ; tourne : le visage pointe vers l'écran, en bas à gauche
-  g.save(); g.scale(.96, .96); const [c, o] = l.coque, k = VISAGES[yeux] ? COULEURS[yeux] || JAUNE : l.accent; coiffeDerriere(l); // VISAGES : ceux qui t'attendent, dans signaux.js
+  if (HABIT.tete) return HABIT.tete(l, yeux, tourne, miroir); g.save(); g.scale(.96, .96); const [c, o] = l.coque, k = VISAGES[yeux] ? COULEURS[yeux] || JAUNE : l.accent; coiffeDerriere(l); // VISAGES : ceux qui t'attendent, dans signaux.js
   for (const x of [-72, 62]) forme(rr(x, -18, 16, 42, 8), melange(c, o, .4), o, -4, -3);
   forme(CRANE(l), c, o, -11, -9, () => { if (!lueur) return; g.globalCompositeOperation = 'screen'; plein(rond(-60, 44, 44, 36, .5), lueur, .4); }); plein('M-38 -52 Q-10 -62 24 -58 Q-6 -52 -36 -40Z', '#fff', .5);
   g.save(); if (tourne) { g.translate(-10, 6); g.scale(.92, 1); }
@@ -168,6 +168,7 @@ function tete(l, yeux = 'ouverts', lueur, tourne, miroir) { // trois quarts, reg
   g.restore();
 }
 function teteDos(l) {
+  if (HABIT.teteDos) return HABIT.teteDos(l);
   g.save(); g.scale(.96, .96); const [c, o] = l.coque; coiffeDerriere(l, true);
   for (const x of [-72, 62]) forme(rr(x, -18, 16, 42, 8), melange(c, o, .4), o, -4, -3);
   forme(CRANE(l), c, o, -11, -9); forme(rr(-31, -16, 70, 44, 13), melange(c, o, .42), melange(c, o, .75), -3, -3); for (const y of [-4, 5]) ligne(`M-16 ${y} h40`, 3.4, o); neon('M-6 17 h20', l.accent, 4, .5);
@@ -175,7 +176,8 @@ function teteDos(l) {
   if (l.casque) { ligne('M-68 -14 C-62 -102 68 -102 74 -14', 9, '#d5cdf5'); for (const x of [-82, 60]) forme(rr(x, -22, 25, 50, 12), l.pull[2], l.pull[1], -5, -3); }
   g.restore();
 }
-function basket(x, y, l, r = 0) { g.save(); g.translate(x, y); g.rotate(r); forme('M-22 3 C-24 -11 -6 -15 11 -11 L12 6 C2 12 -18 12 -22 3Z', '#f1eafc', '#9d8cc9', -3, -4); ligne('M-21 7 Q-5 13 11 7', 4, l.accent); g.restore(); }
+const SEMELLE = l => HABIT.chausse?.(l) || ['#f1eafc', '#9d8cc9', l.accent]; // [dessus, ombre, semelle]
+function basket(x, y, l, r = 0) { const [c, o, s] = SEMELLE(l); g.save(); g.translate(x, y); g.rotate(r); forme('M-22 3 C-24 -11 -6 -15 11 -11 L12 6 C2 12 -18 12 -22 3Z', c, o, -3, -4); ligne('M-21 7 Q-5 13 11 7', 4, s); g.restore(); }
 const main = (x, y, l, r = 10) => forme(rond(x, y, r), ...l.peau, -3, -3);
 function mug(x, y) { ligne(`M${x + 9} ${y - 5} q11 2 0 13`, 4, '#cdbfe8'); forme(rr(x - 11, y - 11, 21, 24, 5), '#f1eafc', '#a08cd0', -5, 0); plein(rond(x - .5, y - 10, 9, 3), '#5a2a34'); }
 const godet = (x, y) => (HABIT.tasse || mug)(x, y);
@@ -191,7 +193,7 @@ function buste(l, dos) {
 const debout = (l, dos, pose, f) => image(`d|${l.id}|${dos}|${pose}|${f}`, 290, 335, 145, 303, () => {
   const p = pose === 'marche' ? Math.sin(f / 6 * Math.PI * 2) : 0, q = pose === 'marche' ? Math.cos(f / 6 * Math.PI * 2) : 0, s = dos ? 1 : -1, C = l.pull;
   ombre(2, 2, 52, 17); g.translate(0, pose === 'marche' ? -Math.abs(q) * 4 : 0);
-  const jambe = (x, a, b) => { const h = Math.max(0, b) * 10, u = x + a * 15 * s; membre(`M${x} -40 Q${x + a * 5 * s} -26 ${u} ${-12 - h}`, 27, l.jean); if (dos) forme(rond(u + 2, -4 - h, 15, 10), '#f1eafc', '#9d8cc9', -3, -3); else { g.save(); g.translate(u + 2, -4 - h); g.scale(1.18, 1.18); basket(0, 0, l, a * -.12); g.restore(); } };
+  const jambe = (x, a, b) => { const h = Math.max(0, b) * 10, u = x + a * 15 * s; membre(`M${x} -40 Q${x + a * 5 * s} -26 ${u} ${-12 - h}`, 27, l.jean); if (dos) forme(rond(u + 2, -4 - h, 15, 10), ...SEMELLE(l).slice(0, 2), -3, -3); else { g.save(); g.translate(u + 2, -4 - h); g.scale(1.18, 1.18); basket(0, 0, l, a * -.12); g.restore(); } };
   const bras = (x, a) => { const c = x < 0 ? -1 : 1; membre(`M${x} -96 Q${x + c * 19} -72 ${x + c * 7 + a * 14 * s} -56`, 25, C); main(x + c * 6 + a * 15 * s, -46, l, 11.5); };
   if (pose === 'joue') for (const c of [-1, 1]) membre(`M${2 + c * 42} -96 Q${2 + c * 60} -84 ${2 + c * 40} -76`, 25, C);
   jambe(19, -p, q); jambe(-17, p, -q);
@@ -208,7 +210,7 @@ const debout = (l, dos, pose, f) => image(`d|${l.id}|${dos}|${pose}|${f}`, 290, 
 const ZB = 1.08, relatif = (x, y, z) => [(x - y) * AX, (x + y) * AY - z * U];
 const siege = k => HABIT.siege ? HABIT.siege(k) : image('siege' + k, 170, 260, 80, 225, () => { ombre(6, 4, 78, 32); ligne('M6 -60 L6 -14 M6 -14 L-34 6 M6 -14 L46 6 M6 -14 L4 18', 9, '#1a1540'); forme('M-50 -44 C-60 -160 -40 -206 8 -208 C60 -206 80 -160 74 -44 C40 -26 -24 -26 -50 -44Z', '#2f2760', '#1a1540', -8, -5); forme('M44 -196 C74 -178 82 -110 74 -44 L56 -36 C64 -100 60 -160 44 -196Z', k, melange(k, '#1a1540', .45), -4, 0); forme('M-30 -196 C-54 -170 -56 -100 -50 -44 L-36 -36 C-42 -100 -42 -160 -30 -196Z', k, melange(k, '#1a1540', .45), -4, 0); });
 const auBureau = (l, mode) => image(`b|${l.id}|${mode}`, 275, 365, 135, 330, () => { // mode : travail, clin, content, la pose de celui qui attend (`poseSignal`), ou vise, lance, touche : une boule de papier (papier.js)
-  const att = mode.includes('|'), eclat = !att ? '#2f62c8' : /^(panne|coupe)/.test(mode) ? '#8f1f33' : '#c9922a', C = l.pull; g.translate(2, -180);
+  const att = mode.includes('|'), eclat = !att ? '#2f62c8' : /^(panne|coupe)/.test(mode) ? '#8f1f33' : '#c9922a', C = l.pull; if (HABIT.auPoste) return HABIT.auPoste(l, mode, att); g.translate(2, -180);
   forme('M-16 34 C-48 40 -62 62 -62 150 L62 150 C66 70 50 46 26 38Z', C[0], C[1], -12, -6, () => { g.globalCompositeOperation = 'screen'; plein(rond(-62, 118, 44, 70, .3), eclat, HABIT.claire ? .2 : .42); });
   if (HABIT.costume) HABIT.costume(l, 0, 58); else {
   forme('M-34 40 C-30 26 38 24 44 42 C42 62 24 70 2 70 C-20 70 -36 58 -34 40Z', C[2], C[1], -5, -6); ligne('M-14 60 L-17 92 M12 62 L13 94', 3.6, l.accent); }
@@ -349,6 +351,10 @@ const feu = (n, devant, f) => image(`feu|${n}|${devant}|${f}`, ...(n < 2 ? [180,
   const lueur = (x, y, z, r) => { const [a, b] = P(x, y, z), d = g.createRadialGradient(a, b, 0, a, b, r); d.addColorStop(0, 'rgba(255,120,40,1)'); d.addColorStop(1, 'rgba(255,90,20,0)'); g.save(); g.globalAlpha = (HABIT.claire ? .3 : .42) + .06 * Math.sin(f / 4 * Math.PI); g.fillStyle = d; g.fill(rond(a, b, r)); g.restore(); };
   const fumee = (x, y, z, h, r) => { const [a, b] = P(x, y, z); for (const j of [2, 1, 0]) { const e = (f / 8 + j) / 3; plein(rond(a - e * 60 + Math.sin(e * 7) * 9, b - e * h, r * (.5 + e)), HABIT.fumee, .34 * Math.sin(Math.PI * e)); } };
   const etincelles = (x, y, z, l, h, m) => { const [a, b] = P(x, y, z); for (let j = 0; j < m; j++) { const e = (f / 8 + j * .37) % 1; plein(rond(a + Math.sin(j * 2.4) * l + Math.sin(e * 6 + j) * 6, b - e * h, 3.4 * (1 - e) + .8), j % 2 ? '#ff9d3a' : '#ffd98a', 1 - e * .6); } };
+  if (HABIT.gens) { // pas de tour d'ordinateur : un brasier au pied de l'établi, à son coin droit
+    if (!devant) return; const k = [0, .8, 1, 1.35][n]; lueur(1, 1.34, .2, 70 * k + 20); if (n > 1) fumee(1, 1.34, .9 * k, 120, 22 * k);
+    F([[1.02, 1.3, 0, 40, 84], ...(n > 1 ? [[.84, 1.42, 0, 30, 58], [1.18, 1.2, 0, 28, 54]] : []), ...(n > 2 ? [[.66, 1.5, 0, 24, 40], [1, 1.46, 0, 34, 66]] : [])].map(([x, y, z, w, h]) => [x, y, z, w * k, h * k])); etincelles(1, 1.34, .4, 24 * k, 130 * k, n * 2 + 1); return;
+  }
   if (!devant) { lueur(0, 1, ZB, 200); fumee(-.75, .95, 1.75, 120, 30); F([[1.1, .68, ZB, 34, 78], [.86, .67, ZB, 28, 58], [-.2, .67, ZB, 28, 50], [-.45, .67, ZB, 32, 70], [-.7, .68, ZB, 38, 104], [-.94, .72, ZB, 44, 132], [-.97, .98, ZB, 38, 104], [-.97, 1.2, ZB, 34, 86]]); return; }
   if (n === 1) { lueur(.7, 1.36, .55, 72); F([[.83, 1.36, .5, 20, 40], [.62, 1.36, .46, 27, 62]]); etincelles(.7, 1.36, .7, 18, 90, 3); return; }
   const k = n > 2 ? 1.15 : 1; lueur(.72, 1.36, .5, 118 * k); if (n < 3) fumee(.7, 1.36, 1.45, 110, 24);

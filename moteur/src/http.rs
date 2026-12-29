@@ -115,6 +115,9 @@ pub fn repondre(mut q: Request) {
                 let connue = dossier.and_then(|p| git::retard(&p)).is_some_and(|a| *choix == a["courant"] || a["copies"].l().contains(choix));
                 if !connue || debut.elapsed().as_secs() >= 5 { return rendre(q, 409, JSON, "null"); } // jamais lancer après l'expiration de la demande
             }
+            if d["geste"] == "validerResultat" && d["valeur"]["oui"] == true {
+                fiches::completer_estimation(d["id"].s(), d["valeur"]["t"].n());
+            }
             let (ok, r) = {
                 let mut m = moteur();
                 let ok = m.traiter(&d, js::maintenant(), false);
@@ -142,9 +145,9 @@ fn fichier(url: &str) -> Option<(String, &'static str)> {
     let nom = url.strip_prefix('/')?;
     if nom.is_empty() { return Some(("index.html".into(), "text/html")); }
     if let Some(t) = nom.strip_prefix("apercus/").and_then(|n| n.strip_suffix(".png")) { return THEMES.contains(&t).then(|| (nom.into(), "image/png")); }
-    let scripts = ["bureau", "dessin", "chats", "papier", "office", "habits", "taverne", "station", "jardin", "ile", "usine", "signaux", "actions", "memoire", "lanceur", "accueil", "repondre", "recherche", "medias", "bilan", "changements", "lire", "fil", "veille", "maj", "semaine", "avancement", "onglets", "serieux", "reglages"];
+    let scripts = ["bureau", "dessin", "chats", "papier", "office", "habits", "gens", "taverne", "station", "jardin", "ile", "usine", "labo", "planque", "village-batiments", "village-figurines", "village-metiers", "village-quartier", "village", "village-gestion", "village-jeu", "jeu", "signaux", "actions", "memoire", "lanceur", "accueil", "repondre", "recherche", "medias", "bilan", "changements", "lire", "fil", "veille", "maj", "semaine", "avancement", "onglets", "serieux", "reglages"];
     if nom.strip_suffix(".js").is_some_and(|n| scripts.contains(&n)) { return Some((nom.into(), "text/javascript")); }
-    matches!(nom, "maj.css" | "fil.css" | "avancement.css" | "habits.css" | "serieux.css" | "reglages.css").then(|| (nom.into(), "text/css"))
+    matches!(nom, "maj.css" | "fil.css" | "avancement.css" | "habits.css" | "jeu.css" | "serieux.css" | "reglages.css").then(|| (nom.into(), "text/css"))
 }
 /// La page est affichée : c'est le moment de mesurer, sans la faire attendre longtemps.
 fn mesurer() {
@@ -178,7 +181,7 @@ impl Moteur {
         let (agy, ajouts, v) = (antigravity::projets(), crate::lieux::ajouts(), &self.s().v);
         let projets: Vec<Value> = l.iter().map(|p| json!({ "nom": p.nom, "dossier": p.dossier, "equipe": v["choix"][&p.nom].s(), "antigravity": numero_antigravity(p, &agy).is_some(), "ajoute": ajouts.iter().any(|a| a.nom == p.nom) })).collect();
         let modes = json!({ "codex": crate::modes::codex(&std::fs::read_to_string(CODEX.join("config.toml")).unwrap_or_default()) }); // celui avec lequel Codex partirait d'ici
-        json!({ "dernier": v["dernierProjet"], "couleurs": couleurs, "ia": ia, "modes": modes, "projets": projets })
+        json!({ "dernier": v["dernierProjet"], "iaSansProjet": v["choix"][""], "couleurs": couleurs, "ia": ia, "modes": modes, "projets": projets })
     }
     /// Ce qui a été fini ces sept derniers jours, le plus récent d'abord.
     fn faites_json(&mut self) -> Value {
@@ -216,7 +219,18 @@ fn semaine_de(decalage: i64) -> Result<Value, String> {
     let mut m = moteur();
     let noms = a_colorer(m.a_l_ecran().into_iter(), l.iter().map(|p| p.nom.clone()));
     let couleurs = m.colorer(noms.iter().map(|p| p.as_str()), js::maintenant());
-    Ok(json!({ "de": b.de, "a": b.a, "etat": r.etat.json(), "projets": l.iter().map(|p| p.json()).collect::<Vec<_>>(), "couleurs": couleurs }))
+    // Même ensemble et mêmes bornes que les conversations du journal.
+    let mut projets: Vec<_> = l.iter().map(|p| p.json()).collect();
+    let reprises = &m.s().v["reprises"];
+    for p in &mut projets {
+        if let Some(l) = p["conversations"].as_array_mut() {
+            for c in l {
+                let motif = &reprises[format!("{}|{}", b.de, c["id"].s())];
+                if motif.is_string() { c["motif"] = motif.clone(); }
+            }
+        }
+    }
+    Ok(json!({ "de": b.de, "a": b.a, "etat": r.etat.json(), "projets": projets, "couleurs": couleurs }))
 }
 
 #[cfg(test)]

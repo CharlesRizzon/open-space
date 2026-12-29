@@ -46,6 +46,16 @@ fn sans_texte_une_conversation_s_ouvre_vide_et_se_garde() {
     assert_eq!(lien(&v, &dossier), format!("claude://code/new?folder={}", socle::js::encoder_uri(&dossier)));
     assert_eq!(lien(&json!({ "equipe": "codex" }), ""), "codex://threads/new");
 }
+#[test]
+fn la_passation_dit_ou_lire_et_tient_dans_un_lien() {
+    let t = passation("Menu", r"C:\j\a.jsonl", " Je garde la A ? ");
+    assert!(t.starts_with("Relais d'une conversation précédente : « Menu ».") && t.contains(r"C:\j\a.jsonl") && t.ends_with("Son dernier message :\n\nJe garde la A ?"));
+    assert!(!passation("Menu", "j", " ").contains("dernier message"));
+    for signe in ["a", "é", "漢", "🙂"] {
+        let t = passation("Menu", "j", &(signe.repeat(20_000) + " fin ?"));
+        assert!(tient(&t) && t.contains("[…] ") && t.ends_with(" fin ?"), "{signe}");
+    }
+}
 // Pas d'équivalent en JavaScript : l'annulation et l'absence.
 #[test]
 fn une_note_retiree_revient_a_sa_place() {

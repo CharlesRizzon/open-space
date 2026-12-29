@@ -7,7 +7,7 @@ use socle::annonces::court;
 use socle::js::{self, Lire, Motif, longueur, net};
 use socle::{antigravity, journal, motif};
 use std::collections::{HashMap, HashSet};
-use std::fs::{self, File};
+use std::fs;
 use std::path::PathBuf;
 use std::sync::LazyLock;
 
@@ -571,11 +571,11 @@ fn lire_codex(evts: &[Value]) -> Tour {
 pub(crate) const PAS: [u64; 3] = [512 * 1024, 8 * 1024 * 1024, 64 * 1024 * 1024];
 /// `equipe` : « claude », « codex » ou « antigravity ». `tout_lire` : le journal d'un sous-agent, une seule mission. `cwd` : le dossier d'une conversation d'Antigravity.
 pub fn lire_tour(fichier: &str, equipe: &str, tout_lire: bool, cwd: &str) -> Option<Tour> {
-    let f = File::open(fichier).ok()?;
-    let (taille, mut r) = (f.metadata().ok()?.len(), None);
+    let f = journal::ouvrir(fichier).ok()?;
+    let (taille, mut r) = (f.taille(), None);
     for n in if tout_lire { &PAS[1..2] } else { &PAS } {
         let de = taille.saturating_sub(*n);
-        let b = journal::morceau(&f, de, (taille - de) as usize).ok()?;
+        let Ok(b) = f.morceau(de, (taille - de) as usize) else { break }; // compressé, il ne remonte pas si haut : on garde ce qu'on a lu
         let utile = |l: &&[u8]| l.strip_prefix(br#"{"type":""#).is_none_or(|l| ["assistant", "user", "attachment", "event_msg", "response_item"].iter().any(|t| l.starts_with(t.as_bytes())));
         let evts = journal::lignes(&b, de > 0).filter(utile).filter_map(js::json);
         let mut tour = match equipe {
@@ -712,9 +712,11 @@ pub fn composer(tours: &[Tour], racines: &[String], relancable: impl Fn(&[Essai]
     let plusieurs = groupes.iter().map(|g| g.dossier.to_lowercase()).collect::<HashSet<_>>().len() > 1;
     let essais: Vec<Value> = groupes.iter().map(|g| {
         let etat = [Etat::Echoue, Etat::Inconnu].into_iter().find(|s| g.restes.iter().any(|x| x.etat == *s)).unwrap_or(Etat::Reussi);
-        let avant = etat == Etat::Reussi && dernier_code > g.restes.iter().map(|x| x.t).max();
+        // Un test récent sur B ne couvre pas un test périmé sur A.
+        let avant = dernier_code.is_some_and(|t| g.restes.iter().any(|x| x.t > 0 && x.t < t));
+        let apres = dernier_code.is_some_and(|t| t > 0 && g.restes.iter().all(|x| x.t > t));
         let mut o = Map::from_iter([("genre".to_string(), g.genre.into()), ("nom".into(), g.nom.into()), ("etat".into(), etat.nom().into()), ("n".into(), g.n.into())]);
-        if avant { o.insert("avant".into(), true.into()); }
+        if avant { o.insert("avant".into(), true.into()); } else if apres { o.insert("apres".into(), true.into()); }
         if let Some(r) = g.restes.iter().rfind(|x| x.relance) { o.insert("relance".into(), r.t.into()); o.insert("sortie".into(), r.sortie.clone().into()); }
         o.insert("cle".into(), g.cle().into());
         if (etat != Etat::Reussi || avant) && relancable(&g.restes.iter().map(|e| (*e).clone()).collect::<Vec<_>>()) { o.insert("relancable".into(), true.into()); }

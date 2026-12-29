@@ -194,6 +194,7 @@ function feuDe(p, t) { // les crans à dessiner, avec leur opacité
   return (a === 1 ? [[s.n, 1]] : s.n > s.avant ? [[s.avant, 1], [s.n, a]] : [[s.n, 1], [s.avant, 1 - a]]).filter(q => q[0]);
 }
 
+const heureEtDate = () => { const d = new Date(instant()); return [d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }), d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })]; };
 // Une horloge par pièce. Chambre : sur le mur du fond, la guirlande prend l'autre. Petit bureau : au-dessus de la porte.
 // Grande salle : plus grande et debout sur le mur, sinon les bulles la cachent.
 function placeHorloge() {
@@ -202,7 +203,7 @@ function placeHorloge() {
   const e = Math.max(1.7, Math.min(2.8, (NX + NY) * .08)); return { mur: 'YR', e, x: 0, y: Math.max(COULOIR + .44 + .8 * e, 3.4 * e - .5), z: HM + .9 * e }; // assez loin de l'angle pour ne pas sortir de l'image
 }
 function poserHorloge() {
-  const d = new Date(instant()), h = d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }), j = d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }), ici = placeHorloge(), la = tr?.partis.horloge, f = (q, a) => pose(horloge(q.mur, q.e, h, j), ...pos(q.x, q.y, q.z), false, 0, a);
+  const [h, j] = heureEtDate(), ici = placeHorloge(), la = tr?.partis.horloge, f = (q, a) => pose(horloge(q.mur, q.e, h, j), ...pos(q.x, q.y, q.z), false, 0, a);
   if (la && (la.mur !== ici.mur || la.y !== ici.y)) { f(la, 1 - fonte(tr.e)); f(ici, fonte(tr.e)); } else f(ici, 1);
 }
 
@@ -262,14 +263,16 @@ function aLeurPoste(agents, taches) {
   agents = agents.filter(a => !a.provisoire);
   const demandes = new Map(taches.filter(q => q.type === 'question' && !q.geste).map(q => [q.id, q])), appel = q => ({ etat: 'attend', genre: 'attend', signal: q.coupe ? 'coupe' : q.panne ? 'panne' : q.accord ? 'accord' : 'question', action: q.verification ? 'Vérification bloquée' : q.coupe ? 'Arrêté' : q.panne ? 'En panne' : 'Attend ta réponse', depuis: q.t });
   const cafe = (a, action) => ({ ...a, etat: 'travail', genre: 'cafe', action }), attentes = new Set(taches.filter(q => q.poste).map(q => q.id)), finis = new Set(taches.filter(q => q.type === 'fini' && !q.poste).map(q => q.id));
-  const equipe = a => agents.some(b => (b.chef === a.id || b.parent === a.id) && b.etat !== 'pause'), l = agents.map(a => { if (a.etat === 'attend') return { ...a, signal: a.demande || 'question' }; if (a.etat !== 'pause') return a.genre === 'equipe' && (a.action === 'Attend son équipe' || a.action.startsWith('Délègue') && equipe(a)) ? { ...a, genre: 'cafe' } : a; const q = demandes.get(a.id); return q ? { ...a, ...appel(q) } : equipe(a) ? cafe(a, 'Attend son équipe') : finis.has(a.id) || /^(neuve|pret)$/.test(a.relais) ? a : cafe(a, attentes.has(a.id) ? 'En attente' : a.action || 'En pause'); }), la = new Set(agents.map(a => a.id));
+  const equipe = a => agents.some(b => (b.chef === a.id || b.parent === a.id) && b.etat !== 'pause'), l = agents.map(a => { if (a.etat === 'attend') return { ...a, signal: a.demande || 'question' }; if (a.etat !== 'pause') return a.genre === 'equipe' && (a.action === 'Attend son équipe' || a.action.startsWith('Délègue') && equipe(a)) ? { ...a, genre: 'cafe' } : a; const q = demandes.get(a.id); return q ? { ...a, ...appel(q) } : equipe(a) ? cafe(a, 'Attend son équipe') : finis.has(a.id) || /^(neuve|envoye|pret)$/.test(a.relais) ? a : cafe(a, attentes.has(a.id) ? 'En attente' : a.action || 'En pause'); }), la = new Set(agents.map(a => a.id));
   for (const q of demandes.values()) if (!la.has(q.id)) l.push({ id: q.id, equipe: q.equipe, nom: q.nom, projet: q.projet, parent: q.parent, contexte: q.contexte, ...appel(q) });
   for (const q of taches) if (q.reste && !la.has(q.id)) { const a = { id: q.id, equipe: q.equipe, nom: q.nom, projet: q.projet, contexte: q.contexte, etat: 'pause', genre: 'pause', action: 'En pause', depuis: q.t }; l.push(q.poste ? cafe(a, 'En attente') : a); }
   return l;
 }
+// Les projets qui ont leur place à l'écran, îlot en Fun ou château en Jeu. Un AFK qui dure n'en a plus besoin.
+const assisDe = agents => agents.filter(a => a.etat !== 'pause' || heure() - a.depuis < 5 * 60000), projetsPresents = agents => [...new Set(assisDe(agents).map(a => a.projet))];
 function placer(agents) {
   // la pièce grandit dès qu'il manque une place, et se resserre vingt secondes après un départ
-  const assis = agents.filter(a => a.etat !== 'pause' || heure() - a.depuis < 5 * 60000), nb = e => Math.max(1, assis.filter(a => a.projet === e).length), noms = [...new Set(assis.map(a => a.projet))]; // un AFK qui dure n'a plus besoin de bureau
+  const assis = assisDe(agents), nb = e => Math.max(1, assis.filter(a => a.projet === e).length), noms = projetsPresents(agents);
   if (!noms.length) noms.push(agents.length ? agents.reduce((a, b) => b.depuis > a.depuis ? b : a).projet : '');
   const voulu = calculer(noms.map(e => [e, nb(e)]).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)), agents.filter(a => a.etat === 'pause').length, agents.length);
   const aire = f => f.NX + f.NY, manque = !forme_ || agents.length && noms.some(e => nb(e) > bureaux.filter(b => b.equipe === e).length || !bureaux.some(b => b.equipe === e)) || agents.filter(a => a.etat === 'pause').length > forme_.places;
@@ -325,11 +328,12 @@ function poste(b) { // à côté du siège, d'un côté ou de l'autre selon la p
   return { garde: b.qui, pose: 'garde', miroir: !!b.mi !== c < 0, t: trajet([lieu(c), allee(c), ...b.t.slice(2).map(q => [q.x, q.y])]) };
 }
 const detour = i => ({ pose: 'debout', miroir: i % 2 > 0, t: trajet([[(forme_.type === 'chambre' ? [1, 2.3] : [NX - 1, NX / 2, 1.2])[i % (forme_.type === 'chambre' ? 2 : 3)], COULOIR]]) });
-function viser(but) { const v = vigile, d = but.garde && persos.get(but.garde)?.d; v.d = { ...v.d, chef: but.garde, action: d ? `${v.liste?.some(s => s.id === but.garde && s.refus) ? 'Action refusée ·' : 'Surveille'} ${nomCourt(d)}` : 'Fait sa ronde' }; return but; }
+const GARDIEN_D = { id: 'vigile', nom: 'Gardien', gardien: true, projet: '', equipe: 'codex', etat: 'travail', genre: 'garde', action: 'Fait sa ronde', depuis: 0 };
+function viser(but, d = but.garde && persos.get(but.garde)?.d) { const v = vigile; v.d = { ...v.d, chef: but.garde, action: d ? `${v.liste?.some(s => s.id === but.garde && s.refus) ? 'Action refusée ·' : 'Surveille'} ${nomCourt(d)}` : 'Fait sa ronde' }; return but; }
 function ancrer() { const v = vigile, b = occupe(v.d.chef), but = viser(b ? poste(b) : detour(v.tour)); v.but = but; v.noeud = but.t[0]; v.x = v.noeud.x; v.y = v.noeud.y; v.route = []; v.saut = null; } // la pièce a changé
 function surveiller(s) { // s : { surveille: [{ id, verifie, refus }] }, ou rien quand il n'a plus rien à contrôler
   if (!s) { if (vigile && !vigile.part) { vigile.part = true; vigile.d = { ...vigile.d, chef: undefined, action: 'Rentre' }; aller(vigile, { type: 'sortie', t: ENTREE }); if (CALME) vigile = null; } return; }
-  if (!vigile || vigile.part) vigile = { id: 'vigile', x: PORTE, y: COULOIR, noeud: ENTREE[0], route: [], dos: false, miroir: true, but: null, saut: null, v: 0, pose: 999, tour: 0, attente: 0, ...vigile, part: false, d: { id: 'vigile', nom: 'Gardien', gardien: true, projet: '', equipe: 'codex', etat: 'travail', genre: 'garde', action: 'Fait sa ronde', depuis: 0 } };
+  if (!vigile || vigile.part) vigile = { id: 'vigile', x: PORTE, y: COULOIR, noeud: ENTREE[0], route: [], dos: false, miroir: true, but: null, saut: null, v: 0, pose: 999, tour: 0, attente: 0, ...vigile, part: false, d: GARDIEN_D };
   vigile.liste = s.surveille;
 }
 function ronde(dt) {
@@ -386,7 +390,7 @@ const decale = v => Math.abs(v.K - K) > 1e-6 || Math.abs(v.CX - CX) > .01 || Mat
 function peindreDecor(w, h, z, x, y) { const c = document.createElement('canvas'); c.width = w; c.height = h; g = c.getContext('2d'); g.setTransform(z, 0, 0, z, x * z, y * z); OX = OY = 0; if (!eteinte) enseignes = new Map(); decor(); g = null; return c; }
 function recadrer() { const v = cadre(); if (v.K !== K) images.clear(); ({ K, CX, CY } = v); fond = peindreDecor(cv.width, cv.height, K * DPR, CX, CY); ancien = null; pannes.clear(); }
 function dimensionner(anime) {
-  if (!NX || SERIEUX) return; const w = scene.clientWidth, h = scene.clientHeight; if (!w || !h) return; const avant = fond && { fond, K, CX, CY, DPR, vue: vue || { K, CX, CY } }; DPR = devicePixelRatio || 1;
+  if (!NX || SERIEUX || JEU) return; const w = scene.clientWidth, h = scene.clientHeight; if (!w || !h) return; const avant = fond && { fond, K, CX, CY, DPR, vue: vue || { K, CX, CY } }; DPR = devicePixelRatio || 1;
   const cw = Math.round(w * DPR), ch = Math.round(h * DPR); if (cv.width !== cw) cv.width = cw; if (cv.height !== ch) cv.height = ch; cv.style.width = w + 'px'; cv.style.height = h + 'px';
   if (!fond) cam.m = marge(); cible.z = Math.min(cible.z, zMax()); apercu = null; images.clear(); recadrer();
   const d = ciel = toile.createRadialGradient(cw / 2, ch / 2, 0, cw / 2, ch / 2, Math.max(cw, ch) * .7); HABIT.ciel.forEach((k, i) => d.addColorStop(i, selon(...k)));
@@ -413,6 +417,13 @@ function objets(t) {
     const etat = ici ? ici.d.etat : 'vide', l = ici && look(ici.d), dec = ici ? hash(ici.id) % 900 : 0, lent = ici && /pense|lit|equipe/.test(ici.d.genre), v = CALME ? 0 : Math.floor(t / (lent ? 900 : 200) + hash(b.qui || '') % 2) % 2, souffle = CALME || !ici ? 0 : Math.sin((t + dec) / 700) * 1.5, jet = ici && !(ici.d.etat === 'attend' && enPanne(ici.d)) ? gesteDe(ici.id) : '', leve = /vise|lance/.test(jet), cafe = ici?.d.genre === 'cafe' && !leve ? pauseCafe(t + dec * 7) : null, att = etat === 'attend', bas = att && enPanne(ici.d), attente = att ? patience(ici.d, heure()) : 0; // attente : 0 il attend, 1 il s'impatiente, 2 il dort
     const flammes = ici ? feuDe(ici, t) : [], brule = devant => { for (const [n, a] of flammes) if (devant || n > 2) sous_(a * presence(ici), () => pose(feu(n, devant, (tic(100, 8) + b.n * 3) % 8), ...q, mi)); };
     o.push({ b: e(-.4, .4, -.45, .45), f() { sous_(b.voile ?? 1, () => pose(siege(k), ...q, mi)); const parti = spectres.find(q => q.auBureau && q.but === b); if (parti) sous_(1 - parti.t / FONDU, () => pose(auBureau(look(parti.d), 'travail'), ...q, mi)); if (ici) sous_(presence(ici), () => { const tangue = (att && !bas && attente < 2 && !CALME ? Math.sin(t / (attente ? 110 : 180)) * 3 : 0) + secousse(ici.id); pose(auBureau(l, jet || (cafe?.boit ? 'content' : att ? poseSignal(ici.d, heure(), mi) : !CALME && Math.floor(t / 200 + dec) % 23 === 0 ? 'clin' : 'travail')), q[0] + tangue, q[1], mi, souffle); }); } });
+    if (HABIT.etabli) { // pas de bureau ni d'écran : ce qu'il fabrique, selon ce qu'il fait
+      const g_ = !ici || etat === 'pause' ? 'vide' : bas ? 'panne' : att ? 'attend' : ici.d.genre, av = ici?.d.avancement, f_ = CALME ? 0 : Math.floor((t + dec) / (lent ? 420 : 170)) % 4;
+      o.push({ b: e(-1, 1.18, .62, 1.42), f() {
+        sous_(b.voile ?? 1, () => pose(HABIT.etabli(g_, k, f_, mi, av ? Math.round(av.fait / av.total * 6) / 6 : .5), ...q, mi)); brule(false);
+        if (ici) sous_(presence(ici), () => { pose(cafe ? brasCafe(l, cafe.geste, cafe.vapeur) : bas ? effondre(l, ici.d.signal) : !att && !leve && HABIT.manie?.(g_, l, f_) || brasClavier(l, att ? 0 : v, att || leve), q[0] + (bas ? secousse(ici.id) : 0), q[1], mi); if (att) pose(ecranSignal(ici.d.signal || 'question', mi), ...q, mi); }); brule(true);
+      } }); continue;
+    }
     o.push({ b: e(-1, 1.18, .62, 1.42), f() {
       sous_(b.voile ?? 1, () => pose(table(b.n, bas ? 'pause' : etat, k), ...q, mi)); brule(false); // en panne, son poste s'éteint
       if (ici) sous_(presence(ici), () => pose(cafe ? brasCafe(l, cafe.geste, cafe.vapeur) : bas ? effondre(l, ici.d.signal) : brasClavier(l, att ? attente === 1 && tic(1600, 2) ? tic(200, 2) : 0 : v, att || leve), q[0] + (bas ? secousse(ici.id) : 0), q[1], mi)); // impatient, il tapote sur la table
@@ -437,18 +448,59 @@ function dessinerPerso(p, t) {
   pose(debout(l, !!c.dos && geste !== 'debout', geste, f), x, y, c.miroir, s * .5);
 }
 const POLICE = '"Segoe UI",system-ui,sans-serif';
-const taille = () => Math.max(11, Math.min(16, K * 24)) * DPR;
-function couper(s, w) { if (ctx.measureText(s).width <= w) return s; let a = 0, b = s.length; while (a < b) { const m = (a + b + 1) >> 1; ctx.measureText(s.slice(0, m) + '…').width <= w ? a = m : b = m - 1; } return s.slice(0, a).trimEnd() + '…'; }
-const dedans = (v, max = 1e9) => cam.z !== 1 || cam.x || cam.y ? v : Math.max(4, Math.min(max, v)); // vue d'ensemble : les étiquettes restent dans l'image ; caméra déplacée : elles suivent leur agent
+const taille = vise => Math.max(JEU && !vise ? 8.5 : 11, Math.min(16, K * 24)) * DPR; // la Vallée montre tous les noms, même de loin : plus petits, sauf celui que tu vises
+// Une ligne garde sa largeur et, si elle déborde, sa coupure. Limiter le nombre de textes conservés.
+const lignesBulles = new Map();
+function mesurerLigne(texte, graisse, t, max = Infinity) {
+  const cle = `${graisse}|${t}|${max}|${texte}`, connue = lignesBulles.get(cle);
+  if (connue) return connue;
+  ctx.font = `${graisse} ${t}px ${POLICE}`;
+  let largeur = ctx.measureText(texte).width;
+  if (largeur > max) {
+    let a = 0, b = texte.length;
+    while (a < b) {
+      const m = (a + b + 1) >> 1;
+      if (ctx.measureText(texte.slice(0, m) + '…').width <= max) a = m;
+      else b = m - 1;
+    }
+    texte = texte.slice(0, a).trimEnd() + '…';
+    largeur = ctx.measureText(texte).width;
+  }
+  const ligne = { texte, largeur };
+  if (lignesBulles.size >= 512) lignesBulles.clear();
+  lignesBulles.set(cle, ligne);
+  return ligne;
+}
+const dedans = (v, max = 1e9) => (JEU ? !document.getElementById('recentrer').hidden : cam.z !== 1 || cam.x || cam.y) ? v : Math.max(4, Math.min(max, v)); // vue d'ensemble : les étiquettes restent dans l'image ; caméra déplacée : elles suivent leur agent
 const droite = () => cv.width - marge() * DPR - 4; // le bord que le panneau laisse libre
 // Deux étiquettes ne se recouvrent pas : la plus importante garde sa place, les suivantes prennent la place libre la plus proche, plutôt vers le haut pour laisser voir les visages.
 // Celle d'un agent qui marche ne pousse personne. S'il n'y a pas de place tout près, l'étiquette reste où elle est.
-let posees = []; const ECARTS = []; for (let a = -5; a <= 5; a += .5) for (let b = -6; b <= 1.5; b += .5) ECARTS.push([a, b, Math.hypot(a, b > 0 ? b * 2.5 : b)]); ECARTS.sort((a, b) => a[2] - b[2]);
+const ECARTS = [];
+for (let a = -5; a <= 5; a += .5) for (let b = -6; b <= 1.5; b += .5) ECARTS.push([a, b, Math.hypot(a, b > 0 ? b * 2.5 : b)]);
+ECARTS.sort((a, b) => a[2] - b[2]);
+// Seules les étiquettes précédentes influencent la place de la suivante.
+// Au premier changement de géométrie, recalculer la suite dans l'ordre de priorité.
+const placesBulles = [], posees = [];
+let indicePlace = 0;
 function caser(p, blocs) { // blocs : les rectangles de l'étiquette, [gauche, haut, droite, bas]
-  if (bouge(p)) return [0, 0]; const t = taille(), e = 2 * DPR, G = Math.min(...blocs.map(b => b[0])), H = Math.min(...blocs.map(b => b[1])), D = Math.max(...blocs.map(b => b[2]));
-  const libre = (X, Y) => !posees.some(o => blocs.some(b => b[0] + X < o[2] + e && b[2] + X > o[0] - e && b[1] + Y < o[3] + e && b[3] + Y > o[1] - e));
-  const [a, b] = ECARTS.find(([a, b, d]) => (!d || G + a * t >= 4 && H + b * t >= 4 && D + a * t <= droite()) && libre(a * t, b * t)) || [0, 0], dx = Math.round(a * t), dy = Math.round(b * t);
-  for (const [g, h, d, f] of blocs) posees.push([g + dx, h + dy, d + dx, f + dy]); return [dx, dy];
+  if (bouge(p)) return [0, 0];
+  const t = taille(), e = 2 * DPR, bord = droite(), i = indicePlace++, place = placesBulles[i];
+  if (place && place.t === t && place.e === e && place.bord === bord && place.blocs.length === blocs.length &&
+      blocs.every((b, j) => b.every((v, k) => v === place.blocs[j][k]))) return place.decalage;
+  placesBulles.length = i;
+  posees.length = i ? placesBulles[i - 1].fin : 0;
+  const G = Math.min(...blocs.map(b => b[0])), H = Math.min(...blocs.map(b => b[1])), D = Math.max(...blocs.map(b => b[2]));
+  function libre(x, y) {
+    for (const o of posees) for (const b of blocs) {
+      if (b[0] + x < o[2] + e && b[2] + x > o[0] - e && b[1] + y < o[3] + e && b[3] + y > o[1] - e) return false;
+    }
+    return true;
+  }
+  const [a, b] = ECARTS.find(([a, b, d]) => (!d || G + a * t >= 4 && H + b * t >= 4 && D + a * t <= bord) && libre(a * t, b * t)) || [0, 0];
+  const dx = Math.round(a * t), dy = Math.round(b * t), decalage = [dx, dy];
+  for (const [g, h, d, f] of blocs) posees.push([g + dx, h + dy, d + dx, f + dy]);
+  placesBulles.push({ t, e, bord, blocs, decalage, fin: posees.length });
+  return decalage;
 }
 const ecranDe = (x, y) => [(x + CX) * K * DPR, (y + CY) * K * DPR];
 // Bulle : verre sombre, liseré du projet, nom puis action. L'icône de l'action est sur l'écran de l'agent. Le jaune plein est réservé à ceux qui attendent.
@@ -457,14 +509,30 @@ const VERRES = [{ fond: 'rgba(19,15,46,.94)', ombre: 'rgba(4,3,14,.7)', texte: '
 const bulles = new Map();
 // Claude, Codex ou Antigravity : une petite étiquette entre la bulle et la tête. Ses couleurs ne sont celles d'aucun projet.
 // Au-dessus de la bulle, ce qu'il fait travailler sur le PC : CPU en bleu, GPU en vert, remplis selon la part prise. Une flamme marque le plus gourmand de tous.
-const puces = d => { const c = d.conso; return !c ? [] : [['CPU', c.cpu, '#2f6fe0'], ['GPU', c.gpu, '#3f8f1c']].filter(p => p[1]).map(([nom, n, k]) => ({ texte: `${nom} ${n} %`, n, k, feu: !!c.premier && n === Math.max(c.cpu || 0, c.gpu || 0) })); }, cleConso = d => [...puces(d), ...pucesLogiciels(d)].map(p => p.texte + p.feu).join();
+const puces = d => { const c = d.conso; return !c ? [] : [['CPU', c.cpu, '#2f6fe0'], ['GPU', c.gpu, '#3f8f1c']].filter(p => p[1]).map(([nom, n, k]) => ({ texte: `${nom} ${n} %`, n, k, feu: !!c.premier && n === Math.max(c.cpu || 0, c.gpu || 0) })); };
 // Encore au-dessus, les gros logiciels qu'il fait tourner : « Unreal : build ». Deux au plus, le dernier lancé d'abord.
 const pucesLogiciels = d => { const l = d.logiciels || []; return l.slice(0, 2).map((x, i) => ({ texte: x.nom + (x.quoi ? ` : ${x.quoi.toLowerCase()}` : '') + (i && l.length > 2 ? ` +${l.length - 2}` : ''), k: '#a78bfa', point: true })); };
 // w : l'étiquette ; rangs : les lignes de pastilles, de bas en haut ; wl : la plus large ; haut : la place prise sous la bulle ; dessus : celle prise au-dessus ; coin : ce que les pastilles laissent au signe « nouvelle conversation »
+// Chaque relevé fournit un nouvel objet par agent. Entre deux relevés, seule la taille peut changer.
+const mesuresIA = new WeakMap();
 function mesurerIA(d, t) {
+  const connue = mesuresIA.get(d);
+  if (connue?.t === t) return connue;
   ctx.font = `700 ${t * .82}px ${POLICE}`; const w = Math.ceil(ctx.measureText(nomIA(d.equipe)).width + t), h = Math.round(t * 1.25), jeu = Math.round(t * .22), ecart = Math.round(t * .25);
-  const rangs = [puces(d), pucesLogiciels(d)].filter(l => l.length).map(l => l.map(p => ({ ...p, w: Math.ceil(ctx.measureText(p.texte).width + t * (p.feu ? 1.95 : p.point ? 1.6 : 1)) }))).map(l => ({ l, wl: l.reduce((s, p) => s + p.w + ecart, -ecart) }));
-  return { w, rangs, wl: Math.max(0, ...rangs.map(r => r.wl)), ecart, h, jeu, haut: h + Math.round(t * .4), dessus: rangs.length * (h + jeu), coin: rangs.length && d.contexte?.niveau ? Math.round(t) : 0 };
+  const rangs = [], textes = [];
+  for (const l of [puces(d), pucesLogiciels(d)]) {
+    if (!l.length) continue;
+    let wl = -ecart;
+    for (const p of l) {
+      textes.push(p.texte + p.feu);
+      p.w = Math.ceil(ctx.measureText(p.texte).width + t * (p.feu ? 1.95 : p.point ? 1.6 : 1));
+      wl += p.w + ecart;
+    }
+    rangs.push({ l, wl });
+  }
+  const ia = { t, cle: textes.join(), w, rangs, wl: Math.max(0, ...rangs.map(r => r.wl)), ecart, h, jeu, haut: h + Math.round(t * .4), dessus: rangs.length * (h + jeu), coin: rangs.length && d.contexte?.niveau ? Math.round(t) : 0 };
+  mesuresIA.set(d, ia);
+  return ia;
 }
 function etiquetteIA(c, d, m, x, y, t) { // x : son milieu ; y : le bas de la bulle
   const fond = { claude: '#c2542f', antigravity: '#1a5fd0' }[d.equipe]; y += m.jeu; c.save(); c.shadowColor = verre().ombre; c.shadowBlur = t * .5; c.shadowOffsetY = t * .12; c.fillStyle = fond || (CLAIR ? '#1b1d22' : '#ffffff'); c.beginPath(); c.roundRect(x - m.w / 2, y, m.w, m.h, m.h / 2); c.fill(); c.restore();
@@ -487,15 +555,15 @@ function puce(c, p, x, y, h, t) {
 const FLAMME = 'M1 -13 C3 -7 10 -4 10 3 C10 9 5 12 0 12 C-5 12 -10 9 -10 3 C-10 -1 -7 -3 -6 -7 C-4 -6 -3 -4 -3 -2 C0 -5 1 -9 1 -13Z';
 const deborde = (ia, w) => Math.max(0, Math.ceil((ia.w - w) / 2), Math.ceil((ia.wl - w) / 2), ia.coin && ia.wl + ia.coin - w); // les pastilles et l'étiquette peuvent être plus larges que la bulle
 function bulle(p, x, y, vise, saut = 0) {
-  const d = p.d, att = d.etat === 'attend', A = enPanne(d) ? PANNE : APPEL, k = att ? A.fond : lisere(d.gardien ? ACIER : teinte(d.projet)), V = verre(), t = taille(), petit = t * .88, [sx, sy] = ecranDe(x, y);
+  const d = p.d, att = d.etat === 'attend', A = enPanne(d) ? PANNE : APPEL, k = att ? A.fond : lisere(d.gardien ? ACIER : teinte(d.projet)), V = verre(), t = taille(vise), petit = t * .88, [sx, sy] = ecranDe(x, y);
   const nom = vise ? d.nom : nomCourt(d), sous = d.etat === 'pause' ? `${attentes.has(p.id) ? 'À relire' : absent()} ${duree(heure() - d.depuis)}` : (patience(d, heure()) ? `${duree(heure() - d.depuis).replace('depuis ', '')} · ` : '') + d.action + (vise && d.conso?.quoi ? ` · ${d.conso.quoi}` : ''), long = d.contexte?.niveau || 0;
   const mini = !vise && !att && K < .45; // beaucoup de monde : le nom suffit, l'écran montre l'action
   const cote = t * (mini ? .6 : .8), corps = t * (mini ? 2 : 2.9), max = (vise ? 440 : mini ? 340 * K : Math.max(K < .3 ? 120 : 150, 300 * K)) * DPR - cote * 2;
-  ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; const police = (g, n) => ctx.font = `${g} ${n}px ${POLICE}`;
-  const ia = mesurerIA(d, t); police(600, t); const a = couper(nom, max), la = ctx.measureText(a).width; police(att ? 600 : 400, petit); const b = mini ? '' : couper(sous, max), lb = ctx.measureText(b).width;
+  const ia = mesurerIA(d, t), { texte: a, largeur: la } = mesurerLigne(nom, 600, t, max);
+  const { texte: b, largeur: lb } = mesurerLigne(mini ? '' : sous, att ? 600 : 400, petit, max);
   const av = d.avancement, w = Math.ceil(Math.max(la, lb, av ? t * 5 : 0) + cote * 2), h = Math.round(corps + (av ? t * (mini ? .8 : 1.1) : 0)), r = t * (mini ? .6 : .75);
   let px = Math.round(dedans(sx - w / 2, droite() - w)), py = Math.round(dedans(sy - h - ia.haut - ia.dessus)) + ia.dessus; const large = deborde(ia, w); if (!vise) { const [a, b] = caser(p, blocsDe(ia, px, py, w, h)); px += a; py += b + Math.round(saut * K * DPR); } const qx = Math.round(ia.w > w ? px + w / 2 : Math.max(px + ia.w / 2, Math.min(px + w - ia.w / 2, sx)));
-  const m = Math.ceil(t * 2) + large, cle = [nom, d.equipe, cleConso(d), sous, k, vise, w, h, qx - px, t, long, av ? av.fait + '/' + av.total : ''].join('|'); let im = bulles.get(cle); // dessinée une fois, puis reposée : les ombres coûtent cher
+  const m = Math.ceil(t * 2) + large, cle = [nom, d.equipe, ia.cle, sous, k, vise, w, h, qx - px, t, long, av ? av.fait + '/' + av.total : ''].join('|'); let im = bulles.get(cle); // dessinée une fois, puis reposée : les ombres coûtent cher
   if (!im) { im = document.createElement('canvas'); im.width = w + m * 2; im.height = h + ia.haut + ia.dessus + m * 2; const c = im.getContext('2d'), ecrit = (g, n) => c.font = `${g} ${n}px ${POLICE}`; c.translate(m - px, m + ia.dessus - py); c.textAlign = 'left'; c.textBaseline = 'middle'; peindre(c, ecrit); etiquetteIA(c, d, ia, qx, py + h, t); pucesConso(c, ia, px, py, w, t); if (bulles.size > 150) bulles.clear(); bulles.set(cle, im); }
   poserImage(im, cle, px - m, py - ia.dessus - m);
   function peindre(c, ecrit) {
@@ -520,7 +588,7 @@ function progres(c, av, X, D, Y, n, att) {
 }
 // Petite fenêtre : la barre et l'étiquette, sans la bulle.
 function barre(p, x, y) {
-  const av = p.d.avancement, t = Math.round(taille()), k = lisere(teinte(p.d.projet)), n = t * .85, w = Math.round(t * 5.6), h = Math.round(t * 1.3), [sx, sy] = ecranDe(x, y), long = p.d.contexte?.niveau || 0, ia = mesurerIA(p.d, t), large = deborde(ia, w), m = Math.ceil(t * .8) + large, cle = ['barre', p.d.equipe, cleConso(p.d), av.pct, k, t, long].join('|'); let im = bulles.get(cle);
+  const av = p.d.avancement, t = Math.round(taille()), k = lisere(teinte(p.d.projet)), n = t * .85, w = Math.round(t * 5.6), h = Math.round(t * 1.3), [sx, sy] = ecranDe(x, y), long = p.d.contexte?.niveau || 0, ia = mesurerIA(p.d, t), large = deborde(ia, w), m = Math.ceil(t * .8) + large, cle = ['barre', p.d.equipe, ia.cle, av.pct, k, t, long].join('|'); let im = bulles.get(cle);
   if (!im) {
     im = document.createElement('canvas'); im.width = w + m * 2; im.height = h + ia.haut + ia.dessus + m * 2; const c = im.getContext('2d'); c.translate(m, m + ia.dessus); etiquetteIA(c, p.d, ia, w / 2, h, t); pucesConso(c, ia, 0, 0, w, t);
     c.save(); c.shadowColor = verre().ombre; c.shadowBlur = t * .7; c.fillStyle = verre().fond; c.beginPath(); c.roundRect(0, 0, w, h, h / 2); c.fill(); c.restore(); c.strokeStyle = k; c.lineWidth = 1.25 * DPR; c.stroke();
@@ -530,14 +598,14 @@ function barre(p, x, y) {
 }
 // Petite fenêtre, sans étapes à montrer : l'étiquette, avec ses pastilles s'il y en a.
 function pastille(p, x, y) {
-  const long = p.d.contexte?.niveau || 0, t = Math.round(taille()), ia = mesurerIA(p.d, t), large = deborde(ia, ia.w), m = Math.ceil(t * .8) + large, cle = ['pastille', p.d.equipe, cleConso(p.d), long, t].join('|'), [sx, sy] = ecranDe(x, y); let im = bulles.get(cle);
+  const long = p.d.contexte?.niveau || 0, t = Math.round(taille()), ia = mesurerIA(p.d, t), large = deborde(ia, ia.w), m = Math.ceil(t * .8) + large, cle = ['pastille', p.d.equipe, ia.cle, long, t].join('|'), [sx, sy] = ecranDe(x, y); let im = bulles.get(cle);
   if (!im) { im = document.createElement('canvas'); im.width = ia.w + m * 2; im.height = ia.haut + ia.dessus + m * 2; const c = im.getContext('2d'); c.translate(m, m + ia.dessus); etiquetteIA(c, p.d, ia, ia.w / 2, 0, t); pucesConso(c, ia, 0, ia.jeu, ia.w, t); if (long) aChanger(c, t * .1, ia.jeu + t * .05, t * .65, CHARGES[long]); if (bulles.size > 150) bulles.clear(); bulles.set(cle, im); }
   const X = Math.round(dedans(sx - ia.w / 2, droite() - ia.w)), Y = Math.round(dedans(sy - ia.haut - ia.dessus)), [a, b] = caser(p, blocsDe(ia, X, Y + ia.dessus, ia.w, 0)); poserImage(im, cle, X + a - m, Y + b - m);
 }
 // Au-dessus de chaque AFK : « C'est fait », « À relire » s'il attend une relecture, sinon son temps d'absence, et « Zzz » dont la lettre n se soulève.
 function afk(p, x, y, n) {
   const t = Math.round(taille()), k = lisere(teinte(p.d.projet)), att = attentes.has(p.id), fini = att || finis.has(p.id), min = Math.max(0, Math.floor((heure() - p.d.depuis) / 60000)), texte = att ? 'À relire' : fini ? "C'est fait" : min < 1 ? '< 1 min' : min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')}`, [sx, sy] = ecranDe(x, y), lire = aTraiter.has(p.id), pt = att ? t * 1.1 : lire || fini ? t * .8 : 0; if (fini) n = 0;
-  ctx.font = `600 ${t}px ${POLICE}`; const w = Math.ceil(ctx.measureText(texte).width + t * 1.1 + pt), h = Math.round(t * 1.6), haut = Math.round(t * 2.7), long = p.d.contexte?.niveau || 0, ia = mesurerIA(p.d, t), bas = haut + ia.dessus, large = deborde(ia, w), m = Math.ceil(t * .8) + large, cle = ['afk', p.d.equipe, cleConso(p.d), texte, n, k, t, lire, fini, long].join('|'); let im = bulles.get(cle);
+  const w = Math.ceil(mesurerLigne(texte, 600, t).largeur + t * 1.1 + pt), h = Math.round(t * 1.6), haut = Math.round(t * 2.7), long = p.d.contexte?.niveau || 0, ia = mesurerIA(p.d, t), bas = haut + ia.dessus, large = deborde(ia, w), m = Math.ceil(t * .8) + large, cle = ['afk', p.d.equipe, ia.cle, texte, n, k, t, lire, fini, long].join('|'); let im = bulles.get(cle);
   if (!im) {
     im = document.createElement('canvas'); im.width = w + t * 2 + m * 2; im.height = h + bas + ia.haut + m * 2; const c = im.getContext('2d'); c.translate(m + t, m); etiquetteIA(c, p.d, ia, w / 2, bas + h, t); pucesConso(c, ia, 0, bas, w, t); c.textBaseline = 'middle'; c.lineJoin = 'round';
     c.save(); c.shadowColor = verre().ombre; c.shadowBlur = t * .7; c.fillStyle = verre().fond; c.beginPath(); c.roundRect(0, bas, w, h, h / 2); c.fill(); c.restore(); c.strokeStyle = k; c.lineWidth = 1.5 * DPR; c.stroke();
@@ -552,7 +620,8 @@ function afk(p, x, y, n) {
 }
 // Au-dessus du gardien : son écusson et le nom de l'agent contrôlé. Près d'un poste, l'étiquette part vers l'extérieur pour laisser voir l'agent.
 function etiquette(p, x, y) {
-  const t = Math.round(taille() * .92), poste_ = !bouge(p) && p.but?.garde, texte = K < .3 || !p.d.chef ? '' : p.d.action, [sx, sy] = ecranDe(x, y); ctx.font = `600 ${t}px ${POLICE}`; const nom = texte && couper(texte, 210 * DPR), h = Math.round(t * 1.7), w = Math.ceil(h + (nom ? ctx.measureText(nom).width + t * .5 : 0)), m = Math.ceil(t * .8), cle = ['garde', nom, t].join('|'); let im = bulles.get(cle);
+  const t = Math.round(taille() * .92), poste_ = !bouge(p) && p.but?.garde, texte = K < .3 || !p.d.chef ? '' : p.d.action, [sx, sy] = ecranDe(x, y);
+  const { texte: nom, largeur } = mesurerLigne(texte, 600, t, 210 * DPR), h = Math.round(t * 1.7), w = Math.ceil(h + (nom ? largeur + t * .5 : 0)), m = Math.ceil(t * .8), cle = ['garde', nom, t].join('|'); let im = bulles.get(cle);
   if (!im) {
     im = document.createElement('canvas'); im.width = w + m * 2; im.height = h + m * 2; const c = im.getContext('2d'); c.translate(m, m);
     c.save(); c.shadowColor = 'rgba(4,3,14,.7)'; c.shadowBlur = t * .7; c.fillStyle = '#26305f'; c.beginPath(); c.roundRect(0, 0, w, h, h / 2); c.fill(); c.restore(); c.strokeStyle = ACIER; c.lineWidth = 1.5 * DPR; c.stroke();
@@ -563,7 +632,7 @@ function etiquette(p, x, y) {
 }
 const absent = () => SERIEUX ? 'En pause' : HABIT.absent;
 const nomCourt = d => d.nom.replace(/^ÉCHO\s+/i, '');
-const sommet = p => { const [x, y] = pos(p.x, p.y, p.saut?.h || 0), pose_ = p.but?.assis && !p.but.dos && !bouge(p) && !p.auBureau; if (p.auBureau && enPanne(p.d)) return [x + (p.but.mi ? 62 : -62), y - look(p.d).haut * .96 - 156]; return [x + (pose_ ? p.but.lit ? 12 : 30 : 0), y - look(p.d).haut * .96 - (p.auBureau ? 188 : p.but?.lit && !bouge(p) ? 128 : p.but?.dos && p.but.assis && !bouge(p) ? 200 : p.but?.assis && !bouge(p) ? 160 : 174)]; };
+const sommet = p => { if (JEU) return sommetJeu(p); const [x, y] = pos(p.x, p.y, p.saut?.h || 0), pose_ = p.but?.assis && !p.but.dos && !bouge(p) && !p.auBureau; if (p.auBureau && enPanne(p.d)) return [x + (p.but.mi ? 62 : -62), y - look(p.d).haut * .96 - 156]; return [x + (pose_ ? p.but.lit ? 12 : 30 : 0), y - look(p.d).haut * .96 - (p.auBureau ? 188 : p.but?.lit && !bouge(p) ? 128 : p.but?.dos && p.but.assis && !bouge(p) ? 200 : p.but?.assis && !bouge(p) ? 160 : 174)]; };
 
 // Économie : chaque image est d'abord une liste d'éléments. On la compare à la précédente et on ne repeint que les
 // rectangles où quelque chose a changé ; si rien n'a bougé, rien n'est peint. Fenêtre cachée : requestAnimationFrame ne répond plus, tout s'arrête.
@@ -588,7 +657,9 @@ function zones(avant, apres) { // rectangles à repeindre, sans chevauchement
 const pas = () => { const l = [...persos.values()]; if (vigile) l.push(vigile); return tr || spectres.length || enVol() || !vue || decale(vue) || cam.z !== cible.z || cam.m !== marge() || cible.x !== null || l.some(p => p.route.length || p.pose < FONDU) ? 0 : !l.length && !remue ? 500 : 100; };
 let sieste = 0; const reveiller = () => { if (sieste) { clearTimeout(sieste); sieste = 0; requestAnimationFrame(boucle); } }; // un geste de la souris n'attend pas la prochaine image
 const CADENCE = 12, geste_ = () => performance.now() - touche < 400; // en ms. En mouvement, on dort un peu puis on prend la prochaine image : 60 par seconde environ. Un écran à 240 Hz ferait tout repeindre quatre fois trop
-function boucle(t) { if (SERIEUX) { sieste = -1; return; } image_(t); const n = pas() || (geste_() ? 0 : CADENCE); if (n) sieste = setTimeout(reveiller, n); else requestAnimationFrame(boucle); } // la molette et le glisser suivent l'écran ; au repos : dix images par seconde
+// Ce que l'app Windows demande deux fois par seconde (app/Secours.cs) : 0 tout va bien, 1 l'affichage est en panne, 2 le moteur ne répond plus.
+const ennuis = { dessin: 0, releve: 0, lien: 0 }; let relie = false; const etatPage = () => ennuis.dessin > 4 || ennuis.releve > 2 ? 1 : relie && ennuis.lien > 2 ? 2 : 0;
+function boucle(t) { if (SERIEUX) { sieste = -1; return; } let n; try { if (JEU) n = imageJeu(t) || 1; else { image_(t); n = pas() || (geste_() ? 0 : CADENCE); } ennuis.dessin = 0; } catch (e) { if (ennuis.dessin++ < 3) console.error(e); n = 1000; } if (n) sieste = setTimeout(reveiller, n); else requestAnimationFrame(boucle); } // la molette et le glisser suivent l'écran ; au repos : dix images par seconde
 function fondre(a, e, v) { // image de transition : a est l'ancienne vue, v la vue de la caméra, e va de 0 à 1
   const w = cv.width, h = cv.height, o = a.vue, m = (p, q) => (p + (q - p) * e) * DPR, k = m(o.K, v.K), X = m(o.CX * o.K, v.CX * v.K), Y = m(o.CY * o.K, v.CY * v.K);
   if (!tampon) { tampon = document.createElement('canvas'); tampon.width = w; tampon.height = h; } const c = tampon.getContext('2d'), cadrer = n => { const q = k / n.K / DPR; c.setTransform(q, 0, 0, q, X - n.CX * k, Y - n.CY * k); };
@@ -611,13 +682,18 @@ function image_(t) {
   for (const [x, y, X, Y] of r) { ctx.save(); ctx.beginPath(); ctx.rect(x, y, X - x, Y - y); ctx.clip(); ctx.fillStyle = ciel; ctx.fillRect(x, y, X - x, Y - y); ctx.drawImage(fond, x, y, X - x, Y - y, x, y, X - x, Y - y); for (const e of liste_) if (e.x < X && e.X > x && e.y < Y && e.Y > y) e.f(); ctx.restore(); }
 }
 cv.addEventListener('contextrestored', () => dimensionner());
+function liens(liste, trouver, vise) {
+  for (const p of liste) { const c = p.d.chef || p.d.parent, fort = !!c && (vise === p.id || vise === c); if (!c || p === vigile || !fort && !p.d.parent) continue; const q = trouver(c); if (!q || q.part) continue; // une sous-conversation reste reliée à la sienne, en discret
+    const a = sommet(p), b = sommet(q), [x, y] = ecranDe(a[0], a[1] + 90), [u, v] = ecranDe(b[0], b[1] + 90); const w = Math.min(y, v) - 60 * DPR, e = 4 * DPR, L = Math.floor(Math.min(x, u) - e), T = Math.floor(w - e); ajouter(['lien', x, y, u, v, fort].map(n => +n ? Math.round(n) : n).join(), L, T, Math.ceil(Math.max(x, u) + e) - L, Math.ceil(Math.max(y, v) + e) - T, () => { ctx.globalAlpha = fort ? 1 : .5; ctx.strokeStyle = fort ? verre().lien : teinte(p.d.projet); ctx.lineWidth = 2.5 * DPR; ctx.lineCap = 'round'; ctx.setLineDash([2 * DPR, 7 * DPR]); ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo((x + u) / 2, w, u, v); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1; }); }
+}
+const rangBulle = p => p === vigile ? 3 : p.d.etat === 'attend' ? 0 : aTraiter.has(p.id) ? 1 : p.d.conso || p.d.logiciels ? 1.5 : 2; // la place d'abord aux étiquettes qui comptent
 function textes(t) {
   const vise = survol || choisi, liste = [...persos.values()].filter(p => !p.part).sort((a, b) => a.x + a.y - b.x - b.y);
   if (vigile && !vigile.part) liste.push(vigile);
-  for (const p of liste) { const c = p.d.chef || p.d.parent, fort = !!c && (vise === p.id || vise === c); if (!c || p === vigile || !fort && !p.d.parent) continue; const q = persos.get(c); if (!q || q.part) continue; // une sous-conversation reste reliée à la sienne, en discret
-    const a = sommet(p), b = sommet(q), [x, y] = ecranDe(a[0], a[1] + 90), [u, v] = ecranDe(b[0], b[1] + 90); const w = Math.min(y, v) - 60 * DPR, e = 4 * DPR, L = Math.floor(Math.min(x, u) - e), T = Math.floor(w - e); ajouter(['lien', x, y, u, v, fort].map(n => +n ? Math.round(n) : n).join(), L, T, Math.ceil(Math.max(x, u) + e) - L, Math.ceil(Math.max(y, v) + e) - T, () => { ctx.globalAlpha = fort ? 1 : .5; ctx.strokeStyle = fort ? verre().lien : teinte(p.d.projet); ctx.lineWidth = 2.5 * DPR; ctx.lineCap = 'round'; ctx.setLineDash([2 * DPR, 7 * DPR]); ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo((x + u) / 2, w, u, v); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1; }); }
-  const rang = p => p === vigile ? 3 : p.d.etat === 'attend' ? 0 : aTraiter.has(p.id) ? 1 : p.d.conso || p.d.logiciels ? 1.5 : 2, debut = liste_.length; posees = [];
-  for (const p of [...liste].sort((a, b) => rang(a) - rang(b))) {
+  liens(liste, id => persos.get(id), vise);
+  const debut = liste_.length;
+  indicePlace = 0;
+  for (const p of [...liste].sort((a, b) => rangBulle(a) - rangBulle(b))) {
     const [x, y] = sommet(p); voile = p.id === vise ? 0 : p.d.etat === 'pause' ? 1 : presence(p); // celui que tu vises garde sa place, pour que les autres ne bougent pas
     if (p === vigile) { if (Math.abs(p.y - COULOIR) < .05) voile *= Math.max(0, Math.min(1, (p.x - .1) / .7)); etiquette(p, x, y); continue; }
     if (p.d.etat === 'pause') afk(p, x, y, CALME ? 1 : Math.floor((t + hash(p.id) % 3000) / 700) % 3);
@@ -640,8 +716,8 @@ let panneauVu = '', aTraiter = new Set(), finis = new Set(), attentes = new Set(
 const passe = ms => { const m = Math.max(0, Math.floor(ms / 60000)); return m < 1 ? "à l'instant" : m < 60 ? `${m} min` : m < 1440 ? `${Math.floor(m / 60)} h` : `${Math.floor(m / 1440)} j`; };
 // Conversation longue : on le dit en clair, sans chiffre, et seulement quand il est temps d'en changer.
 const CHARGES = ['', '#ff9d4a', '#ff6374'], LONGUE = ['', 'Ça commence à faire beaucoup', 'Change de conversation'];
-function longueur(c, etape, balise = 'span') {
-  const s = document.createElement(balise); s.className = 'ctx n' + c.niveau; s.textContent = LONGUE[c.niveau] + (etape === 'attendre' ? " dès qu'il a fini" : ''); // en plein travail, on attend
+function longueur(c, etape) {
+  const s = document.createElement('span'); s.className = 'ctx n' + c.niveau; s.textContent = LONGUE[c.niveau] + (etape === 'attendre' ? " dès qu'il a fini" : ''); // en plein travail, on attend
   s.title = `${c.resumes ? 'Cette conversation a déjà été résumée : des détails sont perdus. ' : ''}Plus une conversation est longue, plus l'agent oublie et consomme.`; return s;
 }
 const portraits = new Map(); // la tête du robot, la même que dans la pièce
@@ -649,8 +725,8 @@ function portrait({ id, projet, mode }) {
   const l = look({ id, projet }), cle = l.id + '|' + mode; let u = portraits.get(cle); if (u) return u;
   const c = document.createElement('canvas'), av = g; c.width = 112; c.height = 104; g = c.getContext('2d'); g.scale(.55, .55); g.translate(108, 124); tete(l, mode); g = av; u = c.toDataURL(); if (portraits.size > 200) portraits.clear(); portraits.set(cle, u); return u;
 }
-// La demande à coller dans une conversation surchargée. Sa réponse se colle telle quelle dans une conversation neuve.
-const DEMANDE = `Cette conversation devient trop longue. Je vais continuer dans une conversation neuve du même projet : prépare le relais.
+// Pour un Codex joignable d'ici : Open Space ouvre la suite à partir du bloc reconnu par resume_de dans travail.rs. Les autres passent par passation, au même endroit.
+const DEMANDE = `Prépare le relais pour continuer cette tâche dans une nouvelle conversation du même projet. Open Space ouvrira la suite avec ton résumé.
 
 Ne commence rien de nouveau et ne modifie rien. Vérifie l'état réel en lecture seule avant d'écrire.
 
@@ -659,13 +735,28 @@ Réponds avec un seul bloc de code à copier, 40 lignes au plus, compréhensible
 - État vérifié : ce qui marche, avec la preuve. Dis clairement ce qui n'a pas été vérifié.
 - Mes décisions : ce que j'ai choisi ou refusé, sans y mêler tes propres choix.
 - Fichiers touchés : chemins complets, et ce qui n'est pas encore commité.
-- Ce qui reste : la prochaine étape d'abord, et les tâches de fond encore lancées.
+- Ce qui reste : la question en suspens, la prochaine étape et les tâches de fond encore lancées.
 - Pièges : ce qui a échoué, et ce qu'il ne faut pas refaire.`;
-function relais(x) { // nouveau sujet : conversation neuve tout de suite. Même sujet : le relais, en deux gestes
-  const d = document.createElement('div'), pret = x.relais === 'pret', deux = pret || x.relais === 'neuve'; d.className = 'gestes relais' + (x.ctx?.niveau === 1 ? ' n1' : '');
-  { const p = document.createElement('p'); p.textContent = pret ? "Le résumé est prêt. La conversation neuve s'ouvrira avec." : deux ? "Demande copiée. Colle-la dans l'ancienne conversation et envoie-la : le résumé sera repris tout seul." : 'Nouveau sujet : conversation neuve. Même sujet : passe le relais.'; d.append(p); }
-  for (const [g, t] of deux ? [['neuve', pret ? 'Continuer dans une neuve' : 'Ouvrir sans résumé'], ['sansRelais', 'Annuler']] : [['fraiche', 'Conversation neuve'], ['relais', 'Passer le relais']]) { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.dataset.id = x.id; b.dataset.geste = g; b.title = { fraiche: 'Ouvre une conversation vide dans le même dossier', relais: "Copie une demande de résumé et ouvre l'ancienne conversation" }[g] || ''; d.append(b); }
+function relais(x) {
+  const d = elt('div', 'gestes relais' + (x.ctx?.niveau === 1 ? ' n1' : ''));
+  function bouton(g, ...contenu) {
+    const b = elt('button', '', ...contenu); b.dataset.id = x.id; b.dataset.geste = g; d.append(b); return b;
+  }
+  if (x.relais === 'relais') {
+    const b = bouton('relais', dessinIcone('M14 4l6 6-6 6M20 10H9a5 5 0 0 0-5 5v4'), elt('span', '', elt('b', '', 'Passer le relais'), elt('small', '', 'Reprendre dans une nouvelle conversation')), dessinIcone('M9 5l7 7-7 7'));
+    b.title = LONGUE[x.ctx?.niveau] || 'Conversation longue'; b.setAttribute('aria-label', 'Passer le relais');
+  } else {
+    if (x.relais === 'pret') bouton('neuve', 'Reprendre avec le résumé');
+    else d.append(elt('p', '', DEMO ? 'Simulation du relais. Aucun message envoyé.' : 'En attente du résumé…'));
+    bouton('sansRelais', 'Annuler');
+  }
   return d;
+}
+// Seule la page qui a lancé le relais ouvre la suite automatiquement. Après un redémarrage, la reprise reste disponible.
+const relaisDemandes = new Set();
+function suivreRelais(d) {
+  if (!relaisDemandes.size) return;
+  for (const a of [...d.taches, ...d.agents]) if (a.relais === 'pret' && relaisDemandes.delete(a.id)) geste(a.id, 'neuve');
 }
 // « Plus tard » : quand la remettre dans « À traiter ». Le soir, « Ce soir » n'a plus de sens.
 function echeances(now) {
@@ -678,14 +769,17 @@ const panneDe = q => q.coupe ? 'Arrêté' : 'En panne';
 // Une tâche terminée ne demande rien : une ligne, qui s'ouvre d'un clic et disparaît toute seule.
 // Une conversation et celles qu'elle a lancées forment un groupe : une seule carte, les autres en dessous.
 const ligneDe = (id, agents) => { for (let n = 0, a; n < 5 && (a = agents.find(a => a.id === id))?.chef; n++) id = a.chef; return id; }; // un sous-agent n'a pas de ligne : celle de son chef
-let relaisVu = null, tardVu = null; // la ligne dont on a déplié les choix de relais, ou ceux de « Plus tard »
+let tardVu = null; // la ligne dont on a déplié les choix de « Plus tard »
 const gestesDe = q => q.accord?.questions ? [['repondre', 'Choisir']] : q.accord ? [...(q.accord.entier && !SERIEUX ? [['accepter', 'Accepter', q.accord.cle], ['refuser', 'Refuser', q.accord.cle]] : []), ['repondre', q.accord.entier && !SERIEUX ? 'Voir' : 'Voir sa demande']] // une demande coupée s'accepte dans la fenêtre, où elle est entière
-  : [q.lien && ['ouvrir', motOuvrir(q.equipe)], q.repondre && ['repondre', 'Répondre'], q.geste === 'tard' ? ['annuler', 'Remettre'] : q.type !== 'fini' && ['tardVu', 'Plus tard'], ['vu', q.type === 'fini' ? 'Retirer' : 'Fait']].filter(Boolean); // les boutons d'une tâche
+  : [q.lien && ['ouvrir', motOuvrir(q.equipe)], q.geste === 'tard' ? ['annuler', 'Remettre'] : q.type !== 'fini' && ['tardVu', 'Plus tard'], ['vu', q.type === 'fini' ? 'Retirer' : 'Fait']].filter(Boolean); // les boutons d'une tâche
 // Ses étapes, dans « Suivre » et dans le détail du mode Sérieux. La liste des tâches ne les montre pas : la barre au-dessus de l'agent suffit.
 function etapes(av) {
   const l = av.etapes || []; return l.length ? elt('ol', 'etapes', ...l.map(e => { const x = elt('li', e.etat, e.titre); if (e.etat === 'cours') x.setAttribute('aria-current', 'step'); return x; })) : '';
 }
 function panneau(agents, taches) {
+  const village=document.documentElement.classList.contains('en-village');
+  const aTester=new Map(village?taches.filter(q=>quetePrincipale(q) && rendu(q) && !q.valide)
+    .map(q=>[q.id,q.estimationEnCours?'Estimation…':(q.prime||1)*100+' XP']):[]);
   const vise = ligneDe(choisi, agents), neufs = new Set(travailVu.absence?.lignes.map(l => l.id));
   const prises = new Set(taches.map(q => q.id)); aTraiter = new Set(taches.filter(q => q.geste !== 'tard' && q.type !== 'fini').map(q => q.id)); finis = new Set(taches.filter(q => q.geste !== 'tard' && q.type === 'fini' && !q.enCours).map(q => q.id)); attentes = new Set(taches.filter(q => q.type === 'fini' && q.attente && !q.enCours && !q.poste).map(q => q.id));
   const chefs = agents.filter(a => !a.chef && a.origine !== 'Sous-agent' && !prises.has(a.id)), aide = id => agents.filter(a => a.chef === id).length, tri = (a, b) => (a.projet < b.projet ? -1 : a.projet > b.projet ? 1 : 0) || (a.nom < b.nom ? -1 : 1), actif = a => a.etat !== 'pause' || aide(a.id) > 0;
@@ -693,31 +787,49 @@ function panneau(agents, taches) {
   const tache = q => ({ id: q.id, ctx: q.contexte, relais: q.relais, verification: q.verification, k: 'tache ' + (q.attente ? 'attente' : q.type) + (q.panne ? ' panne' : ''), projet: q.projet, equipe: q.equipe, nom: q.nom, mode: q.type === 'question' ? 'appel' : 'content', quand: q.geste === 'tard' ? q.rappel ? 'Revient ' + retourA(q.rappel) : 'Sans rappel' : `${q.verification ? 'Vérification bloquée' : q.panne ? panneDe(q) : q.type === 'question' ? 'Te demande' : q.attente ? 'En attente' : 'Fini'} · ${passe(heure() - q.t)}`, act: q.attente || q.texte, av: q.avancement, gestes: gestesDe(q) });
   const agent = a => ({ id: a.id, ctx: a.contexte, relais: a.relais, k: a.etat, projet: a.projet, equipe: a.equipe, nom: a.nom, mode: actif(a) ? 'ouverts' : 'fermes', quand: actif(a) ? (nomIA(a.equipe)) : passe(heure() - a.depuis), act: !actif(a) ? absent() : [a.etat === 'pause' ? 'Attend son équipe' : a.action, aide(a.id) && `${aide(a.id)} sous-agent${aide(a.id) > 1 ? 's' : ''}`, (SERIEUX || !vigile?.part) && (g => g && (g.refus ? 'action refusée' : 'surveillé'))((SERIEUX ? veilleVue : vigile?.liste)?.find(s => s.id === a.id))].filter(Boolean).join(' · '), av: a.avancement, gestes: [], suivable: true, ouvre: a.ouvrable, arretable: a.arretable });
   const attendSes = q => ({ ...tache(q), k: 'travail', mode: 'ouverts', quand: nomIA(q.equipe), act: 'Attend ses sous-conversations', gestes: [], suivable: true, ouvre: !!q.lien });
-  const fait = q => vise === q.id ? tache(q) : { id: q.id, ctx: q.contexte, k: q.attente ? 'fait attente' : 'fait', projet: q.projet, equipe: q.equipe, nom: q.nom, mode: 'content', quand: passe(heure() - q.t), act: q.attente || '', gestes: [] };
+  const resume = q => [q.attente, q.controles, q.valide ? 'Validé par toi' : !q.attente && 'Travail rendu'].filter(Boolean).join(' · ');
+  const fait = q => vise === q.id || /^(envoye|pret)$/.test(q.relais) ? tache(q) : { id: q.id, ctx: q.contexte, k: q.attente ? 'fait attente' : 'fait', projet: q.projet, equipe: q.equipe, nom: q.nom, mode: 'content', quand: passe(heure() - q.t), act: resume(q), gestes: [] };
+  // Choisi, un agent en cours ou en pause prend la carte d'une demande : même cadre, mêmes places, ses boutons en bas. Le mode Sérieux a son détail à droite.
+  const enCarte = (l, a) => SERIEUX || vise !== a.id ? l : { ...l, carte: true, k: 'tache' + (a.etat === 'pause' ? '' : ' ' + a.etat), quand: `${actif(a) ? 'En cours' : absent()} · ${passe(heure() - a.depuis)}`, act: actif(a) ? l.act : '', gestes: a.ouvrable ? [['ouvrir', motOuvrir(a.equipe)]] : a.arretable ? [['arreter', 'Arrêter']] : [], ouvre: false, arretable: false };
   const familles = new Map(); for (const x of [...taches, ...chefs]) { const c = x.parent || x.id; if (!familles.has(c)) familles.set(c, []); familles.get(c).push(x); }
   const statut = x => { const s = etatDe(x); return s === 'question' ? x.verification ? 'Vérification bloquée' : x.panne ? panneDe(x) : 'Te demande' : s === 'cours' ? x.etat === 'pause' ? 'Attend son équipe' : x.action : s === 'attente' ? 'En attente' : s === 'fini' ? `Fini · ${passe(heure() - x.t)}` : s === 'tard' ? 'Plus tard' : absent(); };
   const groupes = [...familles].map(([c, l]) => { // le sujet de la carte : celui que tu as choisi ; sinon la conversation principale, sauf si seule une autre te demande quelque chose
     l.sort((a, b) => RANG.indexOf(etatDe(a)) - RANG.indexOf(etatDe(b)) || (a.t || 0) - (b.t || 0)); const chef = l.find(x => x.id === c), etat = etatDe(l[0]), defaut = chef && (etat !== 'question' || etatDe(chef) === 'question') ? chef : l[0], x = l.find(x => x.id === vise) || defaut;
     const autres = l.filter(y => y !== x).sort((a, b) => (b.id === c) - (a.id === c)), montres = autres.filter((y, i) => i < 4 || etatDe(y) === 'question');
-    const ligne = !x.type ? agent(x) : etat === 'cours' && x.type === 'fini' && x.geste !== 'tard' && vise !== x.id ? attendSes(x) : x.type === 'fini' && x.geste !== 'tard' ? fait(x) : tache(x);
+    const ligne = !x.type ? enCarte(agent(x), x) : etat === 'cours' && x.type === 'fini' && x.geste !== 'tard' && vise !== x.id ? attendSes(x) : x.type === 'fini' && x.geste !== 'tard' ? fait(x) : tache(x);
     return { etat, defaut, haut: !SERIEUX && !!enTete && !!choisi && x.id === vise && l.some(y => y.id === ligneDe(enTete, agents)), ligne: { ...ligne, neuf: neufs.has(x.id), sous: montres.map(y => ({ id: y.id, neuf: neufs.has(y.id), nom: y.nom, etat: etatDe(y), statut: statut(y), chef: y.id === c })), reste: autres.length - montres.length, par: chef || !x.parent ? '' : x.parentNom } };
   });
   const haut = groupes.find(g => g.haut), prend = (s, f) => groupes.filter(g => g.etat === s && g !== haut).sort((a, b) => f(a.defaut, b.defaut)).map(g => g.ligne), parAge = (a, b) => (a.t || 0) - (b.t || 0), urgent = prend('question', parAge), nUrgent = urgent.length + (haut?.etat === 'question'), faits = prend('fini', (a, b) => parAge(b, a)), finiVus = toutFini ? faits.length : Math.min(faits.length, Math.max(3, faits.findIndex(x => x.id === vise) + 1)); // l'agent choisi est toujours visible
   const listes = [['À traiter', urgent, 'urgent'], ['En cours', prend('cours', tri), 'cours'], ['En attente', prend('attente', parAge), 'attentes'], ['Terminé', faits.slice(0, finiVus), 'faits', faits.length], ['Plus tard', prend('tard', parAge), ''], ['En pause', prend('pause', tri), '']];
-  const vu = JSON.stringify([vise, relaisVu, tardVu, haut?.ligne, listes, agents.length, toutFini]); if (vu === panneauVu) return; panneauVu = vu;
-  document.getElementById('bilan').textContent = nUrgent ? `${nUrgent} à traiter` : "Rien ne t'attend"; { const d = document.getElementById('deplier'); d.querySelector('span').textContent = nUrgent ? `${nUrgent} à traiter` : 'Tâches'; d.classList.toggle('appel', nUrgent > 0); } document.title = nUrgent ? `(${nUrgent}) Open Space` : 'Open Space';
+  if (village) {
+    const aVoir=faits.filter(x=>aTester.has(x.id));
+    const termines=faits.filter(x=>!aTester.has(x.id));
+    listes.splice(3,1,['Résultats',termines.slice(0,finiVus),'faits',termines.length]);
+    listes[1][0]='Quêtes en cours';
+    listes.splice(1,0,['À tester',aVoir,'a-tester']);
+  }
+  const vu = JSON.stringify([village, [...aTester], vise, tardVu, haut?.ligne, listes, agents.length, toutFini]); if (vu === panneauVu) return; panneauVu = vu;
+  const libelle=village?'Quêtes':'Tâches';
+  document.getElementById('panneau').setAttribute('aria-label',libelle);
+  document.getElementById('bilan').textContent = nUrgent ? `${nUrgent} à traiter` : village?'Quêtes':"Rien ne t'attend"; { const d = document.getElementById('deplier'); d.querySelector('span').textContent = nUrgent ? `${nUrgent} à traiter` : libelle; d.classList.toggle('appel', nUrgent > 0); } document.title = nUrgent ? `(${nUrgent}) Open Space` : 'Open Space';
   const e = (n, k, t) => { const x = document.createElement(n); x.className = k; if (t !== undefined) x.textContent = t; return x; }, nomme = (k, t, neuf) => { const x = e('span', k, t); if (neuf) x.prepend(e('span', 'neuf', 'Nouveau'), ' '); return x; }, foyer = document.activeElement?.dataset, zone = document.getElementById('listes'); // nouveau : arrivé pendant ton absence
   zone.replaceChildren(...[['Agent choisi', haut ? [haut.ligne] : [], 'en-tete'], ...listes].filter(([, l]) => l.length).map(([titre, l, k, n = l.length]) => {
     const sec = e('section', k), h2 = e('h2', '', titre), ul = e('ul', ''); h2.append(e('span', '', n || '')); sec.dataset.liste = titre; if (k === 'en-tete' || k === 'urgent' && !SERIEUX) sec.setAttribute('aria-label', titre); else sec.append(h2); // le nombre à traiter est déjà en titre
     ul.append(...l.map(x => {
       const li = e('li', x.k + (vise === x.id ? ' vise' : '') + (lache && (x.id === lache || x.sous.some(y => y.id === lache)) ? ' lache' : '')), b = e('button', 'corps'); li.style.setProperty('--projet', nuance(teinte(x.projet))); b.type = 'button'; b.dataset.id = x.id; b.setAttribute('aria-expanded', vise === x.id);
-      const im = e('img', 'tete'), taf = x.gestes.length > 0, act = e('span', 'act', taf ? x.act : ''), pr = e('span', 'proj', taf ? `${x.projet} · ${nomIA(x.equipe)}` : x.projet); if (!SERIEUX) im.src = portrait(x); im.alt = '';
-      if (!taf) act.append(pr, ` ${x.act}`); b.append(...(SERIEUX ? cellules(x) : [im, ...(taf ? [pr] : []), nomme('nom', x.nom, x.neuf), e('span', 'quand', x.quand), act, ...(x.ctx?.niveau && x.relais !== 'relais' ? [longueur(x.ctx, x.relais)] : [])])); li.append(b);
-      if (x.relais === 'relais' && x.ctx?.niveau) { const y = longueur(x.ctx, x.relais, 'button'); y.type = 'button'; y.dataset.id = x.id; y.dataset.geste = 'relaisVu'; y.setAttribute('aria-expanded', relaisVu === x.id); li.append(y); }
-      if (/^(neuve|pret)$/.test(x.relais) || x.relais === 'relais' && relaisVu === x.id) li.append(relais(x)); // un relais commencé reste déplié
+      const im = e('img', 'tete'), taf = x.carte || x.gestes.length > 0, act = e('span', 'act', taf ? x.act : ''), pr = e('span', 'proj', taf ? `${x.projet} · ${nomIA(x.equipe)}` : x.projet); if (!SERIEUX) im.src = portrait(x); im.alt = '';
+      if (!taf) act.append(pr, aTester.has(x.id)?' · À tester · '+aTester.get(x.id):` ${x.act}`); b.append(...(SERIEUX ? cellules(x) : [im, ...(taf ? [pr] : []), nomme('nom', x.nom, x.neuf), e('span', 'quand', x.quand), act, ...(x.ctx?.niveau && (!x.relais || x.relais === 'attendre') ? [longueur(x.ctx, x.relais)] : [])])); li.append(b);
+      if (village && x.av?.total && (x.carte || !taf) && /\btravail$/.test(x.k)) {
+        const av=elt('progress','v-avance');
+        av.max=x.av.total; av.value=x.av.fait||0; av.setAttribute('aria-label',x.nom);
+        b.querySelector('.quand').textContent=av.value+'/'+av.max+' étapes';
+        b.append(av);
+        if (x.id===vise && x.av.etapes?.length) li.append(etapes(x.av));
+      }
+      if (!SERIEUX && /^(relais|envoye|pret)$/.test(x.relais)) li.append(relais(x));
       if (x.gestes.length) { const d = e('div', 'gestes'); d.append(...x.gestes.map(([g, t, v]) => { const y = e('button', '', t); y.type = 'button'; y.dataset.id = x.id; y.dataset.geste = g; if (v) y.dataset.valeur = v; if (g === 'tardVu') y.setAttribute('aria-expanded', tardVu === x.id); return y; })); li.append(d); }
       if (tardVu === x.id && x.gestes.some(([g]) => g === 'tardVu')) { const d = e('div', 'gestes quand-tard'); d.append(...echeances(heure()).map(([t, a]) => { const y = e('button', '', t); y.type = 'button'; y.dataset.id = x.id; y.dataset.geste = 'tard'; y.dataset.valeur = a; if (a) y.title = 'Revient ' + retourA(a); return y; })); li.append(d); }
-      const bouton = x.ouvre ? ['ouvrir', motOuvrir(x.equipe), x.equipe === 'antigravity' ? 'Ouvrir Antigravity' : `Ouvrir ${x.nom}`] : x.arretable && ['arreter', 'Arrêter', `Arrêter ${x.nom}`]; // en cours ou en pause : visible au survol, ou sur l'agent choisi. Démarré d'ici, son app ne peut pas encore l'ouvrir
+      const bouton = x.ouvre ? ['ouvrir', motOuvrir(x.equipe), x.equipe === 'antigravity' ? 'Ouvrir Antigravity' : `Ouvrir ${x.nom}`] : x.arretable && ['arreter', 'Arrêter', `Arrêter ${x.nom}`]; // en cours ou en pause : visible au survol ; choisi, il l'a dans sa carte. Démarré d'ici, son app ne peut pas encore l'ouvrir
       if (bouton) { const [g, t, l] = bouton, d = e('div', 'ouvres'), y = e('button', 'ouvre', t); y.type = 'button'; y.dataset.id = x.id; y.dataset.geste = g; y.setAttribute('aria-label', l); d.append(y); li.append(d); }
       if (x.sous.length || x.par) {
         const d = e('div', 'sous'); if (x.par) d.append(e('p', '', `Lancée par « ${x.par} »`));
@@ -729,19 +841,20 @@ function panneau(agents, taches) {
   poserNotes(zone); poserMedias(zone); poserBilans(zone); if (SERIEUX) { mesurer(agents); dessinerVues(listes); }
   if (foyer?.id) (zone.querySelector(`[data-id="${CSS.escape(foyer.id)}"]${foyer.geste ? `[data-geste="${foyer.geste}"]` : '.corps'}`) || zone.querySelector(`[data-id="${CSS.escape(foyer.id)}"]`) || zone.querySelector('button'))?.focus({ preventScroll: true });
 }
-// Un geste part au serveur, qui renvoie la liste à jour. « Fait », « Ouvrir » et « Conversation neuve » peuvent être annulés quelques secondes.
+// Un geste part au serveur, qui renvoie la liste à jour.
 let minuteur = 0; const defaire = document.getElementById('defaire');
-let sonDemo = 'windows', chatDemo = new URLSearchParams(location.search).get('chat') || 'siamois', themeDemo = new URLSearchParams(location.search).get('theme') || 'geek', themesDemo = { fun: 'geek', serieux: 'dark' };
+let sonDemo = 'windows', chatDemo = new URLSearchParams(location.search).get('chat') || 'siamois', themeDemo = new URLSearchParams(location.search).get('theme') || 'geek', themesDemo = { fun: 'geek', serieux: 'dark', jeu: 'jeu' };
 async function geste(id, g, valeur) {
   const q = lesTaches.find(q => q.id === id);
-  if (g === 'relais') try { await navigator.clipboard.writeText(DEMANDE); } catch { signaler("La demande n'a pas pu être copiée. Réessaie."); return; }
-  if (DEMO) { if (g === 'theme') themeDemo = themesDemo[modeDe(valeur)] = valeur; else if (g === 'mode') themeDemo = themesDemo[valeur]; else if (g === 'notif') notifs = !notifs; else if (g === 'son') sonDemo = valeur; else if (g === 'chat') chatDemo = valeur; else if (/^(fraiche|relais|neuve|sansRelais)$/.test(g)) { g === 'relais' ? relaisDemo.add(id) : relaisDemo.delete(id); if (/^(fraiche|neuve)$/.test(g) && q?.type === 'fini') gestesDemo.set(id, 'vu'); } else if (q || g === 'annuler') g === 'tard' && rappelsDemo.set(id, valeur), gestesDemo.set(id, g === 'annuler' ? '' : g === 'ouvrir' ? (q.type === 'fini' && !q.attente ? 'vu' : '') : g); recevoir(demo()); }
+  if (g === 'relais' && q?.repondre === 'direct') return suivreAgent(id, null, true);
+  if (g === 'sansRelais') relaisDemandes.delete(id);
+  if (DEMO) { if (g === 'theme') themeDemo = themesDemo[modeDe(valeur)] = valeur; else if (g === 'mode') themeDemo = themesDemo[valeur]; else if (g === 'notif') notifs = !notifs; else if (g === 'son') sonDemo = valeur; else if (g === 'chat') chatDemo = valeur; else if (/^(relais|neuve|sansRelais)$/.test(g)) { g === 'relais' ? relaisDemo.add(id) : relaisDemo.delete(id); if (g === 'neuve' && q?.type === 'fini') gestesDemo.set(id, 'vu'); } else if (q || g === 'annuler') g === 'tard' && rappelsDemo.set(id, valeur), gestesDemo.set(id, g === 'annuler' ? '' : g === 'ouvrir' ? (q.type === 'fini' && !q.attente ? 'vu' : '') : g); recevoir(demo()); }
   else try {
     const rep = await fetch('/api/tache', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, geste: g, valeur }), signal: AbortSignal.timeout(8000) }), d = await rep.json();
     if (rep.ok) finSignal = 0;
-    recevoir(d); if (!rep.ok) { signaler(g === 'ouvrir' ? "La conversation n'a pas pu s'ouvrir." : "Ça n'a pas pu être fait. Réessaie."); return; } // refusé : la liste est à jour, mais rien n'a changé
+    recevoir(d); if (!rep.ok) { signaler(g === 'ouvrir' || g === 'relais' ? "La conversation n'a pas pu s'ouvrir." : "Ça n'a pas pu être fait. Réessaie."); return; } // refusé : la liste est à jour, mais rien n'a changé
   } catch { signaler("Ça n'a pas été enregistré. Réessaie."); return; }
-  if (g === 'vu' || (g === 'ouvrir' && !q?.enCours && !q?.attente || g === 'neuve' || g === 'fraiche') && q?.type === 'fini') { defaire.hidden = false; defaire.dataset.id = id; delete defaire.dataset.note; defaire.querySelector('span').textContent = `Traité : ${q?.nom || ''}`; clearTimeout(minuteur); minuteur = setTimeout(() => { defaire.hidden = true; }, 8000); } else if (g === 'annuler') defaire.hidden = true;
+  if (g === 'vu' || (g === 'ouvrir' && !q?.enCours && !q?.attente || g === 'neuve') && q?.type === 'fini') { defaire.hidden = false; defaire.dataset.id = id; delete defaire.dataset.note; defaire.querySelector('span').textContent = `Traité : ${q?.nom || ''}`; clearTimeout(minuteur); minuteur = setTimeout(() => { defaire.hidden = true; }, 8000); } else if (g === 'annuler') defaire.hidden = true;
 }
 defaire.querySelector('button').addEventListener('click', () => { if (defaire.dataset.note) { envoyer('remettreNote', defaire.dataset.id); defaire.hidden = true; } else geste(defaire.dataset.id, 'annuler'); });
 // Thème, notifications et son, dans les réglages (reglages.js) et à l'accueil ; un clic sur un son le fait écouter et le choisit.
@@ -755,16 +868,16 @@ function montrerSons(son = 'windows', nom = '') {
   if (foyer) zone.querySelector(`[data-son="${foyer}"]`)?.focus();
   }
 }
-// Deux modes. Fun : une pièce par thème (HABITS), toutes sur le même plan et avec les mêmes places, seuls les dessins et les couleurs changent. Sérieux : light et dark, un tableau sans pièce (serieux.js, serieux.css), seules les couleurs changent. Le serveur se souvient du thème choisi dans chaque mode.
-const boutonsTheme = document.querySelectorAll('[data-theme-choix]'), boutonsMode = document.querySelectorAll('[data-mode-choix]'), modeDe = t => /^(light|dark)$/.test(t) ? 'serieux' : 'fun';
+// Trois modes. Fun : une pièce par thème (HABITS), toutes sur le même plan et avec les mêmes places, seuls les dessins et les couleurs changent. Sérieux : light et dark, un tableau sans pièce (serieux.js, serieux.css), seules les couleurs changent. Jeu : une carte où l'on se promène (jeu.js, jeu.css). Le serveur se souvient du thème choisi dans chaque mode.
+const boutonsTheme = document.querySelectorAll('[data-theme-choix]'), boutonsMode = document.querySelectorAll('[data-mode-choix]'), modeDe = t => /^(light|dark)$/.test(t) ? 'serieux' : t === 'jeu' ? 'jeu' : 'fun';
 function habiller(t) {
   const serieux = modeDe(t) === 'serieux'; if (!serieux && !Object.hasOwn(HABITS, t)) t = 'geek'; const habit = HABITS[t] || HABITS.geek, clair = habit.page === 'claire' || t === 'light', racine = document.documentElement; for (const b of boutonsTheme) b.setAttribute('aria-pressed', b.dataset.themeChoix === t); for (const b of boutonsMode) b.setAttribute('aria-pressed', b.dataset.modeChoix === modeDe(t)); const nom = serieux ? 'serieux' : t, ton = serieux ? t : ''; if (habit === HABIT && serieux === SERIEUX && clair === CLAIR && racine.dataset.theme === nom && (racine.dataset.ton || '') === ton) return;
-  const changer = () => { /* la pièce se refait comme à l'ouverture */ const piece = !serieux && !SERIEUX; HABIT = habit; SERIEUX = serieux; CLAIR = clair; racine.dataset.theme = nom; if (ton) racine.dataset.ton = ton; else delete racine.dataset.ton; for (const m of [looks, portraits, bulles, images]) m.clear(); panneauVu = ''; plier(replie); if (!piece) { fond = apercu = forme_ = tr = vigile = null; spectres = []; persos.clear(); premier = true; } else if (fond) { dimensionner(); panneau(derniers, lesTaches); } };
+  const changer = () => { /* la pièce se refait comme à l'ouverture */ const enJeu = nom === 'jeu', piece = !serieux && !SERIEUX && !enJeu && !JEU; HABIT = habit; SERIEUX = serieux; CLAIR = clair; racine.dataset.theme = nom; if (ton) racine.dataset.ton = ton; else delete racine.dataset.ton; for (const m of [looks, portraits, bulles, images]) m.clear(); panneauVu = ''; plier(replie); if (!piece) { fond = apercu = forme_ = tr = vigile = null; spectres = []; persos.clear(); premier = true; entrerJeu(enJeu); } else if (fond) { dimensionner(); panneau(derniers, lesTaches); } };
   changer();
 }
 for (const b of boutonsTheme) b.addEventListener('click', () => geste('', 'theme', b.dataset.themeChoix)); for (const b of boutonsMode) b.addEventListener('click', () => geste('', 'mode', b.dataset.modeChoix));
 function plier(v) { replie = v; document.body.classList.toggle('replie', v); document.getElementById('panneau').inert = v && !SERIEUX; document.getElementById('deplier').inert = !v; document.getElementById(document.body.dataset.onglet === 'avancement' ? 'avancement' : v && !SERIEUX ? 'scene' : 'panneau').append(defaire); reveiller(); } // barre cachée : « Annuler » s'affiche dans la pièce
-function ranger(v) { plier(v); if (!DEMO) fetch('/api/tache', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ geste: 'panneau' }) }).catch(() => {}); } // le serveur s'en souvient
+function ranger(v) { panneauInitialise = true; plier(v); if (!DEMO) fetch('/api/tache', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ geste: 'panneau' }) }).catch(() => {}); } // le serveur s'en souvient
 for (const [id, v] of [['replier', true], ['deplier', false]]) document.getElementById(id).addEventListener('click', () => { ranger(v); document.getElementById(v ? 'deplier' : 'replier').focus({ preventScroll: true }); });
 let derniers = [], lesTaches = [], notifs = true; const gestesDemo = new Map(), rappelsDemo = new Map(), relaisDemo = new Set();
 let lache = null; // l'agent qu'on vient de désélectionner dans la liste : son bouton « Ouvrir » reste caché tant que la souris n'a pas quitté sa ligne
@@ -776,7 +889,7 @@ function montrer(id, enHaut) {
   if (replie && !SERIEUX) ranger(false); const a = li.getBoundingClientRect(), b = zone.getBoundingClientRect(), haut = a.top - b.top - 8, bas = a.bottom - b.bottom + 8, d = haut < 0 ? haut : bas > 0 ? Math.min(bas, haut) : 0;
   zone.scrollTop += d; // sans animation : la liste se redessine souvent, et l'interromprait
 }
-document.querySelector('aside').addEventListener('click', e => { const b = e.target.closest('#projets button'); if (b?.dataset.geste === 'toutFini') { toutFini = !toutFini; panneau(derniers, lesTaches); } else if (b?.dataset.geste === 'relaisVu') { relaisVu = relaisVu === b.dataset.id ? null : b.dataset.id; panneau(derniers, lesTaches); } else if (b?.dataset.geste === 'tardVu') { tardVu = tardVu === b.dataset.id ? null : b.dataset.id; panneau(derniers, lesTaches); } else if (/^(suivre|repondre)$/.test(b?.dataset.geste)) suivreAgent(b.dataset.id, null, b.dataset.geste === 'repondre'); else if (b) b.dataset.geste ? (tardVu = null, geste(b.dataset.id, b.dataset.geste, Number(b.dataset.valeur) || undefined)) : (lache = e.detail && choisi === b.dataset.id ? choisi : null, b.closest('.en-tete') || (enTete = null), choisir(b.dataset.id)); });
+document.querySelector('aside').addEventListener('click', e => { const b = e.target.closest('#projets button'); if (b?.dataset.geste === 'toutFini') { toutFini = !toutFini; panneau(derniers, lesTaches); } else if (b?.dataset.geste === 'tardVu') { tardVu = tardVu === b.dataset.id ? null : b.dataset.id; panneau(derniers, lesTaches); } else if (/^(suivre|repondre)$/.test(b?.dataset.geste)) suivreAgent(b.dataset.id); else if (b) b.dataset.geste ? (tardVu = null, geste(b.dataset.id, b.dataset.geste, Number(b.dataset.valeur) || undefined)) : (lache = e.detail && choisi === b.dataset.id ? choisi : null, b.closest('.en-tete') || (enTete = null), choisir(b.dataset.id)); });
 document.querySelector('aside').addEventListener('mouseover', e => { survol = (e.target.closest('.sousconv') || e.target.closest('li')?.querySelector('.corps'))?.dataset.id || null; });
 document.querySelector('aside').addEventListener('mousemove', e => lacher(e.target.closest('li'))); // pas « mouseover » : redessiner la liste en déclenche un faux, à côté de la ligne
 document.querySelector('aside').addEventListener('mouseleave', () => { lacher(); survol = null; });
@@ -795,12 +908,12 @@ cv.addEventListener('pointermove', e => {
   glisse = true; survol = null; cv.style.cursor = 'grabbing'; prise = { x: e.clientX, y: e.clientY }; ancre = null; cible.z = cam.z; cible.x = cible.y = null; const k = cadre().K; cam.x += dx / k; cam.y += dy / k; bouger();
 });
 for (const n of ['pointerup', 'pointercancel']) cv.addEventListener(n, () => { prise = null; cv.style.cursor = 'grab'; });
-cv.addEventListener('click', e => { if (glisse) { glisse = false; return; } const id = sous(e); if (id && e.detail > 1) return; clique = id; if (id && (id !== vigile?.id || replie || choisi !== id || enTete !== id)) toucherAgent(id); else if (choisi) choisir(choisi); });
+cv.addEventListener('click', e => { if (glisse) { glisse = false; return; } const id = sous(e); if (id && e.detail > 1) return; cliquerAgent(id); });
 cv.addEventListener('dblclick', e => { clique ? ouvrirAgent(clique) : sous(e) || recentrer(); });
 cv.addEventListener('wheel', e => { e.preventDefault(); const r = cv.getBoundingClientRect(); zoomer(Math.exp(-Math.max(-240, Math.min(240, e.deltaY * (e.deltaMode ? 32 : 1))) * .0016), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
 const bouger = () => { touche = performance.now(); document.getElementById('recentrer').hidden = cible.z === 1 && Math.hypot(cible.x ?? cam.x, cible.y ?? cam.y) < 1; reveiller(); };
-function zoomer(f, x = (scene.clientWidth - marge()) / 2, y = scene.clientHeight / 2) { const c = cadre(); cible.x = cible.y = null; cible.z = Math.max(.5, Math.min(zMax(), cible.z * f)); ancre = { x, y, wx: x / c.K - c.CX, wy: y / c.K - c.CY }; bouger(); }
-function recentrer() { ancre = null; cible.z = 1; cible.x = cible.y = 0; bouger(); }
+function zoomer(f, x = (scene.clientWidth - marge()) / 2, y = scene.clientHeight / 2) { if (JEU) return zoomerJeu(f); const c = cadre(); cible.x = cible.y = null; cible.z = Math.max(.5, Math.min(zMax(), cible.z * f)); ancre = { x, y, wx: x / c.K - c.CX, wy: y / c.K - c.CY }; bouger(); }
+function recentrer() { if (JEU) return zoomerJeu(); ancre = null; cible.z = 1; cible.x = cible.y = 0; bouger(); }
 for (const [id, f] of [['plus', () => zoomer(1.35)], ['moins', () => zoomer(1 / 1.35)], ['recentrer', recentrer]]) document.getElementById(id).addEventListener('click', f);
 addEventListener('keydown', e => { if (SERIEUX || ongletActif !== 'bureau' || e.ctrlKey || e.altKey || e.metaKey) return; if (e.key === '+' || e.key === '=') zoomer(1.35); else if (e.key === '-') zoomer(1 / 1.35); else if (e.key === '0') recentrer(); });
 
@@ -808,34 +921,53 @@ addEventListener('keydown', e => { if (e.key !== 'F11') return; e.preventDefault
 
 // ---------- Données ----------
 function demo() {
-  const S = { neufs: { 'Projet A': 'cx', 'Projet B': 'cc', 'Projet C': 'x', 'Projet D': 'cx', 'Projet E': 'c', 'Projet F': 'x', 'Projet G': 'c', 'Projet H': 'x', 'Projet I': 'c', 'Projet J': 'x', _: ['Projet A', 'Projet B'] }, calme: { 'Projet A': 'xxc', 'Projet B': 'cc', 'Projet E': 'x', 'Projet C': 'C', _: ['Projet A', 'Projet B', 'Projet C'] }, charge: { 'Projet A': 'xxxcxc', 'Projet C': 'ccCcx', 'Projet B': 'cca', 'Projet E': 'cx', 'Projet D': 'xx', 'Projet F': 'x', 'Hors projet': 'c', _: ['Projet A', 'Projet B', 'Projet C', 'Projet D', 'Projet E', 'Projet A'] }, seul: { 'Projet A': 'xxc', _: ['Projet A', 'Projet A'] }, un: { 'Projet A': 'c', _: [] }, dodo: { _: ['Projet B'] }, reel: { 'Projet B': 'c', 'Hors projet': 'c', _: ['Projet B', 'Projet B', 'Projet A'] }, trois: { 'Projet B': 'c', 'Hors projet': 'c', _: ['Projet B'] }, deux: { 'Projet A': 'x', _: ['Projet A'] }, quatre: { 'Projet A': 'xc', _: ['Projet A', 'Projet B', 'Projet B'] }, cinq: { 'Projet A': 'xc', 'Projet B': 'cc', _: ['Projet C'] }, zero: { _: [] }, cafe: { 'Projet B': 'cc', _: ['Projet B'] }, feu: { 'Projet A': 'cxc', _: ['Projet B'] }, papier: { 'Projet A': 'cxc', 'Projet B': 'cc', _: ['Projet B'] }, signaux: { 'Projet A': 'CCC', 'Projet B': 'CCC', 'Projet C': 'CCC', 'Projet D': 'CCc', _: [] }, groupe: { 'Projet A': 'xc', 'Projet B': 'ccC', _: ['Projet B', 'Projet B', 'Projet C', 'Projet C'] } }[new URLSearchParams(location.search).get('demo') || 'charge'];
+  const S = { village: { 'Valbois': 'xcxcx', 'Clairière': 'cx', _: ['Valbois','Valbois','Valbois'] }, neufs: { 'Projet A': 'cx', 'Projet B': 'cc', 'Projet C': 'x', 'Projet D': 'cx', 'Projet E': 'c', 'Projet F': 'x', 'Projet G': 'c', 'Projet H': 'x', 'Projet I': 'c', 'Projet J': 'x', _: ['Projet A', 'Projet B'] }, calme: { 'Projet A': 'xxc', 'Projet B': 'cc', 'Projet E': 'x', 'Projet C': 'C', _: ['Projet A', 'Projet B', 'Projet C'] }, charge: { 'Projet A': 'xxxcxc', 'Projet C': 'ccCcx', 'Projet B': 'cca', 'Projet E': 'cx', 'Projet D': 'xx', 'Projet F': 'x', 'Hors projet': 'c', _: ['Projet A', 'Projet B', 'Projet C', 'Projet D', 'Projet E', 'Projet A'] }, seul: { 'Projet A': 'xxc', _: ['Projet A', 'Projet A'] }, un: { 'Projet A': 'c', _: [] }, dodo: { _: ['Projet B'] }, reel: { 'Projet B': 'c', 'Hors projet': 'c', _: ['Projet B', 'Projet B', 'Projet A'] }, trois: { 'Projet B': 'c', 'Hors projet': 'c', _: ['Projet B'] }, deux: { 'Projet A': 'x', _: ['Projet A'] }, quatre: { 'Projet A': 'xc', _: ['Projet A', 'Projet B', 'Projet B'] }, cinq: { 'Projet A': 'xc', 'Projet B': 'cc', _: ['Projet C'] }, zero: { _: [] }, cafe: { 'Projet B': 'cc', _: ['Projet B'] }, feu: { 'Projet A': 'cxc', _: ['Projet B'] }, papier: { 'Projet A': 'cxc', 'Projet B': 'cc', _: ['Projet B'] }, signaux: { 'Projet A': 'CCC', 'Projet B': 'CCC', 'Projet C': 'CCC', 'Projet D': 'CCc', _: [] }, groupe: { 'Projet A': 'xc', 'Projet B': 'ccC', _: ['Projet B', 'Projet B', 'Projet C', 'Projet C'] } }[new URLSearchParams(location.search).get('demo') || 'charge'];
   const T = [['code', 'Écrit personnage.cpp'], ['terminal', 'Lance les tests'], ['lit', 'Lit la documentation'], ['web', 'Cherche sur le web'], ['pense', 'Réfléchit'], ['equipe', 'Attend son équipe']], N = ['Animations', 'Combat', 'Relecture', 'Interface', 'Niveau 2', 'Corrections', 'Sons', 'Optimisation', 'Menu', 'Sauvegarde'], now = Date.now(), r = []; let i = 0;
   for (const p in S) if (p !== '_') for (const c of S[p]) { const w = c === 'C', t = T[i % 6]; r.push({ id: 'demo' + i, equipe: { c: 'claude', a: 'antigravity' }[c.toLowerCase()] || 'codex', nom: N[i % 10], etat: w ? 'attend' : 'travail', genre: w ? 'attend' : t[0], action: w ? 'Te pose une question' : t[1], projet: p, origine: 'Session', modele: '', depuis: now, ouvrable: true }); i++; }
   for (const p of S._) { r.push({ id: 'demo' + i, equipe: i % 2 ? 'claude' : 'codex', nom: N[i % 10], etat: 'pause', genre: 'pause', action: '', projet: p, origine: 'Session', modele: '', depuis: now - (new URLSearchParams(location.search).get('demo') === 'cafe' ? .5 : i * 7 % 13 + (S._.length === 1 ? 9 : 1)) * 60000 }); i++; }
-  r.forEach((a, i) => { if (a.equipe === 'antigravity') return; const pct = [22, 48, 71, 91, 35, 12, 64][i % 7], n = [0, 0, 1, 4, 0, 0, 0][i % 7]; a.contexte = { tokens: pct * 3670, limite: 367000, pct, resumes: n, niveau: pct >= 70 || n > 1 ? 2 : pct >= 50 || n ? 1 : 0 }; a.relais = relaisDemo.has(a.id) ? 'neuve' : !a.contexte.niveau ? undefined : a.etat === 'pause' ? 'relais' : a.contexte.niveau === 2 ? 'attendre' : undefined; });
+  r.forEach((a, i) => { if (a.equipe === 'antigravity') return; const pct = [22, 48, 71, 91, 35, 12, 64][i % 7], n = [0, 0, 1, 4, 0, 0, 0][i % 7]; a.contexte = { tokens: pct * 3670, limite: 367000, pct, resumes: n, niveau: pct >= 70 || n > 1 ? 2 : pct >= 50 || n ? 1 : 0 }; a.relais = relaisDemo.has(a.id) ? 'envoye' : !a.contexte.niveau ? undefined : a.etat === 'pause' ? 'relais' : a.contexte.niveau === 2 ? 'attendre' : undefined; });
   r.forEach((a, i) => { const total = 3 + i % 4, fait = i * 2 % total; if (a.equipe !== 'antigravity' && a.etat !== 'pause') a.avancement = { fait, total, pct: Math.round(fait / total * 100), etapes: ['Lire le code actuel', 'Écrire le changement', 'Relancer les essais', 'Vérifier dans le jeu', 'Mettre à jour les notes', 'Ranger'].slice(0, total).map((titre, n) => ({ titre, etat: n < fait ? 'fait' : n === fait ? 'cours' : 'reste' })) }; });
   if (new URLSearchParams(location.search).get('demo') === 'signaux') r.slice(0, 11).forEach((a, i) => Object.assign(a, i < 9 ? { demande: ['question', 'accord', 'plan'][i / 3 | 0], action: ['Te pose une question', 'Attend ton accord', 'Attend ta validation du plan'][i / 3 | 0], depuis: now - [1, 14, 45][i % 3] * 60000 } : { demande: ['panne', 'coupe'][i - 9], action: ['En panne', 'Arrêté'][i - 9], depuis: now - 20 * 60000 })); // chaque attente, à 1, 14 et 45 minutes, puis les deux pannes
   const enFeu = new URLSearchParams(location.search).get('demo') === 'feu'; r.forEach((a, i) => { const c = (enFeu ? [{ cpu: 31, quoi: 'cl' }, { cpu: 9, gpu: 58, quoi: 'blender' }, { cpu: 52, gpu: 94, quoi: 'UnrealEditor' }] : [{ cpu: 34, quoi: 'cl' }, , { cpu: 3, quoi: 'node' }, { cpu: 12, gpu: 71, quoi: 'UnrealEditor' }, , { gpu: 8, quoi: 'python' }])[i]; if (c && a.etat !== 'pause') a.conso = { ...c, premier: i === (enFeu ? 2 : r.length > 3 ? 3 : 0) || undefined }; const o = [[['Unreal', 'Build']], , , [['Unreal', 'Tests'], ['Blender', 'Rendu']], [['Blender', '']], [['python', '']]][i]; if (o && a.etat !== 'pause') a.logiciels = o.map(([nom, quoi]) => ({ nom, quoi })); });
   if (new URLSearchParams(location.search).get('demo') === 'groupe') for (const a of r) { const c = r.find(b => b.projet === a.projet); if (c !== a) { a.parent = c.id; a.parentNom = c.nom; } }
-  const T2 = ['Le menu est terminé et installé. Tu peux le tester depuis le lanceur.', 'Je garde la version A, ou tu préfères la B ?', 'Tous les tests passent. Deux fichiers modifiés.'], q = r.filter(a => a.etat !== 'travail').map((a, i) => ({ id: a.id, nom: a.nom, projet: a.projet, equipe: a.equipe, parent: a.parent, parentNom: a.parentNom, contexte: a.contexte, relais: a.relais, lien: 'demo', repondre: { codex: 'direct', antigravity: 'copie' }[a.equipe], type: a.etat === 'attend' || i % 3 === 1 ? 'question' : 'fini', t: a.etat === 'attend' ? now - 120000 : a.depuis, texte: a.etat === 'attend' ? questionsDemo[0].question : T2[i % 3], ...(a.etat !== 'attend' && i % 3 === 2 ? i % 6 === 5 ? { attente: 'Je publie la version ?', poste: true } : { attente: "J'attends la relecture de l'autre conversation avant de publier." } : {}), geste: gestesDemo.get(a.id) ?? (i === 3 ? 'tard' : ''), rappel: rappelsDemo.get(a.id), ...(i === 1 && a.etat !== 'attend' ? { panne: true, texte: "You've hit your limit" } : {}) })).filter(q => q.geste !== 'vu');
+  if (new URLSearchParams(location.search).get('demo') === 'village') simulerVillage(r);
+  const T2 = ['Le menu est terminé et installé. Tu peux le tester depuis le lanceur.', 'Je garde la version A, ou tu préfères la B ?', 'Tous les tests passent. Deux fichiers modifiés.'], q = r.filter(a => a.etat !== 'travail').map((a, i) => ({ id: a.id, nom: a.nom, projet: a.projet, equipe: a.equipe, parent: a.parent, parentNom: a.parentNom, contexte: a.contexte, relais: a.relais, lien: 'demo', repondre: { codex: 'direct', antigravity: 'copie' }[a.equipe], type: a.etat === 'attend' || i % 3 === 1 ? 'question' : 'fini', t: a.etat === 'attend' ? now - 120000 : a.depuis, texte: a.etat === 'attend' ? questionsDemo[0].question : T2[i % 3], ...(a.etat !== 'attend' && i % 3 === 2 ? i % 6 === 5 ? { attente: "J'attends que l'autre agent ait fini.", poste: true } : { attente: "J'attends la relecture de l'autre conversation avant de publier." } : {}), geste: gestesDemo.get(a.id) ?? (i === 3 ? 'tard' : ''), rappel: rappelsDemo.get(a.id), ...(i === 1 && a.etat !== 'attend' ? { panne: true, texte: "You've hit your limit" } : {}) })).filter(q => q.geste !== 'vu');
+  if (new URLSearchParams(location.search).get('demo') === 'village' && q.length) {
+    for (const x of q) {
+      const essai=essaiDeQuete(x.id);
+      if (!essai) continue;
+      Object.assign(x,{type:'fini',t:(simulerVillage.dateMission ?? Math.floor(performance.timeOrigin))-Number(x.id.slice(4)),
+        prime:essai.prime,etapesFaites:essai.etapesFaites,fichiersQuete:essai.fichiersQuete,controlesQuete:essai.controlesQuete,
+        texte:essai.texte,critere:essai.essai,panne:false,poste:false,attente:''});
+    }
+  }
   for (const x of q) if (x.type === 'fini' && !relaisDemo.has(x.id) && !r.some(b => b.parent === x.id && b.etat !== 'pause')) { const a = r.find(a => a.id === x.id); x.contexte = a.contexte = null; x.relais = a.relais = undefined; } // fini : rien à renouveler
+  for (const x of q) Object.assign(x, missionsDemo.get(x.id), { motif: reprisesDemo.get(lundiDe(x.t) + '|' + x.id) });
   const cx = r.filter(a => a.equipe === 'codex' && a.etat === 'travail'), tour = Math.floor(now / 14000), cc = r.find(a => a.equipe === 'claude' && a.etat === 'travail'), garde = cx.length || cc ? { surveille: [...cx.slice(0, 2).map((a, i) => ({ id: a.id, verifie: tour % 4 === i })), ...(cc ? [{ id: cc.id, verifie: tour % 4 === 2, refus: true }] : [])] } : null; // en démo, il contrôle deux agents de Codex, va voir un refus chez Claude, puis fait sa ronde
   const tourne = Math.floor(now / 4000), paire = [[0, 2], [2, 0], [3, 1], [1, 4], [4, 0], [0, 5]][tourne % 6], paroles = new URLSearchParams(location.search).get('demo') === 'papier' ? [{ de: 'demo' + paire[0], a: 'demo' + paire[1], t: tourne * 4000 }] : [];
   return { heure: now, erreurs: [], paroles, pc: { ...(enFeu ? { cpu: 96, gpu: 97 } : { cpu: 57, gpu: 82 }), gpuVu: true, autres: [{ nom: 'chrome', cpu: 4, gpu: 6 }] }, ...travailDemo(r, q), ...veilleDemo(r), ...majDemo(), agents: r.filter(a => a.etat !== 'pause' || gestesDemo.get(a.id) !== 'vu' || relaisDemo.has(a.id) || r.some(b => b.parent === a.id && b.etat !== 'pause')), taches: q, notif: notifs, theme: themeDemo, son: sonDemo, chat: chatDemo, vigile: garde, panneau: !new URLSearchParams(location.search).has('replie'), accueil: (envoyer.accueil ?? new URLSearchParams(location.search).has('accueil')) ? { claude: true, codex: true, antigravity: true, projets: 1 } : null };
 }
 const info = document.getElementById('info'); let finSignal = 0;
 function signaler(texte) { info.hidden = false; info.textContent = texte; finSignal = Date.now() + 8000; } // le prochain relevé, trois secondes plus tard au plus, ne l'efface pas
+// Le premier dessin des personnages peut se répéter ou ne pas avoir lieu en mode Jeu.
+let panneauInitialise = false;
 function recevoir(d) {
-  decalage = d.heure - Date.now(); derniers = d.agents; lesTaches = d.taches; notifs = d.notif; for (const [p, r] of d.couleurs || []) rangs.set(p, r); habiller(d.theme); suivreTravail(d); veiller(d); if (d.ouvrir) d.ouvrir.startsWith('https:') ? window.open(d.ouvrir, '_blank', 'noopener') : location.href = d.ouvrir; if (d.suivre) suiteFil = d.suivre; if (premier && d.panneau === false) plier(true); if (!SERIEUX) { placer(aLeurPoste(d.agents, d.taches)); surveiller(d.vigile); discuter(d.paroles); } veilleVue = d.vigile?.surveille || []; panneau(d.agents, d.taches); if (SERIEUX) { mesurer(d.agents); dessinerVues(); } suivreReponse(); window.suivreAvancement?.();
+  suivreRelais(d);
+  decalage = d.heure - Date.now(); derniers = d.agents; lesTaches = d.taches;
+  for (const q of lesTaches) if (fiches.has(q.id) || ficheFil?.id === q.id) rafraichirBilans(q.id);
+  notifs = d.notif; for (const [p, r] of d.couleurs || []) rangs.set(p, r); habiller(d.theme); suivreTravail(d); veiller(d); if (d.ouvrir) d.ouvrir.startsWith('https:') ? window.open(d.ouvrir, '_blank', 'noopener') : location.href = d.ouvrir; if (d.suivre) suiteFil = d.suivre;
+  if (!panneauInitialise) { panneauInitialise = true; if (d.panneau === false) plier(true); }
+  const piece = aLeurPoste(d.agents, d.taches); if (!JEU && !DEMO && (Object.keys(d.villages||{}).length || Object.keys(d.exploits||{}).length)) suivreVillages(piece,d);
+  if (JEU) { jouer(piece, d); garderVallee(d.vigile); discuter(d.paroles); } else if (!SERIEUX) { placer(piece); surveiller(d.vigile); discuter(d.paroles); } veilleVue = d.vigile?.surveille || []; panneau(d.agents, d.taches); if (SERIEUX) { mesurer(d.agents); dessinerVues(); } suivreReponse(); suivreSortie(piece); window.suivreAvancement?.();
   suivreMaj(d.maj); muet.hidden = d.notif; for (const b of document.querySelectorAll('.interrupteur:not([data-ia])')) b.setAttribute('aria-checked', d.notif); document.getElementById('g-sons').hidden = !d.notif; montrerSons(d.son, d.nomSon); montrerChats(d.chat);
   if (Date.now() >= finSignal) info.hidden = !d.erreurs.length, info.textContent = d.erreurs.length ? `Lecture impossible. ${d.erreurs.join(' ; ')}` : '';
 }
 let prochain = 0;
 async function relever() {
   clearTimeout(prochain);
-  try {
-    recevoir(DEMO ? demo() : await (await fetch('/api/agents' + (document.hidden ? '?cache' : ''), { signal: AbortSignal.timeout(8000) })).json());
-  } catch { info.hidden = false; info.textContent = 'Connexion au bureau perdue. Relance Open Space.'; }
+  let d; try { d = DEMO ? demo() : await (await fetch('/api/agents' + (document.hidden ? '?cache' : ''), { signal: AbortSignal.timeout(8000) })).json(); ennuis.lien = 0; relie = true; } catch { ennuis.lien++; }
+  if (d) try { recevoir(d); ennuis.releve = 0; } catch (e) { ennuis.releve++; console.error(e); signaler("L'affichage a échoué. Nouvel essai dans quelques secondes."); }
+  else { info.hidden = false; info.textContent = 'Connexion au bureau perdue. Relance Open Space.'; }
   clearTimeout(prochain); prochain = setTimeout(relever, document.hidden ? 10000 : 3000);
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) relever(); }); // de retour : à jour tout de suite

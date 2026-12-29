@@ -40,7 +40,19 @@ static NUMERO: LazyLock<AtomicI64> = LazyLock::new(|| AtomicI64::new(maintenant(
 
 pub fn en_vie(l: &Lien) -> bool { verrou(&EN_COURS).values().any(|c| Arc::ptr_eq(&c.l, l)) }
 /// Combien travaillent en ce moment : fermer Open Space les arrêterait.
-pub fn combien() -> usize { verrou(&EN_COURS).len() }
+pub fn combien() -> usize { *verrou(&EFFECTIF) }
+// Une conversation peut avoir deux noms pendant son renommage, mais un seul départ et une seule fin.
+static EFFECTIF: Mutex<usize> = Mutex::new(0);
+static PREVENIR: OnceLock<fn(usize)> = OnceLock::new();
+/// À installer avant les premiers départs. La fenêtre doit savoir qu'un agent démarre
+/// même si le moteur se bloque dès son lancement.
+pub fn suivre_effectif(prevenir: fn(usize)) { PREVENIR.set(prevenir).expect("suivi déjà installé"); }
+fn signaler(depart: bool) {
+    // Garder l'ordre des annonces sans retenir le verrou des conversations pendant l'écriture.
+    let mut n = verrou(&EFFECTIF);
+    if depart { *n += 1; } else { *n -= 1; }
+    if let Some(prevenir) = PREVENIR.get() { prevenir(*n); }
+}
 pub fn vrai_id(id: &str) -> String { verrou(&RENOMMES).get(id).cloned().unwrap_or_else(|| id.into()) }
 /// Ce qu'il est en train d'écrire, peut-être rien ; `None` s'il ne travaille pas ici.
 pub fn flux(id: &str) -> Option<String> { let c = verrou(&EN_COURS).get(id).cloned()?; let s = verrou(&c.flux).clone(); Some(s) }
@@ -255,6 +267,7 @@ impl Conversation {
             }
             l.id.clone()
         };
+        signaler(false);
         verrou(&EN_COURS).remove(&id); // en dernier : tant qu'il y est, personne d'autre ne décide de sa fin
     }
 }
@@ -287,6 +300,7 @@ pub fn envoyer(e: &Envoi, exe: &str, donnees: &Path) -> Option<Lien> {
     let (vers, a_dire) = channel::<Value>();
     let c = Arc::new(Conversation { mode: e.mode.into(), l: l.clone(), accords: Mutex::default(), vers: Mutex::new(Some(vers)), enfant: Mutex::default(), flux: Mutex::default(), gestes: Mutex::default(), plan: Mutex::default(), codex: OnceLock::new() });
     { let mut m = verrou(&EN_COURS); if m.contains_key(e.id) { return None; } m.insert(e.id.into(), c.clone()); }
+    signaler(true);
     let n = e.id.split_once(':').map_or("", |x| x.1).to_string();
     match depart::commande(exe, &arguments(e), e.dossier).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn() {
         Ok(p) => { mesure::lier(&p); verrou(&l).pid = p.id(); converser(p, c, a_dire, e, n); }

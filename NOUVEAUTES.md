@@ -2,6 +2,79 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
+## 1.11.0 · 29 décembre 2026
+
+- **Deux nouveaux thèmes en mode Fun.** « Labo » est un laboratoire de recherche, avec blouses blanches, fioles et microscopes. « Planque » est l’arrière-boutique d’un dealer de weed, avec ses plants, ses bocaux et ses sachets. Choisis-les dans Réglages, « Apparence ».
+- **L’agent choisi se voit mieux dans la liste.** Clique sur un agent : il prend la même carte qu’une demande, même s’il est en cours ou en pause. Le mode Sérieux ne change pas.
+- **Plus de château vide dans la Vallée.** Le mode Jeu montre les mêmes projets que le mode Fun. Un château reste tant qu’un agent y travaille, y attend ou s’est arrêté depuis moins de cinq minutes. Tes pierres, ton XP et tes bâtiments sont gardés. S’il reste des coffres à ouvrir, ils t’attendent dans une clairière à part, « Coffres ».
+- **Les mêmes clics qu’en mode Fun.** Dans la Vallée, un clic sur un agent le met en tête de la liste et ouvre sa fenêtre. Un double-clic l’ouvre dans son application. Au survol, sa bulle s’affiche en entier. La petite fiche du jeu sur les agents a été retirée, avec son bouton « Prendre le trésor ». Traite la tâche dans sa fenêtre ou dans la liste : son coffre donne toujours trois pierres.
+- **Les mêmes repères qu’en mode Fun.** La Vallée montre aussi l’IA de chaque agent, son avancement, le processeur et la carte graphique qu’il utilise, ses gros logiciels et les conversations trop longues. Le feu, le gardien, les boules de papier, l’horloge et les traits entre conversations liées y sont aussi.
+
+## 1.9.0 · 29 décembre 2026
+
+- **Tous tes projets dans la Vallée.** Le mode Jeu s’ouvre sur une seule carte où tu vois tous tes agents au travail. Clique sur un château ou un agent pour gérer son projet sans perdre les autres de vue. Chaque projet garde ses quêtes, son XP, ses ressources et ses améliorations.
+- **Déplace la carte à la souris.** Fais-la glisser, zoome à la molette et double-clique dans le vide pour retrouver la vue d’ensemble. Clique directement sur les coffres et les pierres. Le héros à diriger et la carte séparée de la Taverne ont été retirés du mode Jeu. Le thème Taverne reste disponible en mode Fun.
+- **Réponds dans l’application de l’agent.** « Ouvrir » remplace « Répondre » et « Copier et ouvrir » sur les conversations. Le champ de réponse et l’envoi direct ont été retirés. Les accords et les choix des agents lancés ici restent disponibles. Dans les fichiers modifiés, « Ouvrir » ne copie plus les remarques.
+- **Un moteur lent a le temps de reprendre.** Dès le lancement d’un agent, Open Space attend deux minutes de plus avant de redémarrer un moteur qui ne répond plus.
+- **Moins de fausses alertes.** Un simple rappel sur la prochaine étape laisse la tâche dans « Terminé ». Une demande explicite reste dans « À traiter ».
+
+## 1.8.2 · 29 décembre 2026
+
+- **Correction.** En mode Jeu, « La Vallée » ne se fige plus quand le nom d'une conversation est trop long.
+- **Une app bloquée repart toute seule.** Si la page se fige ou plante, Open Space la relance. Si ça recommence, il passe sur un thème simple, Light le plus souvent, et te dit pourquoi. Tes réglages et tes tâches ne changent pas, et tu peux remettre ton thème dans Réglages, « Apparence ».
+- **Une mise à jour qui se fige est annulée.** Open Space remet tout seul la version d'avant.
+- **Correction.** En mode Sérieux, « En pause » n'est plus caché en partie dans une petite fenêtre.
+
+## 1.8.1 · 29 décembre 2026
+
+- **Mises à jour plus sûres.** Si une nouvelle version ne s'ouvre pas sur ton PC, Open Space remet tout seul la précédente, avec tes réglages.
+- **Une version retirée ne s'installe plus.** Si elle était téléchargée mais pas encore installée, Open Space l'oublie à sa prochaine vérification.
+
+## 1.8.0 · 29 décembre 2026
+
+- **Tes tâches deviennent des quêtes.** Dans Réglages, ouvre « Apparence » et choisis « Jeu ». Tu arrives à la Taverne, un village en vue isométrique pour chaque projet. Fais glisser la carte pour te déplacer et zoome à la molette. « La Vallée » reste accessible en bas à gauche.
+- **Ton travail validé fait grandir le village.** Ouvre une quête dans « À tester », vérifie le résultat puis clique sur « Valider après essai ». La fiche annonce le gain de 100, 200 ou 300 XP, avec un à trois coffres et autant de chantiers. L’estimation tient compte des étapes terminées, des fichiers modifiés et des contrôles réussis. Tu peux annuler ta validation.
+- **Les villageois récoltent pendant que tu travailles.** À chaque étape terminée, les métiers alimentent tes réserves. Tu peux désactiver « Récolte auto ». Utilise « Construire » pour améliorer le château, l’auberge et les ateliers, puis débloquer de nouveaux métiers au moulin, au laboratoire et à l’observatoire.
+- **Un bilan pour chaque mission.** Épingle un critère de réussite et retrouve ta demande, tes dernières précisions et les contrôles à revoir. Tu peux valider le résultat ou demander une correction dans tous les modes. « Semaine » récapitule les reprises que tu as signalées pour chaque projet.
+
+## 1.7.1 · 28 décembre 2026
+
+- **Correction.** Les images et vidéos des anciennes conversations de Codex, qu'il compresse au bout d'une semaine environ, s'affichent aussi. Pour une très longue conversation, elles peuvent mettre quelques secondes à apparaître la première fois.
+
+## 1.7.0 · 28 décembre 2026
+
+- **Ce qui dépend de toi est toujours dans « À traiter ».** Un agent qui écrit « J'attends ton retour » ou « Dis-moi quand c'est fait » y passe, avec le son, même sans point d'interrogation. Avant, il restait « En attente » sans te prévenir. « En attente » ne garde que ceux qui attendent un travail, une relecture ou un autre agent.
+- **Une question n'est plus cachée** quand une commande ou un sous-agent de l'agent tourne encore.
+- **Un nouveau mode : Jeu.** Une carte à explorer, la Vallée, où tu diriges un héros. Chaque projet a son château, et chaque agent au travail affronte un monstre dont les cœurs sont les étapes qu'il lui reste. Les étapes finies donnent des pierres, qui font grandir le château. Un « ! » marque un agent qui t'attend. Pour l'essayer : Réglages, « Apparence », « Jeu ». C'est un premier essai.
+- **Des gens au travail dans cinq thèmes.** Dans Taverne, Station, Jardin, Île et Usine, les agents ont un visage et un métier au lieu d'un PC : bois à fendre, coupole à monter, bonsaï, château de sable ou mécanisme quand ils écrivent du code. Souvent, l'ouvrage grandit avec l'avancement. Geek et Office gardent leurs PC.
+- **Taverne retrouve sa pièce d'origine.** Le village vu de face de la 1.6.0 est retiré.
+- **« Lui écrire » est retiré.** Pendant que Codex travaille, sa fenêtre ne propose plus de lui écrire. « Répondre » reste quand il a fini ou attend quelque chose de toi.
+- **Corrections.** Un agent qui te conseille d'attendre avant de fermer l'app n'est plus pris pour un agent en attente. Un agent n'affiche plus « Attend son équipe » jusqu'à 30 minutes après la fin d'un workflow.
+
+## 1.6.0 · 28 décembre 2026
+
+- **Taverne devient un village du Moyen Âge.** Plus de robots derrière un PC : chaque agent est un villageois, avec un métier selon ce qu'il fait. Il coupe du bois quand il écrit du code, forge quand il lance une commande, copie un livre quand il lit, pêche quand il cherche sur le web. Tu es le roi : quand un agent a besoin de toi, il vient devant ton château avec une bannière jaune. En panne, sa charrette a perdu une roue. Au repos, il est devant la taverne, puis dort dans le foin.
+- **L'avancement se voit dans le village.** Une bûche, une lame, un livre ou un poisson s'ajoute à chaque étape finie. Pour l'essayer : Réglages, « Apparence », « Taverne ». Les autres thèmes ne changent pas.
+
+## 1.5.2 · 28 décembre 2026
+
+- **Correction.** « Chercher » et « Semaine » retrouvent aussi les anciennes conversations de Codex, qu'il compresse au bout d'une semaine environ. Au premier lancement, l'index se complète tout seul, en arrière-plan.
+
+## 1.5.1 · 28 décembre 2026
+
+- **Passer le relais, en un clic.** Pour Claude, une nouvelle conversation s'ouvre tout de suite dans le même dossier, avec le texte déjà écrit : relis-le et envoie-le. Plus rien à copier ni à coller. Le nouvel agent retrouve la suite dans l'ancienne conversation, puis te dit où on en est avant de modifier quoi que ce soit. Codex fait toujours son résumé d'abord, quand Open Space peut lui écrire.
+- **Correction.** La fenêtre d'un agent lit aussi les anciennes conversations de Codex, qu'il compresse au bout d'une semaine environ.
+
+## 1.5.0 · 28 décembre 2026
+
+- **Passer le relais, plus vite.** Quand une conversation devient longue et que l'agent s'est arrêté, le bouton est directement sur sa carte. Pour Codex, la demande de résumé est déjà écrite : relis-la et envoie-la. Pour Claude, elle est copiée, à coller dans sa conversation. Dès que le résumé est prêt, une nouvelle conversation s'ouvre avec lui, dans le même dossier. « Conversation neuve » est retiré.
+- **La zone AFK garde tout le monde.** Un agent qui a fini y reste jusqu'à ce que tu t'en occupes, sans limite de nombre ni de durée, même si tu fermes sa conversation ou redémarres Open Space. « Terminé » et « En attente » font pareil.
+- **Une question compte toujours.** Un agent dont le message finit par une question passe dans « À traiter », même sans boutons. S'il te demande de relire ou d'essayer, il va en zone AFK avec « À relire ». S'il attend qu'un autre agent ait fini, il est « En attente ».
+- **« Sans projet » reste choisi.** « Nouvelle tâche » s'en souvient, et ouvre Claude ou Codex sans reprendre le dernier dossier. Si leur fenêtre n'est pas reconnue, un message te dit quoi faire.
+- **La fenêtre d'un agent se ferme quand il quitte la pièce.** Elle reste si tu es en train de lui écrire.
+- **Bureau plus léger.** Avec beaucoup d'agents, les bulles demandent moins de travail au PC.
+- **Correction.** « Cette conversation n'a pas pu être lue » ne s'affiche plus quand Claude a changé de dossier en cours de route, ni quand Codex est fermé.
+
 ## 1.4.5 · 28 décembre 2026
 
 - **Plus de choix grisés pour Claude.** Quand Claude te propose des choix, la fenêtre de l'agent montre seulement sa question. « Ouvrir » mène à sa conversation, où tu réponds. Les cartes de Codex ne changent pas : tu y réponds toujours d'ici.

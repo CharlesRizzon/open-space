@@ -164,9 +164,12 @@ impl Interieur {
         if r.status() == 404 { let mut e = verrou(&self.etat); (e.neuve, e.vue) = (None, js::maintenant()); return Ok(()); } // rien de publié
         if !r.status().is_success() { return Err(format!("GitHub a répondu {}", r.status().as_u16())); }
         let j = js::json(&r.body_mut().read_to_vec().map_err(|e| dire(e, MUET))?).ok_or("la réponse de GitHub est illisible")?;
-        let neuve = lire_publication(&j, &self.base).filter(|p| comparer(&p.version, &self.version).is_gt());
+        let publiee = lire_publication(&j, &self.base);
+        let retiree = publiee.as_ref().is_some_and(|p| comparer(&p.version, &self.prete()).is_lt()); // la version prête n'est plus sur GitHub : elle ne se posera pas
+        let neuve = publiee.filter(|p| comparer(&p.version, &self.version).is_gt());
         { let mut e = verrou(&self.etat); (e.vue, e.neuve) = (js::maintenant(), neuve.clone()); }
         if encore { effacer(&self.d.join("echec.txt")).map_err(disque)?; }
+        if retiree { effacer(&self.d.join("prete.txt")).map_err(disque)?; }
         self.nettoyer(&neuve.as_ref().map_or_else(|| self.prete(), |n| n.version.clone()));
         let Some(n) = neuve.filter(|n| self.prete() != n.version && self.echouee() != n.version) else { return Ok(()) };
         { let mut e = verrou(&self.etat); (e.etape, e.pct) = ("telechargement", 0); }
@@ -283,6 +286,13 @@ mod essais {
         verifier(false);
         assert_eq!(m.prete(), "1.2.0");
         assert_eq!(noms(&m_), ["1.2.0", "prete.txt"], "la version dépassée est effacée");
+        // retirée de GitHub avant d'être posée : elle ne se pose plus, puis revient si elle est republiée
+        publier("1.0.0", zipper("1.0.0", true), None);
+        verifier(false);
+        assert_eq!((etat(), noms(&m_)), (["", "", ""].map(String::from), vec![]));
+        publier("1.2.0", zipper("1.2.0", true), None);
+        verifier(false);
+        assert_eq!(m.prete(), "1.2.0");
         // l'app n'a pas réussi à la poser : pas de nouvel essai sans clic
         fs::remove_file(m_.join("prete.txt")).unwrap();
         fs::write(m_.join("echec.txt"), "1.2.0\nAccès refusé").unwrap();

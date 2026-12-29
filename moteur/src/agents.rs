@@ -5,7 +5,7 @@ use crate::moteur::*;
 use crate::reglages::*;
 use machine::{quota, repondre};
 use serde_json::{Value, json};
-use socle::annonces::{court, est_panne, finit_par_question};
+use socle::annonces::{court, est_panne, extrait, finit_par_question};
 use socle::attente::Travail;
 use socle::js::{self, Lire};
 use socle::{antigravity, journal, motif};
@@ -75,7 +75,7 @@ impl Moteur {
             let mut etat = if statut.is_empty() || statut == "idle" { "pause" } else if motif!("wait|perm|input|block", "i").test(statut) { "attend" } else { "travail" };
             let genre_vu = fin.map_or("", |f| f.action.0);
             if etat == "travail" && genre_vu == "attend" { etat = "attend"; }
-            // Il a rendu la main, mais un travail lancé en arrière-plan tourne encore et le fera reprendre : il n'a pas fini. Une carte ou une panne passe avant.
+            // Il a rendu la main, mais un travail lancé en arrière-plan tourne encore et le fera reprendre : il n'a pas fini. Une carte, une question ou une panne passe avant.
             let attend = fin.filter(|f| etat == "pause" && f.tour == 0).and_then(|f| f.fond.attendu(now, s["startedAt"].n()));
             let dit = fin.and_then(|f| f.dit.clone().filter(|d| d.t >= f.demande));
             let hote = Some(s["hostSessionId"].s()).filter(|h| s["entrypoint"] == "claude-desktop" && motif!(r"^local_[\w-]+$").test(h));
@@ -83,7 +83,8 @@ impl Moteur {
             let (carte, choix) = carte.map_or((None, None), |(q, c)| (Some(q), c));
             let panne = dit.as_ref().is_some_and(|d| d.panne || est_panne(&d.texte));
             let bientot = etat == "pause" && hote.is_some() && carte.is_none() && !panne && fin.is_some_and(|f| f.tour == 0) && dit.as_ref().is_some_and(|d| now - d.t < BOITE && finit_par_question(&d.texte)); // ni fini, ni en attente : on le saura quand l'app aura dessiné ses boutons
-            if attend.is_some() && carte.is_none() && !panne || bientot { etat = "travail"; }
+            let attend = attend.filter(|_| carte.is_none() && !panne && !dit.as_ref().is_some_and(|d| extrait(&d.texte, false, None).question));
+            if attend.is_some() || bientot { etat = "travail"; }
             self.garder(fin.map_or(0, |f| f.refus), vec![format!("claude:{id}")], now);
             let action = match (etat, attend) {
                 ("pause", _) => "En pause".into(),
@@ -119,6 +120,7 @@ impl Moteur {
             if meta["finished"].vrai() { self.finis.insert(p, now + 5 * MIN); continue; }
             let Some(fin) = self.journaux.claude.lire_fin(&chaine(&p)) else { continue };
             if now - fin.ts > SILENCE_MAX { self.finis.insert(p, now + 30_000); continue; }
+            if fin.rendu() { continue; }
             self.garder(fin.refus, vec![id.clone(), chef.clone()], now);
             agents.push(Agent {
                 adresses: vec![id[7..].into()], mots: fin.mots.clone(), id, equipe: "claude".into(), nom: [&meta["description"], &meta["agentType"]].into_iter().find(|v| v.vrai()).map_or("Sous-agent".into(), |v| v.texte()), etat: "travail", genre: fin.action.0, action: fin.action.1.clone(),
@@ -203,7 +205,7 @@ impl Moteur {
             let actif = milieu && !pose && self.silence(vu, now) < SILENCE_MAX;
             let attend = if !milieu && c.fond { fin.fond.attendu(now, 0) } else { None };
             let demande = fin.dit.clone().filter(|d| d.t >= fin.demande);
-            let etat = if milieu && !pose && pas.attend { "attend" } else if actif || attend.is_some() && !demande.as_ref().is_some_and(|d| est_panne(&d.texte)) { "travail" } else { "pause" };
+            let etat = if milieu && !pose && pas.attend { "attend" } else if actif || attend.is_some() && !demande.as_ref().is_some_and(|d| extrait(&d.texte, d.panne, None).question) { "travail" } else { "pause" };
             if sous && etat == "pause" { continue; } // un sous-agent qui a fini rentre chez lui
             let panne = etat == "pause" && !pas.erreur.is_empty();
             agents.push(Agent {
@@ -292,7 +294,7 @@ impl Moteur {
         let (mut r, mut sur) = (None, true);
         if let Some(f) = f {
             let n = if codex { 1 << 20 } else { 65536 };
-            match File::open(f).and_then(|f| journal::morceau(&f, 0, n)) {
+            match journal::entame(&f, n) {
                 Err(_) => sur = false,
                 Ok(b) => {
                     sur = b.len() == n; // un journal tout neuf sera relu
