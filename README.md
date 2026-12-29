@@ -85,7 +85,7 @@ Un agent arrêté qui attend quelque chose reste à son poste, en jaune, même s
 
 Dans la pièce, chaque blocage a sa pose (`signaux.js`) : la main levée pour une question, une feuille à cocher pour un accord, un plan déroulé pour un plan à valider. Après 10 minutes, l'agent s'impatiente et sa bulle dit depuis quand. Après 30 minutes, il s'endort en tenant toujours sa demande. En rouge, une panne ou un arrêt : il est affalé sur son bureau, avec des croix à la place des yeux, ou le visage éteint si sa conversation s'est coupée. Antigravity ne dit pas s'il attend un accord ou une réponse : il lève la main. Pour tout voir : `?demo=signaux`.
 
-« Plus tard » demande quand la remettre dans « À traiter » : dans 1 h, ce soir (18 h), demain (9 h), ou sans rappel.
+« Plus tard » demande quand la remettre dans « À traiter » : dans 1 h, ce soir (18 h, proposé jusqu'à 17 h), demain (9 h), ou sans rappel.
 
 Un agent qui attend la fin d'un travail n'a pas terminé : il reste à son bureau avec un café, compté « En cours », sans notification, et reprend tout seul à la fin (`moteur/socle/src/attente.rs`). Cela vaut pour une commande laissée en arrière-plan, une surveillance ou un réveil programmé par Claude, et pour une attente au premier plan, chez Claude comme chez Codex.
 
@@ -182,6 +182,15 @@ Pendant la lecture des journaux, les chiffres sont provisoires. La vue se met à
 - Le graphique répartit les reprises marquées, y compris celles sans motif. Un motif précis en tête donne un conseil pour la prochaine tâche. « Voir les reprises » filtre les conversations. Ces annotations locales restent après redémarrage et ne sont pas incluses dans « Copier ».
 - Les conversations viennent de l'index de recherche, sans les sous-agents. Le temps va de ton message à la dernière réponse, et s'additionne quand plusieurs agents travaillent ensemble. Un silence de plus d'une heure compte pour une heure. Il est rangé au jour de la réponse.
 - Les commits sont ceux de ton adresse Git, sur toutes les branches locales.
+- Une conversation lancée dans le dossier temporaire de Windows (`AppData\Local\Temp`), souvent un essai fait par un autre agent, n'est comptée ni ici ni dans « Projets » (`jetable`, dans `moteur/src/lieux.rs`). Un dossier ajouté comme projet compte toujours.
+
+## Mémoire
+
+L'onglet « Mémoire » montre ce que Claude et Codex relisent d'une conversation à l'autre : leurs consignes, leurs mémoires et les documents du projet. Les projets sont à gauche, leurs fiches au centre. Clique sur une fiche pour la lire à droite. « Chercher une fiche » filtre celles du projet choisi.
+
+- En tête de chaque projet, le poids approximatif, en tokens, de ce que Claude et Codex lisent à chaque démarrage.
+- « Hors index » signale une fiche que rien ne relie à l'index `MEMORY.md` : l'agent risque de ne pas la retrouver. « Lien mort » signale une fiche citée par l'index, mais absente.
+- Lecture seule : Open Space ne modifie aucune mémoire (`moteur/archives/src/memoire.rs`).
 
 ## Notifications
 
@@ -221,6 +230,11 @@ Quatre essais ouvrent la vraie page dans Edge, sans fenêtre ni son. Une erreur 
 - `tests/vrai.test.mjs` montre de fausses conversations lues par le vrai moteur, dans chaque thème, avec leurs changements, leurs images, la mémoire, la recherche et la semaine.
 
 À chaque PR, GitHub lance seulement les règles du moteur et les essais courts (`.github/workflows/essais.yml`), et rien pour du texte seul. Le parcours complet, avec la fabrication de l'app et l'essai de sa mise à jour, se lance à la main ou quand une PR touche à la publication, sans rien publier (`.github/workflows/fabrication.yml`).
+
+## Se déplacer dans la pièce
+
+En modes Fun et Jeu, fais glisser le décor pour le déplacer et utilise la molette pour zoomer là où pointe la souris. Les boutons en bas à gauche et les touches `+` et `-` zooment aussi. Un double-clic dans le vide ou `0` ramène la vue d'ensemble. `F11` met l'app en plein écran, dans tous les modes.
+
 ## Ouvrir une conversation
 
 Dans la pièce, un double-clic sur un personnage ouvre sa conversation. Un clic montre sa tâche, le met en haut de la liste, avec ses boutons, et ouvre la barre si elle est cachée (`actions.js`). Un clic à côté le remet à sa place et ferme sa fenêtre. Un sous-agent mène à la conversation de son chef.
@@ -276,7 +290,7 @@ Une conversation lancée par une autre est rangée sous elle : une seule carte, 
 
 Ouverte sans choisir de dossier, une conversation démarre « Hors projet ». Elle rejoint un projet quand ses commandes et ses fichiers en citent les chemins : au moins cinq gestes, deux tiers de ceux qui citent un projet, et un dixième de tous. Sinon elle prend le projet de la conversation qui l'a lancée. Une question générale, ou qui touche à plusieurs projets, reste « Hors projet ». Un sous-agent suit toujours son chef.
 
-« Chercher » garde le dossier de départ, et « Conversation neuve » s'ouvre toujours dans ce dossier. Les seuils sont en haut de `moteur/fiche/src/lieu.rs`.
+« Chercher » garde le dossier de départ, et « Passer le relais » ouvre la nouvelle conversation dans ce dossier. Les seuils sont en haut de `moteur/fiche/src/lieu.rs`.
 
 ## Changer de conversation
 
@@ -439,7 +453,7 @@ Les réglages et les tâches ne changent pas, sauf le thème.
 
 ## Réglages
 
-« Réglages », en haut à droite de la fenêtre, ou `Ctrl + ,`. Quatre rubriques : « Apparence » (mode, thème et, dans Geek, Station, Usine, Labo et Planque, le chat), « Notifications » (et leur son), « Projets » (leur dossier, en ajouter, retirer ceux ajoutés à la main) et « Aide » (l'accueil et les raccourcis clavier). Chaque choix s'applique et s'enregistre tout de suite. Un nouveau raccourci s'ajoute aussi dans `#g-touches`, dans `index.html`.
+« Réglages », en haut à droite de la fenêtre, ou `Ctrl + ,`. Cinq rubriques : « Apparence » (mode, thème et, dans Geek, Station, Usine, Labo et Planque, le chat), « Notifications » (et leur son), « Tes IA » (celles que propose « Nouvelle tâche »), « Projets » (leur dossier, en ajouter, retirer ceux ajoutés à la main) et « Aide » (l'accueil, la version et les raccourcis clavier). Chaque choix s'applique et s'enregistre tout de suite. Un nouveau raccourci s'ajoute aussi dans `#g-touches`, dans `index.html`.
 
 ## Thèmes
 
@@ -502,7 +516,7 @@ Les fichiers en `.rs` sont ceux du moteur, dans `moteur/`. Les autres sont ceux 
 - `moteur/archives/src/git.rs`, `moteur/src/publications.rs`, `veille.js` : l'état de Git et les publications par projet.
 - `moteur/src/versions.rs`, `livraison.rs`, `preparation.rs`, `versions.js` et `versions.css` suivent les PR et préparent les notes de la prochaine version.
 - `onglets.js` : les blocs du haut.
-- `avancement.js`, `historique.js`, `avancement.css` : « Projets », son historique et l'allure des étapes. Les tâches finies sont gardées par `retenir_faites`, dans `moteur/src/suivi.rs`.
+- `avancement.js`, `historique.js`, `avancement.css` : « Projets », son historique et l'allure des étapes. Le moteur garde encore sept jours de tâches finies (`retenir_faites`, dans `moteur/src/suivi.rs`), mais la page ne les affiche plus.
 - `moteur/archives/src/semaine.rs`, `semaine.js` : le journal de la semaine.
 - `moteur/fiche/src/lieu.rs` : le projet d'une conversation ouverte sans dossier.
 - `moteur/machine/src/conso.rs`, `mesure.rs` : la part de CPU et de GPU de chaque agent.
