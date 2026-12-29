@@ -197,6 +197,7 @@ sealed partial class Fenetre : Form
             Renoncer("Le composant WebView2 de Windows ne démarre pas.\n\n" + e.Message); return;
         }
         var c = vue.CoreWebView2;
+        if (Discretion.Active) c.IsMuted = true;
         if (Programme.DemoVillage) await c.AddScriptToExecuteOnDocumentCreatedAsync(Programme.DemoQuartier ? "window.essaiVillageNatif = true; window.essaiQuartier = true" : "window.essaiVillageNatif = true");
         c.Settings.AreDefaultContextMenusEnabled = false; c.Settings.IsStatusBarEnabled = false; c.Settings.AreDevToolsEnabled = false; c.Settings.AreBrowserAcceleratorKeysEnabled = false; c.Settings.IsNonClientRegionSupportEnabled = true; // « app-region: drag » déplace la fenêtre
         c.NewWindowRequested += (_, e) => e.Handled = true;
@@ -321,6 +322,7 @@ sealed partial class Fenetre : Form
 
     static bool JouerFichier(string? f)
     {
+        if (Discretion.Active) return false; // même la préécoute des réglages doit rester silencieuse
         if (string.IsNullOrEmpty(f) || !File.Exists(f)) return false;
         mciSendString("close bureau", null, 0, IntPtr.Zero);
         return mciSendString($"open \"{f}\" type mpegvideo alias bureau", null, 0, IntPtr.Zero) == 0 && mciSendString("play bureau", null, 0, IntPtr.Zero) == 0;
@@ -331,6 +333,7 @@ sealed partial class Fenetre : Form
     // Le fichier choisi est copié : le son marche encore si l'original est déplacé.
     void ChoisirSon()
     {
+        if (Discretion.Active) return;
         using var d = new OpenFileDialog { Title = "Choisir le son des notifications", Filter = "Sons (*.wav;*.mp3;*.m4a;*.wma)|*.wav;*.mp3;*.m4a;*.wma" }; if (d.ShowDialog(this) != DialogResult.OK) return;
         try
         {

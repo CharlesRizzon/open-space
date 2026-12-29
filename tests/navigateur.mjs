@@ -8,8 +8,12 @@ const EDGE = [process.env['ProgramFiles(x86)'], process.env.ProgramFiles].filter
 /** Edge, sans fenêtre, avec un profil jetable dans « dossier ». */
 export async function ouvrirEdge(dossier) {
   if (!EDGE) throw new Error("Edge est introuvable : la page ne peut pas être essayée.");
-  const edge = spawn(EDGE, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${dossier}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--window-size=1500,860', 'about:blank'], { stdio: 'ignore' });
-  const page = await rejoindre(dossier); return { ...page, fermer: async () => { const fini = new Promise(r => edge.once('exit', r)); page.envoyer('Browser.close').catch(() => {}); await Promise.race([fini, dormir(5000)]); edge.kill(); } };
+  const edge = spawn(EDGE, ['--headless=new', '--mute-audio', '--remote-debugging-port=0', `--user-data-dir=${dossier}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--window-size=1500,860', 'about:blank'], { stdio: 'ignore' });
+  const page = await rejoindre(dossier); return { ...page, fermer: async () => {
+    const fini = new Promise(r => edge.once('exit', r)); page.envoyer('Browser.close').catch(() => {});
+    // Le délai de secours ne doit pas retenir Node cinq secondes si Edge a déjà quitté.
+    await Promise.race([fini, dormir(5000, undefined, { ref: false })]); edge.kill();
+  } };
 }
 /** La page d'un navigateur déjà lancé avec « --remote-debugging-port=0 », qui écrit son port dans son dossier. */
 export async function rejoindre(dossier, ms = 30_000) {

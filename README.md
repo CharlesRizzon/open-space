@@ -177,11 +177,19 @@ Les délais sont en haut de la partie « Annonces » de `moteur/socle/src/annonc
 
 ## Essais
 
-Les règles : `cargo test --workspace`, dans `moteur/`.
+Depuis la racine, choisis les essais qui couvrent le changement. Pour du texte seul, une relecture suffit.
 
-Le vrai moteur et la page : `cargo build --release` dans `moteur/`, puis `node --test tests/` à la racine. Le moteur tourne sur de faux journaux, dans un dossier jetable, premier lancement et projets ajoutés compris. Compter deux minutes.
+| Moment | Exemple | Ce qui tourne |
+|---|---|---|
+| Développement | `node tests/essais.mjs dev sons` | Seulement les essais des sons, sans démarrer le moteur. Viser 5 à 15 secondes. |
+| Avant fusion | `node tests/essais.mjs fusion notifications` | La cible et les contrôles essentiels de la page, des sons, du lanceur de tests, des accès au moteur, des réglages, de la recherche et de la fiche d'un agent. Viser 30 à 60 secondes. |
+| Publication | `app/publier.mjs` | Tous les essais, y compris les boutons, les thèmes, les mises à jour et les pannes. Suivre « Publier une version ». |
 
-Trois essais ouvrent la vraie page dans Edge, sans fenêtre. Une erreur dans la page, une page figée, un fichier absent ou un bouton recouvert les fait échouer.
+Remplace la cible par un ou plusieurs noms de fichiers sans `tests/` ni `.test.mjs`, par exemple `dev page ressources`. Les raccourcis `interface` (réglages, recherche, fiche), `jeu` (interactions dans la Vallée) et `notifications` (fin et question) ne lancent que les scénarios correspondants. `app` compile la fenêtre Windows, `rust` exécute les tests Rust. `fusion` sans cible lance les essentiels seuls.
+
+Le lanceur compile le moteur de la branche quand un essai en a besoin. La première compilation peut allonger ces durées. Le moteur lit de faux journaux dans un dossier jetable. Pour tester la suite complète à la main, lance `cargo test --workspace` et `cargo build --release` dans `moteur/`, puis `node --test tests/` à la racine.
+
+Trois essais ouvrent la vraie page dans Edge, sans fenêtre ni son. Une erreur dans la page, une page figée, un fichier absent ou un bouton recouvert les fait échouer.
 
 - `tests/navigateur.test.mjs` : chaque thème s'affiche, en grand et dans la plus petite fenêtre, même avec des textes très longs ou vides. Chaque vue, rubrique et fenêtre principale s'ouvre à la souris.
 - `tests/boutons.test.mjs` clique sur tous les boutons, en Fun, en Sérieux, en Jeu et dans la Vallée, puis sur ceux que chaque clic fait apparaître. Un bouton de `index.html` que rien n'atteint le fait échouer. Environ trois minutes.
@@ -507,7 +515,7 @@ Les fichiers en `.rs` sont ceux du moteur, dans `moteur/`. Les autres sont ceux 
 
 Dans l'app, le moteur ne répond qu'à sa fenêtre : elle seule a la clé, tirée au hasard à chaque ouverture. Lancé à la main sur le port 4848, il répond à tout programme de ce PC.
 
-Les réglages restent dans `%LOCALAPPDATA%\LeBureau`, l'ancien nom de l'app. La variable `BUREAU_DONNEES` en donne un autre, pour essayer sans y toucher, même à côté de l'app ouverte. Avec `BUREAU_DISCRET=1` en plus, la fenêtre de cette copie s'ouvre hors de l'écran, sans prendre la main ni notifier. `BUREAU_ANTIGRAVITY` donne un autre dossier d'Antigravity, pour les essais.
+Les réglages restent dans `%LOCALAPPDATA%\LeBureau`, l'ancien nom de l'app. La variable `BUREAU_DONNEES` en donne un autre, pour essayer sans y toucher, même à côté de l'app ouverte. Avec `BUREAU_DISCRET=1` en plus, la fenêtre de cette copie s'ouvre hors de l'écran, sans prendre la main, sans notification ni son, préécoute comprise. L'essai de mise à jour choisit « Aucun » pour que l'ancienne version reste aussi silencieuse. `BUREAU_ANTIGRAVITY` donne un autre dossier d'Antigravity, pour les essais.
 
 ## Licence
 
