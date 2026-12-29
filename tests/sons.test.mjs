@@ -27,3 +27,9 @@ test('les essais restent muets, y compris la préécoute de l’ancienne version
   assert.deepEqual([...passage.matchAll(/\['son', '([^']+)'\]/g)].map(m => m[1]), ['aucun']);
   assert.ok(page.includes('aucun'));
 });
+
+test('aucune fenêtre d’une copie d’essai ne passe au premier plan quand une autre se ferme', () => {
+  const app = lire('app/Programme.cs');
+  assert.match(app, /CreateParams Retenir\(CreateParams p\) \{ if \(Active\) p\.ExStyle \|= 0x08000000; return p; \}/);
+  assert.equal(app.match(/CreateParams CreateParams => Discretion\.Retenir\(base\.CreateParams\);/g)?.length, app.match(/class \w+ : Form\b/g).length);
+});
