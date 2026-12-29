@@ -5,3 +5,12 @@ const rust = noms('moteur/src/suivi.rs', /SONS: \[&str; \d+\] = \[(.*?)\];/), pa
 
 test('la page et le moteur proposent les mêmes sons', () => { assert.deepEqual(page, rust.filter(s => s !== 'perso')); });
 test('chaque son a son fichier', () => { for (const s of page) if (!/^(windows|aucun)$/.test(s)) assert.equal(lire(`sons/${s}.wav`).slice(0, 4), 'RIFF', s); });
+
+test('les essais restent muets, y compris la préécoute de l’ancienne version', () => {
+  const app = lire('app/Programme.cs'), passage = lire('app/passage.mjs');
+  assert.match(app, /bool JouerFichier\([^)]*\)\s*\{\s*if \(Discretion\.Active\) return false/);
+  assert.match(app, /if \(Discretion\.Active\) c\.IsMuted = true/);
+  assert.match(lire('tests/navigateur.mjs'), /'--mute-audio'/);
+  assert.deepEqual([...passage.matchAll(/\['son', '([^']+)'\]/g)].map(m => m[1]), ['aucun']);
+  assert.ok(page.includes('aucun'));
+});

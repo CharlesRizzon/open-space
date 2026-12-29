@@ -9,9 +9,15 @@ App Windows qui montre les agents Claude, Codex et Antigravity au travail. Un mo
 
 ## Essayer
 
-- Moteur : `cargo test --workspace`, dans `moteur/`.
-- Page et vrai moteur : `cargo build --release` dans `moteur/`, puis `node --test tests/` à la racine, environ six minutes. Pour un seul fichier : `node --test tests/page.test.mjs`. Sans nouveau build, ces essais visent l'ancien moteur.
-- Pour voir la page sans vrais agents : `?demo`.
+Tous les agents suivent ces trois niveaux depuis la racine de leur branche. Pour du texte seul, relis le changement. Les durées visées sont indicatives, hors première compilation.
+
+1. **En développement**, lance uniquement le contrôle qui reproduit le problème et couvre la modification et ses dépendances directes. Vise 5 à 15 s. Exemple pour les sons, `node tests/essais.mjs dev sons`. Après correction, ne rejoue que les contrôles affectés.
+2. **Avant fusion**, après intégration de `origin/main`, lance `node tests/essais.mjs fusion sons` en remplaçant `sons` par les cibles utiles. La commande ajoute les contrôles essentiels. Vise 30 à 60 s. Réutilise les résultats encore valables des parcours longs. Si un risque exige un contrôle plus long, fais-le et indique pourquoi dans la PR.
+3. **Pour publier**, conserve toutes les vérifications de `app/publier.mjs`. Réserve les parcours exhaustifs de tous les boutons, thèmes, pannes et mises à jour à la publication ou aux changements qui les concernent directement. Ne lance aucune publication pour tester une modification.
+
+Une cible correspond à un fichier `tests/<cible>.test.mjs`. Tu peux en donner plusieurs. Les raccourcis `interface`, `jeu` et `notifications` limitent le parcours. `app` compile la fenêtre, `rust` teste le moteur. Pour une seule règle Rust, préfère `cargo test --manifest-path moteur/Cargo.toml --workspace nom_de_la_regle`. Le lanceur compile le moteur local si nécessaire. Voir « Essais » du README.
+
+**Silence obligatoire.** Compile et teste en arrière-plan, sans fenêtre visible, prise de focus, notification ni son, même pour une préécoute. Utilise Edge sans fenêtre et muet via `tests/navigateur.mjs`. Pour l'app native, utilise une copie avec `BUREAU_DISCRET=1`, un `BUREAU_DONNEES` jetable et des journaux isolés. Avec une ancienne version, choisis le son `aucun`. Ne touche pas au volume du PC ni aux réglages de l'app installée. Une démonstration visible nécessite une demande explicite de Charles.
 
 ## Pièges
 
@@ -29,7 +35,7 @@ Charles autorise en permanence ce qui suit : fais-le sans demander, sauf s'il di
 
 1. Avant de modifier un fichier, crée ta branche dans son dossier, depuis `main` : `git worktree add -b ma-tache .claude/worktrees/ma-tache main`. Ne modifie rien dans le dossier principal : il reste sur `main` et sert à fusionner et à publier.
 2. Quand le travail est fini, commite seulement tes fichiers.
-3. Fais `git fetch origin`, fusionne `origin/main` dans ta branche, puis lance les essais qui couvrent ton changement. Un changement de texte seul n'en demande pas.
+3. Fais `git fetch origin`, fusionne `origin/main` dans ta branche, puis applique le niveau « Avant fusion » ci-dessus. Un changement de texte seul n'en demande pas.
 4. Envoie ta branche, `git push -u origin ma-tache`, puis crée la PR vers `main` avec `gh pr create`. Elle dit ce qui change pour l'utilisateur et ce que tu as essayé.
 5. Fusionne la PR : `gh pr merge ma-tache --merge`. Si `main` a bougé entre-temps, reprends à l'étape 3. Puis, depuis le dossier principal : `git pull --ff-only origin main`.
 6. Arrête ce que tu as lancé depuis ton dossier, puis supprime-le avec ta branche : `git worktree remove .claude/worktrees/ma-tache`, `git branch -d ma-tache`, puis `git push origin --delete ma-tache`. Si Git refuse, ne force pas.
