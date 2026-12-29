@@ -320,3 +320,47 @@ fn une_sortie_rangee_a_part_est_relue() {
         rendu("a", &format!("<persisted-output>\nOutput too large (33.7KB). Full output saved to: {longue}\n\nPreview (first 2KB):\n✔ un test\n</persisted-output>"), json!({}), false)]), "claude");
     assert_eq!(b["essais"][0]["etat"], "reussi");
 }
+/// Les essais lancés l'un après l'autre par Codex : dossier, commande, code de sortie, sortie.
+fn suite(l: &[(&str, &str, i64, &str)]) -> Value {
+    let d = Dossier::neuf("finaux");
+    let l: Vec<Value> = l.iter().map(|(ou, c, code, s)| json!({"payload":{"type":"item_completed","item":{"type":"CommandExecution","command":["pwsh","-Command",c],"cwd":ou,"exit_code":code,"aggregated_output":s}}})).collect();
+    fiche(&d.journal("x.jsonl", &l), "codex")
+}
+#[test]
+fn un_echec_repare_ensuite_disparait_du_bilan() {
+    let copie = sous(".claude\\worktrees\\essai");
+    let deux = "ℹ pass 7\nℹ fail 2\ntest at tests\\a.test.mjs:3:1\n✖ x\ntest at tests\\b.test.mjs:9:1\n✖ y";
+    for (nom, l) in [
+        ("un test, puis toute la suite", vec![(P, "node --test --test-name-pattern=\"même carte\" tests/a.test.mjs", 1, ""), (P, "node --test tests/", 0, "")]),
+        ("un filtre élargi", vec![(P, "node --test --test-name-pattern='^la fenêtre de suivi' tests/a.test.mjs", 1, ""), (P, "node --test --test-name-pattern='^(la fenêtre de suivi|les projets)' tests/a.test.mjs", 0, "")]),
+        ("un motif", vec![(P, "node --test tests/a.test.mjs", 1, ""), (P, "node --test tests/*.test.mjs", 0, "")]),
+        ("la suite, puis les fichiers en échec", vec![(P, "node --test tests/", 1, deux), (P, "node --test tests/a.test.mjs", 0, ""), (P, "node --test tests/a.test.mjs tests/b.test.mjs", 0, "")]),
+        ("un script du projet", vec![(P, "node tests/essais.mjs dev sons", 1, "ℹ pass 1\nℹ fail 1"), (P, "node tests/essais.mjs fusion sons page", 0, "ℹ pass 5\nℹ fail 0")]),
+        ("un filtre Rust, puis tout", vec![(P, "cargo test --manifest-path moteur/Cargo.toml bilan", 101, ""), (P, "cargo test --manifest-path moteur/Cargo.toml", 0, "")]),
+        ("une copie de travail, puis le projet", vec![(&copie, "npx vitest run", 1, ""), (P, "npx vitest run", 0, "")]),
+        ("sans résultat, puis réussi", vec![(P, "node --test tests/a.test.mjs | tail -1", 0, ""), (P, "node --test tests/", 0, "")]),
+    ] {
+        let b = suite(&l);
+        assert_eq!(b["essais"].as_array().map(Vec::len), Some(1), "{nom} : {b}");
+        assert_eq!(b["essais"][0]["etat"], "reussi", "{nom}");
+        assert!(b["essais"][0]["details"].as_array().unwrap().iter().all(|x| x["etat"] == "reussi"), "{nom}");
+    }
+}
+#[test]
+fn un_echec_sans_reparation_prouvee_reste_affiche() {
+    let (front, back) = (sous("front"), sous("back"));
+    for (nom, l) in [
+        ("l'échec est le dernier résultat", vec![(P, "node --test tests/", 0, ""), (P, "node --test tests/a.test.mjs", 1, "")]),
+        ("un autre fichier", vec![(P, "node --test tests/a.test.mjs", 1, ""), (P, "node --test tests/b.test.mjs", 0, "")]),
+        ("un autre test du même fichier", vec![(P, "node --test --test-name-pattern='^le menu' tests/a.test.mjs", 1, ""), (P, "node --test --test-name-pattern='^les sons' tests/a.test.mjs", 0, "")]),
+        ("un seul des deux fichiers en échec", vec![(P, "node --test tests/", 1, "ℹ pass 7\nℹ fail 2\ntest at tests\\a.test.mjs:3:1\ntest at tests\\b.test.mjs:9:1"), (P, "node --test tests/a.test.mjs", 0, "")]),
+        ("une sortie qui ne nomme pas tous les échecs", vec![(P, "node --test tests/", 1, "ℹ pass 7\nℹ fail 2\ntest at tests\\a.test.mjs:3:1"), (P, "node --test tests/a.test.mjs", 0, "")]),
+        ("un motif qui ne le comprend pas", vec![(P, "node --test tests/a.test.mjs", 1, ""), (P, "node --test *.test.mjs", 0, "")]),
+        ("une autre suite du script", vec![(P, "node tests/essais.mjs dev sons", 1, ""), (P, "node tests/essais.mjs dev page", 0, "ℹ pass 5\nℹ fail 0")]),
+        ("un autre paquet Rust", vec![(P, "cargo test --manifest-path moteur/Cargo.toml bilan", 101, ""), (P, "cargo test --manifest-path moteur/Cargo.toml -p socle", 0, "")]),
+        ("un autre projet", vec![(&front, "npx vitest run", 1, ""), (&back, "npx vitest run", 0, "")]),
+    ] {
+        let b = suite(&l);
+        assert!(b["essais"].as_array().unwrap().iter().any(|e| e["etat"] == "echoue"), "{nom} : {b}");
+    }
+}
