@@ -226,17 +226,13 @@ dialog{top:var(--haut);width:min(560px,calc(100vw - 32px));max-height:calc(100vh
 <button id="nouvelle" type="button"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span id="nom-nouvelle">Nouvelle tâche</span><kbd hidden></kbd></button>
 </div>
 <div id="avancement" role="tabpanel" aria-labelledby="ouvrir-avancement" hidden>
-<div id="a-page"><header><h1 id="a-titre">Projets</h1><input id="a-filtre" type="search" placeholder="Filtrer les projets" aria-label="Filtrer les projets" autocomplete="off"><button id="a-voir-taches" type="button" aria-expanded="false" aria-controls="a-taches">Tâches</button></header>
+<div id="a-page"><header><h1 id="a-titre">Projets</h1><input id="a-filtre" type="search" placeholder="Filtrer les projets" aria-label="Filtrer les projets" autocomplete="off"></header>
 <nav id="a-projets" aria-label="Choisir le projet"></nav>
 <div id="a-fiche">
 <div id="a-bureau" hidden><section id="versions" aria-label="Versions d’Open Space" hidden></section></div>
 <section id="a-versions" aria-label="Versions" hidden></section>
 <section id="a-historique" aria-label="Conversations"></section>
 </div>
-<div id="a-taches" hidden>
-<div class="a-entete"><p id="a-resume"></p><button type="button" id="a-nouvelle">Nouvelle tâche</button></div>
-<p class="d-aide" id="a-note" role="status"></p><div id="a-corps"></div>
-<p id="a-cle" aria-hidden="true"><span class="a-traits"><i class="fini"></i>Fini</span><span class="a-traits"><i class="cours"></i>En cours</span><span class="a-traits"><i class="question"></i>À toi</span><span class="a-traits"><i class="panne"></i>En panne</span><span class="a-traits"><i class="attente"></i>En attente</span></p></div>
 </div></div>
 <div id="semaine" role="tabpanel" aria-labelledby="ouvrir-semaine" hidden>
 <header><h1>Semaine <span id="s-dates"></span></h1><button class="rond" id="s-avant" type="button" title="Semaine précédente" aria-label="Semaine précédente"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><button class="rond" id="s-apres" type="button" title="Semaine suivante" aria-label="Semaine suivante"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button><button type="button" id="s-copier" title="Copier le journal en texte">Copier</button></header>

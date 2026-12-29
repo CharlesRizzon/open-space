@@ -152,16 +152,27 @@ test('les conversations ordinaires renvoient à leur application sans composer d
   await bien('ouvrir dans son app');
 });
 
-// Les vrais agents ont des noms et des actions de toutes tailles. Une étiquette trop longue a déjà figé toute l'app (mode Jeu, 1.6.0 à 1.8.1).
-test('« Projets » dit où chaque projet en est resté, sans les essais jetables', { timeout: 60_000 }, async () => {
-  await visiter('geek'); await p.cliquer('#ouvrir-avancement');
-  await p.cliquer('#a-voir-taches');
-  for (const [c, quoi] of [['a-derniere', 'la dernière tâche finie'], ['a-essayer', 'ce qu\'il reste à essayer'], ['a-git', "l'état de Git"]]) await p.voir(`[...document.querySelectorAll('#a-corps .${c}')].some(e => e.checkVisibility() && e.textContent.trim())`, quoi);
-  await p.evaluer(`{ const vraie = demo; demo = () => { const d = vraie(), q = (id, type, essai) => ({ id, nom: 'Tâche ' + id, projet: 'Projet ' + id, equipe: 'claude', type, essai, t: Date.now() - 6e5, texte: 'Je continue ?' }); d.agents = []; d.taches = [q('garde', 'fini'), q('jetable', 'fini', true), q('attendu', 'question', true)]; return d; }; } relever()`);
-  const projets = "[...document.querySelectorAll('#a-corps [data-projet]')].map(b => b.dataset.projet)"; await p.voir(`${projets}.includes('Projet garde')`, 'la tâche finie ordinaire');
-  assert.deepEqual(await p.evaluer(`${projets}.filter(n => /jetable|attendu/.test(n))`), ['Projet attendu'], "un essai jetable ne se montre que s'il attend une réponse"); await bien('où on en est');
+test('Projets : ni les tâches ni un ancien relevé Git ne rétablissent un projet supprimé', async () => {
+  await visiter('geek');
+  await p.cliquer('#ouvrir-avancement');
+  assert.equal(await p.evaluer("!!document.querySelector('#a-voir-taches, #a-taches')"), false);
+  await p.cliquer('#a-projets [data-projet="Projet C"]');
+  assert.equal(await p.evaluer("fichesProjets.nom"), 'Projet C');
+  // La démo déduit ses projets des agents. Seul l’historique a été actualisé.
+  await p.evaluer(`{
+    derniers = derniers.filter(a => a.projet !== 'Projet C');
+    lesTaches.push({id:'ancienne',nom:'Ancienne tâche',type:'fini',projet:'Projet C',t:Date.now()});
+    fichesProjets.ouvrir('Projet C');
+  }`);
+  assert.equal(await p.evaluer("suiviProjets.get('Projet C')?.length > 0"),true);
+  assert.equal(await p.evaluer("fichesProjets.nom"), '');
+  assert.equal(await p.evaluer(`document.querySelectorAll('#a-projets [data-projet="Projet C"], [data-bilan="Projet C"]').length`),0);
+  assert.ok(await p.evaluer(`document.querySelector('#a-projets [data-projet=""][aria-pressed=true]') && !!document.querySelector('.a-bilan .suivi-git')`));
+  assert.equal(await p.evaluer("!!parId('nouvelle') && !!parId('panneau')"),true);
+  await bien('Projets');
 });
 
+// Les vrais agents ont des noms et des actions de toutes tailles. Une étiquette trop longue a déjà figé toute l'app (mode Jeu, 1.6.0 à 1.8.1).
 const LONG = 'Vérifie très longuement la compatibilité des sauvegardes 🧪 & <b>corrige</b> '.repeat(6), CAS = {
   longs: a => { a.nom = LONG; a.action = LONG; }, vides: a => { a.nom = ''; a.action = ''; }, 'un seul mot': a => { a.nom = 'W'.repeat(400); a.action = 'W'.repeat(400); }, 'juste trop longs': (a, i) => { a.nom = 'Corrige le menu '.repeat(9).slice(0, 14 + i * 3); a.action = 'Lance les essais du moteur '.repeat(6).slice(0, 14 + i * 4); },
 };

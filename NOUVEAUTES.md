@@ -2,6 +2,8 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
+- **Projets** ne montre plus les projets dont le dossier a été supprimé. Le bouton **Tâches** et sa vue ont été retirés de cet onglet. Le panneau des tâches reste disponible sur le bureau.
+
 ## 1.16.1 · 29 décembre 2026
 
 - **Mode Jeu** — Le bouton « Atelier » et ton compteur de spores restent visibles à gauche de « Nouvelle quête », même quand le raccourci Ctrl + Alt + N s’affiche.

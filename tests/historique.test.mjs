@@ -23,7 +23,7 @@ test('Projets sépare les conversations anciennes, les pages, les dossiers et le
   fs.writeFileSync(path.join(a,'à suivre.txt'),'essai');
   for (let i=0; i<10; i++) {
     const m = {type:'user',timestamp:new Date(Date.now() - (30+i)*86400000).toISOString(),
-      cwd:i===9 ? b : a,message:{role:'user',content:'Historique numéro '+i}};
+      cwd:i===9 ? b : i===8 ? path.join(a,'ancien sous-dossier') : a,message:{role:'user',content:'Historique numéro '+i}};
     fs.writeFileSync(path.join(journaux,'fil-'+i+'.jsonl'),JSON.stringify(m)+'\n');
   }
   const proc = spawn(...MOTEUR,{windowsHide:true,stdio:['pipe','pipe','inherit'],env:{...process.env,
@@ -59,4 +59,15 @@ test('Projets sépare les conversations anciennes, les pages, les dossiers et le
   assert.equal(depot.branche,'main');
   assert.deepEqual(depot.modifs,[{chemin:'à suivre.txt',etat:'Nouveau'}]);
   assert.deepEqual(depot.commits,[]);
+
+  // Les journaux, les ajouts manuels et le cache du moteur connaissent encore ces dossiers.
+  fs.rmdirSync(b);
+  fs.rmdirSync(sans);
+  const apres = await lire(historique+'&page=1');
+  assert.deepEqual(apres.projets.map(p=>[p.nom,p.nombre]),[['Atelier',9]]);
+  assert.equal(apres.total,9);
+  assert.deepEqual(apres.conversations.map(c=>c.id),['claude:fil-8']);
+  assert.equal((await lire(historique+'Notes')).total,0);
+  dossier('Notes');
+  assert.deepEqual((await lire(historique+'Notes')).conversations.map(c=>c.id),['claude:fil-9']);
 });
