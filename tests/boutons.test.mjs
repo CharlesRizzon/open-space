@@ -30,9 +30,9 @@ const VOIR = `(() => {
     return { cle: zone + ' > ' + role, id: b.id, n: b.dataset.essai = ++n };
   });
 })()`;
-async function explorer(nom, theme, preparer) {
+async function explorer(nom, theme, demo = '') {
   const p = await ouvrirEdge(path.join(D, 'edge-' + nom)), vus = new Set(), rates = []; let faits = 0;
-  const partir = async () => { await p.aller('about:blank'); await p.aller(`http://localhost:${port}/?demo&maj=prete&theme=${theme}`); await p.voir("!!document.querySelector('#listes li')", 'la liste'); await preparer?.(p); };
+  const partir = async () => { await p.aller('about:blank'); await p.aller(`http://localhost:${port}/?demo${demo}&maj=prete&theme=${theme}`); await p.voir("!!document.querySelector('#listes li')", 'la liste'); };
   const voir = () => p.evaluer(VOIR), aller = async cle => { let b; await attendre(async () => (b = (await voir()).find(x => x.cle === cle)), 'introuvable', 3000); if (b.id) atteints.add(b.id); await p.cliquer(`[data-essai="${b.n}"]`); };
   try {
     await partir(); const file = (await voir()).filter(b => !vus.has(b.cle) && vus.add(b.cle)).map(b => [b.cle]);
@@ -79,6 +79,6 @@ test('accueil, notifications coupées, remarques sur les changements', { timeout
 
 const PETITE = !!process.env.GITHUB_ACTIONS; // la machine de GitHub n'a pas de carte graphique : deux Edge à la fois, et plus de temps en tout
 test('tous les boutons répondent', { timeout: PETITE ? 1_800_000 : 900_000, concurrency: PETITE ? 2 : 5 }, async t => {
-  await Promise.all([['Fun', 'geek'], ['Sérieux', 'light'], ['Jeu', 'jeu'], ['Vallée en récolte manuelle', 'jeu', p => p.cliquer('.v-auto')]].map(([nom, theme, preparer]) => t.test(nom, () => explorer(nom, theme, preparer))));
+  await Promise.all([['Fun', 'geek'], ['Sérieux', 'light'], ['Jeu', 'jeu'], ['Clairière', 'jeu', '=clairiere']].map(([nom, theme, demo]) => t.test(nom, () => explorer(nom, theme, demo))));
   assert.deepEqual(IDS.filter(id => !atteints.has(id) && !AILLEURS[id]), [], 'boutons que rien n\'atteint');
 });

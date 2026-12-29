@@ -135,7 +135,7 @@ function suivreSortie(piece) {
 // Un clic dans le vide la ferme, comme il désélectionne l'agent. Un texte commencé la retient ; les choix des cartes, eux, sont gardés.
 const filRetenu = () => { const critere = filCritere.querySelector('textarea'); return envoiReponse || filEchos.length > 0 || filRelais && champReponse.value !== DEMANDE || !!critere && critere.value.trim() !== (filVu?.critere || ''); };
 function fermerFil() { clearTimeout(attenteFil); if (!lecture.open || filRetenu()) return; lue = ''; lecture.close(); }
-{ // hors de la pièce et de la Vallée, qui savent seules où est le vide (cliquerAgent)
+{ // hors de la pièce, qui sait seule où est le vide (cliquerAgent)
   const vide = e => !e.target.closest?.('canvas,button,a,input,select,textarea,label,summary,li,dialog,#barre,#x-detail'); let presse = false; // un geste commencé dans la fenêtre, comme l'agrandir, peut finir dehors
   addEventListener('pointerdown', e => { presse = vide(e); }, true);
   addEventListener('click', e => { if (presse && vide(e) && !String(getSelection())) fermerFil(); presse = false; }, true);

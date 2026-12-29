@@ -24,7 +24,7 @@ export async function essayerPassage(ancienne, zip, dire = console.log) {
 
 export async function essayerSecours(app, dire = console.log) {
   const D = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'open-space-secours-')));
-  const casse = path.join(D, 'casse'); fs.cpSync(app, casse, { recursive: true }); fs.appendFileSync(path.join(casse, 'moteur', 'jeu.js'), '\nimageJeu = () => { for (;;); };\n'); // le mode Jeu se fige, comme de la 1.7.0 à la 1.8.1
+  const casse = path.join(D, 'casse'); fs.cpSync(app, casse, { recursive: true }); fs.appendFileSync(path.join(casse, 'moteur', 'jeu.js'), '\nHABITS.jeu.objets = () => { for (;;); };\n'); // le mode Jeu se fige, comme de la 1.7.0 à la 1.8.1
   const preparer = (nom, source, theme) => {
     const d = path.join(D, nom), donnees = path.join(d, 'donnees'), ou = path.join(d, 'app'); fs.cpSync(source, ou, { recursive: true }); fs.mkdirSync(donnees); fs.writeFileSync(path.join(donnees, 'taches.json'), JSON.stringify({ accueilVu: true, theme }));
     const env = { ...process.env, BUREAU_DONNEES: donnees, CLAUDE_CONFIG_DIR: path.join(d, 'claude'), CODEX_HOME: path.join(d, 'codex'), BUREAU_ANTIGRAVITY: path.join(d, 'antigravity'), BUREAU_NODE: process.execPath, BUREAU_FAUX_AGENT: path.join(d, 'faux.mjs'), BUREAU_DISCRET: '1', WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=0 --mute-audio' }; delete env.BUREAU_MOTEUR;

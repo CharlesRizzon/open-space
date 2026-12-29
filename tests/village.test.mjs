@@ -43,7 +43,7 @@ test('les villages restent distincts après relance du moteur', { timeout: 30_00
   // Acme garde le format d'origine, Écho construit progressivement les nouveaux bâtiments.
   const Écho = { ...Acme, niveaux: { ...Acme.niveaux, moulin: 0 }, pris: { 'codex:1': 4 } };
   await sauver('villages', { Acme });
-  assert.deepEqual((await sauver('villages', { Écho })).jeu, jeu);
+  assert.deepEqual((await sauver('villages', { Écho })).jeu, { ...jeu, atelier: {} }, 'une partie d’avant l’Atelier se lit toujours');
   Écho.niveaux.laboratoire = 42;
   Écho.niveaux.observatoire = 1_000_000;
   Écho.reserve = { bois: 0, fer: 7, savoir: 1, vivres: 3, influence: Number.MAX_SAFE_INTEGER };
@@ -71,7 +71,7 @@ test('les villages restent distincts après relance du moteur', { timeout: 30_00
   await demarrer();
   const retour = await lire();
   assert.deepEqual(retour.villages, { Acme, Écho });
-  assert.deepEqual(retour.jeu, jeu);
+  assert.deepEqual(retour.jeu, { ...jeu, atelier: {} });
   assert.deepEqual(retour.fenetre, fenetre);
   assert.equal((await sauver('fenetre', null)).fenetre, null);
   // Le retour à la récolte automatique retire la réserve.
