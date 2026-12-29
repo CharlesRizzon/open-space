@@ -62,7 +62,7 @@ test('changements, images, mémoire, recherche et semaine, avec la vraie page', 
   await p.evaluer(`voirChangements('${id}')`); await p.voir("document.getElementById('c-feuille').innerText.includes('const a = 2')", 'le code changé'); await p.cliquer('#c-fermer');
   const m = await lire('medias?id=claude:question'); assert.equal((m.medias || m).length, 1, JSON.stringify(m).slice(0, 200)); await p.cliquer('#listes .medias button'); await p.voir("document.getElementById('visionneuse').open && [...document.querySelectorAll('#v-image img, img#v-image, #visionneuse img')].some(i => i.naturalWidth === 8)", "l'image s'affiche"); await p.cliquer('#v-fermer');
   assert.match(JSON.stringify(await lire('memoires')), /Le menu/); await p.cliquer('#ouvrir-memoire'); await p.voir("document.getElementById('memoire').innerText.includes('menu')", 'la mémoire');
-  await p.cliquer('#ouvrir-semaine'); await p.voir("document.getElementById('semaine').innerText.includes('Mon très long nom')", 'la semaine', 40_000); await p.cliquer('#ouvrir-bureau');
+  await p.cliquer('#ouvrir-avancement'); await p.cliquer('[data-periode=semaine]'); await p.voir("document.getElementById('a-historique').innerText.includes('Mon très long nom') && document.querySelector('.a-activite button')", 'la semaine', 40_000); await p.cliquer('#ouvrir-bureau');
   await p.cliquer('#ouvrir-recherche'); await p.envoyer('Input.insertText', { text: 'version' }); await p.voir("document.getElementById('r-liste').innerText.includes('tu préfères la B')", 'la recherche trouve la conversation', 30_000); await p.cliquer('#r-fermer'); await bien('fenêtres');
 });
 

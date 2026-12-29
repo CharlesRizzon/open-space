@@ -27,14 +27,10 @@ li:is(:hover:not(.lache),:has(:focus-visible),.vise)>.ouvres>.ouvre{opacity:1}li
 #i-corps .fiche{padding:0;gap:7px;font-size:14px}
 #i-corps .fiche p{margin:0}
 .fiche>.f-actions{align-items:center;margin-top:4px}
-/* Répartition avec les barres et la couleur du projet de Semaine. */
-.s-motifs{display:grid;gap:8px;margin:6px 8px 10px}
+/* Répartition des reprises d'une semaine, dans « Projets ». */
+.s-barre{height:6px;border-radius:3px;background:linear-gradient(var(--projet),var(--projet)) 0/calc(var(--part)*100%) 100% no-repeat var(--inter);overflow:hidden}
+.s-motifs{display:grid;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid var(--trait)}
 .s-motifs small{color:var(--doux)}
 .s-motifs button{justify-self:start}
 .s-motif{display:grid;grid-template-columns:minmax(0,1fr) minmax(40px,2fr) auto;align-items:center;gap:12px}
-.s-motif .s-barre{display:block;grid-area:auto}
-.s-reprise{display:flex;align-items:center;gap:6px;margin:4px 8px 4px 0}
-.s-reprise .s-conv{min-width:0;padding-right:6px}
-.s-reprise select{flex:none;max-width:48%}
-@media(max-width:560px){.s-reprise{display:grid;gap:2px}.s-reprise select{max-width:100%;margin-left:8px;justify-self:start}}
 .fiche .blocage,.fiche .blocage i{color:var(--alerte-texte);font-weight:600}

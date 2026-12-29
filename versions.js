@@ -11,6 +11,7 @@
   };
   const repere = bouton('', '', () => {
     allerOnglet('avancement');
+    fichesProjets.choisirPeriode(false);
     afficherProjet('Open Space');
     section.scrollIntoView({ block: 'nearest' });
     titre.focus({ preventScroll: true });
