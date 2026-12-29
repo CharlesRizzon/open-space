@@ -79,7 +79,7 @@ test('disponibilité par dossier, retrait dans Codex et nouvelle vérification a
   for (const d of [c, x, deux, inconnu]) await app(d);
   const trace = (id, cwd) => fs.writeFileSync(path.join(dossier('claude', 'projects', id), 'fil.jsonl'), JSON.stringify({ cwd }) + '\n');
   trace('c', c); trace('deux', dossier('Clients', 'Commun', 'src'));
-  const b = new DatabaseSync(path.join(codex, 'state_1.sqlite')); t.after(() => b.close());
+  const b = new DatabaseSync(path.join(codex, 'state_1.sqlite'), { timeout: 5000 }); t.after(() => b.close());
   b.prepare('INSERT INTO threads (id, cwd, updated_at, archived) VALUES (?,?,1,1)').run('ancien', c);
   const etat = async () => (await lire('projets')).projets;
   const chez = (l, d) => { const p = l.find(p => p.dossier === d); return [p.claude, p.codex]; };
@@ -134,7 +134,7 @@ test('un projet créé pendant une conversation est proposé tout de suite', { t
   fs.rmSync(cite, { recursive: true }); fs.writeFileSync(suite, ligne({ type: 'user', timestamp: heure(), cwd: brouillon, message: { role: 'user', content: 'Vas-y' } }) + geste()); // cité juste avant d'être créé
   const session = path.join(dossier('claude', 'sessions'), p.pid + '.json'); fs.writeFileSync(session, JSON.stringify({ pid: p.pid, sessionId: 'cite', cwd: brouillon, name: 'cite', status: 'busy', startedAt: Date.now(), statusUpdatedAt: Date.now(), entrypoint: 'cli' }));
   await dormir(1100); await lire('agents'); assert.equal(await chez(cite), undefined); neuf('Cite'); await dormir(2100); fs.appendFileSync(suite, geste().repeat(5));
-  const b = new DatabaseSync(path.join(codex, 'state_1.sqlite')), rollout = path.join(codex, 'rollout-cite.jsonl'); t.after(() => b.close());
+  const b = new DatabaseSync(path.join(codex, 'state_1.sqlite'), { timeout: 5000 }), rollout = path.join(codex, 'rollout-cite.jsonl'); t.after(() => b.close());
   fs.writeFileSync(rollout, ligne({ timestamp: heure(), type: 'event_msg', payload: { type: 'task_started' } }) + ligne({ timestamp: heure(), type: 'response_item', payload: { type: 'function_call', name: 'shell', call_id: 'c', arguments: JSON.stringify({ command: `cd "${codexCite}"` }) } }).repeat(5));
   b.prepare('INSERT INTO threads (id, rollout_path, cwd, archived, updated_at, source) VALUES (?,?,?,0,?,?)').run('cite', rollout, brouillon, Math.floor(Date.now() / 1000), 'vscode');
   await dormir(1100); const a = (await lire('agents')).agents; assert.deepEqual(a.map(x => x.projet).filter(p => p !== 'Hors projet').sort(), ['Cite', 'CiteCodex'], 'au bureau, chacun est déjà dans son projet');

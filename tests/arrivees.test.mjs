@@ -29,9 +29,9 @@ const apres = async () => {
 
 test.before(async () => {
   for (const n of ['codex', 'donnees', 'claude/sessions', 'claude/projects/p']) fs.mkdirSync(d(n), { recursive: true });
-  etat = new DatabaseSync(d('codex', '.codex-global-state.sqlite')); etat.exec('CREATE TABLE settings (scope TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (scope, key)) WITHOUT ROWID');
+  etat = new DatabaseSync(d('codex', '.codex-global-state.sqlite'), { timeout: 5000 }); etat.exec('CREATE TABLE settings (scope TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (scope, key)) WITHOUT ROWID');
   poser('global', 'local-projects', { p1: { id: 'p1', name: 'Acme', rootPaths: [projet] } }); poser('electron-owner-atoms:x', 'new-task-project-by-computer', { [compte]: 'p1' }); ecrire({ vieux: 'jamais envoyé' });
-  fils = new DatabaseSync(d('codex', 'state_1.sqlite')); fils.exec('CREATE TABLE threads (id TEXT, rollout_path TEXT, source TEXT, thread_source TEXT, archived INT, updated_at INT, name TEXT, title TEXT, cwd TEXT, model TEXT, originator TEXT, agent_nickname TEXT, agent_path TEXT)');
+  fils = new DatabaseSync(d('codex', 'state_1.sqlite'), { timeout: 5000 }); fils.exec('CREATE TABLE threads (id TEXT, rollout_path TEXT, source TEXT, thread_source TEXT, archived INT, updated_at INT, name TEXT, title TEXT, cwd TEXT, model TEXT, originator TEXT, agent_nickname TEXT, agent_path TEXT)');
   fs.writeFileSync(d('donnees', 'taches.json'), JSON.stringify({ debut: Date.now() - 36e5, accueilVu: true, son: 'aucun', notif: false }));
   const codex = d('codex.exe'); fs.copyFileSync(process.execPath, codex); procs.push(spawn(codex, ['-e', 'setInterval(()=>{},1e9)'], { stdio: 'ignore', windowsHide: true })); // sans programme de Codex ouvert, le moteur ne regarde pas
   moteur = spawn(...MOTEUR, { cwd: path.join(import.meta.dirname, '..'), windowsHide: true, env: { ...process.env, BUREAU_APP: '1', BUREAU_NODE: process.execPath, BUREAU_DONNEES: d('donnees'), CLAUDE_CONFIG_DIR: d('claude'), CODEX_HOME: d('codex'), BUREAU_ANTIGRAVITY: d('antigravity'), APPDATA: d('roaming'), LOCALAPPDATA: d('local') }, stdio: ['pipe', 'pipe', 'inherit'] }); procs.push(moteur);

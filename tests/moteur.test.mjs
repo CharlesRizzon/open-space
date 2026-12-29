@@ -69,7 +69,7 @@ test('les fins et les attentes restent toutes visibles jusqu’au traitement, m�
 });
 
 test('une conversation archivée quitte le bureau, même si elle s’archive elle-même en plein tour', { timeout: 90000 }, async () => {
-  const base = new DatabaseSync(path.join(codex, 'state_1.sqlite')); base.exec('CREATE TABLE threads (id TEXT, rollout_path TEXT, source TEXT, thread_source TEXT, archived INT, updated_at INT, name TEXT, title TEXT, cwd TEXT, model TEXT, originator TEXT, agent_nickname TEXT, agent_path TEXT)');
+  const base = new DatabaseSync(path.join(codex, 'state_1.sqlite'), { timeout: 5000 }); base.exec('CREATE TABLE threads (id TEXT, rollout_path TEXT, source TEXT, thread_source TEXT, archived INT, updated_at INT, name TEXT, title TEXT, cwd TEXT, model TEXT, originator TEXT, agent_nickname TEXT, agent_path TEXT)');
   for (const id of ['cx-range', 'cx-garde']) { const f = path.join(codex, id + '.jsonl'); ecrire(f, [[60, { type: 'task_started' }], [50, { type: 'message', role: 'assistant', content: [{ text: 'Je publie ?' }] }], [40, { type: 'task_complete' }]].map(([s, payload]) => ({ timestamp: h(s), payload }))); base.prepare('INSERT INTO threads (id, rollout_path, source, archived, updated_at, name, cwd) VALUES (?,?,?,0,?,?,?)').run(id, f, 'vscode', Math.floor(Date.now() / 1000), id, projet); }
   fs.mkdirSync(path.join(D, 'faux')); fs.copyFileSync(process.execPath, path.join(D, 'faux', 'codex.exe')); const cx = spawn(path.join(D, 'faux', 'codex.exe'), ['-e', 'setInterval(()=>{},1e9)'], { stdio: 'ignore' }); procs.push(cx);
   const archiver = (id, oui = true) => fs.writeFileSync(path.join(boites, `local_${id}.json`), JSON.stringify({ isArchived: oui }));
@@ -94,7 +94,7 @@ test('une conversation archivée quitte le bureau, même si elle s’archive ell
 test('le moteur distingue fin, interruption, erreur et arrêt brutal', { timeout: 240_000 }, async () => {
   fs.writeFileSync(path.join(donnees, 'taches.json'), JSON.stringify({ debut: Date.now() - 3600_000, faites: Object.fromEntries([['hier', 2], ['oubliee', 8]].map(([n, j]) => ['claude:' + n, { id: 'claude:' + n, nom: n, projet: 'Demo', equipe: 'claude', lien: 'claude://secret', t: Date.now() - j * 864e5, texte: 'Fait.' }])) }));
   // Codex : la table et les journaux que l'app lit
-  const base = new DatabaseSync(path.join(codex, 'state_1.sqlite')); base.exec('CREATE TABLE threads (id TEXT, rollout_path TEXT, source TEXT, thread_source TEXT, archived INT, updated_at INT, name TEXT, title TEXT, cwd TEXT, model TEXT, originator TEXT, agent_nickname TEXT, agent_path TEXT)');
+  const base = new DatabaseSync(path.join(codex, 'state_1.sqlite'), { timeout: 5000 }); base.exec('CREATE TABLE threads (id TEXT, rollout_path TEXT, source TEXT, thread_source TEXT, archived INT, updated_at INT, name TEXT, title TEXT, cwd TEXT, model TEXT, originator TEXT, agent_nickname TEXT, agent_path TEXT)');
   const cx = (id, l) => { const f = path.join(codex, id + '.jsonl'); ecrire(f, l.map(([s, payload]) => ({ timestamp: h(s), payload }))); base.prepare('INSERT INTO threads (id, rollout_path, source, archived, updated_at, name, cwd) VALUES (?,?,?,0,?,?,?)').run(id, f, 'vscode', Math.floor(Date.now() / 1000), id, projet); };
   const debut = s => [s, { type: 'task_started' }], message = s => [s, { type: 'message', role: 'assistant', content: [{ text: 'Je regarde les fichiers.' }] }];
   cx('cx-interrompu', [debut(60), message(50), [40, { type: 'turn_aborted', reason: 'interrupted' }]]);
