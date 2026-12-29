@@ -112,7 +112,7 @@ function actionsBilan(d, q, valide) {
   return actions;
 }
 function dessinerFiche(d) {
-  const q = d.q, b = d.bilan, l = [], simple = s => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(), dit = simple(d.zone.parentNode?.querySelector('.act')?.textContent || ''); const fin = rendu(q) && !b?.bloque?.length, corrigeable = fin || q?.verification || (rendu(q) && b?.bloque?.length);
+  const q = d.q, b = d.bilan, l = [], simple = s => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(), dit = simple((d.fil && SERIEUX ? detailVif : d.zone.parentNode)?.querySelector('.act')?.textContent || ''); const fin = rendu(q) && !b?.bloque?.length, corrigeable = fin || q?.verification || (rendu(q) && b?.bloque?.length);
   if (fin) l.push(elt('b', '', 'Travail rendu' + (q.attente ? ' · À relire' : '')));
   if (!d.fil && q?.critere && corrigeable) l.push(elt('span', 'f-critere', 'Critère de réussite · ' + q.critere));
   if (b) {
@@ -205,8 +205,7 @@ function poserBilans(zone) {
       if (fiches.size > 60) for (const [cle, f] of fiches) if (!f.zone.isConnected) fiches.delete(cle);
       d = nouvelleFiche(id); fiches.set(id, d);
     }
-    const hote = hoteDe(li);
-    if (d.zone.parentNode !== hote) hote.insertBefore(d.zone, hote.querySelector(':scope > :is(.medias, .relais, .gestes, .sous)'));
+    if (d.zone.parentNode !== li) li.insertBefore(d.zone, li.querySelector(':scope > :is(.medias, .relais, .gestes, .sous)'));
     actualiserFiche(d, q);
   }
 }

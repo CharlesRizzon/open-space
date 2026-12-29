@@ -2,8 +2,8 @@
 // Chargé avant bureau.js, qui garde la main : mêmes listes, mêmes gestes. Ici, seulement la forme des lignes, les vues et les mesures. Les couleurs et la mise en page sont dans serieux.css.
 let SERIEUX = false, veilleVue = [], vueListe = '', listesVues = [], vuesDessinees = '';
 const COLONNES = ['', 'Conversation', 'Projet', 'Activité', 'Avancement', 'Charge', 'Depuis'], VUES = ['À traiter', 'En cours', 'À lancer', 'En attente', 'Terminé', 'Plus tard', 'En pause'];
-const navVues = elt('nav', 'x-seul'), entetes = elt('div', 'x-seul', ...COLONNES.map(t => elt('span', '', t))), videVue = elt('p', 'x-seul', 'Rien dans cette liste.'), grille = elt('div', ''), detail = elt('section', 'x-seul'), detailCorps = elt('div', 'x-d-corps');
-navVues.id = 'x-vues'; navVues.setAttribute('aria-label', 'Listes'); entetes.id = 'x-entetes'; entetes.setAttribute('aria-hidden', 'true'); videVue.id = 'x-vide'; videVue.hidden = true; grille.id = 'x-table'; detail.id = 'x-detail'; detail.hidden = true; detail.setAttribute('aria-label', 'Détail');
+const navVues = elt('nav', 'x-seul'), entetes = elt('div', 'x-seul', ...COLONNES.map(t => elt('span', '', t))), videVue = elt('p', 'x-seul', 'Rien dans cette liste.'), grille = elt('div', '');
+navVues.id = 'x-vues'; navVues.setAttribute('aria-label', 'Listes'); entetes.id = 'x-entetes'; entetes.setAttribute('aria-hidden', 'true'); videVue.id = 'x-vide'; videVue.hidden = true; grille.id = 'x-table';
 const dessinIcone = d => { const m = document.createElement('template'); m.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`; return m.content.firstChild; }, CERCLE = 'M12 4a8 8 0 1 0 0 16a8 8 0 0 0 0-16z';
 const ICONES_VUES = { '': 'M4 7h16M4 12h16M4 17h10', 'À traiter': 'M4 13.500L6.500 5.500h11L20 13.500v5H4zM4 13.500h5a3 3 0 0 0 6 0h5', 'En cours': CERCLE + 'M10.500 9v6l4.500-3z', 'À lancer': 'M5 5l15 7-15 7 2-7zM7 12h6', 'En attente': 'M7 4h10M7 20h10M8 4c0 5 8 6 8 16M16 4c0 5-8 6-8 16', 'Terminé': CERCLE + 'M8.500 12.200l2.500 2.500 4.500-5', 'Plus tard': CERCLE + 'M12 8v4.500l3 2', 'En pause': CERCLE + 'M10 9.500v5M14 9.500v5' };
 // L'état d'une ligne : son nom, et son dessin.
@@ -13,7 +13,7 @@ const ICONES_GESTES = { repondre: 'M5 5.500h14v10.500h-7.500L8 19.500V16H5z', ta
 const boutonChercher = elt('button', 'x-seul', dessinIcone('M11 5a6 6 0 1 0 0 12a6 6 0 0 0 0-12zM15.500 15.500L20 20'), elt('span', '', 'Chercher dans les conversations'), elt('kbd', '', 'Ctrl + K')); boutonChercher.id = 'x-chercher';
 boutonChercher.addEventListener('click', () => parId('ouvrir-recherche').click()); 
 const titreVue = elt('p', 'x-seul'); titreVue.id = 'x-titre'; titreVue.hidden = true; parId('bilan').after(titreVue); parId('panneau').querySelector('header').append(boutonChercher); // la vue choisie prend la place du titre
-parId('camera').append(navVues); parId('absence').before(grille); grille.append(parId('absence'), entetes, parId('listes'), videVue); parId('projets').append(detail);
+parId('camera').append(navVues); parId('absence').before(grille); grille.append(parId('absence'), entetes, parId('listes'), videVue);
 
 // Les cellules d'une ligne. Toutes les lignes ont la même forme ; le reste est dans le détail, à droite.
 const motIcone = (etat, classe) => { const i = elt('span', `${classe} e-${etat}`, dessinIcone(ETATS[etat][1])); i.title = ETATS[etat][0]; return i; };
@@ -26,35 +26,59 @@ function cellules(x) {
   const longue = x.ctx?.niveau > 0 && elt('span', 'x-longue n' + x.ctx.niveau, 'Longue'); if (longue) longue.title = longueur(x.ctx, x.relais).textContent;
   return [motIcone(etat, 'x-icone'), elt('span', 'x-conv', nom, elt('span', 'x-info', elt('span', 'proj', x.projet), elt('span', '', nomIA(x.equipe)), n > 0 && elt('span', '', `${n} liée${n > 1 ? 's' : ''}`), longue)), activite(x, etat), elt('span', 'x-mesure'), depuis(x, etat)];
 }
-// Le détail de la conversation choisie. Ses boutons sont ceux de sa ligne : bureau.js les écoute pareil.
-const hoteDe = li => SERIEUX && !detail.hidden && li.classList.contains('vise') && li.querySelector(':scope > .corps')?.dataset.id === detail.dataset.id ? detailCorps : li; // où vont ses images et sa fiche de fin
+// Le panneau de droite : la fenêtre d'un agent (lire.js, fil.js), ancrée ici. Elle s'ouvre avec la ligne choisie et se ferme avec elle.
+// S'y ajoutent, en Sérieux : son état en tête, ce qu'il fait ou ce qu'il a rendu, sa charge, son relais, et ses conversations liées.
+let ligneVue = ''; // l'agent du panneau dont on a déjà vu la ligne : si elle disparaît, le panneau se ferme. Un agent qui vient de partir n'en a pas encore
+const detailTete = elt('div', 'x-seul'), detailInfo = elt('p', 'x-seul x-info'), detailVif = elt('div', 'x-seul'), detailLong = elt('div', 'x-seul'), detailSuite = elt('div', 'x-seul');
+detailTete.id = 'x-tete'; detailInfo.id = 'x-projet'; detailVif.id = 'x-vif'; detailSuite.id = 'x-suite';
+parId('i-titre').before(detailTete); parId('i-info').after(detailInfo);
 function detailler(listes) {
-  const zone = parId('listes'), li = zone.querySelector('li.vise'), id = li?.querySelector(':scope > .corps').dataset.id, x = id && listes.flatMap(l => l[1]).find(x => x.id === id), actif = document.activeElement, foyer = detail.contains(actif) && { ...actif.dataset }, copie = s => li.querySelector(`:scope > ${s}`)?.cloneNode(true);
-  detail.hidden = !x; document.body.classList.toggle('x-ouvert', !!x); if (!x) { detail.replaceChildren(); delete detail.dataset.id; return; }
-  const haut = detail.dataset.id === id ? detailCorps.scrollTop : 0, etat = etatLigne(x), fermer = elt('button', 'rond', dessinIcone(ICONES_GESTES.retirer)); fermer.title = 'Fermer le détail (Échap)'; fermer.setAttribute('aria-label', 'Fermer le détail'); fermer.dataset.x = 'fermer';
-  detail.dataset.id = id; detail.dataset.tache = li.classList.contains('tache') || ''; detail.style.setProperty('--projet', li.style.getPropertyValue('--projet'));
-  const gestes = copie('.gestes:not(.relais, .quand-tard)') || elt('div', 'gestes'), ouvrir = copie('.ouvres > .ouvre'); if (!gestes.querySelector('[data-geste=repondre],[data-geste=suivre]')) { const b = elt('button', '', 'Suivi'), o = gestes.querySelector('[data-geste=ouvrir]'); b.type = 'button'; b.dataset.id = id; b.dataset.geste = 'suivre'; b.setAttribute('aria-label', `Suivi de ${x.nom}`); o ? o.after(b) : gestes.prepend(b); } if (ouvrir) { ouvrir.className = ''; gestes.append(ouvrir); } // « Suivi » est ici, pas sur la ligne
+  const zone = parId('listes'), li = zone.querySelector('li.vise'), id = li?.querySelector(':scope > .corps').dataset.id, x = id && listes.flatMap(l => l[1]).find(x => x.id === id);
+  if (!x) {
+    lecture.classList.remove('x-ligne'); delete lecture.dataset.agent; for (const z of [detailTete, detailInfo, detailVif, detailLong, detailSuite]) z.replaceChildren();
+    if (lecture.open && (!choisi || ligneVue === filDe) && !filRetenu()) { choisi = null; lecture.close(); } return;
+  }
+  ligneVue = id; if (!lecture.open || filDe !== id) suivreAgent(id, null, false, true);
+  const actif = document.activeElement, foyer = detailLong.contains(actif) && actif.dataset.geste, etat = etatLigne(x), liees = li.querySelector(':scope > .sous')?.cloneNode(true);
+  lecture.classList.add('x-ligne'); lecture.dataset.agent = id; lecture.dataset.tache = li.classList.contains('tache') || '';
   const long = /^(relais|envoye|pret)$/.test(x.relais) ? elt('div', 'x-long n' + x.ctx?.niveau, relais(x)) : x.ctx?.niveau > 0 && elt('div', 'x-long n' + x.ctx.niveau, longueur(x.ctx, x.relais), elt('p', '', longueur(x.ctx).title));
-  detailCorps.replaceChildren(...[activite({ ...x, quand: etat === 'panne' ? '' : x.quand }, etat === 'panne' ? '' : etat), elt('div', 'x-mesure'), x.av && etapes(x.av), long, copie('.sous')].filter(Boolean));
-  detail.replaceChildren(elt('header', '', motIcone(etat, 'x-icone'), elt('p', 'x-etat e-' + etat, elt('span', '', etat === 'panne' || x.verification && etat === 'question' ? x.quand.split(' · ')[0] : ETATS[etat][0]), depuis(x, etat)), fermer), elt('h2', '', x.nom), elt('p', 'x-info', elt('span', 'proj', x.projet), elt('span', '', nomIA(x.equipe))), ...(gestes.children.length ? [gestes] : []), ...[copie('.quand-tard')].filter(Boolean), detailCorps);
-  poserMedias(zone); poserBilans(zone); mesurer(derniers); detailCorps.scrollTop = haut;
-  if (foyer) queueMicrotask(() => ((foyer.geste && detail.querySelector(`[data-geste="${foyer.geste}"]`)) || fermer).focus({ preventScroll: true })); // bureau.js rend d'abord le focus à la liste
+  detailTete.replaceChildren(motIcone(etat, 'x-icone'), elt('p', 'x-etat e-' + etat, elt('span', '', etat === 'panne' || x.verification && etat === 'question' ? x.quand.split(' · ')[0] : ETATS[etat][0]), depuis(x, etat)));
+  detailInfo.replaceChildren(elt('span', 'proj', x.projet), elt('span', '', nomIA(x.equipe)));
+  detailVif.classList.toggle('repond', /^(question|panne)$/.test(etat)); // son message est alors plus bas, mis en forme, avec de quoi répondre
+  detailVif.replaceChildren(...[activite({ ...x, quand: etat === 'panne' ? '' : x.quand }, etat === 'panne' ? '' : etat), elt('div', 'x-mesure')]); detailLong.replaceChildren(...(long ? [long] : []));
+  detailSuite.replaceChildren(...(liees ? [elt('h4', '', 'Conversations liées'), liees] : []));
+  filVu ? dessinerFil() : dessinerGestes(); mesurer(derniers);
+  if (foyer) queueMicrotask(() => (detailLong.querySelector(`[data-geste="${foyer}"]`) || lectureCorps).focus({ preventScroll: true })); // bureau.js rend d'abord le focus à la liste
+}
+for (const z of [detailLong, detailSuite]) z.addEventListener('click', e => { const b = e.target.closest('button'); if (b) b.dataset.geste ? geste(b.dataset.id, b.dataset.geste) : choisir(b.dataset.id); });
+// Le mode change : la fenêtre s'ancre à droite, ou flotte de nouveau. Un texte commencé la garde ouverte.
+function ancrerLecture() {
+  rangerFil(); lecture.insertBefore(lectureGestes, SERIEUX ? lectureCorps : null); dessinerNotes(); if (!lecture.open) return;
+  if (SERIEUX) choisi = filDe; else if (filRetenu()) rentrerLecture(); else lecture.close();
+}
+// Un texte commencé dans le panneau le garde sur son agent, et la ligne choisie aussi : les deux montrent toujours le même.
+function retenirLecture() {
+  if (!SERIEUX || !lecture.open || !filRetenu()) return false;
+  signaler("Tu as un texte en cours dans le panneau. Enregistre-le, annule-le, ou ferme le panneau."); (filCritere.querySelector('textarea') || (zoneReponse.hidden ? lectureCorps : champReponse)).focus({ preventScroll: true }); return true;
+}
+function fermerLecture() { // la croix, Échap, et un relais parti
+  if (!SERIEUX) { lecture.close(); return; }
+  choisi = null; lecture.close(); panneau(derniers, lesTaches);
 }
 // Dans les lignes, « Plus tard » et « Fait » sont des icônes, avec leur nom au survol.
 function alleger() {
   for (const b of parId('listes').querySelectorAll('li:not(.note) > :is(.gestes:not(.relais, .quand-tard) button, .ouvres > .ouvre), li:not(.note) > .gestes:not(.relais, .quand-tard) > button')) {
-    const t = b.textContent, d = ICONES_GESTES[t === 'Retirer' ? 'retirer' : b.dataset.geste]; b.title = t; if (!d || t === 'Voir sa demande') { if (b.dataset.geste === 'repondre') continue; if (!/^(arreter|suivre)$/.test(b.dataset.geste)) b.textContent = 'Ouvrir'; continue; } b.classList.add('x-geste'); b.setAttribute('aria-label', t); b.replaceChildren(dessinIcone(d));
+    const t = b.textContent, d = ICONES_GESTES[t === 'Retirer' ? 'retirer' : b.dataset.geste]; b.title = t; if (!d || /^(Voir|Voir sa demande|Choisir)$/.test(t)) { if (b.dataset.geste === 'repondre') continue; if (!/^(arreter|accepter|refuser)$/.test(b.dataset.geste)) b.textContent = 'Ouvrir'; continue; } b.classList.add('x-geste'); b.setAttribute('aria-label', t); b.replaceChildren(dessinIcone(d));
   }
 }
-const fermerDetail = () => { const id = detail.dataset.id; choisir(choisi); parId('listes').querySelector(`.corps[data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true }); }, fermerMenu = () => { tardVu = null; panneau(derniers, lesTaches); };
-detail.addEventListener('click', e => { if (e.target.closest('[data-x=fermer]')) { e.stopPropagation(); fermerDetail(); } });
+const fermerMenu = () => { tardVu = null; panneau(derniers, lesTaches); };
 addEventListener('click', e => { if (SERIEUX && tardVu && !e.target.closest('.quand-tard, [data-geste=tardVu]')) fermerMenu(); });
-addEventListener('keydown', e => { if (e.key !== 'Escape' || !SERIEUX || document.querySelector('dialog:modal') || ongletActif !== 'bureau') return; if (tardVu) fermerMenu(); else if (!detail.hidden) fermerDetail(); });
+addEventListener('keydown', e => { if (e.key !== 'Escape' || !SERIEUX || document.querySelector('dialog:modal') || ongletActif !== 'bureau') return; if (tardVu) fermerMenu(); else if (lecture.open) fermerLecture(); });
 // Avancement, charge, logiciels et durée bougent sans cesse : on les écrit en place, sans redessiner la liste.
 function mesurer(agents) {
   const ecrire = (z, cle, l) => { if (z && z.dataset.vu !== cle) { z.dataset.vu = cle; z.replaceChildren(...l()); } };
-  for (const b of [...parId('listes').querySelectorAll('.corps'), ...(detail.hidden ? [] : [detail])]) {
-    const a = agents.find(a => a.id === b.dataset.id), actif = a && a.etat !== 'pause', v = actif && a.avancement, c = actif && a.conso, charge = c ? [c.cpu && `CPU ${c.cpu} %`, c.gpu && `GPU ${c.gpu} %`].filter(Boolean).join(' · ') : '', log = actif ? (a.logiciels || []).map(l => l.nom + (l.quoi ? ` : ${l.quoi.toLowerCase()}` : '')).join(', ') : '';
+  for (const b of [...parId('listes').querySelectorAll('.corps'), ...(lecture.open && lecture.dataset.agent ? [lecture] : [])]) {
+    const a = agents.find(a => a.id === (b.dataset.id || b.dataset.agent)), actif = a && a.etat !== 'pause', v = actif && a.avancement, c = actif && a.conso, charge = c ? [c.cpu && `CPU ${c.cpu} %`, c.gpu && `GPU ${c.gpu} %`].filter(Boolean).join(' · ') : '', log = actif ? (a.logiciels || []).map(l => l.nom + (l.quoi ? ` : ${l.quoi.toLowerCase()}` : '')).join(', ') : '';
     ecrire(b.querySelector('.x-mesure'), JSON.stringify([v, charge]), () => {
       const r = []; if (v) { const j = elt('i'); j.style.setProperty('--part', v.pct + '%'); if (v.total <= 12) j.style.setProperty('--n', v.total); const x = elt('span', 'x-avance', j, `${v.fait}/${v.total}`); x.title = [`${v.fait} étapes finies sur ${v.total}`, ...(v.etapes || []).map(e => `${{ fait: "✓", cours: "▸" }[e.etat] || "·"} ${e.titre}`)].join("\n"); r.push(x); }
       if (charge) { const x = elt('span', 'x-charge' + (c.premier ? ' premier' : ''), charge); x.title = c.quoi || ''; r.push(x); } return r;
@@ -74,6 +98,6 @@ function dessinerVues(listes = listesVues) {
   navVues.replaceChildren(...['', ...VUES].map(t => { const b = elt('button', t === 'À traiter' && nombres.get(t) ? 'appel' : '', dessinIcone(ICONES_VUES[t]), elt('span', '', t || 'Tout'), t && elt('b', '', String(nombres.get(t) || ''))); b.dataset.vue = t; b.setAttribute('aria-pressed', t === vueListe); return b; }));
   if (foyer !== false) navVues.querySelector(`[data-vue="${foyer}"]`)?.focus();
 }
-function voirListe(t) { vueListe = t; choisi = null; if (t === 'Terminé') toutFini = true; panneau(derniers, lesTaches); dessinerVues(); parId('projets').scrollTop = 0; }
+function voirListe(t) { if (retenirLecture()) return; vueListe = t; choisi = null; if (t === 'Terminé') toutFini = true; dessinerNotes(); panneau(derniers, lesTaches); dessinerVues(); parId('projets').scrollTop = 0; }
 navVues.addEventListener('click', e => { const b = e.target.closest('button'); if (b) voirListe(b.dataset.vue); });
-const devoiler = li => { if (SERIEUX && vueListe && li.closest('.x-cache')) { vueListe = ''; dessinerVues(); } }; // choisi depuis la recherche ou une notification, dans une liste cachée
+const devoiler = li => { if (SERIEUX && vueListe && li.closest('.x-cache')) { vueListe = ''; dessinerNotes(); dessinerVues(); } }; // choisi depuis la recherche ou une notification, dans une liste cachée
