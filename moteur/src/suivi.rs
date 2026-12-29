@@ -13,9 +13,9 @@ use std::collections::HashSet;
 // ---------- Réglages ----------
 pub const SONS: [&str; 19] = ["windows", "bulle", "verre", "pulse", "neon", "orbite", "declic", "marimba", "bol", "nuage", "vague", "goutte", "carillon", "piano", "harpe", "flute", "hibou", "perso", "aucun"]; // perso : le fichier choisi, copié par l'app dans son dossier de données
 pub const CHATS: [&str; 7] = ["siamois", "roux", "noir", "tigre", "tricolore", "chartreux", "smoking"]; // le chat de la zone AFK ; dessinés dans chats.js
-pub const THEMES: [&str; 12] = ["geek", "office", "taverne", "station", "jardin", "ile", "usine", "labo", "planque", "light", "dark", "jeu"];
-pub fn mode_de(theme: &str) -> &'static str { match theme { "light" | "dark" => "serieux", "jeu" => "jeu", _ => "fun" } }
-pub fn habit(t: &str) -> String { if mode_de(t) == "serieux" { format!("data-theme=\"serieux\" data-ton=\"{t}\"") } else { format!("data-theme=\"{t}\"") } }
+pub const THEMES: [&str; 13] = ["geek", "office", "taverne", "station", "jardin", "ile", "usine", "labo", "planque", "light", "dark", "jeu", "jeu-clair"]; // jeu : le mode Jeu en sombre, son nom depuis le début
+pub fn mode_de(theme: &str) -> &'static str { match theme { "light" | "dark" => "serieux", "jeu" | "jeu-clair" => "jeu", _ => "fun" } }
+pub fn habit(t: &str) -> String { match (mode_de(t), t) { ("serieux", _) | (_, "jeu-clair") => format!("data-theme=\"{}\" data-ton=\"{t}\"", mode_de(t)), _ => format!("data-theme=\"{t}\"") } }
 fn lire_theme(t: &str) -> &str { match t { "pro" => "office", "serieux" => "dark", t if THEMES.contains(&t) => t, _ => "geek" } } // « pro » et « serieux » : les noms d'avant les modes
 /// La partie du mode Jeu : { atelier : projet -> { acquis, porte }, l'arme, la coiffe et la tenue, de 1 à 3 }. pierres et pris datent de la Vallée : on les garde. Le reste est ignoré.
 pub fn lire_jeu(v: &Value) -> Value {
@@ -133,7 +133,7 @@ impl Suivi {
         let j = js::json(ecrit.as_bytes()).unwrap_or_default();
         lieux::lire_ajouts(&j["ajoutes"]);
         let mut themes = json!({ "fun": "geek", "serieux": "dark", "jeu": "jeu" }); // le dernier thème de chaque mode
-        for t in [j["themes"]["fun"].s(), j["themes"]["serieux"].s(), lire_theme(j["theme"].s())] { if THEMES.contains(&t) { themes[mode_de(t)] = t.into(); } }
+        for t in [j["themes"]["fun"].s(), j["themes"]["serieux"].s(), j["themes"]["jeu"].s(), lire_theme(j["theme"].s())] { if THEMES.contains(&t) { themes[mode_de(t)] = t.into(); } }
         let ou = |v: &Value| if v.vrai() { v.clone() } else { Value::Null };
         let debut = j["debut"].as_f64().or_else(|| j["debut"].s().parse().ok()).unwrap_or(0.) as i64;
         let (mut messages, mut relais) = (objet(&j["messages"]), objet(&j["relais"]));

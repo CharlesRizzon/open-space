@@ -1,7 +1,9 @@
-/* Mode Jeu : les panneaux de la Clairière et l'Atelier. Les couleurs de la page sont celles de Geek, dans index.html. */
+/* Mode Jeu : les panneaux de la Clairière et l'Atelier. En Dark, les couleurs de la page sont celles de Geek, dans index.html. En Light, elles sont ici. */
+:root[data-ton=jeu-clair]{color-scheme:light;--barre:#e9f1e2;--fond:#cfe6f2;--verre:#fdfefb;--carte:#f3f7ee;--trait:#d3dfc9;--texte:#1f2b21;--doux:#56665a;--fini:#1d7443;--alerte-texte:#855400;--fort-survol:#1c4a30;--portee:rgba(34,58,38,.24);--survol:#e7efdf;--rail:#afc3a4;--bouton:#e4eddb;--bouton-texte:#2a3b2d;--bouton-survol:#d3e1c7;--fort:#2b6240;--fort-texte:#ffffff;--rangee:#f1f6eb;--texte2:#38483b;--texte3:#425345;--inter:#afc3a4;--inter-on:#6a4fd8;--fort-bouton:#ffffff;--relais:#fbe1dd;--relais-texte:#8e2a22;--relais-survol:#f6cdc7;--plein1:#d9741f;--plein2:#d03f49;--texte-n1:#964d08;--texte-n2:#ac2b35;--pale:#5f6f61;--fond-memoire:#eef4e8;--fil-base:#cfdcc4;--branche:#dde8d3;--branche-survol:#cbdabf;--branche-pli:#f3f7ee;--feuille:#ffffff;--feuille-bord:#cddbc2;--feuille-survol:#f1f6eb;--m-survol:#e2ecd8;--manque:#fdeeda;--manque-texte:#854608;--texte-fiche:#2c3b2f;--code:#eef4e8;--age-actif:#bcd6ac}
 :root:not([data-theme=jeu]) .jeu-seul{display:none!important}:root[data-theme=jeu] .fun-seul{display:none!important}
-[data-theme=jeu] p.jeu-seul{grid-column:1/-1;margin:0;color:var(--doux)}
-:root[data-theme=jeu]{--or:#ffd75a;--or-texte:#2a1a10}
+:root[data-theme=jeu]{--or:#ffd75a;--or-texte:#2a1a10;--or-lisible:#ffd75a;--or-fond:linear-gradient(180deg,#3d2f52,#251c4a);--or-bord:#ffd75a80;--heros:radial-gradient(circle at 50% 50%,#3b2a86,#1c1540 74%)}:root[data-ton=jeu-clair]{--or-lisible:#855400;--or-fond:linear-gradient(180deg,#fff6d6,#fffcf0);--or-bord:#d9a520;--heros:radial-gradient(circle at 50% 50%,#d9f0c4,#f1f7ea 74%)}
+/* Light et Dark : deux grands aperçus, comme en Sérieux */
+:root[data-theme=jeu] .g-themes,:root[data-theme=jeu]:not([data-theme=serieux]) #b-themes{grid-template-columns:repeat(2,minmax(0,1fr))}
 
 /* Les spores : dans le titre du panneau, et sur le bouton de l'Atelier */
 .spores{display:inline-flex;align-items:center;gap:6px;padding:4px 11px 4px 7px;border-radius:12px;background:var(--survol);font-weight:700;font-size:14px;font-variant-numeric:tabular-nums}.spores img{width:20px;height:20px}
@@ -9,7 +11,7 @@
 [data-theme=jeu] #actions-taches{position:absolute;right:16px;bottom:16px;display:flex;gap:12px}
 [data-theme=jeu] #nouvelle{position:static}
 #ouvrir-atelier{display:flex;align-items:center;gap:9px;height:44px;padding:0 14px 0 12px;border-radius:16px;background:var(--verre);border:1px solid var(--trait);font-weight:600}
-#ouvrir-atelier:hover{background:var(--survol)}#ouvrir-atelier svg{width:20px;height:20px;fill:none;stroke:var(--or,currentColor);stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}#ouvrir-atelier .spores{background:none;padding:0;font-size:13.5px;color:var(--or)}
+#ouvrir-atelier:hover{background:var(--survol)}#ouvrir-atelier svg{width:20px;height:20px;fill:none;stroke:var(--or-lisible,currentColor);stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}#ouvrir-atelier .spores{background:none;padding:0;font-size:13.5px;color:var(--or-lisible)}
 
 /* Les quotas en fioles de mana */
 [data-theme=jeu] #quotas{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
@@ -19,8 +21,8 @@
 #quotas .fiole b{font-size:14px;text-align:center}.fiole span{color:var(--texte2);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}#quotas .fiole small{font-size:11.5px;color:var(--doux);text-align:center;white-space:normal}
 
 /* Un champignon à achever */
-[data-theme=jeu] #listes li.or{background:linear-gradient(180deg,#3d2f52,#251c4a);border:1px solid #ffd75a80}
-[data-theme=jeu] #listes li.or .quand{color:var(--or);font-weight:600}
+[data-theme=jeu] #listes li.or{background:var(--or-fond);border:1px solid var(--or-bord)}
+[data-theme=jeu] #listes li.or .quand{color:var(--or-lisible);font-weight:600}
 [data-theme=jeu] :is(#listes [data-geste=coupFinal],.fiche [data-fiche=valider].coup){background:var(--or);color:var(--or-texte);font-weight:700;text-decoration:none}
 [data-theme=jeu] :is(#listes [data-geste=coupFinal],.fiche [data-fiche=valider].coup):hover{background:#ffe58f}
 [data-theme=jeu] .fiche [data-fiche=valider].coup{padding:7px 11px;border-radius:10px}
@@ -39,7 +41,7 @@
 #at-corps{display:grid;gap:16px;margin-top:14px}
 .at-equipes,.at-metiers{display:flex;flex-wrap:wrap;gap:6px}.at-equipes button,.at-metiers button{padding:8px 14px;border-radius:12px;background:var(--bouton);color:var(--bouton-texte);font-weight:600;font-size:13.5px}.at-equipes button{border-left:4px solid var(--projet)}:is(.at-equipes,.at-metiers) button:hover{background:var(--bouton-survol)}:is(.at-equipes,.at-metiers) [aria-pressed=true]{background:var(--fort);color:var(--fort-texte)}
 .at-deux{display:grid;grid-template-columns:280px minmax(0,1fr);gap:18px}
-.at-heros{display:flex;flex-direction:column;align-items:center;padding:16px 14px 14px;border-radius:20px;border:1px solid var(--trait);background:radial-gradient(circle at 50% 50%,#3b2a86,#1c1540 74%);text-align:center}.at-heros>b{font-size:17px}.at-heros p{margin:2px 0 0;color:var(--texte3);font-size:13px}.at-heros img{margin:auto;max-width:100%}.at-metiers{width:100%}.at-metiers button{flex:1;padding:9px 4px}
+.at-heros{display:flex;flex-direction:column;align-items:center;padding:16px 14px 14px;border-radius:20px;border:1px solid var(--trait);background:var(--heros);text-align:center}.at-heros>b{font-size:17px}.at-heros p{margin:2px 0 0;color:var(--texte3);font-size:13px}.at-heros img{margin:auto;max-width:100%}.at-metiers{width:100%}.at-metiers button{flex:1;padding:9px 4px}
 .at-rayons{display:grid;gap:12px}.at-rayons section{display:grid;grid-template-columns:112px repeat(3,minmax(0,1fr));gap:10px;align-items:stretch}.at-rayons h3{margin:0;align-self:center;font-size:16px}.at-rayons h3 small{display:block;margin-top:3px;color:var(--doux);font-size:12.5px;font-weight:400;line-height:1.35}
 .at-rayons button{display:grid;grid-template-columns:76px minmax(0,1fr);gap:8px;align-items:center;padding:6px 10px 6px 4px;border-radius:16px;border:1.5px solid var(--trait);background:var(--carte);text-align:left}.at-rayons button:hover:not(:disabled){background:var(--survol)}.at-rayons button:disabled{cursor:default}.at-rayons button.cher img{opacity:.55}
 .at-rayons b{display:block;font-size:14.5px;line-height:1.25}.at-rayons button small{display:block;margin:3px 0 8px;color:var(--texte3);font-size:12px;line-height:1.35}.at-rayons em{display:inline-flex;align-items:center;gap:5px;font-style:normal;font-weight:700;font-size:13px;color:var(--fini)}
