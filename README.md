@@ -189,16 +189,25 @@ Remplace la cible par un ou plusieurs noms de fichiers sans `tests/` ni `.test.m
 
 Le lanceur compile le moteur de la branche quand un essai en a besoin. La première compilation peut allonger ces durées. Le moteur lit de faux journaux dans un dossier jetable. Pour tester la suite complète à la main, lance `cargo test --workspace` et `cargo build --release` dans `moteur/`, puis `node --test tests/` à la racine.
 
-Trois essais ouvrent la vraie page dans Edge, sans fenêtre ni son. Une erreur dans la page, une page figée, un fichier absent ou un bouton recouvert les fait échouer.
+Quatre essais ouvrent la vraie page dans Edge, sans fenêtre ni son. Une erreur dans la page, une page figée, un fichier absent ou un bouton recouvert les fait échouer.
 
 - `tests/navigateur.test.mjs` : chaque thème s'affiche, en grand et dans la plus petite fenêtre, même avec des textes très longs ou vides. Chaque vue, rubrique et fenêtre principale s'ouvre à la souris.
 - `tests/boutons.test.mjs` clique sur tous les boutons, en Fun, en Sérieux, en Jeu et dans la Vallée, puis sur ceux que chaque clic fait apparaître. Un bouton de `index.html` que rien n'atteint le fait échouer. Environ trois minutes.
+- `tests/arrivees.test.mjs` suit un agent depuis tes premiers mots jusqu'à l'envoi : même place, même tête, et le brouillon ne sort jamais du moteur.
 - `tests/vrai.test.mjs` montre de fausses conversations lues par le vrai moteur, dans chaque thème, avec leurs changements, leurs images, la mémoire, la recherche et la semaine.
 ## Ouvrir une conversation
 
 Dans la pièce, un double-clic sur un personnage ouvre sa conversation. Un clic montre sa tâche, le met en haut de la liste, avec ses boutons, et ouvre la barre si elle est cachée (`actions.js`). Un clic à côté le remet à sa place. Un sous-agent mène à la conversation de son chef.
 
 Dans la liste, l'agent choisi a la même carte qu'une demande « À traiter », même en cours ou en pause (`enCarte`, dans `bureau.js`). Le mode Sérieux garde sa ligne, avec le détail à droite. Sur les autres agents en cours ou en pause, « Ouvrir » apparaît au survol. « Ouvrir » ne range rien. Il manque pour les sessions sans lien, comme celles du terminal.
+
+## Nouvelle conversation
+
+Quand tu commences à écrire dans une nouvelle conversation de Claude ou de Codex, un agent arrive avec son sac, le pose près de son siège et t'attend avec une boisson. Sa bulle dit « S'installe », puis « T'attend tranquillement ». La liste le range dans « En attente », sans notification. Quand tu envoies, le même agent se met au travail.
+
+- Avec Codex, il s'assoit dans le projet choisi pour la conversation. Il repart quelques secondes après un message effacé, ou après un quart d'heure sans y toucher. Un brouillon déjà là à l'ouverture d'Open Space ne fait venir personne tant que tu ne le reprends pas.
+- L'app Codex garde ton brouillon dans sa base. Open Space y voit seulement qu'il change : le texte n'est ni gardé ni montré. Le terminal n'a pas ce brouillon : l'agent y arrive à l'envoi.
+- Pour voir la scène : `?demo=arrivee`.
 
 ## Avancement
 
@@ -464,6 +473,7 @@ Les pierres et les coffres ouverts sont gardés dans `taches.json` (clé `jeu`, 
 Les fichiers en `.rs` sont ceux du moteur, dans `moteur/`. Les autres sont ceux de la page.
 
 - `moteur/src/` : lit les sessions de Claude, de Codex et d'Antigravity, mesure leur contexte, garde les réglages et sert la page.
+- `moteur/src/arrivees.rs` : celui qui arrive pendant que tu écris à Codex.
 - `moteur/socle/src/` : `js.rs` et `journal.rs`, les outils communs.
 - `moteur/socle/src/antigravity.rs` : lit les conversations d'Antigravity et les traduit dans la forme de celles de Claude.
 - `moteur/machine/src/travail.rs`, `lanceur.js` : nouvelle tâche, file d'attente, absence, suivi d'Unreal.

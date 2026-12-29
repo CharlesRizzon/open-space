@@ -119,6 +119,10 @@ jouer = (agents, d) => {
     } else if (d.jeu?.pierres) sauve = { pierres: { ...d.jeu.pierres }, pris: { ...d.jeu.pris } };
   }
   const taches = new Map(d.taches.map(q => [q.id, q])), vus = new Set(), feu = [];
+  for (const { id, avant } of agents) { // le même continue sous son vrai numéro (`reprendre`, dans bureau.js)
+    const e = avant && quetes.get(avant); if (!e || quetes.has(id)) continue;
+    quetes.delete(avant); e.id = id; quetes.set(id, e); const p = terres.get(e.terre)?.places; if (p) p[p.indexOf(avant)] = id;
+  }
   const actifs = new Set(projetsPresents(agents).map(nom => nom || 'Hors projet')); // la même règle qu'en Fun
   for (const a of agents) {
     const q = taches.get(a.id), sorte = a.etat === 'attend' ? enPanne(a) ? 'panne' : 'appel' : a.etat === 'travail' ? a.genre === 'cafe' ? 'cafe' : 'combat' : q?.type === 'fini' && !q.geste && !q.poste ? 'tresor' : 'repos'; vus.add(a.id);
@@ -149,7 +153,7 @@ jouer = (agents, d) => {
   pierres = pierres.filter(p => p.vol || quetes.has(p.id));
   if (bourg) bourg.relever([...quetes.values()], d, false, Object.keys(sauve.pierres));
   toile_.setAttribute('aria-label', 'La Vallée · ' + [...quetes.values()].map(e =>
-    e.projet + ' · ' + nomCourt(e.a) + ' · ' + EN_JEU[e.sorte]).join(' / '));
+    e.projet + ' · ' + nomCourt(e.a) + ' · ' + (e.a.arrive ? e.a.action : EN_JEU[e.sorte])).join(' / '));
   arrivee = false; score(); if (ouverte?.id) montrerCarte(ouverte, true); reveiller();
 };
 function gagner(projet, x, y, retard = 0) { pierres.push({ projet, x, y, vol: performance.now() + retard, dx: x, dy: y }); sauve.pierres[projet] = (sauve.pierres[projet] || 0) + 1; garder(); }
@@ -496,7 +500,7 @@ imageJeu = t => { // rend l'attente avant la prochaine image, en ms, ou 0
   for (const e of quetes.values()) {
     const l = look(e.a), dec = hash(e.id) % 4000, s = CALME ? 0 : Math.sin((t + dec) / 700) * 2, k = teinte(e.a.projet), f = CALME ? 0 : Math.floor((t + dec) / 190) % 4, av = e.a.avancement, jet = e.sorte === 'panne' ? '' : gesteDe(e.id), tremble = secousse(e.id); if (e.marche) { mets(e.y, () => poser(debout(l, e.dos, 'marche', Math.floor(e.pas / 26) % 6), e.x, e.y, e.miroir)); continue; }
     for (const [n, a] of feuDe(e, t)) mets(e.y + 6, () => { c2.globalAlpha = a; poser(feu(n, true, (tic(100, 8) + hash(e.id)) % 8), e.x + 105, e.y - 100); c2.globalAlpha = 1; });
-    if (e.sorte === 'cafe') { const c = pauseCafe(t + dec * 7); mets(e.y - 2, () => poser(souche(), e.x, e.y)); mets(e.y, () => poser(debout(l, false, 'boit', c.boit ? 1 : 0), e.x + tremble, e.y - 14 + s * .4)); continue; }
+    if (e.sorte === 'cafe') { const c = pauseCafe(t + dec * 7); mets(e.y - 2, () => poser(souche(), e.x, e.y)); mets(e.y, () => poser(debout(l, false, 'boit', c.boit ? 1 : 0), e.x + tremble, e.y - 14 + s * .4)); if (e.a.arrive) mets(e.y + 4, () => poser(sac(k), e.x + 88, e.y + 6)); continue; }
     if (e.sorte === 'repos') { mets(e.y - 2, () => poser(souche(), e.x, e.y)); mets(e.y, () => poser(debout(l, false, 'debout', 0), e.x + tremble, e.y - 14 + s * .4, e.x < 130)); continue; }
     if (e.sorte === 'tresor') { mets(e.y, () => poser(coffre(k, f), e.x - 60, e.y)); mets(e.y - 30, () => poser(debout(l, false, 'debout', 1), e.x + 66, e.y - 24 + s * .5)); continue; }
     const m = e.sorte === 'combat' ? f > 1 ? 'touche' : 'va' : e.sorte === 'panne' ? 'rit' : 'dort', ko = e.sorte === 'panne'; mets(e.y - 4, () => poser(monstre(e.n, f, m), e.x - 150 - (m === 'touche' ? 9 : 0), e.y + 2));
