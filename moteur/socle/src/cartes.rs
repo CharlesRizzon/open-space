@@ -1,13 +1,15 @@
 //! Les cartes à boutons par lesquelles un agent te demande quelque chose, dans l'app Claude et dans celle de Codex.
+use crate::annonces::archivage;
 use crate::js::{Lire, net};
 use crate::motif;
 use serde_json::{Value, json};
 
 /// La question d'une boîte de l'app Claude : `{ ask, actions }`, écrite par l'agent (`wrap_up`) ou par l'app sous sa réponse (`answerBox`).
-/// Sans bouton, ce n'est pas une carte. Proposer seulement d'archiver en est une : il attend ta réponse.
+/// Sans bouton, ce n'est pas une carte. Proposer seulement d'archiver n'en est pas une non plus : son travail est fini.
 pub fn boite(v: &Value) -> Option<String> {
-    let q = v["ask"].s();
-    (!net(q).is_empty() && !v["actions"].l().is_empty()).then(|| net(q).into())
+    let (q, l) = (net(v["ask"].s()), v["actions"].l());
+    let ranger = l.iter().all(|a| a["action"] == "archive") || archivage(q) && l.iter().all(|a| !a["action"].vrai() || a["action"] == "archive"); // sans aucun bouton aussi
+    (!q.is_empty() && !ranger).then(|| q.into())
 }
 /// La même, avec ses boutons, comme une question à choix. Son bouton d'archivage n'est pas une réponse, et l'app seule connaît le nom de ceux qui n'en ont pas ici.
 pub fn choix(v: &Value) -> Option<Value> {

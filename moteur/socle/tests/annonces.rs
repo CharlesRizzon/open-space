@@ -19,7 +19,7 @@ fn reconnait_une_question_une_fin_et_une_panne() {
     let e = extrait("Les tests passent.\n\nJe publie la version ?", false, Some("Je publie ?"));
     assert_eq!(e, Extrait { question: true, texte: "Je publie ?".into(), ..Default::default() }, "sa carte à boutons");
     for x in ["C'est installé.\n\nDis-moi si la vitesse te convient.", "C'est poussé.\n\nJ'attends la fin des essais."] { assert!(!extrait(x, false, None).question, "rien à te demander : {x}"); }
-    for (x, phrase) in [("Les tests passent.\n\nJe publie la version ?", "Je publie la version ?"), ("Tout est terminé ici : j'archive cette session ?", "Tout est terminé ici : j'archive cette session ?"), ("Trois maquettes. **Tu préfères A, B ou C ?**", "Tu préfères A, B ou C ?"), ("Tu gardes « A » ou « B » ?", "Tu gardes « A » ou « B » ?"), ("Je publie (ou j'attends demain ?)", "Je publie (ou j'attends demain ?)")] {
+    for (x, phrase) in [("Les tests passent.\n\nJe publie la version ?", "Je publie la version ?"), ("Trois maquettes. **Tu préfères A, B ou C ?**", "Tu préfères A, B ou C ?"), ("Tu gardes « A » ou « B » ?", "Tu gardes « A » ou « B » ?"), ("Je publie (ou j'attends demain ?)", "Je publie (ou j'attends demain ?)")] {
         assert_eq!(extrait(x, false, None), Extrait { question: true, texte: phrase.into(), ..Default::default() }, "il s'arrête sur une question");
     }
     for x in ["Je publie ?\n\nTout est prêt.\n\nLa suite est notée.", "Le menu demande « Continuer ? »", "C'est prêt.\n\nTu veux tester ?"] { assert!(!extrait(x, false, None).question, "{x}"); }
@@ -36,6 +36,17 @@ fn ce_qui_depend_de_toi_est_une_question_meme_sans_point_d_interrogation() {
     ] { assert_eq!(extrait(x, false, None), Extrait { question: true, texte: phrase.into(), ..Default::default() }); }
     for x in ["J'attends que tu fermes l'éditeur.", "Je m'arrête ici, dans l'attente de ta validation.", "En attente de ton ok.", "La fusion attend ton feu vert.", "À toi de choisir.", "Il me manque ta réponse sur le numéro.", "Je ne fusionne pas sans ton feu vert.", "Avec ton accord, je publie.", "Rien ne part avant ton ok.", "I'm waiting for your decision."] { assert!(extrait(&format!("C'est prêt.\n\n{x}"), false, None).question, "{x}"); }
     for x in ["Réglé hier, avec ton accord, c'est déjà fait.", "Pour reprendre, dis-moi « reporte la fiche ».", "Je n'y touche pas : si le jeu saccade, dis-le-moi.", "L'autre session attend ton accord.", "Elle attend ton choix chez elle.", "Quand elle aura fini, dis-le-moi et je ferai la fusion.", "Dis-le-moi à ce moment-là : je réglerai les conflits.", "J'attends ta review.", "J'attends la fin des essais avant de te redemander."] { assert!(!extrait(&format!("C'est prêt.\n\n{x}"), false, None).question, "{x}"); }
+}
+#[test]
+fn proposer_d_archiver_sa_conversation_est_une_fin() {
+    for x in ["J'archive cette session ?", "**J’archive cette session ?**", "Tout est terminé ici. J'archive cette session ?", "Tout est terminé ici : j'archive cette session ?", "Veux-tu que j'archive cette session ?", "Tu veux que j'archive la conversation ?", "Voulez-vous archiver cette session ?", "Je peux archiver cette session maintenant ?", "Est-ce que j'archive la session « Cartes Claude » ?", "J'archive ces deux sessions ?", "Want me to archive this session?"] {
+        assert_eq!(extrait(&format!("C'est publié.\n\n{x}"), false, None), Extrait { texte: "C'est publié.".into(), ..Default::default() }, "{x}");
+        assert!(!finit_par_question(&format!("C'est publié.\n\n{x}")), "aucun bouton à attendre : {x}");
+    }
+    for x in ["Je publie et j'archive cette session ?", "Je publie, puis j'archive cette session ?", "Je publie, j'archive cette session ?", "J'archive cette session ou je publie d'abord ?", "J'archive cette session et je supprime la branche ?", "J'archive les 88 fichiers ?", "Pour la carte, je l'archive ou je la passe en Deploy ?", "Tu veux que j'active l'archivage automatique des sessions ?", "Je publie ? J'archive cette session ?", "J'attends ton accord pour publier. J'archive cette session ?"] {
+        assert!(extrait(&format!("C'est prêt.\n\n{x}"), false, None).question, "{x}");
+    }
+    assert_eq!(extrait("Fait.\n\nLa PR est en attente de relecture. J'archive cette session ?", false, None).attente.as_deref(), Some("La PR est en attente de relecture."));
 }
 #[test]
 fn un_rappel_sur_la_suite_ne_reclame_pas_de_reponse() {
