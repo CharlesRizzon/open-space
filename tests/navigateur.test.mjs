@@ -64,6 +64,7 @@ test('versions : état des PR, sélection, confirmation et préparation isolée'
     await p.evaluer("document.documentElement.classList.add('app'); document.getElementById('maj').hidden = false");
     assert.equal(await p.evaluer("document.querySelector('#vrs-repere b').textContent"), '2');
     await p.cliquer('#vrs-repere');
+    assert.equal(await p.evaluer("document.querySelector('#a-projets [aria-pressed=true]')?.dataset.projet"), 'Open Space');
     const lire = sel => p.evaluer(`document.querySelector(${JSON.stringify(sel)}).innerText`);
     const texte = await lire('#versions');
     for (const s of ['1 j de retard','Sans PR','Conflit','À publier','À installer']) assert.ok(texte.includes(s),s);
