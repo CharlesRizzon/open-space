@@ -246,11 +246,20 @@ fn conversations_projet(nom: &str, page: usize) -> Result<Value, String> {
     let connus = moteur().liste_projets();
     let mut r = chercheur().historique()?;
     let mut resumes = std::collections::BTreeMap::new();
-    for p in connus.iter() { resumes.insert(p.nom.clone(), (0usize, 0i64)); }
+    // La liste des projets est en cache. Revérifier chaque racine une fois par lecture,
+    // même si la conversation vient d'un sous-dossier ou d'une copie de travail disparue.
+    let mut dossiers = std::collections::HashMap::new();
+    let mut present = |d: &str| *dossiers.entry(d.to_lowercase()).or_insert_with(|| std::path::Path::new(d).is_dir());
+    for p in connus.iter() {
+        if present(&p.dossier) { resumes.insert(p.nom.clone(), (0usize, 0i64)); }
+    }
     let mut noms = std::collections::HashMap::new();
     r.conversations.retain_mut(|c| {
         let p = noms.entry(c.cwd.clone()).or_insert_with(|| {
-            (!jetable(&c.cwd)).then(|| projet(&c.cwd))
+            if jetable(&c.cwd) { return None; }
+            // « Hors projet » n'a pas de dossier à vérifier.
+            if racine(&c.cwd).is_some_and(|d| !present(&d)) { return None; }
+            Some(projet(&c.cwd))
         });
         let Some(p) = p else { return false };
         let bilan = resumes.entry(p.clone()).or_default();

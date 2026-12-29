@@ -13,9 +13,11 @@ function etapesVersion(ligne, niveau, ton, nombre=4, direct=false) {
 // Deux lectures indépendantes. Un dépôt lent ne retarde pas les conversations.
 // Les réponses d’un projet refermé ne doivent jamais apparaître dans le suivant.
 const fichesProjets = (() => {
-  let nom = '', page = 0, fils, depots, resumes = new Map(), attente, prochain, numero = 0, lectureGit = 0;
+  let nom = '', page = 0, fils, depots, projets, attente, prochain, numero = 0, lectureGit = 0;
   let depot = 0, rubrique = 'commits', panne = false, erreurGit = false, revision = 0;
   const actif = () => !parId('avancement').hidden && !document.hidden;
+  // En cas d’échec de la première lecture, le suivi Git reste accessible.
+  const disponibles = () => projets ?? (panne ? suiviProjets : new Set());
   const redessiner = () => { revision++; if (actif()) suivreAvancement(); };
   const date = t => t ? new Date(t).toLocaleDateString('fr-FR', {day:'numeric', month:'short', year:new Date(t).getFullYear() === new Date().getFullYear() ? undefined : 'numeric'}) : '';
   const bouton = (texte, classe, action) => {
@@ -34,7 +36,8 @@ const fichesProjets = (() => {
     try {
       const r = DEMO ? filsDemo(nom, page) : await lire('conversations-projet?projet=' + encodeURIComponent(nom) + '&page=' + page);
       if (n !== numero) return;
-      resumes = new Map(r.projets.map(p => [p.nom, p]));
+      projets = new Set(r.projets.map(p => p.nom));
+      if (nom && !projets.has(nom)) return afficherProjet('');
       fils = r;
       page = r.page;
       panne = false;
@@ -178,8 +181,9 @@ const fichesProjets = (() => {
   }
   function bilan() {
     const liste = elt('div','a-bilan');
+    const presents = disponibles();
     for (const [projet, depots] of suiviProjets) {
-      if (!depots.length) continue;
+      if (!depots.length || !presents.has(projet)) continue;
       const b = elt('button','',elt('b','',projet),elt('span','',...etatsProjet(depots,gitVu.find(g=>g.projet===projet))),elt('span','','›'));
       b.dataset.bilan = projet;
       b.onclick = () => afficherProjet(projet);
@@ -254,13 +258,14 @@ const fichesProjets = (() => {
     } else { rubrique = action; redessiner(); }
   });
   document.addEventListener('visibilitychange', () => { if (actif()) ouvrir(nom); });
-  return { ouvrir, montrer, get nom() { return nom; }, changerDepots, date, get resumes() { return resumes; }, get revision() { return revision; } };
+  return { ouvrir, montrer, get nom() { return nom; }, changerDepots, get projets() { return disponibles().keys(); } };
 
   // La démonstration n'ouvre aucun logiciel et ne lit aucun dépôt.
   function filsDemo(projet, page) {
     const noms = ['Écran de pause','Relecture du combat','Sons des salles','Animations de parade','Options de difficulté','Essai du tutoriel','Réglages de la caméra','Options graphiques','Décor de la vallée','Plan de la première mission'];
     const nomsProjets = demoVersions ? ['Open Space','ÉCHO','Shuren','Notes'] : [...new Set(['Projet A','Projet B','Projet K',...derniers.filter(a => !a.essai).map(a => a.projet)])];
     const projets = nomsProjets.map((nom,i) => ({nom,nombre:i===0 ? demoVersions ? 12 : 10 : i===1 ? 3 : 2,t:Date.now()-(i+1)*3600000}));
+    if (!demoVersions) projets.push({nom:'Sans activité',nombre:0,t:0});
     const sujets = {
       'Open Space':['Suivi des versions par projet','Ajuster les thèmes du bureau','Déplacement de la chambre','Filtres du journal','Organiser les onglets','Conversations archivées','Mode silencieux','Paramètres des agents','Recherche rapide','Raccourcis du bureau','Barre de titre','Préparer la version'],
       'ÉCHO':['Éclairage des galeries','Portée du grappin','Décor de la vallée'],

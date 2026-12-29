@@ -251,13 +251,9 @@ La liste des tâches ne montre pas les étapes. La fenêtre de l'agent les donne
 - **Détail** ouvre l’activité Git du dépôt sélectionné. Dans **Commits**, les 15 dernières révisions indiquent le titre, l’auteur, la date du commit, son identifiant court et sa présence sur la branche distante suivie. Un commit peut exister ailleurs sur une autre branche. **À récupérer** montre jusqu’à 10 commits distants absents du dossier. Les dates sont celles des commits. Git ne fournit pas ici la date de leur envoi.
 - **Fichiers** liste jusqu’à 50 fichiers non commités du dossier ouvert, dont les nouveaux, ceux préparés pour le commit et les conflits. Le détail Git se relit toutes les 30 secondes tant que le projet est déplié à l’écran. Il ne modifie aucun fichier et n’envoie rien. S’il y a plusieurs dépôts, utilise le sélecteur pour passer de l’un à l’autre.
 
-Le bouton **Tâches** ouvre le suivi des agents et donne accès à **Nouvelle tâche**. Chaque projet occupe une ligne, avec un trait par tâche finie, en cours, à toi, en panne ou en attente. La ligne rappelle la dernière tâche finie, ce qu’il reste à essayer et les changements à envoyer, à récupérer ou à commiter. « À toi » marque les projets où un agent attend quelque chose, toujours en haut. Clique pour répondre ou suivre le travail. Les tâches en attente et finies ne donnent que leur nombre, un clic les montre.
+Si tu supprimes le dossier d’un projet, il disparaît du sélecteur, du tableau des versions et des conversations de cet onglet à la prochaine actualisation. Ses conversations restent enregistrées. Si tu rétablis le dossier, elles réapparaissent. Supprimer un sous-dossier ou une copie de travail ne retire pas le projet.
 
-- Un trait en cours se remplit avec les étapes de l'agent. Il reste uni si l'agent n'en tient pas.
-- Les tâches finies restent sept jours, même retirées de « Terminé ». Une question close par « Fait » compte comme finie. Elles partent si l'agent reprend. Au-delà de trois, elles ne font qu'un trait, avec leur nombre.
-- **Réduire** en bas de liste replie les projets inactifs au-delà des six premières lignes. Le filtre parcourt toujours la liste entière.
-- « À essayer » reprend le bilan de la plus récente des cinq dernières tâches finies qui laisse quelque chose. Au survol, son nom. Open Space ne sait pas si tu l'as essayé depuis.
-- Un essai lancé dans le dossier temporaire de Windows (`AppData\Local\Temp`), souvent par un autre agent, n'y est pas, sauf s'il t'attend. « Semaine » ne le compte jamais (`jetable`, dans `moteur/src/lieux.rs`). Un dossier ajouté comme projet compte toujours.
+Pour suivre les agents ou lancer une nouvelle tâche, utilise le panneau du bureau.
 
 ## CPU et GPU
 
