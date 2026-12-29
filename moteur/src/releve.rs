@@ -28,6 +28,7 @@ impl Moteur {
         if now - self.dernier.t < 1000 { return self.dernier.corps.clone(); }
         let (mut agents, mut erreurs) = (vec![], vec![]);
         self.gardes.clear();
+        self.imports_lus = false;
         self.budget = 48 << 20;
         self.relever_programmes();
         agents.extend(self.agents_claude(now));
