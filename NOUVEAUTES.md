@@ -2,6 +2,13 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
+## 1.25.0 · 29 décembre 2026
+
+- **« Nouvelle tâche » dit où en est la branche du projet.** S’il lui manque des commits, une ligne « Branche » l’indique, à la place du long message et de la liste de dossiers. Un projet à jour n’a pas cette ligne.
+- **« Mettre à jour » revient, dans « Nouvelle tâche ».** Quand le projet est sur sa branche principale, un clic récupère les commits. Si un fichier que tu as changé gêne, rien ne bouge et l’app te dit lequel.
+- **Une autre branche se confie à un agent.** « Confier à Claude » ou « Confier à Codex » ouvre une conversation avec la demande de fusion déjà écrite. Tu la relis, puis tu l’envoies.
+- **Partir d’une autre copie du projet reste possible.** Le choix est replié sous la ligne « Branche ».
+
 ## 1.24.0 · 29 décembre 2026
 
 - **Projets affiche aussi les versions des dépôts hors de GitHub.** Pour un projet sur Forgejo, Gitea, GitLab ou un autre serveur Git, tu vois la dernière version étiquetée sur le serveur, même si c’est quelqu’un d’autre qui l’a posée. Avant, l’app indiquait seulement « Non vérifiée ».
