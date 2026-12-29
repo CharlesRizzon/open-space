@@ -80,7 +80,7 @@ Les cartes reconnues (`moteur/socle/src/cartes.rs`) :
 
 Un agent traité (« Fait », « Retirer », ou « Ouvrir » s'il a terminé) quitte le bureau tout de suite, sauf si ses sous-conversations travaillent encore ou si un relais est commencé. « Annuler » le fait revenir.
 
-La zone AFK s'agrandit pour accueillir tous les agents qui ont fini ou qui attendent une relecture. Ceux qui attendent autre chose gardent leur poste. Chaque conversation principale garde son personnage sans limite de durée ni de nombre, même si tu fermes la conversation ou redémarres Open Space. Un simple clic pour lire la tâche le laisse en place. Une sous-conversation ou une tâche finie mise dans « Plus tard » part 5 minutes après sa fin.
+La zone AFK s'agrandit pour accueillir tous les agents qui ont fini ou qui attendent une relecture. Ceux qui attendent autre chose gardent leur poste. Chaque conversation principale garde son personnage sans limite de durée ni de nombre, même si tu fermes la conversation ou redémarres Open Space. Le choisir ou lire son suivi le laisse en place. Une sous-conversation ou une tâche finie mise dans « Plus tard » part 5 minutes après sa fin.
 
 Un agent arrêté qui attend quelque chose reste à son poste, en jaune, même si sa conversation est fermée, jusqu'à ta réponse ou ton geste (`aLeurPoste`, dans `bureau.js`). « Plus tard » le fait partir tout de suite, et il revient à l'heure du rappel. Un agent dont l'équipe travaille encore reste aussi à son poste, et boit un café en l'attendant. De même pour celui que tu as arrêté sans qu'il ait rien dit : il part 15 minutes après.
 
@@ -133,15 +133,16 @@ Les règles sont en haut de `moteur/fiche/src/relance.rs`.
 
 ## La tâche d'un agent
 
-Clique sur le personnage, sur son nom dans « Projets » ou sur « Voir la mission » dans le bilan. En mode Sérieux, « Suivre » se trouve dans le détail d’une conversation en cours. La fenêtre garde ta demande de départ et les étapes. Elle montre aussi ta dernière précision distincte trouvée dans la fin du journal, en écartant les simples acquiescements et les commandes de réglage reconnues. Le fil complet reste dans l’app de l’agent.
+Clique sur le personnage ou sur sa ligne, puis sur **Suivi**, à côté d’« Ouvrir ». Le bouton est sur toutes les cartes, même sans cliquer sur l’agent, et dans le détail en mode Sérieux (`avecSuivi`, dans `bureau.js`). Une tâche sur une seule ligne le montre une fois choisie. « Voir la mission », dans le bilan, ouvre la même fenêtre. La fenêtre garde ta demande de départ et les étapes. Elle montre aussi ta dernière précision distincte trouvée dans la fin du journal, en écartant les simples acquiescements et les commandes de réglage reconnues. Le fil complet reste dans l’app de l’agent.
 
 **Épingler un critère de réussite** garde ce que tu veux vérifier pour cette conversation. Tu peux le modifier ou le retirer. Il reste sur ce PC, dans les données d’Open Space, sans être envoyé à l’agent. À la fin, le bilan apparaît dans la même fenêtre.
 
 - **S’il attend quelque chose de toi**, son dernier message ou ses questions apparaissent sous les étapes. « Ouvrir » mène à la conversation dans son app.
 - **Sa place.** Elle s’ouvre collée à gauche de la liste. Déplace-la par son titre, agrandis-la par le coin en bas à droite. Sa nouvelle place est gardée, même après un redémarrage, et suit le bord de l’app le plus proche. Ramène-la près de la liste pour qu’elle s’y recolle (`placeParDefaut` et `garderPlace`, dans `lire.js` ; `fenetre`, dans `taches.json`).
-- **Un clic dans le vide la ferme**, et désélectionne l’agent. Elle reste si tu as commencé à y écrire (`fermerFil`, dans `fil.js`).
+- **Elle suit l’agent choisi.** Tant qu’elle est ouverte, un clic sur un autre agent, dans la pièce ou dans la liste, y montre le sien. Elle garde sa place et sa taille. Si tu as commencé à y écrire, elle reste sur le même agent (`changerFil`, dans `fil.js`).
+- **La croix ou Échap la ferme.** Un clic dans le vide désélectionne l’agent, sans la fermer. Une fois fermée, elle ne revient qu’avec « Suivi ».
 - **Ses photos et vidéos** sont en bas de la fenêtre, comme sur sa carte.
-- Le bureau reste utilisable derrière. Il n'y en a qu'une : un clic sur un autre personnage y montre la sienne. Tu peux rouvrir une fiche immédiatement après en avoir fermé une.
+- Le bureau reste utilisable derrière. Il n'y en a qu'une. Tu peux la rouvrir immédiatement après l'avoir fermée.
 - **Quand l'agent quitte la pièce**, sa fenêtre se ferme (`suivreSortie`, dans `fil.js`), sauf si tu es en train de remplir une carte de choix ou de consulter un message retiré de la file.
 - La demande est lue au début du journal, dans ses 8 premiers Mo ; le reste à la fin, seulement quand il a grandi (`moteur/src/fil.rs`). La page n'en montre que l'utile (`fil.js`).
 - Codex compresse ses conversations au bout d’une semaine environ (`.jsonl.zst`). Open Space les lit aussi, en mémoire, sans rien écrire : seulement leurs 8 premiers et 8 derniers Mo (`ouvrir`, dans `moteur/socle/src/journal.rs`). La recherche et les images qu’elles citent (`avancer`, dans `moteur/fiche/src/medias.rs`) demandent de les lire en entier, une seule fois.
@@ -244,7 +245,7 @@ En modes Fun et Jeu, fais glisser le décor pour le déplacer et utilise la mole
 
 ## Ouvrir une conversation
 
-Dans la pièce, un double-clic sur un personnage ouvre sa conversation. Un clic montre sa tâche, le met en haut de la liste, avec ses boutons, et ouvre la barre si elle est cachée (`actions.js`). Un clic à côté le remet à sa place et ferme sa fenêtre. Un sous-agent mène à la conversation de son chef.
+Dans la pièce, un double-clic sur un personnage ouvre sa conversation. Un clic le met en haut de la liste, avec ses boutons, et ouvre la barre si elle est cachée (`actions.js`). Un clic à côté le remet à sa place. Un sous-agent mène à la conversation de son chef.
 
 Dans la liste, l'agent choisi a la même carte qu'une demande « À traiter », même en cours ou en pause (`enCarte`, dans `bureau.js`). Le mode Sérieux garde sa ligne, avec le détail à droite. Sur les autres agents en cours ou en pause, « Ouvrir » apparaît au survol. « Ouvrir » ne range rien. Il manque pour les sessions sans lien, comme celles du terminal.
 

@@ -1,4 +1,4 @@
-/* Les étapes d'un agent : dans « Suivre » et dans le détail du mode Sérieux */
+/* Les étapes d'un agent : dans « Suivi » et dans le détail du mode Sérieux */
 .etapes{display:grid;gap:4px;margin:0;padding:0;list-style:none;font-size:13px;line-height:1.45;color:var(--doux)}
 .etapes li{position:relative;padding-left:22px;overflow-wrap:anywhere}.etapes li::before{position:absolute;left:0;top:0;width:14px;text-align:center}
 .etapes .fait::before{content:"✓" / "Fait : ";color:var(--fini);font-weight:700}
