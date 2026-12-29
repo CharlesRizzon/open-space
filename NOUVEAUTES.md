@@ -2,6 +2,13 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
+## 1.19.0 · 29 décembre 2026
+
+- **Projets a trois sous-onglets : Versions, Conversations et Mémoire.** Tu vas droit à ce que tu cherches, pour un projet comme pour « Tous les projets ». Le sous-onglet choisi reste ouvert quand tu changes de projet. Un projet sans dépôt Git n’a pas **Versions**.
+- **La semaine est dans Conversations.** Tu y retrouves « Tout l’historique », « Par semaine » et « Copier ».
+- **La mémoire s’affiche directement.** Elle n’est plus en bas de page, et le bouton « Afficher / Réduire » est retiré.
+- Une recherche laissée dans **Mémoire** ne retient plus la touche Échap dans les autres sous-onglets.
+
 ## 1.18.0 · 29 décembre 2026
 
 - **La semaine de tes projets est dans Projets.** Choisis « Par semaine » pour voir l’activité, les commits, les reprises et les conversations de tous tes projets ou d’un seul. « Copier » donne un résumé de dix lignes au plus.
