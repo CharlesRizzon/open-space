@@ -2,13 +2,10 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
-**À la prochaine version**
+## 1.16.2 · 29 décembre 2026
 
 - **Alertes des agents.** Les questions et les fins de tâche gardent leur bannière et le son choisi, même si Open Space est au premier plan ou si d’autres agents travaillent.
 - **Fin d’Unreal.** La notification « Machine libre » est retirée. Les tâches lourdes passent toujours à « PC libre » dans la file.
-
-## 1.16.2 · 29 décembre 2026
-
 - Dans **Projets**, les projets dont tu as supprimé le dossier disparaissent à la prochaine actualisation. Si tu rétablis le dossier, tu retrouves ses conversations.
 - Le bouton **Tâches** et sa vue ont été retirés de l’onglet **Projets**. Tu peux toujours suivre tes agents et lancer une tâche depuis le bureau.
 
