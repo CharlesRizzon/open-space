@@ -13,6 +13,7 @@ const DEPOT: &str = "repos/CharlesRizzon/open-space";
 const INCOMPLET: &str = "Réponse incomplète de GitHub. Actualise le suivi.";
 const PUBLICATION: &str = r#"query=query($compte: String!, $nom: String!) {
   repository(owner:$compte, name:$nom) {
+    viewerPermission
     latestRelease { tagName tagCommit { oid } }
     defaultBranchRef { name target { oid } }
     refs(refPrefix:"refs/heads/", first:1) { totalCount }
@@ -281,6 +282,8 @@ fn publication(api: &mut impl FnMut(&[&str]) -> Reponse, depot: &str) -> Reponse
         if version.is_empty() || !revision(base) { return Err(INCOMPLET.into()); }
         json!({"version":version,"sha":base})
     };
+    // Sans droit d'écriture, la page ne propose pas de préparer une version.
+    if matches!(d["viewerPermission"].s(), "WRITE" | "MAINTAIN" | "ADMIN") { v["ecriture"] = true.into(); }
     let branche = &d["defaultBranchRef"];
     let tete = branche["target"]["oid"].s();
     let nom_branche = branche["name"].s();
@@ -444,6 +447,15 @@ mod tests {
         assert_eq!(v["changements"][0]["numero"],42);
         let v = publication(&mut |args| if args[2] == PUBLICATION { Ok(r.clone()) } else { Err("Contrôles inaccessibles".into()) },"a/b").unwrap();
         assert_eq!(v,json!({"version":"v1","sha":MAIN,"branche":"stable","pr":0,"directs":0,"changements":[],"incomplet":true}));
+    }
+
+    #[test]
+    fn versions_ecriture_seulement_si_github_l_accorde() {
+        for (droit, attendu) in [(json!("ADMIN"),true), (json!("MAINTAIN"),true), (json!("WRITE"),true),
+            (json!("TRIAGE"),false), (json!("READ"),false), (Value::Null,false)] {
+            let r = json!({"data":{"repository":{"viewerPermission":droit,"latestRelease":null,"refs":{"totalCount":0},"pullRequests":{"totalCount":0}}}});
+            assert_eq!(publication(&mut |_| Ok(r.clone()), "a/b").unwrap()["ecriture"] == true, attendu, "{droit}");
+        }
     }
 
     #[test]

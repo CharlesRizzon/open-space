@@ -47,6 +47,7 @@
 .vs-point:not(:nth-last-child(2))::after{content:"";position:absolute;left:calc(50% + 13px);width:calc(100% - 26px);height:2px;background:var(--trait)}
 .vs-detail{justify-content:space-between;padding:12px 14px;border:1px solid var(--trait);border-top:0;border-radius:0 0 13px 13px;background:var(--carte);user-select:text}
 .vs-detail small{margin-top:3px;white-space:pre-line;max-height:140px;overflow:auto}
+#a-versions .vs-preparer{padding:8px 12px;border-radius:10px;font-weight:600;font-size:14px}
 .vs-bas{margin-top:14px;justify-content:flex-end}
 .vs-bas small{margin-right:auto}
 .vs-bas button,.vs-detail button{flex:none}
@@ -74,6 +75,6 @@
 .vs-point{color:var(--doux)}
 :root[data-theme=geek] :is(#a-fiche,#a-memoire){--trait:#514077;--verre:#150f2d;--vs-accent:#d1bbff;--rail:#584285}
 :root[data-theme=geek] :is(#a-fiche,#a-memoire) :is(.vs-violet,.a-entete small,.a-pages button,.vs-actualiser){background-color:#392963;color:#d9c9ff}
-:root[data-theme=geek] #versions .vs-preparer{background:#ccb7ff;color:#160f2e}
-:root[data-theme=geek] #versions .vs-preparer:enabled:hover{background:#dfd1ff}
+:root[data-theme=geek] :is(#versions,#a-versions) .vs-preparer{background:#ccb7ff;color:#160f2e}
+:root[data-theme=geek] :is(#versions,#a-versions) .vs-preparer:enabled:hover{background:#dfd1ff}
 @media(max-height:700px){#a-page{padding-top:12px}#avancement header,#a-projets:not([hidden]){margin-bottom:8px}.vs-grille:not(.vs-entete){min-height:44px;padding-block:2px}.vs-bas{margin-top:9px}}

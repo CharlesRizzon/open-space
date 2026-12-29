@@ -76,7 +76,7 @@ function suiviDemo() {
       etat:avance ? 'avance' : 'a_jour', retard:0, avance, modifs, publication}]});
     return [
       depot('Open Space', {bureau:true,version:'v1.14.0',installee:'1.14.0',etat:'incluse',pr:2}),
-      depot('ÉCHO', {version:'v2.10.16',etat:'incluse',pr:1,changements:[
+      depot('ÉCHO', {version:'v2.10.16',etat:'incluse',branche:'main',ecriture:true,pr:1,changements:[
         {titre:'Ajuster la portée du grappin',type:'pr',numero:83,etat:'prete'},
         {titre:'Éclairage des galeries',type:'fusion',numero:82}
       ]},2,1),
@@ -88,7 +88,7 @@ function suiviDemo() {
     const { retard = 0, commits:avance = 0, modifs = 0 } = gitVu.find(g => g.projet === projet) || {};
     const etat = retard ? 'retard' : avance ? 'avance' : 'a_jour';
     const publication = [
-      {version:'v2.3.0', etat:'retard', pr:2}, {version:'v1.8.2', etat:'incluse', pr:3},
+      {version:'v2.3.0', etat:'retard', pr:2}, {version:'v1.8.2', etat:'incluse', branche:'main', ecriture:true, pr:3},
       {version:'v1.0.0', etat:'exacte', pr:0}, {aucune:true}, {locale:true, tag:'v0.4'}
     ][i % 5];
     return {projet, depots:[{nom:projet, branche:'main', suivi:'origin/main', etat, retard, avance, modifs, publication}]};
