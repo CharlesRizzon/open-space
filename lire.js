@@ -44,9 +44,9 @@ function miseEnForme(texte) {
 
 // ---------- La fenêtre ----------
 // Elle flotte : on la déplace par son titre, on l'agrandit par son coin, et le bureau reste utilisable derrière.
-// Sans place choisie, elle se colle à gauche de la liste. Déplacée, elle garde sa place, même après un redémarrage (« fenetre », dans suivi.rs).
+// Elle garde sa place tant qu'elle reste ouverte, même quand on change d'agent.
 let placeLecture = null; // { x, y }, en pixels dans la page
-let placeGardee; // { cote, x, y } : x depuis le bord gauche ou droit, le plus proche, et y sous la barre du haut ; null : collée à la liste ; undefined : pas encore lue
+let placeGardee = null; // { cote, x, y } : x depuis le bord le plus proche, y sous la barre du haut ; null : collée à la liste
 const borner = (v, min, max) => Math.max(min, Math.min(max, v)), hautPage = () => document.body.getBoundingClientRect().top; // sous la barre du haut
 function placerLecture(x, y) { // son titre reste toujours attrapable
   placeLecture = { x: borner(x, 96 - lecture.offsetWidth, innerWidth - 96), y: borner(y, hautPage(), innerHeight - 48) };
@@ -61,13 +61,17 @@ const placeVoulue = () => !placeGardee ? placeParDefaut() : { x: placeGardee.cot
 function garderPlace() { // lâchée tout près de la liste, elle s'y recolle
   const { x, y } = placeLecture, d = placeParDefaut(), droite = innerWidth - x - lecture.offsetWidth;
   placeGardee = Math.abs(x - d.x) <= 24 && Math.abs(y - d.y) <= 24 ? null : { cote: droite < x ? 'droite' : 'gauche', x: Math.round(Math.min(x, droite)), y: Math.round(y - hautPage()) };
-  if (!placeGardee) rentrerLecture(); envoyer('fenetre', '', placeGardee);
+  if (!placeGardee) rentrerLecture();
 }
 function rentrerLecture() { // entière à l'écran, quand son contenu change
   if (!lecture.open) return; const { x, y } = placeVoulue();
   placerLecture(borner(x, 0, Math.max(0, innerWidth - lecture.offsetWidth)), borner(y, hautPage(), Math.max(hautPage(), innerHeight - lecture.offsetHeight - 8)));
 }
-function montrerLecture() { if (!lecture.open) lecture.show(); rentrerLecture(); }
+function montrerLecture() {
+  // L'événement « close » de la fiche précédente peut arriver après la réouverture.
+  if (!lecture.open) { placeGardee = null; lecture.show(); }
+  rentrerLecture();
+}
 addEventListener('resize', rentrerLecture);
 {
   const tete = lecture.querySelector('.d-tete'); let prise = null, bouge = false;
