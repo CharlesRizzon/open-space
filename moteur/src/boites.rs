@@ -1,4 +1,4 @@
-//! La boîte à boutons que l'app Claude dessine elle-même sous une réponse. Elle n'est pas dans le journal : l'app la garde dans son propre fichier de session.
+//! Ce que l'app Claude garde dans son propre fichier de session, et que le journal ne dit pas : la boîte à boutons qu'elle dessine sous une réponse, et si la conversation est archivée.
 use serde_json::Value;
 use socle::cartes;
 use socle::js::{self, Lire};
@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-struct Vue { fichier: PathBuf, date: Option<SystemTime>, boite: Option<(String, String, Value)> } // boite : le message qu'elle suit, sa question, ses boutons
+struct Vue { fichier: PathBuf, date: Option<SystemTime>, boite: Option<(String, String, Value)>, archivee: bool } // boite : le message qu'elle suit, sa question, ses boutons
 #[derive(Default)]
 pub struct Boites(HashMap<String, Vue>);
 
@@ -22,16 +22,20 @@ fn chercher(session: &str) -> Option<PathBuf> {
 }
 fn lire(v: &Value) -> Option<(String, String, Value)> { let b = &v["answerBox"]; Some((b["afterUuid"].texte(), cartes::boite(b)?, cartes::choix(b)?)) }
 impl Boites {
-    /// La question posée sous ce message, et ses choix. Une boîte plus ancienne ne compte plus : tu y as répondu.
-    pub fn question(&mut self, session: &str, message: &str) -> Option<(String, Value)> {
+    fn vue(&mut self, session: &str) -> Option<&Vue> {
         if !self.0.contains_key(session) {
             if self.0.len() > 500 { self.0.clear(); }
-            self.0.insert(session.into(), Vue { fichier: chercher(session)?, date: None, boite: None });
+            self.0.insert(session.into(), Vue { fichier: chercher(session)?, date: None, boite: None, archivee: false });
         }
-        let v = self.0.get_mut(session)?;
-        let d = date(&v.fichier);
+        let d = date(&self.0.get(session)?.fichier);
         if d.is_none() { self.0.remove(session); return None; }
-        if d != v.date && let Some(j) = std::fs::read(&v.fichier).ok().and_then(|b| js::json(&b)) { (v.date, v.boite) = (d, lire(&j)); } // en cours d'écriture : au prochain relevé
-        v.boite.as_ref().filter(|b| !message.is_empty() && b.0 == message).map(|b| (b.1.clone(), b.2.clone()))
+        let v = self.0.get_mut(session)?;
+        if d != v.date && let Some(j) = std::fs::read(&v.fichier).ok().and_then(|b| js::json(&b)) { (v.date, v.boite, v.archivee) = (d, lire(&j), j["isArchived"] == true); } // en cours d'écriture : au prochain relevé
+        Some(v)
+    }
+    pub fn archivee(&mut self, session: &str) -> bool { self.vue(session).is_some_and(|v| v.archivee) }
+    /// La question posée sous ce message, et ses choix. Une boîte plus ancienne ne compte plus : tu y as répondu.
+    pub fn question(&mut self, session: &str, message: &str) -> Option<(String, Value)> {
+        self.vue(session)?.boite.as_ref().filter(|b| !message.is_empty() && b.0 == message).map(|b| (b.1.clone(), b.2.clone()))
     }
 }
