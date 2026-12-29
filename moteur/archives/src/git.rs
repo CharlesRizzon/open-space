@@ -51,13 +51,13 @@ pub fn retard(d: &str) -> Option<Value> {
         let champ = |k: &str| bloc.split('\0').find_map(|l| l.strip_prefix(k));
         let (Some(dossier), Some(revision)) = (champ("worktree "), champ("HEAD ")) else { continue };
         let dossier = dossier.replace('/', "\\");
-        let principal = dossier.eq_ignore_ascii_case(d);
-        if !principal && (revision != cible || champ("locked").is_some() || !Path::new(&dossier).starts_with(racine) || !Path::new(&dossier).join(".git").is_file()) { continue; }
         let Ok(reel) = Path::new(&dossier).canonicalize() else { continue };
+        let principal = reel == ici; // Git donne le vrai chemin : celui du projet peut passer par un nom court (RUNNER~1) ou une jonction
+        if !principal && (revision != cible || champ("locked").is_some() || !Path::new(&dossier).starts_with(racine) || !Path::new(&dossier).join(".git").is_file()) { continue; }
         if !reel.starts_with(&ici) { continue; }
         let branche = champ("branch refs/heads/").unwrap_or("HEAD détachée");
         let choix = json!({ "branche": branche, "revision": revision, "dossier": dossier, "racine": d, "cible": cible });
-        if reel == ici { courant = Some(choix); } else { copies.push(choix); }
+        if principal { courant = Some(choix); } else { copies.push(choix); }
     }
     let courant = courant?;
     if courant["revision"] == cible { return None; }
@@ -334,6 +334,10 @@ mod essais {
         assert_eq!(etat(), (Some(0), 1, 0));
         assert_eq!(std::fs::read_to_string(base.join("mien/a.txt")).unwrap(), "1"); // les fichiers n'ont pas bougé
         assert_eq!(retard(&mien).unwrap()["avancer"], true);
+        let lien = ici("lien"); // le même projet, ouvert par une jonction
+        assert!(Command::new("cmd").args(["/d", "/c", "mklink", "/J", &lien, &mien]).stdout(Stdio::null()).status().unwrap().success());
+        assert_eq!(retard(&lien).expect("un projet ouvert par un autre chemin")["avancer"], true);
+        std::fs::remove_dir(&lien).unwrap();
         ecrire("mien", "a.txt", "à moi");
         assert_eq!(etat(), (Some(0), 1, 1));
         assert!(avancer(&mien).unwrap_err().contains("a.txt est modifié ici"));
