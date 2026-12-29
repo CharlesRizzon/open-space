@@ -2,6 +2,16 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
+## 1.13.0 · 29 décembre 2026
+
+- **L'agent arrive dès que tu commences à écrire.** Une nouvelle conversation dans l'app de Codex fait venir un agent au bureau, comme avec Claude. Il pose son sac et t'attend avec une boisson, puis se met au travail à l'envoi. Si tu effaces ton message, il repart. Dans le terminal, Codex n'arrive toujours qu'à l'envoi.
+- **La fenêtre d'un agent se range mieux.** Elle s'ouvre collée à la liste et la suit quand tu la replies. Si tu la déplaces, elle garde sa place pour tous les agents, même après un redémarrage. Ramène-la près de la liste pour l'y recoller.
+- **Un clic dans le vide la ferme.** Un message que tu as commencé la retient. En mode Sérieux, le détail à droite reste ouvert.
+- **Les images d'un agent dans sa fenêtre.** Ses photos et vidéos sont en bas, et s'ouvrent en grand.
+- **Correction.** L'app ne reste plus figée à l'ouverture, ce qui arrivait surtout sur un PC peu puissant.
+- **Correction.** « Nouvelle tâche » montre aussi le retard d'un projet ouvert par un raccourci de dossier de Windows.
+- **Sécurité.** Deux failles corrigées dans un composant de l'app.
+
 ## 1.12.0 · 29 décembre 2026
 
 - **Des notifications plus rapides.** Quand un agent finit ou te pose une question, tu es prévenu deux à trois secondes après, même si d'autres agents travaillent. Une fin pouvait attendre deux minutes. Elle arrive sans son tant que d'autres travaillent, et celles qui se suivent de près restent groupées.
