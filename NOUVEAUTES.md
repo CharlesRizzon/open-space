@@ -2,9 +2,10 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
-**À venir**
+## 1.9.0 · 29 décembre 2026
 
-- **Tous tes projets dans la Vallée.** Le mode Jeu s’ouvre sur une carte unique. Le choix du projet change les stocks, l’XP et les bâtiments de la place. Tous tes agents restent visibles. La carte séparée de Taverne et le héros à diriger ont été retirés. Fais glisser la carte, zoome à la molette et clique sur les agents, les coffres ou les pierres. Le thème Taverne reste disponible en mode Fun.
+- **Tous tes projets dans la Vallée.** Le mode Jeu s’ouvre sur une seule carte où tu vois tous tes agents au travail. Clique sur un château ou un agent pour gérer son projet sans perdre les autres de vue. Chaque projet garde ses quêtes, son XP, ses ressources et ses améliorations.
+- **Déplace la carte à la souris.** Fais-la glisser, zoome à la molette et double-clique dans le vide pour retrouver la vue d’ensemble. Clique directement sur les coffres et les pierres. Le héros à diriger et la carte séparée de la Taverne ont été retirés du mode Jeu. Le thème Taverne reste disponible en mode Fun.
 
 ## 1.8.2 · 29 décembre 2026
 
