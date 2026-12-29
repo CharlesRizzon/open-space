@@ -199,9 +199,10 @@ impl Moteur {
         let agent = agents.unwrap_or(&self.dernier.agents).iter().find(|a| a.id == id);
         let etat = agent.map(|a| a.etat);
         if equipe == "codex" && agent.is_some_and(|a| a.demande == Some("accord")) { return None; } // une autorisation se donne d'un clic, dans son app
+        let la = || !depart::codex(&CODEX).is_empty();
         match equipe {
             "claude" => return None,
-            "codex" if !depart::codex(&CODEX).is_empty() && etat != Some("attend") => return Some(if etat == Some("travail") { "apres" } else { "direct" }), // sa question attend dans son app : une réponse mise dans la file ne partirait qu'après
+            "codex" if (if agents.is_some() { *self.codex_la.get_or_insert_with(la) } else { la() }) && etat != Some("attend") => return Some(if etat == Some("travail") { "apres" } else { "direct" }), // sa question attend dans son app : une réponse mise dans la file ne partirait qu'après
             _ => {}
         }
         q["lien"].vrai().then_some("copie")

@@ -30,7 +30,9 @@ impl Moteur {
         self.gardes.clear();
         self.imports_lus = false;
         self.budget = 48 << 20;
-        self.relever_programmes();
+        self.codex_la = None;
+        self.suivre_programmes();
+        self.suivre_codex();
         agents.extend(self.agents_claude(now));
         match self.agents_codex(now) { Ok(l) => agents.extend(l), Err(e) => erreurs.push(format!("Codex : {e}")) }
         match self.agents_antigravity(now) { Ok(l) => agents.extend(l), Err(e) => erreurs.push(format!("Antigravity : {e}")) }

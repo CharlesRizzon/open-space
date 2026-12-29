@@ -12,6 +12,7 @@ use socle::js::{self, Lire};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 /// Un agent, tel qu'un relevé le voit.
 #[derive(Clone, Debug, Default)]
@@ -91,8 +92,18 @@ pub struct Dernier { pub t: i64, pub corps: String, pub agents: Vec<Agent>, pub 
 #[derive(Default)]
 pub struct Journaux { pub claude: Cache<FinClaude>, pub codex: Cache<FinCodex>, pub antigravity: Cache<FinAntigravity> }
 
+/// Ce que la base de Codex a déjà dit. Vidé dès qu'un autre programme y écrit : elle n'est relue que si elle a changé.
+#[derive(Default)]
+pub struct VuCodex { version: Option<i64>, pub fils: Option<FilsCodex>, pub archives: HashMap<String, bool>, familles: HashMap<String, Vec<(String, String)>> }
+/// Les conversations récentes : l'heure de leur lecture, le début du suivi, puis pour chacune sa date, si elle n'est pas un sous-agent, et ses colonnes.
+pub struct FilsCodex { pub lu: i64, pub debut: i64, pub l: Vec<(i64, bool, [String; 11])> }
+
 pub struct Moteur {
     pub processus: Option<BTreeMap<u32, Programme>>, // `None` tant qu'inconnu
+    programmes_lus: Option<Instant>,
+    pub vu_codex: VuCodex,
+    pub archives_vues: i64, // quand on a cherché les conversations archivées
+    pub codex_la: Option<bool>, // son programme est là et connecté : vérifié une fois par relevé
     pub en_releve: i64,
     fermees: HashSet<String>,
     pub journaux: Journaux,
@@ -123,7 +134,7 @@ pub struct Moteur {
     pub trouves: HashMap<String, String>, // conversations déjà montrées par la recherche -> lien, les seules que la page peut ouvrir
 }
 static MOTEUR: LazyLock<Mutex<Moteur>> = LazyLock::new(|| Mutex::new(Moteur {
-    processus: None, en_releve: 0, fermees: HashSet::new(), journaux: Journaux::default(), chemins: HashMap::new(), boites: Default::default(), demandes: Default::default(), finis: HashMap::new(), resumes: HashMap::new(), budget: 0, base: None, gardes: vec![], surveilles: HashMap::new(), imports: (0., HashSet::new()), imports_lus: false,
+    processus: None, programmes_lus: None, vu_codex: VuCodex::default(), archives_vues: 0, codex_la: None, en_releve: 0, fermees: HashSet::new(), journaux: Journaux::default(), chemins: HashMap::new(), boites: Default::default(), demandes: Default::default(), finis: HashMap::new(), resumes: HashMap::new(), budget: 0, base: None, gardes: vec![], surveilles: HashMap::new(), imports: (0., HashSet::new()), imports_lus: false,
     veille: (0, 0), enquete: detective(lieux::projet_cite), partis: HashMap::new(), lancees: HashMap::new(), suivi: None, couleurs: None, disparus: HashMap::new(), connus: HashMap::new(), a_suivre: String::new(), a_ouvrir: String::new(), absent: false, annonceur: Annonceur::default(), dernier: Dernier::default(), trouves: HashMap::new(),
 }));
 pub fn moteur() -> MutexGuard<'static, Moteur> { MOTEUR.lock().unwrap_or_else(|e| e.into_inner()) }
@@ -150,7 +161,13 @@ pub fn chaine(p: &Path) -> String { p.to_string_lossy().into_owned() }
 
 // ---------- Programmes ----------
 impl Moteur {
-    pub fn relever_programmes(&mut self) { if let Some(p) = mesure::programmes() { self.processus = Some(p); } }
+    pub fn relever_programmes(&mut self) { if let Some(p) = mesure::programmes() { (self.processus, self.programmes_lus) = (Some(p), Some(Instant::now())); } }
+    /// La liste de tous les programmes du PC coûte cher à Windows : trois secondes suffisent pour voir une app s'ouvrir. Un programme fermé se voit sans elle (`en_vie`).
+    /// Un agent parti d'ici la veut à jour : son numéro a pu servir à un autre juste avant.
+    pub fn suivre_programmes(&mut self) {
+        let parti = self.suivi.as_ref().is_some_and(|s| s.departs.iter().any(|l| crate::suivi::tenir(l).etat == "cours"));
+        if parti || self.programmes_lus.is_none_or(|t| t.elapsed() >= Duration::from_millis(2900)) { self.relever_programmes(); }
+    }
     /// Windows redonne vite le numéro d'un programme fermé. Une session vue fermée le reste donc, même si son numéro revit ; relancée, elle a une autre heure de départ.
     pub fn pid_vivant(&mut self, s: &Value) -> bool {
         let depart = if s["procStart"].vrai() { &s["procStart"] } else { &s["startedAt"] };
@@ -186,13 +203,28 @@ impl Moteur {
             let Some((_, f)) = f else { return Ok(None) };
             let b = Connection::open_with_flags(CODEX.join(f), OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(|e| e.to_string())?;
             let _ = b.busy_timeout(std::time::Duration::ZERO);
-            self.base = Some(b);
+            (self.base, self.vu_codex) = (Some(b), VuCodex::default());
         }
         Ok(self.base.as_ref())
     }
+    /// À chaque relevé : oublie ce qu'on savait de la base si elle a changé, ou si elle ne répond pas.
+    pub fn suivre_codex(&mut self) {
+        let version = self.base.as_ref().and_then(|b| b.prepare_cached("PRAGMA data_version").and_then(|mut q| q.query_row([], |l| l.get::<_, i64>(0))).ok());
+        if version.is_none() || version != self.vu_codex.version { self.vu_codex = VuCodex { version, ..VuCodex::default() }; }
+    }
+    /// Une conversation de Codex et ses sous-agents : numéro et journal. Les trouver parcourt toute la base, et la page les redemande sans cesse pour les images et les bilans.
+    pub fn famille_codex(&mut self, id: &str) -> Option<Vec<(String, String)>> {
+        self.ouvrir_codex().ok()??; // le relevé ne l'ouvre pas quand Codex est fermé
+        self.suivre_codex();
+        if let Some(l) = self.vu_codex.familles.get(id) { return Some(l.clone()); }
+        let mut q = self.base.as_ref()?.prepare_cached("SELECT id, rollout_path FROM threads WHERE id = ? OR source LIKE '%subagent%' AND instr(source, ?) > 0").ok()?;
+        let l: Vec<(String, String)> = q.query_map([id, &format!("\"parent_thread_id\":\"{id}\"")], |l| Ok((l.get(0)?, l.get(1)?))).ok()?.flatten().collect();
+        self.vu_codex.familles.insert(id.into(), l.clone());
+        Some(l)
+    }
     /// Une ligne de la base de Codex, si elle est ouverte ; les colonnes absentes sont vides.
     pub fn fil_codex<const N: usize>(&self, id: &str, colonnes: [&str; N]) -> Option<[String; N]> {
-        self.base.as_ref()?.query_row(&format!("SELECT {} FROM threads WHERE id = ?", colonnes.join(", ")), [id], |l| Ok(std::array::from_fn(|i| l.get::<_, Option<String>>(i).ok().flatten().unwrap_or_default()))).ok()
+        self.base.as_ref()?.prepare_cached(&format!("SELECT {} FROM threads WHERE id = ?", colonnes.join(", "))).ok()?.query_row([id], |l| Ok(std::array::from_fn(|i| l.get::<_, Option<String>>(i).ok().flatten().unwrap_or_default()))).ok()
     }
     /// Codex recopie les conversations de Claude. Tant qu'il n'y a pas travaillé lui-même, la copie ferait double emploi.
     pub fn importe(&mut self, id: &str) -> bool {

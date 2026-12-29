@@ -36,11 +36,7 @@ impl Moteur {
                 journaux.extend([f].into_iter().chain(sous.iter().map(|p| chaine(p)).filter(|p| motif!(r"agent-\w+\.jsonl$").test(p))).map(|fichier| Source { fichier, ..Default::default() }));
             }
             _ => {
-                let b = self.ouvrir_codex().ok()??; // le relevé ne l'ouvre pas quand Codex est fermé
-                let mut q = b.prepare_cached("SELECT id, rollout_path FROM threads WHERE id = ? OR source LIKE '%subagent%' AND instr(source, ?) > 0").ok()?;
-                let l: Vec<(String, String)> = q.query_map([n, &format!("\"parent_thread_id\":\"{n}\"")], |l| Ok((l.get(0)?, l.get(1)?))).ok()?.flatten().collect();
-                for (i, j) in l { journaux.push(Source { fichier: j, codex: true, ..Default::default() }); dossiers.push(chaine(&CODEX.join("generated_images").join(i))); }
-                drop(q);
+                for (i, j) in self.famille_codex(n)? { journaux.push(Source { fichier: j, codex: true, ..Default::default() }); dossiers.push(chaine(&CODEX.join("generated_images").join(i))); }
                 if let Some([c]) = self.fil_codex(n, ["cwd"]) { cwd = c; }
             }
         }

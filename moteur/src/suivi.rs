@@ -239,11 +239,19 @@ impl Moteur {
     // même si l'agent a quitté le bureau. Lui répondre la retire toute seule.
     /// Archivée dans son app, par toi ou par l'agent lui-même : il n'y a plus rien à en attendre.
     fn archivee(&mut self, id: &str, lien: &str) -> bool {
-        if let Some(n) = id.strip_prefix("codex:") { return self.fil_codex(n, ["CAST(archived AS TEXT)"]).is_some_and(|[a]| a == "1"); }
+        if let Some(n) = id.strip_prefix("codex:") {
+            if let Some(a) = self.vu_codex.archives.get(n) { return *a; }
+            let Some(a) = self.fil_codex(n, ["CAST(archived AS TEXT)"]).map(|[a]| a == "1") else { return false };
+            self.vu_codex.archives.insert(n.into(), a);
+            return a;
+        }
         id.starts_with("claude:") && lien.strip_prefix("claude://claude.ai/epitaxy/").is_some_and(|s| self.boites.archivee(s))
     }
     /// Une conversation archivée quitte le bureau, comme après « Fait ». Un relais commencé la retient.
+    /// Il faut regarder un fichier par conversation : toutes les trois secondes, le rythme de la page.
     fn ranger_archivees(&mut self, presents: &HashSet<String>, now: i64) {
+        if (0..2900).contains(&(now - self.archives_vues)) { return; }
+        self.archives_vues = now;
         let absentes: Vec<(String, String)> = self.suivi(now).table("gardees").iter().filter(|(id, _)| !presents.contains(*id)).map(|(id, q)| (id.clone(), q["lien"].texte())).collect();
         for (id, lien) in absentes { if !self.s().v["relais"][&id].vrai() && self.archivee(&id, &lien) { self.s().geste(&id, now, "vu", None); } }
     }
