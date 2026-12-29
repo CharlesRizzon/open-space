@@ -199,7 +199,8 @@ function feuDe(p, t) { // les crans à dessiner, avec leur opacité
   return (a === 1 ? [[s.n, 1]] : s.n > s.avant ? [[s.avant, 1], [s.n, a]] : [[s.n, 1], [s.avant, 1 - a]]).filter(q => q[0]);
 }
 
-const heureEtDate = () => { const d = new Date(instant()); return [d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }), d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })]; };
+let minuteVue = NaN, heureVue; // demandée à chaque image, écrite une fois par minute
+const heureEtDate = () => { const t = instant(), m = Math.floor(t / 60000); if (m !== minuteVue) { const d = new Date(t); minuteVue = m; heureVue = [d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }), d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })]; } return heureVue; };
 // Une horloge par pièce. Chambre : sur le mur du fond, la guirlande prend l'autre. Petit bureau : au-dessus de la porte.
 // Grande salle : plus grande et debout sur le mur, sinon les bulles la cachent.
 function placeHorloge() {

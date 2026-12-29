@@ -34,6 +34,13 @@ test('le jour et la nuit suivent le soleil, été comme hiver', () => {
   } finally { if (avant === undefined) delete process.env.TZ; else process.env.TZ = avant; }
 });
 
+test("l'horloge n'est réécrite qu'une fois par minute, et jamais en retard", () => {
+  const source = fs.readFileSync(path.join(import.meta.dirname, '..', 'bureau.js'), 'utf8'), monde = { t: new Date(2026, 11, 31, 23, 58, 59, 999).getTime() };
+  const lire = vm.runInNewContext(source.match(/^let minuteVue[\s\S]*?^const heureEtDate.*$/m)[0].replace('instant()', 'monde.t') + ';heureEtDate', { monde });
+  assert.equal(lire()[0], '23:58'); monde.t += 1; const minute = lire(); assert.equal(minute[0], '23:59');
+  monde.t += 59_999; assert.equal(lire(), minute, 'même minute, même texte'); monde.t += 1; assert.equal(lire()[0], '00:00'); assert.match(lire()[1], /1/, 'et la date suit à minuit');
+});
+
 test("chaque blocage a sa pose, et l'attente se voit après 10 puis 30 minutes", () => {
   const lire = f => fs.readFileSync(path.join(import.meta.dirname, '..', f), 'utf8'), { patience, poseSignal, enPanne, VISAGES, ICONES_SIGNAL, aLeurPoste } = vm.runInNewContext(`const JAUNE = '';${lire('signaux.js').replace("'use strict';", '')};${lire('bureau.js').match(/^function aLeurPoste[\s\S]*?^}/m)[0]};({ patience, poseSignal, enPanne, VISAGES, ICONES_SIGNAL, aLeurPoste })`);
   const now = 1e12, a = (min, x) => ({ etat: 'attend', signal: 'question', depuis: now - min * 60000, ...x });
