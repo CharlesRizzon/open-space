@@ -2,7 +2,9 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
-**À la prochaine version** — La fenêtre de suivi garde sa place jusqu’à sa fermeture. Elle se rouvre ensuite à gauche de la liste. Les déplacements ne sont plus enregistrés sur le PC.
+## 1.13.1 · 29 décembre 2026
+
+- **La fenêtre de suivi retrouve sa place à gauche de la liste** quand tu la rouvres après l’avoir fermée avec la croix, Échap ou un clic dans le vide. Tant qu’elle reste ouverte, tu peux la déplacer autant que tu veux. Elle garde sa position même si tu masques Open Space ou changes d’agent.
 
 ## 1.13.0 · 29 décembre 2026
 
