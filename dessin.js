@@ -123,13 +123,13 @@ const CHAPEAUX = {}; // ceux des autres habits : { haut, derriere(l, dos), devan
 // yeux : [tracé, épaisseur], puis bouche
 const YEUX = [['M-28 -11 v14 M26 -11 v14', 10], ['M-37 1 q10 -16 20 0 M15 1 q10 -16 20 0', 6.5], [[rond(-27, -4, 8, 9), rond(25, -4, 8, 9)], 6], ['M-38 -13 l14 9 l-14 9 M36 -13 l-14 9 l14 9', 6], ['M-37 -4 h18', 8, rond(25, -4, 8, 9), 6], ['M-27 -7 v5 M25 -7 v5', 13], ['M-38 -10 h21 M-27 -8 v9 M15 -10 h21 M26 -8 v9', 6], ['M-35 -5 H33', 11], [[rr(-42, -20, 31, 29, 9), rr(9, -20, 31, 29, 9), 'M-11 -7 h20'], 4, 'M-27 -7 v4 M25 -7 v4', 9]];
 const BOUCHES = [['M-10 15 q9 8 18 0', 5], ['M-12 15 q5 6 10 0 q5 6 10 0', 4.5], ['M-8 18 h12', 5], ['M-12 13 h22 q-2 13 -11 13 q-9 0 -11 -13', 4.5], ['M-6 18 q8 2 13 -4', 5]];
-const looks = new Map();
+const looks = new Map(), visages = new Map(); // visages : la conversation -> son numéro d'avant l'envoi, dont elle garde la tête
 // Le gardien n'est d'aucun projet : uniforme marine, coque acier, regard en visière, écusson.
 const ACIER = '#c3d0f5', GARDE = { id: 'garde', garde: true, coque: ['#dbe2f7', '#7681b4'], peau: ['#e6ebfa', '#7681b4'], pull: ['#46538f', '#1d2350', '#5b6aad'], jean: ['#2c3466', '#151a3c'], accent: ACIER, coiffe: 'casquette', haut: HAUTEUR.casquette, casque: false, carre: true, yeux: 7, bouche: 2 }, ECUSSON = 'M0 -17 C7 -11 13 -11 17 -11 C17 5 11 14 0 20 C-11 14 -17 5 -17 -11 C-13 -11 -7 -11 0 -17Z';
 function look(a) {
   if (a.gardien) return HABIT.gens ? GARDIEN : GARDE;
   const cle = a.id + '|' + teinte(a.projet); if (looks.has(cle)) return looks.get(cle);
-  const h = hash(a.id), n = (m, d) => Math.floor(h / d) % m, coiffe = HABIT.coiffes[n(HABIT.coiffes.length, 311)];
+  const h = hash(visages.get(a.id) || a.id), n = (m, d) => Math.floor(h / d) % m, coiffe = HABIT.coiffes[n(HABIT.coiffes.length, 311)];
   const k = teinte(a.projet), coque = [melange(k, '#ffffff', .45), melange(k, '#2a1a60', .32)]; // tout le robot est à la couleur du projet : tête claire, pull vif, pantalon sombre
   const l = { id: cle, coque, peau: [melange(coque[0], '#ffffff', .1), coque[1]], pull: [melange(k, '#2a1a60', .12), melange(k, '#2a1a60', .58), melange(k, '#ffffff', .12)], jean: [melange(k, '#1d1850', .68), melange(k, '#120e36', .84)], accent: melange(k, '#ffffff', .3), coiffe, haut: CHAPEAUX[coiffe]?.haut ?? HAUTEUR[coiffe], casque: coiffe === 'casque' || ['antenne', 'chat'].includes(coiffe) && n(10, 20011) < 4, carre: n(2, 40009) === 1, yeux: n(9, 2003), bouche: n(5, 100003) };
   Object.assign(l, HABIT.tenue?.(k, n, coiffe)); // les vêtements de cet habit
@@ -204,6 +204,13 @@ const debout = (l, dos, pose, f) => image(`d|${l.id}|${dos}|${pose}|${f}`, 290, 
   else if (pose === 'boit') { const h = f ? -14 : 0; membre(`M-41 -96 Q-68 -74 -40 ${-70 + h}`, 25, C); godet(-38, -78 + h); main(-29, -71 + h, l, 12); }
   else if (pose === 'telephone') { membre('M43 -96 Q62 -66 16 -66', 25, C); forme(rr(-20, -92, 24, 37, 5), '#241c50', '#151035', -3, 0); plein(rr(-17, -88, 16, 28, 3), CYAN, .85); main(6, -62, l, 11.5); membre('M-41 -96 Q-62 -66 -24 -60', 25, C); main(-19, -59, l, 11.5); }
   g.translate(0, -166); dos ? teteDos(l) : tete(l, pose === 'telephone' || f && pose !== 'marche' ? 'content' : 'ouverts', pose === 'telephone' ? '#2f62c8' : null);
+});
+
+// Le sac de celui qui arrive : à la main, puis posé à côté de son siège. L'origine est au sol ; porté, ce sont les pieds de l'agent.
+const sac = (k, porte) => image(`sac|${k}|${porte}`, 150, 110, 105, 90, () => {
+  if (porte) g.translate(-49, -10); else { ombre(3, 1, 36, 11); g.scale(1.45, 1.45); }
+  const o = melange(k, '#1a1540', .55), c = melange(k, '#1a1540', .12); ligne('M-9 -28 Q-9 -39 0 -39 Q9 -39 9 -28', 4.5, o);
+  forme(rr(-23, -30, 46, 30, 7), c, o, -4, -3); forme('M-23 -24 Q-23 -30 -16 -30 L16 -30 Q23 -30 23 -24 L23 -18 Q0 -9 -23 -18Z', melange(k, '#ffffff', .25), c, -2, -2); plein(rr(-4, -18, 8, 8, 2), '#ffe3a0');
 });
 
 // au bureau : l'origine est le siège, le bureau est devant, vers le bas à gauche
