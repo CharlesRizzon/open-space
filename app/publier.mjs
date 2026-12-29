@@ -23,7 +23,7 @@ try {
   const vraie = lire('powershell.exe', '-NoProfile', '-Command', `(Get-Item -LiteralPath '${path.join(app, 'Open Space.exe').replaceAll("'", "''")}').VersionInfo.FileVersion`); if (vraie !== note.version + '.0') throw new Error(`l'app porte la version ${vraie}`);
   for (const l of ['Open Space', 'Moteur - bibliotheques Rust', 'WebView2', 'WebView2 - composants', 'Microsoft.NETCore.App', 'Microsoft.NETCore.App - composants', 'Microsoft.WindowsDesktop.App']) if (!fs.existsSync(path.join(app, 'licences', l + '.txt'))) throw new Error(`la licence « ${l} » manque dans l'app`);
   for (const f of ['moteur.exe', 'node.exe', 'serveur.mjs']) if (!fs.existsSync(path.join(app, 'moteur', f))) throw new Error(`« moteur/${f} » manque : sans lui, une app installée refuserait la mise à jour`);
-  dire('Essais du moteur fabriqué, et de la page'); process.env.BUREAU_MOTEUR = path.join(app, 'moteur', 'moteur.exe'); faire(source, process.execPath, '--test', '--test-timeout=600000', 'tests/');
+  dire('Essais du moteur fabriqué, et de la page'); process.env.BUREAU_MOTEUR = path.join(app, 'moteur', 'moteur.exe'); faire(source, process.execPath, '--test', ...(process.env.GITHUB_ACTIONS ? ['--test-concurrency=1'] : []), '--test-timeout=600000', 'tests/'); // sur GitHub, un fichier à la fois : la machine est petite
   // Le moteur fabriqué démarre et sert toute la page : un fichier oublié dans OpenSpace.csproj se voit ici.
   const env = { ...process.env, BUREAU_APP: '1', BUREAU_DONNEES: path.join(tmp, 'donnees'), CLAUDE_CONFIG_DIR: path.join(tmp, 'claude'), CODEX_HOME: path.join(tmp, 'codex') };
   moteur = spawn(path.join(app, 'moteur', 'moteur.exe'), [], { cwd: path.join(app, 'moteur'), env, stdio: ['pipe', 'pipe', 'inherit'] });

@@ -28,4 +28,4 @@ jobs:
         working-directory: Projets/open-space/moteur
         run: cargo build --locked --release
       - name: Essais du vrai moteur et de la page
-        run: node --test --test-timeout=600000 tests/
+        run: node --test --test-concurrency=1 --test-timeout=600000 tests/ # un fichier à la fois : cette machine est petite, et des essais comptent les secondes
