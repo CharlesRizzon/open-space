@@ -278,7 +278,7 @@ sealed partial class Fenetre : Form
         if (Discretion.Active) return;
         try
         {
-            using var doc = System.Text.Json.JsonDocument.Parse(json); var l = doc.RootElement.GetProperty("taches").EnumerateArray().ToArray(); if (l.Length == 0 || ActiveForm == this) return;
+            using var doc = System.Text.Json.JsonDocument.Parse(json); var l = doc.RootElement.GetProperty("taches").EnumerateArray().ToArray(); if (l.Length == 0) return;
             string S(int i, string n) => l[i].GetProperty(n).GetString() ?? ""; string Coupe(string t, int n) => t.Length > n ? t[..(n - 1)] + "…" : t;
             var son = doc.RootElement.GetProperty("son").GetString() ?? "windows"; var groupe = doc.RootElement.GetProperty("titre").GetString() is { Length: > 0 } g ? g : $"{l.Length} tâches à traiter"; var titre = l.Length == 1 ? Coupe(S(0, "titre"), 63) : groupe; var texte = l.Length == 1 ? Coupe(S(0, "texte"), 250) : Coupe(string.Join("\n", l.Select((_, i) => S(i, "titre"))), 250);
             Noter(l.Length == 1 ? S(0, "id") : "");

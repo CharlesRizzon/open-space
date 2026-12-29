@@ -186,7 +186,7 @@ Pendant la lecture des journaux, les chiffres sont provisoires. La vue se met à
 ## Notifications
 
 - Une question, un accord, une panne ou une fin : deux à trois secondes après l'arrêt de l'agent, le temps de voir s'il repart tout seul.
-- Une fin sonne si plus personne ne travaille. Sinon, elle arrive sans son. Celles qui suivent dans les 15 secondes se groupent, pour ne pas se recouvrir.
+- Les questions et les fins de tâche gardent le son choisi, même si d’autres agents travaillent ou qu’Open Space est au premier plan. Les fins qui suivent une alerte dans les 15 secondes se regroupent dans une seule notification. Les simples attentes restent silencieuses.
 - Si Claude finit par « Tu veux tester ? », jusqu'à 15 secondes : son app peut encore dessiner des boutons, et ce serait alors une question.
 - Un rappel, un seul, après 30 minutes sans réponse. Pendant une absence, il attend ton retour.
 - Une tâche mise dans « Plus tard » : à l'heure choisie.
@@ -313,7 +313,7 @@ Dans l'app Windows, une nouvelle tâche vide sans projet utilise la commande de 
 
 ### Les tâches gardées avant la 1.4.3
 
-Elles ont encore leur texte. Il est déjà écrit dans la conversation qui s'ouvre. Avec un projet et Codex, « Lancer avec Codex » fait partir l'agent sans ouvrir son app, et sa fenêtre s'ouvre (« La tâche d'un agent »). Une « tâche lourde » attend toujours qu'Unreal ait fini, quel que soit le projet : elle passe alors à « PC libre », et la notification « Machine libre » la rappelle.
+Elles ont encore leur texte. Il est déjà écrit dans la conversation qui s'ouvre. Avec un projet et Codex, « Lancer avec Codex » fait partir l'agent sans ouvrir son app, et sa fenêtre s'ouvre (« La tâche d'un agent »). Une « tâche lourde » attend toujours qu'Unreal ait fini, quel que soit le projet : elle passe alors à « PC libre » dans la file.
 
 - **Autorisations** : il part avec le mode choisi dans son app, relu à chaque départ (`moteur/src/modes.rs`). En automatique, rien ne t'est demandé d'habitude ; en accès complet, il n'a pas de limites ici non plus. C'est le mode de son app, sinon celui de `config.toml`. Sans choix, il modifie le dossier du projet et demande ton accord pour le reste. Ses serveurs MCP et ses extensions ne restent qu'en automatique et en accès complet.
 - **Pendant qu'il travaille** : « Arrêter » remplace « Ouvrir ». Ce qu'il a déjà modifié reste.
@@ -392,7 +392,7 @@ Au-dessus du CPU et du GPU, la bulle nomme les gros logiciels que l'agent fait t
 - L'activité vient de la ligne de commande, lue sur le PC à l'ouverture du logiciel.
 - Un Unreal qu'aucun agent présent n'a lancé reste signalé en haut à gauche, en orange.
 
-Une notification annonce la fin d'Unreal, si ça a duré plus d'une minute.
+Quand Unreal se ferme, la file des tâches se met à jour sans notification Windows.
 
 ## Photos et vidéos
 

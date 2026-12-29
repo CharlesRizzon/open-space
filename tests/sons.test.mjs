@@ -6,6 +6,19 @@ const rust = noms('moteur/src/suivi.rs', /SONS: \[&str; \d+\] = \[(.*?)\];/), pa
 test('la page et le moteur proposent les mêmes sons', () => { assert.deepEqual(page, rust.filter(s => s !== 'perso')); });
 test('chaque son a son fichier', () => { for (const s of page) if (!/^(windows|aucun)$/.test(s)) assert.equal(lire(`sons/${s}.wav`).slice(0, 4), 'RIFF', s); });
 
+test('une alerte d’agent passe aussi au premier plan, sauf en mode discret', () => {
+  const app = lire('app/Programme.cs').split('void Notifier(string json)')[1].split('// ---------- Sons')[0];
+  assert.match(app, /if \(Discretion\.Active\) return;/);
+  assert.doesNotMatch(app, /ActiveForm/);
+  assert.match(app, /BulleMuette\(titre, texte\)/);
+});
+
+test('la surveillance d’Unreal continue sans envoyer d’alerte Windows', () => {
+  const suivi = lire('moteur/src/releve.rs').split('pub fn surveiller_machine()')[1].split('\n}')[0];
+  assert.match(suivi, /travail::surveiller_machine\(/);
+  assert.doesNotMatch(suivi, /prevenir\(|NOTIF |Machine libre|Unreal a fini/);
+});
+
 test('les essais restent muets, y compris la préécoute de l’ancienne version', () => {
   const app = lire('app/Programme.cs'), passage = lire('app/passage.mjs');
   assert.match(app, /bool JouerFichier\([^)]*\)\s*\{\s*if \(Discretion\.Active\) return false/);

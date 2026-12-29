@@ -30,6 +30,7 @@ const annonce = nom => notifs.flatMap(n => n.taches).find(t => t.titre.endsWith(
 test.after(async () => { for (const p of procs) p.kill(); await dormir(500); fs.rmSync(D, { recursive: true, force: true, maxRetries: 5 }); });
 
 test('une fin et une question sont annoncées en quelques secondes, même si un autre agent travaille', { timeout: 60000 }, async () => {
+  fs.writeFileSync(path.join(donnees, 'taches.json'), JSON.stringify({ notif: true, son: 'bulle' }));
   const l = ['vite-fini', 'vite-question', 'vite-occupe'].map(id => { const p = vivant(); ecrire(journal(id), [moi('Vas-y', 60), outil(5)]); session(id, p, 'busy'); return [id, p]; });
   await demarrer(); await dormir(6000); assert.deepEqual(notifs, []);
   const arreter = async (i, texte) => {
@@ -37,8 +38,8 @@ test('une fin et une question sont annoncées en quelques secondes, même si un 
     while (!annonce(id) && Date.now() - t < 30000) await dormir(50);
     const s = (Date.now() - t) / 1000; console.log(id, 'annoncé en', s, 's'); assert.ok(s < 6, id + ' : ' + s + ' s');
   };
-  await arreter(0, 'Tout est fait.'); assert.equal(notifs.at(-1).son, 'aucun', 'un autre travaille encore');
-  await arreter(1, 'Je publie ?'); assert.notEqual(notifs.at(-1).son, 'aucun');
+  await arreter(0, 'Tout est fait.'); assert.equal(notifs.at(-1).son, 'bulle', 'une fin garde le son choisi même si un autre travaille');
+  await arreter(1, 'Je publie ?'); assert.equal(notifs.at(-1).son, 'bulle');
   moteur.kill(); for (const [id, p] of l) { p.kill(); fs.rmSync(journal(id)); fs.rmSync(path.join(claude, 'sessions', p.pid + '.json')); } await dormir(500); fs.rmSync(path.join(donnees, 'taches.json'), { force: true });
 });
 
