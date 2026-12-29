@@ -2,13 +2,14 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
-**À la prochaine version**
+## 1.15.0 · 29 décembre 2026
 
 - **Le mode Jeu devient une clairière magique.** Tous tes agents sont sur une seule carte, dans le style de Geek. Chaque projet combat son champignon, plus gros quand le travail a plus d’étapes. Le sort lancé dit ce que fait l’agent : feu pour le code, givre pour la lecture, foudre pour une commande.
 - **Donne le coup final et gagne des spores.** Quand un travail est fini, essaie-le puis clique sur « Coup final ». Tu gagnes 20, 40 ou 60 spores selon son ampleur. Tes validations d’avant comptent aussi.
 - **Équipe tes équipes à l’Atelier.** Bâtons, chapeaux et robes ont trois niveaux, qui changent l’allure et les sorts de toute l’équipe.
 - **La Vallée est retirée.** Les châteaux, les villages, les ressources, les pierres et la récolte ne s’affichent plus. Leur progression reste enregistrée.
-- **Tous les thèmes Fun ont le style de Geek.** Office, Taverne, Station, Jardin japonais, Île, Usine, Labo et Planque gardent leur univers et leurs métiers, avec des robots à visage-écran, une pièce sombre et des néons à leurs couleurs. Les personnages humains et les versions claires de ces thèmes sont retirés. Le mode Jeu ne change pas.
+- **Tous les thèmes Fun ont le style de Geek.** Office, Taverne, Station, Jardin japonais, Île, Usine, Labo et Planque gardent leur univers et leurs métiers, avec des robots à visage-écran, une pièce sombre et des néons à leurs couleurs. Les personnages humains et les versions claires de ces thèmes sont retirés.
+- **« Nouvelle tâche » propose les bonnes IA.** Claude et Codex apparaissent selon le projet choisi. Si aucun ne convient, le formulaire t'explique comment le rendre disponible.
 - **L'agent arrive après l'envoi.** Dans Claude et Codex, écrire ou effacer ton premier message ne fait plus venir d'agent au bureau ni dans la liste « En attente ».
 - **Plus de carré dans la chambre.** Avec le style Geek, déplacer la chambre ne fait plus apparaître un bout de carré à gauche du mur.
 
