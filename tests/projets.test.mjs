@@ -115,6 +115,44 @@ test('disponibilité par dossier, retrait dans Codex et nouvelle vérification a
   inscrire(x); assert.equal((await page(id, 'lancerNote')).status, 200);
 });
 
+test('un projet créé pendant une conversation est proposé tout de suite', { timeout: 60_000 }, async t => {
+  // Le dossier temporaire de Windows n'est jamais un projet : ceux-ci vivent à côté, le temps de l'essai.
+  const base = fs.mkdtempSync(path.join(process.env.ProgramData, 'open-space-essai-')), projets = path.join(base, 'Projets'); t.after(() => fs.rmSync(base, { recursive: true, force: true, maxRetries: 5 }));
+  const neuf = n => { const d = path.join(projets, n); fs.mkdirSync(d, { recursive: true }); return d; }, brouillon = dossier('scratch-workspaces', 'a'), encoder = d => d.replace(/[^a-z0-9]/gi, '-');
+  const [deplace, cite, codexCite, inscrit, vieux] = ['Deplace', 'Cite', 'CiteCodex', 'Inscrit', 'Vieux'].map(neuf), liste = async () => (await lire('projets')).projets, chez = async d => { const p = (await liste()).find(p => p.dossier === d); return p && [p.claude, p.codex]; };
+  moteur.kill(); await dormir(300); fs.rmSync(path.join(claude, 'projects'), { recursive: true, force: true }); fs.writeFileSync(path.join(donnees, 'taches.json'), JSON.stringify({ debut: Date.now() })); await demarrer();
+  const ligne = o => JSON.stringify(o) + '\n', heure = () => new Date().toISOString();
+  // Claude range le journal dans le dossier du projet, mais sa première ligne garde le brouillon où il a commencé.
+  const rangement = dossier('claude', 'projects', encoder(brouillon)), journal = path.join(rangement, 'fil.jsonl');
+  fs.writeFileSync(journal, ligne({ type: 'user', timestamp: heure(), cwd: brouillon, message: { role: 'user', content: 'Crée un projet ' + 'x'.repeat(70_000) } }));
+  assert.equal(await chez(deplace), undefined);
+  fs.appendFileSync(journal, ligne({ type: 'user', timestamp: heure(), cwd: deplace, message: { role: 'user', content: 'Continue' } })); fs.renameSync(journal, path.join(dossier('claude', 'projects', encoder(deplace)), 'fil.jsonl'));
+  assert.deepEqual(await chez(deplace), [true, false], 'conversation déplacée dans son nouveau projet');
+  // Des conversations sans dossier y travaillent seulement par leurs commandes.
+  const p = spawn(process.execPath, ['-e', 'setInterval(()=>{},1e9)'], { stdio: 'ignore' }); procs.push(p);
+  const geste = () => ligne({ type: 'assistant', timestamp: heure(), message: { model: 'claude-x', stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 't', name: 'Bash', input: { command: `cd "${cite}" && dir` } }] } }), suite = path.join(rangement, 'cite.jsonl');
+  fs.rmSync(cite, { recursive: true }); fs.writeFileSync(suite, ligne({ type: 'user', timestamp: heure(), cwd: brouillon, message: { role: 'user', content: 'Vas-y' } }) + geste()); // cité juste avant d'être créé
+  const session = path.join(dossier('claude', 'sessions'), p.pid + '.json'); fs.writeFileSync(session, JSON.stringify({ pid: p.pid, sessionId: 'cite', cwd: brouillon, name: 'cite', status: 'busy', startedAt: Date.now(), statusUpdatedAt: Date.now(), entrypoint: 'cli' }));
+  await dormir(1100); await lire('agents'); assert.equal(await chez(cite), undefined); neuf('Cite'); await dormir(2100); fs.appendFileSync(suite, geste().repeat(5));
+  const b = new DatabaseSync(path.join(codex, 'state_1.sqlite')), rollout = path.join(codex, 'rollout-cite.jsonl'); t.after(() => b.close());
+  fs.writeFileSync(rollout, ligne({ timestamp: heure(), type: 'event_msg', payload: { type: 'task_started' } }) + ligne({ timestamp: heure(), type: 'response_item', payload: { type: 'function_call', name: 'shell', call_id: 'c', arguments: JSON.stringify({ command: `cd "${codexCite}"` }) } }).repeat(5));
+  b.prepare('INSERT INTO threads (id, rollout_path, cwd, archived, updated_at, source) VALUES (?,?,?,0,?,?)').run('cite', rollout, brouillon, Math.floor(Date.now() / 1000), 'vscode');
+  await dormir(1100); const a = (await lire('agents')).agents; assert.deepEqual(a.map(x => x.projet).filter(p => p !== 'Hors projet').sort(), ['Cite', 'CiteCodex'], 'au bureau, chacun est déjà dans son projet');
+  assert.deepEqual(await chez(cite), [true, false], 'créé par Claude'); assert.deepEqual(await chez(codexCite), [false, false], 'créé par Codex : visible, mais pas encore inscrit chez lui');
+  // Il reste proposé une fois la conversation fermée et l'app relancée, tant que son dossier existe.
+  p.kill(); fs.rmSync(session); b.prepare("DELETE FROM threads WHERE id = 'cite'").run(); await dormir(1100); await lire('agents'); moteur.kill(); await dormir(300); await demarrer();
+  assert.deepEqual(await chez(cite), [true, false], 'gardé après un redémarrage'); fs.rmSync(cite, { recursive: true }); assert.equal(await chez(cite), undefined, 'dossier supprimé');
+  // Ajouté à la main puis retiré : la croix suffit, même si Claude y a travaillé.
+  const main = path.join(base, 'Main'); fs.mkdirSync(main); assert.deepEqual(await app(main), { nom: 'Main' });
+  const q = spawn(process.execPath, ['-e', 'setInterval(()=>{},1e9)'], { stdio: 'ignore' }); procs.push(q); const ouverte = path.join(claude, 'sessions', q.pid + '.json');
+  fs.writeFileSync(ouverte, JSON.stringify({ pid: q.pid, sessionId: 'main', cwd: main, name: 'main', status: 'busy', startedAt: Date.now(), entrypoint: 'cli' })); await dormir(1100); await lire('agents'); assert.deepEqual(await chez(main), [true, false], 'avant même que Claude range son journal');
+  q.kill(); fs.rmSync(ouverte); await dormir(1100); await lire('agents'); assert.equal((await page('Main', 'retirerProjet')).status, 200); assert.equal(await chez(main), undefined, 'retiré');
+  // Inscrit dans Codex : placé à sa date de création, pas tout en bas de la liste.
+  b.exec('ALTER TABLE project_roots ADD COLUMN project_id TEXT; CREATE TABLE projects (id TEXT, created_at_ms INT)');
+  for (const [d, quand] of [[vieux, 1000], [inscrit, Date.now() + 60_000]]) { b.prepare('INSERT INTO projects VALUES (?,?)').run(d, quand); b.prepare('INSERT INTO project_roots (path, project_id) VALUES (?,?)').run(d, d); }
+  const l = (await liste()).map(p => p.nom); assert.equal(l[0], 'Inscrit'); assert.ok(l.indexOf('Vieux') > l.indexOf('Deplace')); assert.deepEqual(await chez(inscrit), [false, true]);
+});
+
 test('trois modes, chacun avec son thème, et les anciens thèmes repris', { timeout: 60_000 }, async () => {
   const relancer = async j => { moteur.kill(); await dormir(300); fs.writeFileSync(path.join(donnees, 'taches.json'), JSON.stringify({ debut: Date.now(), ...j })); await demarrer(); };
   const theme = async () => (await lire('agents')).theme, habit = async () => (await (await fetch(`http://localhost:${port}/`)).text()).match(/<html ([^>]*?) lang/)[1];

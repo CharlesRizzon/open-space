@@ -351,6 +351,12 @@ Pour un projet, Claude est proposé si une conversation Claude a déjà utilisé
 
 Les projets s'affichent en pastilles, à leur couleur, du plus récent au plus ancien. Au-delà de huit, un bouton montre les autres. Ils viennent des traces de Claude, de Codex et d'Antigravity et des dossiers enregistrés dans Codex. Les copies de travail de Git n'y sont pas.
 
+La liste est relue à chaque ouverture de « Nouvelle tâche ». Un projet créé pendant une conversation y apparaît donc tout de suite :
+
+- **Claude a déplacé la conversation dans le nouveau dossier** : elle suit le projet, dans « Projets » aussi. Son journal commence encore par l'ancien dossier, c'est le nom du dossier de Claude qui départage (`lieu_de`, dans `moteur/archives/src/memoire.rs`).
+- **La conversation, ouverte sans dossier, y travaille par ses commandes** : dès qu'elle rejoint le projet au bureau (« Conversations sans dossier »), il est proposé. Il le reste ensuite, tant que son dossier existe (`trouves`, dans `taches.json`, cent au plus).
+- **Tu l'as ajouté dans Codex** : il prend sa date de création, sans attendre une première conversation. Un projet créé par Codex mais pas encore ajouté chez lui est visible, sans être proposé avec Codex.
+
 « + Ajouter un projet » ouvre le sélecteur de dossier de Windows, dans l'app seulement. Tout ce que contient le dossier choisi est alors à ce projet, même hors des dossiers de rangement connus (`de_rangement`, dans `moteur/src/lieux.rs`). `Documents`, un disque entier ou le dossier de l'utilisateur sont refusés. La croix retire un projet ajouté, sans toucher au dossier. Ils sont gardés dans `taches.json` (`ajoutes`).
 
 ## Antigravity et Gemini
