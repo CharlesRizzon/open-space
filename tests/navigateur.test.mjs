@@ -152,6 +152,36 @@ test('Jeu : tous les agents restent dans la Vallée quand on change de projet ou
   await bien('La Vallée et ses deux projets');
 });
 
+test('Jeu : un agent se survole, se clique et s’ouvre comme en Fun', { timeout: 60_000 }, async () => {
+  const souris = (type, x, y, n = 1) => p.envoyer('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: n }), clic = async (x, y, n) => { for (const t of ['mousePressed', 'mouseReleased']) await souris(t, x, y, n); };
+  const vu = {};
+  for (const theme of ['geek', 'jeu']) {
+    await p.aller('about:blank'); await p.aller(`http://localhost:${port}/?demo=un&theme=${theme}`); await p.voir(theme === 'jeu' ? "images.has('panneauMissions')" : "persos.get('demo0')?.auBureau", theme);
+    await p.evaluer("window.ouverts = []; { const vrai = geste; geste = (id, g, v) => { if (g === 'ouvrir') ouverts.push(id); else return vrai(id, g, v); }; }");
+    const { x, y } = theme === 'jeu' ? await positionsVallee().then(o => ({ x: o.demo0.x, y: o.demo0.y - 60 })) : await p.evaluer("(() => { const r = cv.getBoundingClientRect(), [a, b] = sommet(persos.get('demo0')), v = vue; return { x: r.left + (a + v.CX) * v.K, y: r.top + (b + 90 + v.CY) * v.K }; })()");
+    await souris('mouseMoved', x, y); await p.voir("survol === 'demo0'", theme + ' : survol');
+    await clic(x, y); await p.voir("lecture.open && filDe === 'demo0'", theme + ' : la fenêtre de l’agent');
+    vu[theme] = await p.evaluer("[choisi, enTete, document.querySelector('#listes li.vise .corps').dataset.id, document.getElementById('i-titre').textContent, [...lectureGestes.querySelectorAll('button')].map(b => b.textContent).join(), !!document.getElementById('j-dialogue')?.checkVisibility()].join(' | ')");
+    await p.cliquer('#i-fermer'); await p.voir(fermee('lire'), theme + ' : elle se ferme');
+    await dormir(600); await clic(x, y, 1); await clic(x, y, 2); await p.voir("ouverts.join() === 'demo0'", theme + ' : le double-clic ouvre son app'); await dormir(400); assert.equal(await p.evaluer(ouverte('lire')), false, theme);
+    await dormir(200); await clic(x, y); await p.voir("choisi === 'demo0' && lecture.open", theme + ' : choisi'); await p.cliquer('#i-fermer'); await p.voir(fermee('lire'), 'fermée');
+    const vide = await p.evaluer("(() => { const r = scene.getBoundingClientRect(); return { x: r.left + 420, y: r.bottom - 90 }; })()"); await dormir(600); await clic(vide.x, vide.y); await p.voir('choisi === null', theme + ' : un clic à côté ne choisit plus personne');
+    await bien(theme + ' : clics');
+  }
+  assert.equal(vu.jeu, vu.geek, 'les mêmes cartes dans les deux modes');
+});
+
+test('Jeu : les bulles, le feu, le gardien, les liens, les boules de papier et l’horloge de Fun', { timeout: 60_000 }, async () => {
+  const image = d => `[...images.keys()].some(k => k.startsWith('${d}'))`, aller = async demo => { await p.aller('about:blank'); await p.aller(`http://localhost:${port}/?demo=${demo}&theme=jeu`); await p.voir("images.has('panneauMissions')", demo); };
+  await aller('feu'); for (const d of ['feu|', 'horloge|', 'd|gardien']) await p.voir(image(d), d);
+  await p.voir("[...bulles.keys()].some(k => /Animations.*claude|Animations.*codex/.test(k) && /CPU/.test(k) && /Unreal/.test(k))", 'la bulle dit son IA, sa charge et ses logiciels');
+  await p.evaluer("survol = 'demo0'; reveiller()"); await p.voir("[...bulles.keys()].some(k => k.includes('|true|'))", 'la bulle en entier au survol'); await bien('feu');
+  await aller('papier'); await p.voir(image('vifpapier'), 'une boule de papier', 20_000); await bien('papier');
+  await aller('groupe'); await p.evaluer("window.nbLiens = 0; { const vrai = liens; liens = (...a) => { const n = liste_.length; vrai(...a); nbLiens = Math.max(nbLiens, liste_.length - n); }; }"); await p.voir('nbLiens > 0', 'un trait relie les conversations'); await bien('groupe');
+  await p.evaluer("window.vraieDemo2 = demo; demo = () => { const d = vraieDemo2(); d.agents = d.agents.slice(0, 1); Object.assign(d.agents[0], { etat: 'pause', genre: 'pause', depuis: Date.now() - 6e5 }); d.taches = [{ id: d.agents[0].id, nom: 'Fini', projet: d.agents[0].projet, equipe: 'claude', type: 'fini', t: Date.now() - 6e5, texte: 'Fini' }]; return d; }; images.clear(); relever()");
+  await p.voir(image('tenteCamp') + ' && !' + image('chateau|'), 'plus de château quand plus personne ne travaille, mais le coffre reste'); await bien('coffre sans château');
+});
+
 test('Jeu : glisser la Vallée, viser avec la molette et cliquer sans faire marcher de héros', { timeout: 30_000 }, async () => {
   await p.aller(`http://localhost:${port}/?demo=un&theme=jeu`);
   const { panneau } = await positionsVallee();

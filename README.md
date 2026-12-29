@@ -405,6 +405,14 @@ Dans Taverne, Station, Jardin, Île, Usine, Labo et Planque, l'activité de l'ag
 
 Le mode Jeu ouvre directement la Vallée. Comme en mode Fun, tu vois les agents de tous tes projets en même temps, y compris les sous-agents. Chaque projet a sa terre, son château et ses quêtes. Taverne reste un thème du mode Fun.
 
+Tout ce que montre et permet la pièce du mode Fun marche aussi ici, avec le même code :
+
+- **Les mêmes projets.** Un projet a son château tant qu'un agent y travaille, y attend, ou s'est arrêté depuis moins de cinq minutes (`projetsPresents`, dans `bureau.js`). Ensuite le château quitte la carte. Ses pierres, son XP et ses bâtiments restent, et le projet se choisit toujours dans le bandeau. S'il lui reste des coffres, ils attendent dans une clairière à part, « Coffres ».
+- **Les mêmes clics.** Un clic sur un agent le met en tête de la liste et ouvre sa fenêtre. Un double-clic l'ouvre dans son app. Un clic à côté ne choisit plus personne. Au survol, sa bulle s'affiche en entier.
+- **Les mêmes repères.** L'IA, l'avancement, le CPU, le GPU, les gros logiciels, la conversation trop longue, les traits entre conversations liées, le feu, le gardien, les boules de papier et l'horloge.
+
+Une nouveauté de la pièce doit donc arriver aussi dans la Vallée : `acteurJeu` et `bullesVallee` (`jeu.js`) présentent ses agents aux fonctions de `bureau.js`.
+
 Fais glisser la carte avec le bouton gauche ou central. La molette zoome sur le pointeur, les touches + et − sur le centre. Double-clique dans le vide ou appuie sur 0 pour retrouver la vue d’ensemble.
 
 ### Quêtes et progression
@@ -429,14 +437,14 @@ Pour tester dans la fenêtre Windows après fabrication, lance `"Open Space.exe"
 
 ### Explorer la Vallée
 
-Clique directement sur un agent, un coffre, un château ou le panneau des missions pour ouvrir sa fiche. E ouvre le panneau des missions. Échap ferme la fiche.
+Clique directement sur un château ou le panneau des missions pour ouvrir sa fiche. Un agent ou un coffre s'ouvre comme en mode Fun. E ouvre le panneau des missions. Échap ferme la fiche.
 
 - Chaque projet a sa terre et son château. Chaque agent au travail y affronte un monstre : ses cœurs sont les étapes qu'il lui reste, s'il tient une liste.
 - Une étape finie laisse une pierre. Clique dessus pour la ramasser, faire grandir le château et monter de niveau.
 - Un « ! » marque un agent qui t'attend ou en panne. S'il est hors de l'écran, clique sur sa flèche au bord pour le retrouver. Un travail fini devient un coffre à relire.
-- Au village, le panneau ouvre la création d’une quête, et les agents en pause sont autour du feu.
+- Au village, le panneau ouvre la création d’une quête, et les agents en pause sont autour du feu. Celui qui attend son équipe ou une suite reste sur sa terre, une tasse à la main.
 
-Seuls les boutons de la carte de dialogue agissent sur un agent, avec les mêmes gestes que la liste de droite. « Prendre le trésor » marque le travail comme vu et donne trois pierres, une seule fois. Cette progression en pierres reste distincte de l’XP des quêtes validées.
+Quand tu traites un travail fini, dans sa fenêtre ou dans la liste, son coffre donne trois pierres, une seule fois. Cette progression en pierres reste distincte de l’XP des quêtes validées.
 
 Les pierres et les coffres ouverts sont gardés dans `taches.json` (clé `jeu`, geste `jeu`, `lire_jeu` dans `moteur/src/suivi.rs`). `jeu.js` dessine la carte ; `bureau.js` l'appelle à chaque relevé (`jouer`), à chaque image (`imageJeu`) et au changement de mode (`entrerJeu`). Pour l’essayer sans rien enregistrer, ouvre `?demo&theme=jeu` pour la vue d’ensemble ou `?demo=village&theme=jeu` pour les trois quêtes fictives.
 

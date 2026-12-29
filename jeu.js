@@ -2,9 +2,9 @@
 // ---------- Mode Jeu : la Vallée ----------
 // La Vallée. Chaque projet y a son château, chaque agent au travail affronte un monstre dont les cœurs sont ses vraies étapes.
 // Une étape finie laisse une pierre : tu la ramasses, le château monte. Il te demande quelque chose : il lève la main, tu vas l'aider. Il a fini : un coffre attend que tu relises son travail.
-// Seuls les boutons de la fiche agissent sur un vrai agent, comme dans la liste de droite.
+// Tout ce que montre et permet le mode Fun marche ici aussi, avec le même code : le clic, le survol, les bulles, les liens, le feu, le gardien, les boules de papier et l'horloge.
 // Chargé avant bureau.js, qui garde la main : `jouer` à chaque relevé, `imageJeu` à chaque image, `entrerJeu` au changement de mode.
-let JEU = false, jouer, imageJeu, entrerJeu, zoomerJeu, suivreVillages;
+let JEU = false, jouer, imageJeu, entrerJeu, zoomerJeu, suivreVillages, sommetJeu, acteurJeu, garderVallee;
 {
 const HERBE = ['#a9d177', '#8dbb5f', '#bfe08d'], CHEMIN = ['#ead39c', '#cfb277'], ROCHE = ['#ddd6ca', '#b4ab9d', '#958b80'], BOIS = ['#b57c4c', '#7a4a2b', '#613922'], MER = ['#2b4f8a', '#d99a86', '#58bfd0'], OR_ = ['#ffd257', '#c98f2f'], ENCRE = '#2c2a22';
 const PALIERS = [0, 3, 8, 16, 28, 45], TITRES = ['Voyageur', 'Éclaireur', 'Compagnon', 'Capitaine', 'Seigneur', 'Légende']; // le nombre de pierres de chaque niveau, pour un château ; dix fois moins vite pour toi
@@ -12,6 +12,7 @@ const rang = n => PALIERS.findLastIndex(m => n >= m), rangJoueur = n => PALIERS.
 
 // ---------- Les compagnons ----------
 HABITS.jeu = { ...HABITS.taverne, page: 'claire', claire: true, ombre: ['#2a3a20', .4], nuit: ['#1c2a5a', .36], jour: ['#ffffff', 0], fumee: '#8d8a98', absent: 'Au feu de camp',
+  verre: { fond: 'rgba(255,253,246,.97)', ombre: 'rgba(42,58,32,.4)', texte: '#2c2a22', doux: '#6a6452', puce: '#6a6452', rail: 'rgba(44,42,34,.16)', fini: '#3d7434', lien: '#5e4a2a' },
   coiffes: ['feutre', 'chaperon', 'foulard', 'pailleRonde', 'coiffeBlanche', 'nu', 'feutre'] };
 const epee = (x, y, a) => { g.save(); g.translate(x, y); g.rotate(a); ligne('M0 12 V0', 9, '#6b4227'); forme('M-7 -8 L-6 -78 L0 -92 L6 -78 L7 -8Z', '#e6edf2', '#9aa7b3', -5, 0); forme(rr(-19, -10, 38, 9, 4), ...OR_, -3, -3); plein(rond(0, 15, 6), OR_[0]); g.restore(); };
 const masse = (x, y, a) => { g.save(); g.translate(x, y); g.rotate(a); ligne('M0 12 V-52', 9, BOIS[1]); ligne('M-1.5 12 V-52', 4, BOIS[0]); forme(rr(-26, -82, 52, 34, 7), '#a9b0bb', '#666e7c', -6, -5); g.restore(); };
@@ -20,6 +21,10 @@ const coup = arme => f => { const h = f < 2, [x, y] = h ? [-72, -150] : [-98, -1
 const ARMES = { code: 'epee', terminal: 'masse', outil: 'masse', lit: 'baguette', web: 'baguette', pense: 'baguette', parle: 'baguette', equipe: 'epee' };
 const bras = manieDe({ epee: coup(epee), masse: coup(masse), baguette: coup(baguette), leve: () => ({ a: [-62, -62] }) }, {});
 const assomme = (l, coupe) => image(`ko|${l.id}|${coupe}`, 420, 260, 250, 190, () => { ombre(-40, 6, 130, 28); g.translate(70, -26); g.rotate(-1.42); g.translate(0, 0); membre('M-46 -114 Q-74 -80 -62 -52', 27, l.pull); membre('M40 -110 Q70 -84 66 -50', 27, l.pull); for (const x of [20, -20]) { membre(`M${x} -56 V-14`, 34, l.jean); g.save(); g.translate(x, -5); g.scale(1.45, 1.45); basket(0, 0, l); g.restore(); } g.save(); g.translate(1, -14); g.scale(1.14, 1.08); buste(l); g.restore(); g.translate(2, -188); tete(l, coupe ? 'eteint' : 'croix'); });
+
+// Sans château : la tente de la clairière aux coffres, et le poteau de l'horloge.
+const tente = () => image('tenteCamp', 380, 300, 190, 240, () => { ombre(4, 4, 150, 34); forme('M-150 0 L0 -190 L150 0Z', '#e9d3a2', '#b98f5c', -14, -4); forme('M-46 4 L0 -190 L46 4Z', '#7a5a3c', '#54391f', -6, 0); ligne('M0 -190 L-8 -218 M0 -190 L10 -216', 8, BOIS[1]); for (const s of [-1, 1]) ligne(`M${s * 150} 0 L${s * 172} 14`, 5, BOIS[2]); });
+const poteau = () => image('poteauHorloge', 80, 200, 40, 180, () => { ombre(2, 2, 26, 9); ligne('M0 0 V-150', 16, BOIS[2]); ligne('M-3 0 V-150', 8, BOIS[0]); });
 
 // ---------- Les monstres ---------- f : 0 à 3 ; humeur : va, touche (il encaisse), dort (il attend, lui aussi), rit (l'agent est tombé)
 const N = '#2a1a2e';
@@ -96,7 +101,13 @@ function amenagerVallee() {
   for (let i = 0; i < S / 26000; i++) { const x = monde.x0 + hasard('ax', i) * (monde.x1 - monde.x0), y = monde.y0 + hasard('ay', i) * (monde.y1 - monde.y0); if (bord(x, y) < .72 && libre(x, y, 50) && !objetsFixes.some(o => Math.hypot(o.x - x, (o.y - y) * 1.6) < 95)) objetsFixes.push({ x, y, s: hasard('as', i) < .55 ? sapin : chene, n: hash('an' + i) % 3 }); }
 }
 const placeDe = (t, i) => ({ x: t.x + (i % t.cols - (t.cols - 1) / 2) * LARGE + 70, y: t.y + 700 + Math.floor(i / t.cols) * LONG });
-const ordreAppel = { panne: 0, appel: 0, tresor: 1, combat: 2, repos: 3 };
+const ordreAppel = { panne: 0, appel: 0, tresor: 1, combat: 2, cafe: 3, repos: 4 };
+const CAMP = ' camp'; // la clairière des coffres dont le projet n'a plus de château : l'équivalent de la zone AFK. L'espace évite de la confondre avec un projet
+let arrivee = true;
+function situer(e, x, y) { // ses pierres le suivent
+  if (e.vx !== undefined) for (const q of pierres) if (q.id === e.id && !q.vol) { q.x += x - e.vx; q.y += y - e.vy; }
+  e.vx = x; e.vy = y; if (!e.pose) { e.x = x; e.y = y; e.pose = true; }
+}
 
 // À chaque relevé : qui fait quoi, et les pierres gagnées depuis la dernière fois.
 jouer = (agents, d) => {
@@ -108,37 +119,38 @@ jouer = (agents, d) => {
     } else if (d.jeu?.pierres) sauve = { pierres: { ...d.jeu.pierres }, pris: { ...d.jeu.pris } };
   }
   const taches = new Map(d.taches.map(q => [q.id, q])), vus = new Set(), feu = [];
+  const actifs = new Set(projetsPresents(agents).map(nom => nom || 'Hors projet')); // la même règle qu'en Fun
   for (const a of agents) {
-    const q = taches.get(a.id), sorte = a.etat === 'attend' ? enPanne(a) ? 'panne' : 'appel' : a.etat === 'travail' && a.genre !== 'cafe' ? 'combat' : q?.type === 'fini' && !q.geste && !q.poste ? 'tresor' : 'repos'; vus.add(a.id);
+    const q = taches.get(a.id), sorte = a.etat === 'attend' ? enPanne(a) ? 'panne' : 'appel' : a.etat === 'travail' ? a.genre === 'cafe' ? 'cafe' : 'combat' : q?.type === 'fini' && !q.geste && !q.poste ? 'tresor' : 'repos'; vus.add(a.id);
     let e = quetes.get(a.id); const neuf = !e; if (neuf) quetes.set(a.id, e = { id: a.id, n: hash(a.id) % MONSTRES.length }); const ancienne = e.sorte; Object.assign(e, { a, q, sorte, projet: a.projet || 'Hors projet' });
-    if (e.terre && (sorte === 'repos' || e.terre !== e.projet)) { const p = terres.get(e.terre)?.places; if (p) p[p.indexOf(a.id)] = null; e.terre = null; }
-    if (sorte === 'repos') { feu.push(e); continue; }
-    if (!e.terre) { let t = terres.get(e.projet); if (!t) terres.set(e.projet, t = { nom: e.projet, places: [] }); const i = t.places.indexOf(null); i < 0 ? t.places.push(a.id) : t.places[i] = a.id; e.terre = e.projet; e.pose = false; }
+    // Sa bulle : celle du mode Fun. Un coffre y garde le nom de l'agent.
+    e.d = sorte === 'tresor' ? { ...a, etat: 'travail', depuis: 0, avancement: undefined, action: q.attente ? 'À relire' : 'Coffre à ouvrir' } : a;
+    if (neuf && !arrivee && a.chef) confier(a.chef, a.id);
+    const lieu = sorte === 'repos' ? null : actifs.has(e.projet) ? e.projet : CAMP;
+    if (e.terre && e.terre !== lieu) { const p = terres.get(e.terre)?.places; if (p) p[p.indexOf(a.id)] = null; e.terre = null; }
+    if (!lieu) { feu.push(e); continue; }
+    if (!e.terre) { let t = terres.get(lieu); if (!t) terres.set(lieu, t = { nom: lieu, places: [] }); const i = t.places.indexOf(null); i < 0 ? t.places.push(a.id) : t.places[i] = a.id; e.terre = lieu; if (neuf) e.pose = false; }
     if (ancienne && ancienne !== 'tresor' && sorte === 'tresor') effets.push({ genre: 'nuage', x: e.x - 150, y: e.y, t: performance.now() });
   }
   for (const [id, e] of quetes) if (!vus.has(id)) { // sa tâche est traitée : le coffre donne ses pierres au château
-    const vu = 'coffre ' + id, quand = Math.floor((e.q?.t || 0) / 1000) % 1e6; if (e.sorte === 'tresor' && e.pose && sauve.pris[vu] !== quand) { sauve.pris[vu] = quand; /* une fois par travail, même après « Annuler » */ for (let i = 0; i < 3; i++) gagner(e.projet, e.x - 40 + i * 40, e.y - 30, i * 160); } const p = terres.get(e.terre)?.places; if (p) p[p.indexOf(id)] = null; quetes.delete(id); if (ouverte?.id === id) fermer(); }
-  // Les anciens châteaux cèdent la place aux projets actifs sans perdre leurs pierres.
-  const presents = new Set();
+    const vu = 'coffre ' + id, quand = Math.floor((e.q?.t || 0) / 1000) % 1e6; if (e.sorte === 'tresor' && e.pose && sauve.pris[vu] !== quand) { sauve.pris[vu] = quand; /* une fois par travail, même après « Annuler » */ for (let i = 0; i < 3; i++) gagner(e.projet, e.x - 40 + i * 40, e.y - 30, i * 160); } const p = terres.get(e.terre)?.places; if (p) p[p.indexOf(id)] = null; quetes.delete(id); }
+  // Un projet que plus personne n'occupe perd son château à l'écran, jamais ses pierres.
+  for (const nom of actifs) if (!terres.has(nom)) terres.set(nom, { nom, places: [] });
   for (const [nom, t] of terres) {
     while (t.places.length && !t.places.at(-1)) t.places.pop();
-    if (t.places.length) presents.add(nom);
+    if (nom === CAMP ? !t.places.length : !actifs.has(nom)) terres.delete(nom);
   }
-  for (const nom of Object.keys(sauve.pierres).sort((a, b) => sauve.pierres[b] - sauve.pierres[a])) {
-    if (presents.size >= 6) break;
-    presents.add(nom);
-    if (!terres.has(nom)) terres.set(nom, { nom, places: [] });
-  }
-  for (const nom of terres.keys()) if (!presents.has(nom)) terres.delete(nom);
+  for (const id of feux.keys()) if (!quetes.has(id)) feux.delete(id);
+  if (ouverte?.type === 'chateau' && !terres.has(ouverte.id)) fermer();
   amenagerVallee();
-  for (const [nom, t] of terres) t.places.forEach((id, i) => { const e = quetes.get(id); if (e) { const p = placeDe(t, i); if (!e.pose) { e.x = p.x; e.y = p.y; e.pose = true; } if (e.vx !== undefined) for (const q of pierres) if (q.id === e.id && !q.vol) { q.x += p.x - e.vx; q.y += p.y - e.vy; } e.vx = p.x; e.vy = p.y; } });
-  feu.forEach((e, i) => { const a = Math.PI * (.06 + .88 * (i % 6) / Math.max(1, Math.min(5, feu.length - 1))) * (feu.length < 2 ? .5 : 1) + Math.PI; e.vx = 130 + Math.cos(a) * (150 + (i / 6 | 0) * 90); e.vy = 60 + Math.sin(a) * (92 + (i / 6 | 0) * 50); if (!e.pose) { e.x = e.vx; e.y = e.vy; e.pose = true; } });
+  for (const [nom, t] of terres) t.places.forEach((id, i) => { const e = quetes.get(id); if (e) { const p = placeDe(t, i); situer(e, p.x, p.y); } });
+  feu.forEach((e, i) => { const a = Math.PI * (.06 + .88 * (i % 6) / Math.max(1, Math.min(5, feu.length - 1))) * (feu.length < 2 ? .5 : 1) + Math.PI; situer(e, 130 + Math.cos(a) * (150 + (i / 6 | 0) * 90), 60 + Math.sin(a) * (92 + (i / 6 | 0) * 50)); });
   for (const e of quetes.values()) { const av = e.a.avancement; if (!av || !e.terre) continue; let pris = sauve.pris[e.id] || 0; if (pris > av.fait) pris = sauve.pris[e.id] = av.fait; const la = pierres.filter(p => p.id === e.id && !p.vol).length; for (let i = la; i < Math.min(4, av.fait - pris); i++) pierres.push({ id: e.id, projet: e.projet, x: e.vx - 215 + i * 62 + hasard(e.id, i) * 16, y: e.vy + 46 + hasard(e.id, 'y' + i) * 22, t: performance.now() }); }
   pierres = pierres.filter(p => p.vol || quetes.has(p.id));
   if (bourg) bourg.relever([...quetes.values()], d, false, Object.keys(sauve.pierres));
   toile_.setAttribute('aria-label', 'La Vallée · ' + [...quetes.values()].map(e =>
     e.projet + ' · ' + nomCourt(e.a) + ' · ' + EN_JEU[e.sorte]).join(' / '));
-  score(); if (ouverte?.id) montrerCarte(ouverte, true); reveiller();
+  arrivee = false; score(); if (ouverte?.id) montrerCarte(ouverte, true); reveiller();
 };
 function gagner(projet, x, y, retard = 0) { pierres.push({ projet, x, y, vol: performance.now() + retard, dx: x, dy: y }); sauve.pierres[projet] = (sauve.pierres[projet] || 0) + 1; garder(); }
 
@@ -146,7 +158,7 @@ function gagner(projet, x, y, retard = 0) { pierres.push({ projet, x, y, vol: pe
 function prochain_() {
   const l = [...quetes.values()].filter(e => e.sorte !== 'repos').sort((a, b) => ordreAppel[a.sorte] - ordreAppel[b.sorte] || (a.a.depuis || 0) - (b.a.depuis || 0)), e = l[0], nom = e && nomCourt(e.a), p = pierres.find(p => !p.vol);
   if (e?.sorte === 'panne') return [`${nom} est à terre`, e, 'appel']; if (e?.sorte === 'appel') return [`${nom} a besoin de toi`, e, 'appel']; if (e?.sorte === 'tresor') return [`Un coffre à ouvrir : ${nom}`, e, '']; if (p) return ['Des pierres à ramasser', p, ''];
-  return [e ? 'Tes compagnons se battent' : 'Tout est calme : lance une mission', { panneau: true }, ''];
+  return [e?.sorte === 'combat' ? 'Tes compagnons se battent' : 'Tout est calme : lance une mission', { panneau: true }, ''];
 }
 function score() {
   const n = total(), r = rangJoueur(n), a = PALIERS[r] * 3, b = (PALIERS[r + 1] ?? PALIERS[r]) * 3, [t, , k] = prochain_(); vuNiveau.textContent = `${TITRES[r]} · niveau ${r + 1}`; jauge.style.width = (b > a ? (n - a) / (b - a) * 100 : 100) + '%'; vuPierres.textContent = `${n} pierre${n > 1 ? 's' : ''}`; if (but.textContent !== t) but.textContent = t; but.className = 'j-but ' + k;
@@ -154,13 +166,19 @@ function score() {
 but.addEventListener('click', () => {
   const [, e] = prochain_(), cible = e.panneau ? PANNEAU : e.sorte ? cibleDe(e) : e;
   centrerSur(cible);
-  if (cible.type) montrerCarte(cible); else ramasser(cible);
+  if (cible.type) toucher(cible); else ramasser(cible);
 });
 but.type = 'button';
 
 // ---------- Rencontres ----------
 const PANNEAU = { type: 'panneau', x: -240, y: 40 }, cibleDe = e => ({ type: 'agent', id: e.id, x: e.x, y: e.y }), chateauDe = t => ({ type: 'chateau', id: t.nom, x: t.x, y: t.y + 190 });
-const cibles = () => [PANNEAU, ...[...quetes.values()].map(cibleDe), ...[...terres.values()].map(chateauDe)];
+const cibles = () => [PANNEAU, ...[...quetes.values(), ...(vigile ? [vigile] : [])].map(cibleDe), ...[...terres.values()].filter(t => t.nom !== CAMP).map(chateauDe)];
+// Un agent s'ouvre comme en Fun : en tête de la liste, puis sa fenêtre. Le bandeau passe en plus sur son projet. Le reste a sa fiche.
+function toucher(c) {
+  if (c.type !== 'agent') { cliquerAgent(null); return montrerCarte(c); }
+  fermer(); const projet = quetes.get(c.id)?.projet; if (projet && bourg && projet !== bourg.projet) bourg.choisir(projet);
+  cliquerAgent(c.id);
+}
 function centrerSur(c) {
   vallee.deplacer((cx - c.x) * K, (cy - c.y + (c.type ? 100 : 24)) * K);
 }
@@ -173,31 +191,25 @@ function ramasser(p) {
   garder(); score(); reveiller();
 }
 const court_ = (t, n = 320) => { t = String(t || '').replace(/[*_`#>]+/g, '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t; };
-const EN_JEU = { combat: 'En mission', appel: 'Te demande', panne: 'À terre', tresor: 'Mission finie', repos: 'Se repose' };
+const EN_JEU = { combat: 'En mission', appel: 'Te demande', panne: 'À terre', tresor: 'Mission finie', cafe: 'Fait une pause', repos: 'Se repose' };
 function montrerCarte(c, relire) {
-  const projet = c.type === 'chateau' ? c.id : quetes.get(c.id)?.projet;
+  const projet = c.type === 'chateau' ? c.id : '';
   if (!relire && projet && bourg && projet !== bourg.projet) bourg.choisir(projet);
-  ouverte = c; let tetes = null, titre, sous, texte, l = [], note = '';
+  ouverte = c; let titre, sous, texte, l = [];
   if (c.type === 'panneau') { const n = travailVu.file.length; titre = 'Panneau des missions'; sous = 'Au village'; texte = `Choisis un projet et une IA : un nouveau compagnon part à l'aventure.${n ? ` ${n > 1 ? `${n} missions gardées` : 'Une mission gardée'} pour plus tard ${n > 1 ? 't\'attendent' : 't\'attend'} dans la liste.` : ''}`; l = [['mission', 'Nouvelle mission']]; }
-  else if (c.type === 'chateau') { const n = sauve.pierres[c.id] || 0, r = rang(n), s = PALIERS[r + 1]; titre = `Château de ${c.id}`; sous = `Niveau ${r} · ${n} pierre${n > 1 ? 's' : ''}`; texte = s ? `Encore ${s - n} pierre${s - n > 1 ? 's' : ''} pour l'agrandir. Chaque étape finie en laisse une, et chaque coffre en donne trois.` : 'Il est terminé. Quel château !'; }
-  else {
-    const e = quetes.get(c.id); if (!e) return fermer(); const { a, q, sorte } = e, av = a.avancement, etape = av?.etapes?.find(x => x.etat === 'cours')?.titre; titre = nomCourt(a); sous = `${e.projet} · ${nomIA(a.equipe)} · ${EN_JEU[sorte]}`; tetes = portrait({ id: a.id, projet: a.projet, mode: sorte === 'panne' ? 'croix' : sorte === 'tresor' ? 'content' : sorte === 'repos' ? 'fermes' : 'ouverts' });
-    texte = sorte === 'combat' ? `${a.action}.${av ? ` ${av.total - av.fait} étape${av.total - av.fait > 1 ? 's' : ''} avant la fin${etape ? `. En ce moment : ${etape.toLowerCase()}` : ''}.` : ''}` : court_(q?.texte || q?.attente || a.action);
-    l = q ? gestesDe(q).filter(([g]) => /^(ouvrir|repondre|vu|annuler)$/.test(g)).map(([g, t]) => [g, g === 'vu' && q.type === 'fini' ? 'Prendre le trésor' : g === 'ouvrir' && q.type === 'fini' ? 'Relire son travail' : g === 'repondre' && q.accord ? 'Voir sa demande' : t]) : [['suivre', 'Suivre'], ...(a.ouvrable ? [['ouvrir', motOuvrir(a.equipe)]] : [])]; if (l.some(([, t]) => t === 'Prendre le trésor')) note = 'Prendre le trésor retire la tâche de ta liste.';
-  }
+  else { const n = sauve.pierres[c.id] || 0, r = rang(n), s = PALIERS[r + 1]; titre = `Château de ${c.id}`; sous = `Niveau ${r} · ${n} pierre${n > 1 ? 's' : ''}`; texte = s ? `Encore ${s - n} pierre${s - n > 1 ? 's' : ''} pour l'agrandir. Chaque étape finie en laisse une, et chaque coffre en donne trois.` : 'Il est terminé. Quel château !'; }
   if (bourg && c.type === 'chateau') {
     const p = bourg.progression(c.id);
     sous += ' · ' + p.titre + ' · ' + p.xp + ' XP';
     l = [['construire', 'Construire et améliorer']];
   }
-  if (bourg && c.type === 'agent' && quetes.get(c.id)?.q) l.unshift(['quete', 'Voir la quête']);
-  const cle = JSON.stringify([titre, sous, texte, l, tetes]); if (relire && carte.dataset.cle === cle) return; carte.dataset.cle = cle; const foyer = carte.contains(document.activeElement) && document.activeElement.dataset.geste;
-  const im = tetes && elt('img'); if (im) { im.src = tetes; im.alt = ''; } const x = elt('button', 'rond', dessinIcone('M7 7l10 10M17 7L7 17')); x.setAttribute('aria-label', 'Fermer'); x.title = 'Fermer (Échap)'; x.dataset.geste = 'fermer';
-  const ligneB = elt('div', 'j-gestes', ...l.map(([g, t]) => { const b = elt('button', '', t); b.dataset.geste = g; return b; }), note && elt('small', '', note)); carte.replaceChildren(...[im, elt('div', 'j-texte', elt('h2', '', titre), elt('p', 'j-sous', sous), elt('p', '', texte), l.length && ligneB), x].filter(Boolean)); carte.hidden = false;
+  const cle = JSON.stringify([titre, sous, texte, l]); if (relire && carte.dataset.cle === cle) return; carte.dataset.cle = cle; const foyer = carte.contains(document.activeElement) && document.activeElement.dataset.geste;
+  const x = elt('button', 'rond', dessinIcone('M7 7l10 10M17 7L7 17')); x.setAttribute('aria-label', 'Fermer'); x.title = 'Fermer (Échap)'; x.dataset.geste = 'fermer';
+  const ligneB = elt('div', 'j-gestes', ...l.map(([g, t]) => { const b = elt('button', '', t); b.dataset.geste = g; return b; })); carte.replaceChildren(...[elt('div', 'j-texte', elt('h2', '', titre), elt('p', 'j-sous', sous), elt('p', '', texte), l.length && ligneB), x].filter(Boolean)); carte.hidden = false;
   if (foyer) carte.querySelector(`[data-geste="${foyer}"]`)?.focus({ preventScroll: true }); else if (!relire) carte.focus({ preventScroll: true }); // jamais sur un bouton : Entrée ou Espace ne doit rien lancer par surprise
 }
 function fermer() { if (carte.hidden) return; const la = carte.contains(document.activeElement); ouverte = null; carte.hidden = true; delete carte.dataset.cle; if (la) document.activeElement.blur(); }
-carte.addEventListener('click', e => { const g = e.target.closest('button')?.dataset.geste, id = ouverte?.id; if (!g || !ouverte) return; if (g === 'fermer') return fermer(); if (g === 'construire') return bourg.ouvrir('chateau'); if (g === 'quete') { fermer(); montrer(id, true); return; } if (g === 'mission') { fermer(); parId('nouvelle').click(); return; } if (/^(suivre|repondre)$/.test(g)) { suivreAgent(id); return; } if (g === 'ouvrir' && !lesTaches.some(q => q.id === id)) return ouvrirAgent(id); geste(id, g); });
+carte.addEventListener('click', e => { const g = e.target.closest('button')?.dataset.geste, c = ouverte; if (!g || !c) return; if (g === 'fermer') return fermer(); if (g === 'construire') return bourg.ouvrir('chateau'); if (g === 'mission') { fermer(); parId('nouvelle').click(); } });
 
 // ---------- Caméra de la Vallée ----------
 function creerCamera(centre, limites, placer) {
@@ -261,13 +273,14 @@ function dimensionnerVallee() {
   const base = Math.max(.035, Math.min(.62, (centre()[2] - 10) / (largeur + 70), (fin - debut) / (2 * hauteur + 120)));
   const k = vallee.echelle(base, q);
   if (toile_.width !== Math.round(w * q) || toile_.height !== Math.round(h * q)) { toile_.width = Math.round(w * q); toile_.height = Math.round(h * q); }
+  if (cv.width !== toile_.width) cv.width = toile_.width; // les bulles de Fun y lisent la place libre
   if (k !== K || q !== DPR) { K = k; DPR = q; images.clear(); solCle = ''; }
   replieVu = replie; vallee.situer(); reveiller();
 }
 const observer = new ResizeObserver(dimensionnerVallee);
 observer.observe(parId('scene')); observer.observe(haut); observer.observe(parId('tableau'));
 if (bourg) observer.observe(bourg.barre);
-entrerJeu = v => { JEU = v; prise = null; if (bourg) bourg.entrer(v); fermer(); if (v) { solCle = ''; dimensionnerVallee(); } };
+entrerJeu = v => { JEU = v; prise = null; if (bourg) bourg.entrer(v); fermer(); jets = []; survol = null; arrivee = true; if (v) { solCle = ''; dimensionnerVallee(); } };
 
 // ---------- Clavier et souris ----------
 const visible = () => (document.body.dataset.onglet || 'bureau') === 'bureau';
@@ -310,7 +323,8 @@ toile_.addEventListener('pointerdown', e => {
 });
 toile_.addEventListener('pointermove', e => {
   if (!prise) {
-    const cible = cibleVallee(e), agent = cible?.type === 'agent' && quetes.get(cible.id);
+    const cible = cibleVallee(e), avantSurvol = survol; survol = cible?.type === 'agent' ? cible.id : null; if (survol !== avantSurvol) reveiller();
+    const agent = cible?.type === 'agent' && quetes.get(cible.id);
     toile_.style.cursor = cible ? 'pointer' : 'grab';
     toile_.title = agent ? [agent.projet, agent.a.nom, agent.a.action || EN_JEU[agent.sorte]].join(' · ')
       : cible?.batiment ? bourg.projet + ' · ' + (gestionVillage.quartier[cible.batiment]?.nom || gestionVillage.batiments[cible.batiment].noms[bourg.niveaux[cible.batiment]])
@@ -325,22 +339,24 @@ toile_.addEventListener('pointermove', e => {
   prise.x = e.clientX; prise.y = e.clientY;
   vallee.deplacer(x, y);
 });
+toile_.addEventListener('pointerleave', () => { survol = null; });
 for (const nom of ['pointerup', 'pointercancel', 'lostpointercapture']) toile_.addEventListener(nom, e => {
   if (prise?.id !== e.pointerId) return;
   prise = null; toile_.style.cursor = 'grab';
 });
 toile_.addEventListener('click', e => {
   if (glisse || e.detail > 1) return;
-
   const c = cibleVallee(e);
+  if (!c?.type) cliquerAgent(null);
   if (!c) return fermer();
   if (c.pierre) return ramasser(c.pierre);
   if (c.batiment) return bourg.ouvrir(c.batiment);
   if (c.recentrer) centrerSur(c);
-  montrerCarte(c);
+  toucher(c);
 });
 toile_.addEventListener('dblclick', e => {
-  if (!glisse && !cliquable(e)) zoomerJeu();
+  if (glisse) return;
+  if (clique) ouvrirAgent(clique); else if (!cliquable(e)) zoomerJeu();
 });
 toile_.addEventListener('wheel', e => {
   e.preventDefault();
@@ -356,7 +372,7 @@ function peindreSol() {
   g.save(); g.translate(0, 62); plein(contour(34), '#ffffff', .28); plein(contour(14), '#ffffff', .4); g.restore(); g.save(); g.translate(0, 44); plein(contour(0), '#b98f5c'); g.restore(); plein(contour(0), '#f2dca6'); const pre = contour(-44); plein(pre, HERBE[0]); g.save(); g.clip(pre);
   for (let i = 0; i < w * h / 42000; i++) plein(rond(x0 + hasard('tx', i) * w, y0 + hasard('ty', i) * h, 60 + hasard('tr', i) * 90, 28 + hasard('tr', i) * 40), HERBE[1 + i % 2], .3);
   const l = [...terres.values()]; for (const [W, k] of [[84, CHEMIN[1]], [70, CHEMIN[0]]]) { for (const t of l) { const b = t.y + (t.y < -300 || l.length < 3 ? t.h * (l.length < 3 ? .62 : .86) : 300); ligne(`M0 40 Q${t.x * .35} ${b * .75} ${t.x} ${b}`, W, k); } plein(rond(30, 40, 350 + W / 4, 200 + W / 4), k); }
-  for (const t of l) { const k = teinte(t.nom === 'Hors projet' ? '' : t.nom), r = rr(t.x - t.w / 2, t.y + 400, t.w, t.h - 380, 90); plein(r, melange(HERBE[2], k, .3)); g.save(); g.setLineDash([26, 20]); ligne(r, 6, melange(k, '#ffffff', .35)); g.restore(); if (t.places.length) t.places.forEach((_, i) => { const p = placeDe(t, i); plein(rond(p.x - 80, p.y + 8, 150, 50), CHEMIN[0], .75); }); }
+  for (const t of l) { const k = t.nom === CAMP ? '#d8b36a' : teinte(t.nom === 'Hors projet' ? '' : t.nom), r = rr(t.x - t.w / 2, t.y + 400, t.w, t.h - 380, 90); plein(r, melange(HERBE[2], k, .3)); g.save(); g.setLineDash([26, 20]); ligne(r, 6, melange(k, '#ffffff', .35)); g.restore(); if (t.places.length) t.places.forEach((_, i) => { const p = placeDe(t, i); plein(rond(p.x - 80, p.y + 8, 150, 50), CHEMIN[0], .75); }); }
   for (let i = 0; i < w * h / 15000; i++) { const x = x0 + hasard('fx', i) * w, y = y0 + hasard('fy', i) * h; if (i % 3) ligne(`M${x - 7} ${y - 11} L${x} ${y} L${x + 1} ${y - 15} M${x} ${y} L${x + 9} ${y - 10}`, 3, '#7dab52'); else { const k = ['#ffffff', '#ffd257', '#ff9db0', '#b9a2ff'][hash('fk' + i) % 4]; for (let j = 0; j < 4; j++) plein(rond(x + Math.cos(j * 1.57) * 5, y + Math.sin(j * 1.57) * 4, 4), k); plein(rond(x, y, 3), '#fff2b8'); } }
   g.restore(); eclairer(); [g, OX, OY] = av; sol = { c, x0, y0, z };
 }
@@ -392,6 +408,52 @@ function dessinerPlace(mets, tic) {
   if (stade) mets(-165, () => poser(image('fontaineVallee|' + stade, 400, 480, 200, 355, () => monumentVillage(stade)), -60, -165, false, .65));
 }
 
+// ---------- Comme en Fun ----------
+// Les bulles, les liens et les boules de papier de bureau.js et papier.js, posés sur cette carte. Un agent de la Vallée se présente à eux comme un personnage de la pièce.
+const gens = new Map(), PANCARTE = { route: [] };
+acteurJeu = id => {
+  const e = quetes.get(id); if (!e) { gens.delete(id); return; }
+  let p = gens.get(id); if (!p) gens.set(id, p = { id, but: {}, pose: 999 });
+  return Object.assign(p, { d: e.d, x: e.x, y: e.y, sorte: e.sorte, route: e.marche ? [0] : [], auBureau: !e.marche && /combat|appel|panne/.test(e.sorte) });
+};
+sommetJeu = p => { const h = look(p.d).haut * .96; return p.sorte === 'panne' && !bouge(p) ? [p.x + 10, p.y - 150] : p.sorte === 'tresor' && !bouge(p) ? [p.x + 66, p.y - h - 198] : [p.x, p.y - h - (p.auBureau ? 188 : 178)]; };
+function commeEnFun(f) {
+  const [a, b] = centre(); CX = a / K - cx; CY = b / K - cy; ctx = c2; liste_ = []; voile = 1;
+  try { f(); for (const o of liste_) o.f(); } finally { liste_ = []; ancien = null; ctx = toile; voile = 1; }
+}
+function bullesVallee(t, noms) { // noms : ceux des châteaux, que les bulles évitent
+  const vise = survol || choisi, liste = [...quetes.keys()].map(acteurJeu), tous = vigile ? [...liste, vigile] : liste;
+  for (const id of gens.keys()) if (!quetes.has(id)) gens.delete(id);
+  liens(liste.sort((a, b) => a.y - b.y), acteurJeu, vise);
+  const debut = liste_.length; indicePlace = 0; for (const n of noms) caser(PANCARTE, [n]);
+  for (const p of [...tous].sort((a, b) => rangBulle(a) - rangBulle(b))) {
+    const [x, y] = sommet(p); voile = p.id === vise ? 0 : 1;
+    if (p === vigile) etiquette(p, x, y);
+    else if (p.sorte === 'repos') afk(p, x, y, CALME ? 1 : Math.floor((t + hash(p.id) % 3000) / 700) % 3);
+    else if (!bouge(p)) bulle(p, x, y, false, p.sorte === 'appel' && patience(p.d, heure()) < 2 && !CALME ? Math.sin(t / 220) * 5 : 0);
+  }
+  liste_.push(...liste_.splice(debut).reverse());
+  voile = 1; const p = vise && (vise === 'vigile' ? vigile : acteurJeu(vise)); if (p) bulle(p, ...sommet(p), true);
+}
+// Le gardien : mêmes règles qu'en Fun (ronde, dans bureau.js), avec les places d'ici.
+const RONDE_ = [[-60, 150], [300, 150], [130, -60]], surveillable = id => { const e = quetes.get(id); return e?.terre && e.sorte !== 'tresor' ? e : null; };
+garderVallee = s => {
+  if (!s) { if (vigile) { if (choisi === 'vigile') choisi = null; vigile = null; } return; }
+  vigile ||= { id: 'vigile', x: -60, y: 150, vx: -60, vy: 150, route: [], but: null, pose: 999, tour: 0, attente: 0, d: GARDIEN_D };
+  vigile.liste = s.surveille;
+};
+function rondeVallee(dt) {
+  const v = vigile; if (!v) return; const la = v.d.chef; v.attente -= dt * 1000; if (la && !surveillable(la)) v.attente = 0;
+  const c = v.liste.find(s => s.verifie && surveillable(s.id)), viserAgent = id => { v.but = viser({ garde: id, pose: 'garde' }, quetes.get(id).a); };
+  if (!v.marche && !(c ? la === c.id || la && v.attente > 0 : v.attente > 0)) {
+    const l = v.liste.filter(s => surveillable(s.id)); if (!c) v.tour++;
+    if (c) viserAgent(c.id); else if (l.length && v.tour % 3) viserAgent(l[v.tour % l.length].id); else { v.but = viser({ pose: 'debout' }); [v.vx, v.vy] = RONDE_[v.tour % 3]; }
+    v.attente = c ? 6000 : 40000;
+  }
+  const e = v.d.chef && surveillable(v.d.chef); if (e) { v.vx = e.vx + 125; v.vy = e.vy + 16; }
+  marcheVers(v, dt); v.route = v.marche ? [0] : [];
+}
+
 // ---------- Chaque image ----------
 const ecran = (X, Y) => { const [a, b] = centre(); return [(a + (X - cx) * K) * DPR, (b + (Y - cy) * K) * DPR]; };
 function poser(s, X, Y, miroir, taille = 1) { const [x, y] = ecran(X, Y), z = K * DPR * taille; if (x < -s.w * z || x > toile_.width + s.w * z || y < -s.h * z || y > toile_.height + s.h * z) return; c2.save(); c2.translate(Math.round(x), Math.round(y)); if (miroir) c2.scale(-1, 1); c2.drawImage(s.c, Math.round(-s.ox * z), Math.round(-s.oy * z), Math.ceil(s.w * z), Math.ceil(s.h * z)); c2.restore(); }
@@ -399,11 +461,11 @@ function etiq(X, Y, lignes, fond, encre, bord, projet = false) { // un petit car
   const [x, y] = ecran(X, Y), q = DPR * Math.min(1, K / (projet ? .21 : .27)), h = 15 * q;
   c2.save(); c2.textAlign = 'center'; c2.textBaseline = 'middle'; const pol = b => `${b ? 700 : 500} ${(b ? 12.5 : 11.5) * q}px ${POLICE}`, max = (projet ? 500 : LARGE) * K * DPR - 24 * q;
   const T = lignes.map(([t, b]) => { const l = mesurerLigne(t, b ? 700 : 500, (b ? 12.5 : 11.5) * q, max); return [l.texte, b, l.largeur]; });
-  const w = Math.max(...T.map(l => l[2])) + 18 * q, H = h * T.length + 8 * q, r = new Path2D(); r.roundRect(Math.round(x - w / 2), Math.round(y - H), w, H, 9 * q); c2.fillStyle = fond; c2.fill(r); if (bord) { c2.strokeStyle = bord; c2.lineWidth = 2 * q; c2.stroke(r); } c2.fillStyle = encre; T.forEach(([t, b], i) => { c2.font = pol(b); c2.fillText(t, x, y - H + 4 * q + h * (i + .5)); }); c2.restore(); return H / DPR / K;
+  const w = Math.max(...T.map(l => l[2])) + 18 * q, H = h * T.length + 8 * q, r = new Path2D(); r.roundRect(Math.round(x - w / 2), Math.round(y - H), w, H, 9 * q); c2.fillStyle = fond; c2.fill(r); if (bord) { c2.strokeStyle = bord; c2.lineWidth = 2 * q; c2.stroke(r); } c2.fillStyle = encre; T.forEach(([t, b], i) => { c2.font = pol(b); c2.fillText(t, x, y - H + 4 * q + h * (i + .5)); }); c2.restore(); return [x - w / 2, y - H, x + w / 2, y];
 }
 const COEUR = new Path2D('M0 5 C-9 -2 -8 -9 -3.6 -9 C-1.500 -9 0 -7 0 -6 C0 -7 1.500 -9 3.600 -9 C8 -9 9 -2 0 5Z');
 function coeurs(X, Y, av) { const n = Math.min(10, av.total), reste = Math.ceil((av.total - av.fait) / av.total * n), [x, y] = ecran(X, Y); for (let i = 0; i < n; i++) { c2.save(); const q = DPR * Math.min(1, K / .45); c2.translate(x + (i - (n - 1) / 2) * 16 * q, y); c2.scale(q, q); c2.lineWidth = 3; c2.strokeStyle = '#3a1420'; c2.stroke(COEUR); c2.fillStyle = i < reste ? '#ff5468' : '#8b7480'; c2.fill(COEUR); c2.restore(); } }
-const marcheVers = (e, dt) => { const dx = e.vx - e.x, dy = e.vy - e.y, d = Math.hypot(dx, dy); if (d < 3) { e.marche = false; e.x = e.vx; e.y = e.vy; return; } const v = Math.min(d, 330 * dt); e.x += dx / d * v; e.y += dy / d * v; e.marche = true; e.dos = dy < -Math.abs(dx) * .2; e.miroir = dx > 0; e.pas = (e.pas || 0) + v; };
+const marcheVers = (e, dt) => { const dx = e.vx - e.x, dy = e.vy - e.y, d = Math.hypot(dx, dy); if (CALME || d < 3) { e.marche = false; e.x = e.vx; e.y = e.vy; return; } const v = Math.min(d, Math.max(330, d) * dt); e.x += dx / d * v; e.y += dy / d * v; e.marche = true; e.dos = dy < -Math.abs(dx) * .2; e.miroir = dx > 0; e.pas = (e.pas || 0) + v; };
 imageJeu = t => { // rend l'attente avant la prochaine image, en ms, ou 0
   if (!visible()) return 400;
   if (!toile_.width || !toile_.height) return 200;
@@ -413,36 +475,41 @@ imageJeu = t => { // rend l'attente avant la prochaine image, en ms, ou 0
   if (LUM.cle !== lumVue) { lumVue = LUM.cle; images.clear(); solCle = ''; }
   const cle = K + '|' + DPR + '|' + cleTerres;
   if (!solCle || !transition && cle !== solCle) { images.clear(); solCle = cle; peindreSol(); }
-  for (const e of quetes.values()) marcheVers(e, dt);
+  vrai = t; for (const e of quetes.values()) marcheVers(e, dt); rondeVallee(dt); jouerPapiers();
   const [a, b, moitie] = centre(), W = monde.x1 - monde.x0 + 200, H = monde.y1 - monde.y0 + 200;
   c2.setTransform(1, 0, 0, 1, 0, 0); c2.fillStyle = selon(...MER); c2.fillRect(0, 0, toile_.width, toile_.height); const tic = (ms, n) => CALME ? 0 : Math.floor(t / ms) % n;
   c2.strokeStyle = 'rgba(255,255,255,.4)'; c2.lineCap = 'round'; c2.lineWidth = 2 * DPR; for (let i = 0; i < 70; i++) { const [x, y] = ecran(monde.x0 - 900 + hasard('vx', i) * (W + 1600), monde.y0 - 700 + hasard('vy', i) * (H + 1200)), d = (CALME ? 0 : Math.sin(t / 1100 + i) * 7) * DPR; if (x < -40 || y < -9 || x > toile_.width + 40 || y > toile_.height + 9) continue; c2.beginPath(); c2.moveTo(x + d, y); c2.quadraticCurveTo(x + d + 7 * DPR, y - 5 * DPR, x + d + 14 * DPR, y); c2.quadraticCurveTo(x + d + 21 * DPR, y - 5 * DPR, x + d + 28 * DPR, y); c2.stroke(); }
   { const [x, y] = ecran(sol.x0, sol.y0), z = K * DPR / sol.z; c2.drawImage(sol.c, Math.round(x), Math.round(y), sol.c.width * z, sol.c.height * z); }
-  const o = [], mets = (y, f) => o.push([y, f]), textes = [], f4 = tic(190, 4); fleches = [];
+  const o = [], mets = (y, f) => o.push([y, f]), textes = [], noms = [], f4 = tic(190, 4); fleches = [];
   for (const q of objetsFixes) mets(q.y, () => poser(q.s(q.n), q.x, q.y));
   dessinerPlace(mets, tic);
   mets(PANNEAU.y, () => poser(panneauMissions(), PANNEAU.x, PANNEAU.y)); mets(60, () => poser(feuDeCamp(tic(100, 8)), 130, 60));
+  mets(-150, () => poser(poteau(), 140, -150)); mets(-149, () => poser(horloge('X', 1, ...heureEtDate()), 42, -324));
+  if (vigile) { const v = vigile, l = look(v.d); mets(v.y, () => poser(v.marche ? debout(l, v.dos, 'marche', Math.floor(v.pas / 26) % 6) : debout(l, false, v.but?.pose || 'debout', 0), v.x, v.y, v.marche && v.miroir)); }
   for (const T of terres.values()) {
+    if (T.nom === CAMP) { mets(T.y + 260, () => poser(tente(), T.x, T.y + 260)); textes.push(() => noms.push(etiq(T.x, T.y + 292, [['Coffres', 1]], '#4a4136', '#ffffff', '', true))); continue; }
     const k = teinte(T.nom === 'Hors projet' ? '' : T.nom), n = sauve.pierres[T.nom] || 0;
     const choisi = T.nom === bourg.projet;
     mets(T.y + 180, () => poser(chateau(k, rang(n), tic(420, 2)), T.x, T.y + 180));
-    textes.push(() => etiq(T.x, T.y + 292, [[T.nom, 1]], melange(k, '#1c1a22', .62), '#ffffff', choisi ? OR_[0] : '', true));
+    textes.push(() => noms.push(etiq(T.x, T.y + 292, [[T.nom, 1]], melange(k, '#1c1a22', .62), '#ffffff', choisi ? OR_[0] : '', true)));
   }
   for (const e of quetes.values()) {
-    const l = look(e.a), dec = hash(e.id) % 4000, s = CALME ? 0 : Math.sin((t + dec) / 700) * 2, k = teinte(e.a.projet), f = CALME ? 0 : Math.floor((t + dec) / 190) % 4, av = e.a.avancement; if (e.marche) { mets(e.y, () => poser(debout(l, e.dos, 'marche', Math.floor(e.pas / 26) % 6), e.x, e.y, e.miroir)); continue; }
-    if (e.sorte === 'repos') { mets(e.y - 2, () => poser(souche(), e.x, e.y)); mets(e.y, () => poser(debout(l, false, e.a.genre === 'cafe' ? 'boit' : 'debout', !CALME && (t + dec) % 5000 < 1300 && e.a.genre === 'cafe' ? 1 : 0), e.x, e.y - 14 + s * .4, e.x < 130)); continue; }
-    if (e.sorte === 'tresor') { mets(e.y, () => poser(coffre(k, f), e.x - 60, e.y)); mets(e.y - 30, () => poser(debout(l, false, 'debout', 1), e.x + 66, e.y - 24 + s * .5)); textes.push(() => etiq(e.x + 6, e.y - 221, [[nomCourt(e.a), 1], ['Coffre à ouvrir']], '#fffaf0', ENCRE, OR_[1])); continue; }
+    const l = look(e.a), dec = hash(e.id) % 4000, s = CALME ? 0 : Math.sin((t + dec) / 700) * 2, k = teinte(e.a.projet), f = CALME ? 0 : Math.floor((t + dec) / 190) % 4, av = e.a.avancement, jet = e.sorte === 'panne' ? '' : gesteDe(e.id), tremble = secousse(e.id); if (e.marche) { mets(e.y, () => poser(debout(l, e.dos, 'marche', Math.floor(e.pas / 26) % 6), e.x, e.y, e.miroir)); continue; }
+    for (const [n, a] of feuDe(e, t)) mets(e.y + 6, () => { c2.globalAlpha = a; poser(feu(n, true, (tic(100, 8) + hash(e.id)) % 8), e.x + 105, e.y - 100); c2.globalAlpha = 1; });
+    if (e.sorte === 'cafe') { const c = pauseCafe(t + dec * 7); mets(e.y - 2, () => poser(souche(), e.x, e.y)); mets(e.y, () => poser(debout(l, false, 'boit', c.boit ? 1 : 0), e.x + tremble, e.y - 14 + s * .4)); continue; }
+    if (e.sorte === 'repos') { mets(e.y - 2, () => poser(souche(), e.x, e.y)); mets(e.y, () => poser(debout(l, false, 'debout', 0), e.x + tremble, e.y - 14 + s * .4, e.x < 130)); continue; }
+    if (e.sorte === 'tresor') { mets(e.y, () => poser(coffre(k, f), e.x - 60, e.y)); mets(e.y - 30, () => poser(debout(l, false, 'debout', 1), e.x + 66, e.y - 24 + s * .5)); continue; }
     const m = e.sorte === 'combat' ? f > 1 ? 'touche' : 'va' : e.sorte === 'panne' ? 'rit' : 'dort', ko = e.sorte === 'panne'; mets(e.y - 4, () => poser(monstre(e.n, f, m), e.x - 150 - (m === 'touche' ? 9 : 0), e.y + 2));
-    mets(e.y, () => { if (ko) { poser(assomme(l, e.a.signal === 'coupe'), e.x + 26, e.y); return; } poser(auBureau(l, e.sorte === 'appel' ? poseSignal(e.a, heure()) : 'travail'), e.x, e.y + s * .6); poser(bras(e.sorte === 'appel' ? 'leve' : ARMES[e.a.genre] || 'epee', l, f), e.x, e.y); if (f === 2 && e.sorte === 'combat') eclats_(e.x - 106, e.y - 62); });
-    textes.push(() => { const H_ = etiq(e.x + 10, e.y - (ko ? 150 : 227), [[nomCourt(e.a), 1], [e.a.action || EN_JEU[e.sorte]]], ko ? '#c22c3d' : e.sorte === 'appel' ? JAUNE : 'rgba(255,253,246,.94)', ko ? '#ffffff' : ENCRE, e.sorte === 'combat' ? k : ''); if (e.sorte !== 'combat') poser(point(f4), e.x + 10, e.y - (ko ? 156 : 233) - H_); if (av && !ko) coeurs(e.x - 150, e.y - 158, av); });
+    mets(e.y, () => { if (ko) { poser(assomme(l, e.a.signal === 'coupe'), e.x + 26, e.y); return; } poser(auBureau(l, jet || (e.sorte === 'appel' ? poseSignal(e.a, heure()) : 'travail')), e.x + tremble, e.y + s * .6); if (/vise|lance/.test(jet)) poser(brasClavier(l, 0, true), e.x, e.y); else poser(bras(e.sorte === 'appel' ? 'leve' : ARMES[e.a.genre] || 'epee', l, f), e.x, e.y); if (f === 2 && e.sorte === 'combat') eclats_(e.x - 106, e.y - 62); });
+    textes.push(() => { if (e.sorte !== 'combat') poser(point(f4), e.x - 150, e.y - 176); if (av && !ko) coeurs(e.x - 150, e.y - 158, av); });
     if (e.sorte !== 'combat') { const [x, y] = ecran(e.x - 40, e.y - 110), g0 = a - moitie + 26, d0 = a + moitie - 26, h0 = cadreVallee[3] + 24, b0 = cadreVallee[4] - 24, px = x / DPR, py = y / DPR; if (px < g0 - 20 || px > d0 + 20 || py < h0 - 50 || py > b0 + 50) fleches.push({ e, x: Math.max(g0 + 14, Math.min(d0 - 14, px)), y: Math.max(h0, Math.min(b0, py)), a: Math.atan2(py - b, px - a) }); }
   }
   for (const p of pierres) if (!p.vol) mets(p.y, () => poser(pierre(teinte(p.projet === 'Hors projet' ? '' : p.projet), CALME ? 0 : (f4 + hash(p.id)) % 4), p.x, p.y));
-  o.sort((p, q) => p[0] - q[0]); for (const [, f] of o) f(); for (const f of textes) f();
+  o.sort((p, q) => p[0] - q[0]); for (const [, f] of o) f(); for (const f of textes) f(); commeEnFun(() => { const sol = []; papiersAuSol(sol); for (const p of sol) p.f(); bullesVallee(t, noms); papiersEnLair(); });
   pierres = pierres.filter(p => { if (!p.vol) return true; const T = terres.get(p.projet), e = (now - p.vol) / 750; if (e < 0) return true; if (e >= 1 || !T) { if (T) effets.push({ genre: 'nuage', petit: 1, x: T.x, y: T.y + 90, t: now }); score(); return false; } const q = e * e * (3 - 2 * e); poser(pierre(teinte(p.projet === 'Hors projet' ? '' : p.projet), 0), p.dx + (T.x - p.dx) * q, p.dy + (T.y + 110 - p.dy) * q - Math.sin(e * 3.14) * 190); return true; });
   effets = effets.filter(e => { const q = (now - e.t) / 900; if (q >= 1) return false; const [x, y] = ecran(e.x, e.y); c2.save(); c2.globalAlpha = 1 - q; if (e.genre === 'mot') { c2.font = `800 ${15 * DPR}px ${POLICE}`; c2.textAlign = 'center'; c2.lineWidth = 4 * DPR; c2.lineJoin = 'round'; c2.strokeStyle = '#4a3208'; c2.fillStyle = OR_[0]; c2.strokeText(e.texte, x, y - q * 40 * DPR); c2.fillText(e.texte, x, y - q * 40 * DPR); } else { c2.fillStyle = '#fffaf0'; for (let i = 0; i < 9; i++) { const r = (e.petit ? 60 : 110) * q ** .5 * K * DPR; c2.beginPath(); c2.arc(x + Math.cos(i * .7) * r, y - 40 * K * DPR + Math.sin(i * .7) * r * .7, (1 - q * .6) * 26 * K * DPR, 0, 7); c2.fill(); } } c2.restore(); return true; });
   for (const { e, x, y, a: q } of fleches) { c2.save(); c2.translate(x * DPR, y * DPR); c2.scale(DPR, DPR); c2.fillStyle = e.sorte === 'panne' ? '#c22c3d' : e.sorte === 'tresor' ? '#fffaf0' : JAUNE; c2.strokeStyle = '#4a3208'; c2.lineWidth = 2.5; c2.beginPath(); c2.arc(0, 0, 19, 0, 7); c2.fill(); c2.stroke(); c2.rotate(q); c2.beginPath(); c2.moveTo(24, -8); c2.lineTo(35, 0); c2.lineTo(24, 8); c2.closePath(); c2.fill(); c2.stroke(); c2.rotate(-q); c2.drawImage(tetePetite(e), -17, -17, 34, 34); c2.restore(); }
-  return transition || prise ? 0 : effets.length || pierres.some(p => p.vol) || [...quetes.values()].some(e => e.marche) ? 12 : CALME ? 400 : 60;
+  return transition || prise ? 0 : effets.length || enVol() || vigile?.marche || pierres.some(p => p.vol) || [...quetes.values()].some(e => e.marche) ? 12 : CALME ? 400 : 60;
 };
 const petites = new Map(); function tetePetite(e) { const u = portrait({ id: e.id, projet: e.a.projet, mode: 'ouverts' }); let i = petites.get(u); if (!i) { i = new Image(); i.src = u; if (petites.size > 60) petites.clear(); petites.set(u, i); } return i.complete && i.naturalWidth ? i : document.createElement('canvas'); }
 function eclats_(X, Y) { const [x, y] = ecran(X, Y), z = K * DPR; c2.save(); c2.strokeStyle = '#fff6cf'; c2.lineCap = 'round'; c2.lineWidth = 7 * z; for (let i = 0; i < 7; i++) { const a = i * .9; c2.beginPath(); c2.moveTo(x + Math.cos(a) * 18 * z, y + Math.sin(a) * 18 * z); c2.lineTo(x + Math.cos(a) * 38 * z, y + Math.sin(a) * 38 * z); c2.stroke(); } c2.restore(); }
