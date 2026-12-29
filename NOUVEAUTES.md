@@ -2,6 +2,13 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
+## 1.8.2 · 29 décembre 2026
+
+- **Correction.** En mode Jeu, « La Vallée » ne se fige plus quand le nom d'une conversation est trop long.
+- **Une app bloquée repart toute seule.** Si la page se fige ou plante, Open Space la relance. Si ça recommence, il passe sur un thème simple, Light le plus souvent, et te dit pourquoi. Tes réglages et tes tâches ne changent pas, et tu peux remettre ton thème dans Réglages, « Apparence ».
+- **Une mise à jour qui se fige est annulée.** Open Space remet tout seul la version d'avant.
+- **Correction.** En mode Sérieux, « En pause » n'est plus caché en partie dans une petite fenêtre.
+
 ## 1.8.1 · 29 décembre 2026
 
 - **Mises à jour plus sûres.** Si une nouvelle version ne s'ouvre pas sur ton PC, Open Space remet tout seul la précédente, avec tes réglages.
