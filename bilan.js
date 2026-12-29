@@ -97,19 +97,12 @@ function quetePrincipale(q) {
 function rendu(q) {
   return q?.type === 'fini' && !q.enCours && !q.poste && !q.accord && !q.verification && !q.panne && !q.geste;
 }
+// Une validation s'annule seulement dans la fenêtre de suivi (d.fil), pas dans la liste.
 function actionsBilan(d, q, valide) {
-  const l = [], peutCorriger = q.lien;
-  if (!peutCorriger && !q.motif) l.push(choixReprise(q, () => rafraichirBilans(q.id)));
-  if (peutCorriger) l.push(bouton('corriger', '', 'Demander une correction', 'Ouvrir dans ' + nomIA(q.equipe)));
-  if (valide) { const coup = !q.valide && enJeu() && quetePrincipale(q), b = bouton('valider', '', q.valide ? 'Annuler ma validation' : coup ? coupDe(q) : 'Valider après essai', coup ? 'Valider ce travail après ton essai' : ''); b.classList.toggle('coup', coup); l.push(b); }
-  const actions = [elt('div', 'f-actions', ...l)];
-  if (d.correction || q.motif) {
-    actions.push(elt('div', 'f-actions', choixReprise(q, () => rafraichirBilans(q.id)),
-      d.correction && bouton('continuer', '', motOuvrir(q.equipe)),
-      d.correction && bouton('annuler', '', 'Annuler')));
-    if (d.correction) actions.push(elt('small', '', 'Motif facultatif, gardé ici. Aucun message envoyé.'));
-  }
-  return actions;
+  const l = [];
+  if (q.motif || !q.lien) l.push(choixReprise(q, () => rafraichirBilans(q.id)));
+  if (valide && (!q.valide || d.fil)) { const coup = !q.valide && enJeu() && quetePrincipale(q), b = bouton('valider', '', q.valide ? 'Annuler ma validation' : coup ? coupDe(q) : 'Valider après essai', coup ? 'Valider ce travail après ton essai' : ''); b.classList.toggle('coup', coup); l.push(b); }
+  return l.length ? [elt('div', 'f-actions', ...l)] : [];
 }
 function dessinerFiche(d) {
   const q = d.q, b = d.bilan, l = [], simple = s => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(), dit = simple((d.fil && SERIEUX ? detailVif : d.zone.parentNode)?.querySelector('.act')?.textContent || ''); const fin = rendu(q) && !b?.bloque?.length, corrigeable = fin || q?.verification || (rendu(q) && b?.bloque?.length);
@@ -137,7 +130,6 @@ function dessinerFiche(d) {
     l.push(elt('span', '', !q.valide ? 'Ton essai reste à valider' : quete ? `Validé par toi · ${sporesDe(q)} spores` : 'Validé par toi après essai'));
   }
   if (corrigeable) l.push(...actionsBilan(d, q, fin));
-  if (!d.fil && (corrigeable || q?.type === 'fini')) l.push(elt('div', 'f-actions', bouton('mission', '', 'Voir la mission')));
   const foyer = d.zone.contains(document.activeElement) && document.activeElement.dataset; d.zone.replaceChildren(...l); d.zone.hidden = !l.length; if (foyer) (foyer.fiche && d.zone.querySelector(`[data-fiche="${foyer.fiche}"][data-cle="${foyer.cle}"]`) || d.zone.querySelector('button'))?.focus({ preventScroll: true });
 }
 async function chargerFiche(id, d) {
@@ -165,24 +157,16 @@ function nouvelleFiche(id, fil = false) {
     if (!b || !q) return;
     if (g === 'voir') return voirChangements(id, b.dataset.cle);
     if (g === 'relancer') return relancerFiche(id, d, b.dataset.cle);
-    if (g === 'mission') return suivreAgent(id);
     if (g === 'valider') {
       b.disabled = true;
       await noterMission('validerResultat', id, { t: q.t, oui: !q.valide });
       b.disabled = false; rafraichirBilans(id); return;
     }
-    if (g === 'continuer') {
-      d.correction = false; dessinerFiche(d);
-      if (!await envoyer('corriger', id, { t: q.t })) signaler("La conversation n’a pas pu être ouverte.");
-      return;
-    }
-    if (g === 'corriger' || g === 'annuler') d.correction = g === 'corriger';
-    else if (g === 'tous') d.tous = !d.tous;
+    if (g === 'tous') d.tous = !d.tous;
     else if (g === 'details') d.details = d.details === b.dataset.cle ? '' : b.dataset.cle;
     else if (g === 'sortie') d.sortie = d.sortie === b.dataset.cle ? '' : b.dataset.cle;
     else d.ouverte = !d.ouverte;
     dessinerFiche(d);
-    if (d.correction) d.zone.querySelector('select')?.focus();
   });
   return d;
 }
@@ -190,7 +174,7 @@ function actualiserFiche(d, q) {
   const tour = DEMO ? q.id : q.t, vue = JSON.stringify([enJeu(), tour, q.type, q.verification, q.attente, q.poste, q.geste, q.enCours, q.valide, q.prime, q.primeFixee, q.estimationEnCours, q.etapesFaites, q.fichiersQuete, q.controlesQuete, q.critere, q.motif, q.accord, q.panne, q.lien]);
   if (d.tour !== tour) {
     d.zone.hidden = true; d.zone.replaceChildren();
-    Object.assign(d, { tour, t: 0, vu: '', bilan: null, ouverte: false, sortie: '', details: '', correction: false, tous: false });
+    Object.assign(d, { tour, t: 0, vu: '', bilan: null, ouverte: false, sortie: '', details: '', tous: false });
   }
   d.q = q;
   if (vue !== d.vue && d.vu) dessinerFiche(d);

@@ -129,7 +129,7 @@ test('chaque rubrique des réglages, les nouveautés, la recherche et la fenêtr
   for (const [, id, vue] of html.matchAll(/id="(g-o-[a-z]+)" aria-controls="([a-z-]+)"/g)) { await p.cliquer('#' + id); await p.voir(`document.getElementById('${vue}').checkVisibility() && document.getElementById('${vue}').innerText.trim().length > 20`, id); await bien(id); }
   await p.cliquer('#g-nouveautes'); await p.voir(`${ouverte('nouveautes')} && document.getElementById('n-corps').innerText.length > 20`, 'Nouveautés'); await p.cliquer('#n-fermer'); await p.voir(fermee('nouveautes'), 'Nouveautés se ferme');
   await p.touche('k', 'KeyK', 2); await p.voir(ouverte('recherche'), 'Ctrl + K'); await p.envoyer('Input.insertText', { text: 'menu' }); await p.voir(`document.getElementById('recherche').innerText.includes('Écran de pause')`, 'un résultat'); await p.cliquer('#r-fermer');
-  await p.cliquer('#listes .faits .corps'); await p.cliquer('#listes .faits [data-fiche="mission"]'); await p.voir(`${ouverte('lire')} && document.getElementById('i-corps').innerText.trim().length > 0`, "la fenêtre d'un agent"); await p.cliquer('#i-fermer'); await p.voir(fermee('lire'), "la fenêtre d'un agent se ferme");
+  await p.cliquer('#listes .faits .corps'); await p.cliquer('#listes .faits [data-geste=suivre]'); await p.voir(`${ouverte('lire')} && document.getElementById('i-corps').innerText.trim().length > 0`, "la fenêtre d'un agent"); await p.cliquer('#i-fermer'); await p.voir(fermee('lire'), "la fenêtre d'un agent se ferme");
   await bien('fenêtres');
 });
 
@@ -834,4 +834,19 @@ test('bilan des tests par cible, échec en tête et commande sans décompte', as
   assert.doesNotMatch(await lire(), /pause.test.mjs/);
   await p.evaluer("document.querySelector('#bilan-exemple').remove()");
   await bien('résultats du bilan');
+});
+
+test('le bilan ne propose ni correction ni mission, et une validation s’annule dans Suivi', { timeout: 60_000 }, async () => {
+  const fiche = z => p.evaluer(`[...document.querySelectorAll('${z} .fiche button')].filter(b => b.checkVisibility()).map(b => b.textContent)`), interdits = /correction|mission/i;
+  for (const theme of ['geek', 'light', 'jeu']) {
+    await visiter(theme);
+    const id = await p.evaluer("lesTaches.find(q => rendu(q) && q.lien && quetePrincipale(q) && !q.valide)?.id"); assert.ok(id, `${theme} : un travail rendu, à ouvrir dans son app`);
+    await p.evaluer(`montrer('${id}')`); const serieux = theme === 'light', carte = serieux ? '#lire' : '#listes li.vise', valider = ` .fiche [data-fiche=valider]`;
+    await p.voir(`document.querySelector('${carte}${valider}')?.checkVisibility()`, `${theme} : le bilan`); assert.doesNotMatch((await fiche(carte)).join(), interdits, theme);
+    await p.cliquer(carte + valider); await p.voir(`lesTaches.find(q => q.id === '${id}')?.valide && ![...document.querySelectorAll('#listes .fiche [data-fiche=valider]')].some(b => /Annuler/.test(b.textContent))`, `${theme} : validé, sans annulation dans la liste`);
+    assert.doesNotMatch((await fiche(carte)).join(), interdits, theme);
+    if (!serieux) await p.evaluer(`void suivreAgent('${id}')`); await p.voir(`document.querySelector('#lire${valider}')?.textContent === 'Annuler ma validation'`, `${theme} : l'annulation est dans Suivi`); assert.doesNotMatch((await fiche('#lire')).join(), interdits, theme);
+    await p.cliquer('#lire' + valider); await p.voir(`!lesTaches.find(q => q.id === '${id}')?.valide && document.querySelector('#lire${valider}')?.textContent !== 'Annuler ma validation'`, `${theme} : la validation est annulée`);
+    await p.cliquer('#i-fermer'); await p.voir(fermee('lire'), `${theme} : Suivi se ferme`); await bien(theme + ' : bilan');
+  }
 });

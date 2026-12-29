@@ -11,6 +11,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::LazyLock;
 
+mod finaux;
 mod preuves;
 pub use preuves::Preuve;
 mod refus;
@@ -320,7 +321,8 @@ fn conclure(e: &Essai, code: Option<i64>, s: &str) -> (Etat, Preuve) {
     else if e.signes.iter().any(|n| signes(n).0.is_some_and(|m| m.test(s))) { Etat::Reussi }
     else if matches!(e.signes.first(), Some(&("jest" | "vitest"))) && (e.un_fichier || motif!("FAIL|●|failed").test(&e.filtre)) && motif!(r"^\s*Tests:?\s.*\b[1-9]\d* passed\b", "m").test(s) { Etat::Reussi } // un seul fichier, ou un filtre qui aurait montré un échec
     else if c == Some(0) && e.prouve { Etat::Reussi } else { Etat::Inconnu };
-    (etat, Preuve { code: c, compte, ..Default::default() })
+    let rates = finaux::rates(e, compte.as_ref(), s);
+    (etat, Preuve { code: c, compte, rates, ..Default::default() })
 }
 pub fn juger(l: &[Essai], code: Option<i64>, sortie: &str) -> Vec<Etat> {
     resultats(l, code, sortie).into_iter().map(|(etat, _)| etat).collect()
@@ -732,6 +734,7 @@ fn grouper(tours: &[Tour]) -> Vec<Groupe<'_>> {
     essais.sort_by_key(|e| e.t);
     let (mut groupes, mut places) = (Vec::<Groupe>::new(), HashMap::new());
     for e in essais {
+        for g in &mut groupes { g.restes.retain(|x| !finaux::repare(e, x)); }
         let k = [e.genre, &e.nom, e.dossier.to_lowercase().trim_end_matches('\\')].join("|");
         let i = *places.entry(k).or_insert_with(|| { groupes.push(Groupe { genre: e.genre, nom: &e.nom, dossier: &e.dossier, n: 0, restes: vec![] }); groupes.len() - 1 });
         let g = &mut groupes[i];
@@ -739,6 +742,7 @@ fn grouper(tours: &[Tour]) -> Vec<Groupe<'_>> {
         g.restes.retain(|x| !meme_ou_plus_large(&e.cible, &x.cible)); // relancé : seul le dernier résultat compte
         g.restes.push(e);
     }
+    groupes.retain(|g| !g.restes.is_empty()); // tout ce qui y échouait a été réparé ailleurs
     groupes
 }
 fn est_memoire(chemin: &str) -> bool { motif!(r"[\\/]\.claude[\\/]projects[\\/][^\\/]+[\\/]memory[\\/]", "i").test(chemin) }
