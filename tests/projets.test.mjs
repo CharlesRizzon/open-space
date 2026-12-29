@@ -33,9 +33,9 @@ test('premier lancement, sans Claude ni Codex, puis avec', { timeout: 60_000 }, 
   // les choix faits pendant l'accueil sont gardés, et il reste ouvert
   await page('', 'theme', 'office'); await page('', 'notif'); await page('', 'son', 'harpe'); assert.equal((await page('', 'chat', 'noir')).status, 200); assert.equal((await page('', 'chat', 'chien')).status, 400); r = await lire('agents');
   assert.deepEqual([r.theme, r.notif, r.son, r.chat, !!r.accueil], ['office', false, 'harpe', 'noir', true]);
-  for (const t of ['geek', 'office', 'taverne', 'station', 'jardin', 'ile', 'usine', 'light', 'dark']) { const i = await fetch(`http://localhost:${port}/apercus/${t}.png`); assert.equal(i.status, 200, t); assert.match(i.headers.get('content-type'), /^image\/png/); }
-  for (const f of ['reglages.js', 'reglages.css', 'actions.js', 'chats.js', 'papier.js', 'habits.css', 'habits.js', 'gens.js', 'taverne.js', 'station.js', 'jardin.js', 'ile.js', 'usine.js', 'jeu.js', 'jeu.css']) assert.equal((await fetch(`http://localhost:${port}/${f}`)).status, 200, f);
-  for (const t of ['taverne', 'station', 'jardin', 'ile', 'usine']) { assert.equal((await page('', 'theme', t)).status, 200, t); r = await lire('agents'); assert.deepEqual([r.theme, r.themes?.fun ?? t], [t, t]); } assert.equal((await page('', 'theme', 'pirate')).status, 400);
+  for (const t of ['geek', 'office', 'taverne', 'station', 'jardin', 'ile', 'usine', 'labo', 'planque', 'light', 'dark']) { const i = await fetch(`http://localhost:${port}/apercus/${t}.png`); assert.equal(i.status, 200, t); assert.match(i.headers.get('content-type'), /^image\/png/); }
+  for (const f of ['reglages.js', 'reglages.css', 'actions.js', 'chats.js', 'papier.js', 'habits.css', 'habits.js', 'gens.js', 'taverne.js', 'station.js', 'jardin.js', 'ile.js', 'usine.js', 'labo.js', 'planque.js', 'jeu.js', 'jeu.css']) assert.equal((await fetch(`http://localhost:${port}/${f}`)).status, 200, f);
+  for (const t of ['taverne', 'station', 'jardin', 'ile', 'usine', 'labo', 'planque']) { assert.equal((await page('', 'theme', t)).status, 200, t); r = await lire('agents'); assert.deepEqual([r.theme, r.themes?.fun ?? t], [t, t]); } assert.equal((await page('', 'theme', 'pirate')).status, 400);
   await page('', 'accueilVu'); assert.equal((await lire('agents')).accueil, null);
   await page('', 'revoirAccueil'); assert.ok((await lire('agents')).accueil, 'rouvert depuis les réglages'); await page('', 'accueilVu'); assert.equal((await lire('agents')).accueil, null);
 });

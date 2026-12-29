@@ -140,6 +140,8 @@ sealed partial class Fenetre : Form
             "ile" => (Color.FromArgb(217, 238, 238), Color.FromArgb(110, 165, 168), true),
             "jeu" => (Color.FromArgb(228, 237, 210), Color.FromArgb(150, 170, 110), true),
             "usine" => (Color.FromArgb(19, 20, 21), Color.FromArgb(156, 69, 34), false),
+            "labo" => (Color.FromArgb(226, 238, 241), Color.FromArgb(120, 172, 178), true),
+            "planque" => (Color.FromArgb(24, 16, 13), Color.FromArgb(63, 122, 74), false),
             _ => (Fond, Color.FromArgb(143, 91, 255), false),
         };
         BackColor = fond; vue.DefaultBackgroundColor = fond;

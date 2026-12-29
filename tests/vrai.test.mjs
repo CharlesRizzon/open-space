@@ -46,7 +46,7 @@ test.after(async () => { await p?.fermer(); for (const x of procs) x.kill(); awa
 
 test('chaque thème montre les vraies conversations', { timeout: 180_000 }, async t => {
   await ouvrir();
-  for (const theme of ['geek', 'office', 'taverne', 'station', 'jardin', 'ile', 'usine', 'light', 'dark', 'jeu', 'la Vallée agrandie']) await t.test(theme, async () => {
+  for (const theme of ['geek', 'office', 'taverne', 'station', 'jardin', 'ile', 'usine', 'labo', 'planque', 'light', 'dark', 'jeu', 'la Vallée agrandie']) await t.test(theme, async () => {
     if (theme === 'la Vallée agrandie') await p.cliquer('#plus'); else { await geste('theme', theme); await p.voir(`(document.documentElement.dataset.ton || document.documentElement.dataset.theme) === '${theme}'`, theme); }
     await dormir(1500); await p.evaluer('relever()'); await p.evaluer('new Promise(r => requestAnimationFrame(() => r(1)))'); assert.ok(await p.evaluer("document.getElementById('listes').textContent.includes(\"qu'est-ce qu'on peut améliorer\")")); await bien(theme);
   });

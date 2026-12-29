@@ -2,6 +2,14 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
+## 1.11.0 · 29 décembre 2026
+
+- **Deux nouveaux thèmes en mode Fun.** « Labo » est un laboratoire de recherche, avec blouses blanches, fioles et microscopes. « Planque » est l’arrière-boutique d’un dealer de weed, avec ses plants, ses bocaux et ses sachets. Choisis-les dans Réglages, « Apparence ».
+- **L’agent choisi se voit mieux dans la liste.** Clique sur un agent : il prend la même carte qu’une demande, même s’il est en cours ou en pause. Le mode Sérieux ne change pas.
+- **Plus de château vide dans la Vallée.** Le mode Jeu montre les mêmes projets que le mode Fun. Un château reste tant qu’un agent y travaille, y attend ou s’est arrêté depuis moins de cinq minutes. Tes pierres, ton XP et tes bâtiments sont gardés. S’il reste des coffres à ouvrir, ils t’attendent dans une clairière à part, « Coffres ».
+- **Les mêmes clics qu’en mode Fun.** Dans la Vallée, un clic sur un agent le met en tête de la liste et ouvre sa fenêtre. Un double-clic l’ouvre dans son application. Au survol, sa bulle s’affiche en entier. La petite fiche du jeu sur les agents a été retirée, avec son bouton « Prendre le trésor ». Traite la tâche dans sa fenêtre ou dans la liste : son coffre donne toujours trois pierres.
+- **Les mêmes repères qu’en mode Fun.** La Vallée montre aussi l’IA de chaque agent, son avancement, le processeur et la carte graphique qu’il utilise, ses gros logiciels et les conversations trop longues. Le feu, le gardien, les boules de papier, l’horloge et les traits entre conversations liées y sont aussi.
+
 ## 1.9.0 · 29 décembre 2026
 
 - **Tous tes projets dans la Vallée.** Le mode Jeu s’ouvre sur une seule carte où tu vois tous tes agents au travail. Clique sur un château ou un agent pour gérer son projet sans perdre les autres de vue. Chaque projet garde ses quêtes, son XP, ses ressources et ses améliorations.

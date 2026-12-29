@@ -191,7 +191,7 @@ GitHub relance tout cela à chaque PR (`.github/workflows/essais.yml`). Quand un
 
 Dans la pièce, un double-clic sur un personnage ouvre sa conversation. Un clic montre sa tâche, le met en haut de la liste, avec ses boutons, et ouvre la barre si elle est cachée (`actions.js`). Un clic à côté le remet à sa place. Un sous-agent mène à la conversation de son chef.
 
-Dans la liste, « Ouvrir » apparaît au survol d'un agent en cours ou en pause. « Ouvrir » ne range rien. Il manque pour les sessions sans lien, comme celles du terminal.
+Dans la liste, l'agent choisi a la même carte qu'une demande « À traiter », même en cours ou en pause (`enCarte`, dans `bureau.js`). Le mode Sérieux garde sa ligne, avec le détail à droite. Sur les autres agents en cours ou en pause, « Ouvrir » apparaît au survol. « Ouvrir » ne range rien. Il manque pour les sessions sans lien, comme celles du terminal.
 
 ## Avancement
 
@@ -329,13 +329,13 @@ Quand un agent parle à un collègue, il lui lance une boule de papier : il la f
 
 ## Horloge
 
-Chaque pièce a une horloge au mur, avec l'heure et la date du PC. Son style suit le thème : néon pour Geek et Station, volets pour Bureau, tubes pour Usine, chiffres peints pour les autres. Dans la grande salle, elle est posée sur le mur et grandit avec la pièce, pour que les bulles ne la cachent pas. Sa place est dans `placeHorloge` (`bureau.js`), son dessin dans `horloge` et `CADRANS` (`dessin.js`), avec les réglages `horloge` de chaque thème.
+Chaque pièce a une horloge au mur, avec l'heure et la date du PC. Son style suit le thème : néon pour Geek, Station et Planque, volets pour Bureau, tubes pour Usine, chiffres peints pour les autres. Dans la grande salle, elle est posée sur le mur et grandit avec la pièce, pour que les bulles ne la cachent pas. Sa place est dans `placeHorloge` (`bureau.js`), son dessin dans `horloge` et `CADRANS` (`dessin.js`), avec les réglages `horloge` de chaque thème.
 
 Dans Geek, la pièce vit un peu : les néons ont de brefs faux contacts, la guirlande de la chambre alterne, des fenêtres de la ville s'allument et s'éteignent, les serveurs clignotent, et le chat regarde autour de lui, remue la queue, s'endort et bâille (`decorVivant` et `vieChat`, dans `bureau.js`). Rien de tout cela ne bouge, feu compris, si Windows demande de réduire les animations.
 
 Dans tous les thèmes du mode Fun, il fait jour ou nuit comme dehors : le ciel et le paysage aux fenêtres, la lumière dans la pièce et le fond autour suivent le soleil, à l'heure du PC. `lumiere` (`dessin.js`) calcule sa hauteur pour la date, vue du milieu de la France : la nuit tombe vers 17 h 30 en décembre et vers 22 h 15 en juin. `selon` donne une couleur de nuit, d'aube ou de crépuscule, et de jour. La pièce n'est redessinée que lorsque la lumière change d'un cran (`suivreSoleil`, dans `bureau.js`). Pour voir une heure précise : `?demo&heure=21.5`.
 
-Dans les sept thèmes animés, Open Space réutilise la largeur des textes et la place des bulles d’une image à l’autre. Si une bulle change de taille ou de position, les suivantes se replacent dans l’ordre de priorité. Pour essayer avec 26 agents, ouvre `?demo=charge` et redimensionne la fenêtre.
+Dans les neuf thèmes animés, Open Space réutilise la largeur des textes et la place des bulles d’une image à l’autre. Si une bulle change de taille ou de position, les suivantes se replacent dans l’ordre de priorité. Pour essayer avec 26 agents, ouvre `?demo=charge` et redimensionne la fenêtre.
 
 ## Gros logiciels
 
@@ -393,19 +393,27 @@ Les réglages et les tâches ne changent pas, sauf le thème.
 
 ## Réglages
 
-« Réglages », en haut à droite de la fenêtre, ou `Ctrl + ,`. Quatre rubriques : « Apparence » (mode, thème et, dans Geek, Station et Usine, le chat), « Notifications » (et leur son), « Projets » (leur dossier, en ajouter, retirer ceux ajoutés à la main) et « Aide » (l'accueil et les raccourcis clavier). Chaque choix s'applique et s'enregistre tout de suite. Un nouveau raccourci s'ajoute aussi dans `#g-touches`, dans `index.html`.
+« Réglages », en haut à droite de la fenêtre, ou `Ctrl + ,`. Quatre rubriques : « Apparence » (mode, thème et, dans Geek, Station, Usine, Labo et Planque, le chat), « Notifications » (et leur son), « Projets » (leur dossier, en ajouter, retirer ceux ajoutés à la main) et « Aide » (l'accueil et les raccourcis clavier). Chaque choix s'applique et s'enregistre tout de suite. Un nouveau raccourci s'ajoute aussi dans `#g-touches`, dans `index.html`.
 
 ## Thèmes
 
-Il y a trois modes : « Fun », « Sérieux » et « Jeu », décrit plus bas. Le mode « Fun » a sept thèmes, qui changent le décor, les meubles, les tenues et les couleurs : « Geek » (salle d'arcade), « Office » (bureaux clairs), « Taverne », « Station » (en orbite), « Jardin japonais », « Île » et « Usine ». Le plan et les places des agents sont les mêmes. Dans Geek et Office, les agents travaillent sur PC. Dans les cinq autres, ils ont un visage et un métier : leur établi montre ce qu'ils font. Mode « Sérieux » : la pièce et les personnages disparaissent. « Light » et « Dark » sont le même logiciel sobre, en clair ou en sombre, en trois panneaux : les listes à gauche, les conversations au milieu, le détail à droite. Ce qui t'attend est en cartes, en haut : le message, puis « Ouvrir ». Le reste tient sur une ligne : l'état, le nom, le projet, l'activité, l'avancement (une case par étape), la charge du PC et la durée ; ses boutons viennent au survol. Une seule couleur d'interface, celle de la visière du logo : les autres disent l'état d'un agent ou son projet. Les titres et les chiffres sont en Bahnschrift, livrée avec Windows. Un clic ouvre le détail à droite : le message, les tests, les fichiers, les images et les conversations liées. Échap le ferme. Mêmes gestes, et rien n'est dessiné en arrière-plan. Chaque mode se souvient de son thème. Le choix est gardé dans `taches.json`, et la barre de titre de l'app suit. Pour essayer sans rien enregistrer : `?demo&theme=taverne`, ou un autre nom de `THEMES`.
+Il y a trois modes : « Fun », « Sérieux » et « Jeu », décrit plus bas. Le mode « Fun » a neuf thèmes, qui changent le décor, les meubles, les tenues et les couleurs : « Geek » (salle d'arcade), « Office » (bureaux clairs), « Taverne », « Station » (en orbite), « Jardin japonais », « Île », « Usine », « Labo » (laboratoire de recherche) et « Planque » (l'arrière-boutique d'un dealer de weed). Le plan et les places des agents sont les mêmes. Dans Geek et Office, les agents travaillent sur PC. Dans les sept autres, ils ont un visage et un métier : leur établi montre ce qu'ils font. Mode « Sérieux » : la pièce et les personnages disparaissent. « Light » et « Dark » sont le même logiciel sobre, en clair ou en sombre, en trois panneaux : les listes à gauche, les conversations au milieu, le détail à droite. Ce qui t'attend est en cartes, en haut : le message, puis « Ouvrir ». Le reste tient sur une ligne : l'état, le nom, le projet, l'activité, l'avancement (une case par étape), la charge du PC et la durée ; ses boutons viennent au survol. Une seule couleur d'interface, celle de la visière du logo : les autres disent l'état d'un agent ou son projet. Les titres et les chiffres sont en Bahnschrift, livrée avec Windows. Un clic ouvre le détail à droite : le message, les tests, les fichiers, les images et les conversations liées. Échap le ferme. Mêmes gestes, et rien n'est dessiné en arrière-plan. Chaque mode se souvient de son thème. Le choix est gardé dans `taches.json`, et la barre de titre de l'app suit. Pour essayer sans rien enregistrer : `?demo&theme=taverne`, ou un autre nom de `THEMES`.
 
-Un thème Fun est un « habit » : une entrée de `HABITS`, avec ses dessins, ses couleurs et ses tenues. Ce qu'il ne définit pas vient de Geek (`dessin.js`). Taverne, Station, Jardin, Île et Usine partagent la charpente de `habits.js` (pièce, bureaux, canapé, lit, cuisine), et n'apportent que leurs matières et leurs détails. `animer`, appelé dans `decor`, ajoute au décor un élément qui bouge. Le début de `habits.js` dit ce qu'il faut toucher pour en ajouter un. Le jaune reste réservé aux agents qui t'attendent. Un nouveau meuble dans `dessin.js` doit avoir son équivalent dans chaque thème.
+Un thème Fun est un « habit » : une entrée de `HABITS`, avec ses dessins, ses couleurs et ses tenues. Ce qu'il ne définit pas vient de Geek (`dessin.js`). Taverne, Station, Jardin, Île, Usine, Labo et Planque partagent la charpente de `habits.js` (pièce, bureaux, canapé, lit, cuisine), et n'apportent que leurs matières et leurs détails. `animer`, appelé dans `decor`, ajoute au décor un élément qui bouge. Le début de `habits.js` dit ce qu'il faut toucher pour en ajouter un. Le jaune reste réservé aux agents qui t'attendent. Un nouveau meuble dans `dessin.js` doit avoir son équivalent dans chaque thème.
 
-Dans Taverne, Station, Jardin, Île et Usine, l'activité de l'agent choisit son établi. Pour du code : le bois à fendre, une coupole à monter, un bonsaï, un château de sable, un mécanisme. Pour une commande : la forge, un moteur de fusée, un tambour, des noix de coco, une presse. Lire, chercher sur Internet, réfléchir et diriger d'autres agents ont aussi le leur. Souvent, l'ouvrage grandit avec l'avancement. Le liseré au pied de l'établi est à la couleur du projet. `gens.js` dessine les visages et assemble l'établi (`etabli`) et les bras (`manie`) ; chaque thème donne ses dessins dans `POSTES` et, sauf Station, `GESTES`.
+Dans Taverne, Station, Jardin, Île, Usine, Labo et Planque, l'activité de l'agent choisit son établi. Pour du code : le bois à fendre, une coupole à monter, un bonsaï, un château de sable, un mécanisme, une molécule, un plant. Pour une commande : la forge, un moteur de fusée, un tambour, des noix de coco, une presse, un ballon sur le feu, des sachets à sceller. Lire, chercher sur Internet, réfléchir et diriger d'autres agents ont aussi le leur. Souvent, l'ouvrage grandit avec l'avancement. Le liseré au pied de l'établi est à la couleur du projet. `gens.js` dessine les visages et assemble l'établi (`etabli`) et les bras (`manie`) ; chaque thème donne ses dessins dans `POSTES` et, sauf Station, `GESTES`.
 
 ## Mode Jeu
 
 Le mode Jeu ouvre directement la Vallée. Comme en mode Fun, tu vois les agents de tous tes projets en même temps, y compris les sous-agents. Chaque projet a sa terre, son château et ses quêtes. Taverne reste un thème du mode Fun.
+
+Tout ce que montre et permet la pièce du mode Fun marche aussi ici, avec le même code :
+
+- **Les mêmes projets.** Un projet a son château tant qu'un agent y travaille, y attend, ou s'est arrêté depuis moins de cinq minutes (`projetsPresents`, dans `bureau.js`). Ensuite le château quitte la carte. Ses pierres, son XP et ses bâtiments restent, et le projet se choisit toujours dans le bandeau. S'il lui reste des coffres, ils attendent dans une clairière à part, « Coffres ».
+- **Les mêmes clics.** Un clic sur un agent le met en tête de la liste et ouvre sa fenêtre. Un double-clic l'ouvre dans son app. Un clic à côté ne choisit plus personne. Au survol, sa bulle s'affiche en entier.
+- **Les mêmes repères.** L'IA, l'avancement, le CPU, le GPU, les gros logiciels, la conversation trop longue, les traits entre conversations liées, le feu, le gardien, les boules de papier et l'horloge.
+
+Une nouveauté de la pièce doit donc arriver aussi dans la Vallée : `acteurJeu` et `bullesVallee` (`jeu.js`) présentent ses agents aux fonctions de `bureau.js`.
 
 Fais glisser la carte avec le bouton gauche ou central. La molette zoome sur le pointeur, les touches + et − sur le centre. Double-clique dans le vide ou appuie sur 0 pour retrouver la vue d’ensemble.
 
@@ -431,14 +439,14 @@ Pour tester dans la fenêtre Windows après fabrication, lance `"Open Space.exe"
 
 ### Explorer la Vallée
 
-Clique directement sur un agent, un coffre, un château ou le panneau des missions pour ouvrir sa fiche. E ouvre le panneau des missions. Échap ferme la fiche.
+Clique directement sur un château ou le panneau des missions pour ouvrir sa fiche. Un agent ou un coffre s'ouvre comme en mode Fun. E ouvre le panneau des missions. Échap ferme la fiche.
 
 - Chaque projet a sa terre et son château. Chaque agent au travail y affronte un monstre : ses cœurs sont les étapes qu'il lui reste, s'il tient une liste.
 - Une étape finie laisse une pierre. Clique dessus pour la ramasser, faire grandir le château et monter de niveau.
 - Un « ! » marque un agent qui t'attend ou en panne. S'il est hors de l'écran, clique sur sa flèche au bord pour le retrouver. Un travail fini devient un coffre à relire.
-- Au village, le panneau ouvre la création d’une quête, et les agents en pause sont autour du feu.
+- Au village, le panneau ouvre la création d’une quête, et les agents en pause sont autour du feu. Celui qui attend son équipe ou une suite reste sur sa terre, une tasse à la main.
 
-Seuls les boutons de la carte de dialogue agissent sur un agent, avec les mêmes gestes que la liste de droite. « Prendre le trésor » marque le travail comme vu et donne trois pierres, une seule fois. Cette progression en pierres reste distincte de l’XP des quêtes validées.
+Quand tu traites un travail fini, dans sa fenêtre ou dans la liste, son coffre donne trois pierres, une seule fois. Cette progression en pierres reste distincte de l’XP des quêtes validées.
 
 Les pierres et les coffres ouverts sont gardés dans `taches.json` (clé `jeu`, geste `jeu`, `lire_jeu` dans `moteur/src/suivi.rs`). `jeu.js` dessine la carte ; `bureau.js` l'appelle à chaque relevé (`jouer`), à chaque image (`imageJeu`) et au changement de mode (`entrerJeu`). Pour l’essayer sans rien enregistrer, ouvre `?demo&theme=jeu` pour la vue d’ensemble ou `?demo=village&theme=jeu` pour les trois quêtes fictives.
 
@@ -473,12 +481,12 @@ Les fichiers en `.rs` sont ceux du moteur, dans `moteur/`. Les autres sont ceux 
 - `moteur/archives/src/recherche.rs`, `recherche.js` : l'index des conversations et la recherche.
 - `moteur/archives/src/memoire.rs`, `memoire.js` : la vue mémoire, par projet. Lecture seule.
 - `index.html`, `bureau.js`, `dessin.js` : la page et ses dessins.
-- `chats.js` : les chats de Geek, Station et Usine, au choix dans les réglages. Le roux dort toujours ; les autres prennent les poses de `vieChat`. En ajouter un : une robe dans `CHATS`, et son nom dans `CHATS` de `moteur/src/suivi.rs`.
+- `chats.js` : les chats de Geek, Station, Usine, Labo et Planque, au choix dans les réglages. Le roux dort toujours ; les autres prennent les poses de `vieChat`. En ajouter un : une robe dans `CHATS`, et son nom dans `CHATS` de `moteur/src/suivi.rs`.
 - `papier.js`, `moteur/src/paroles.rs` : les boules de papier, et qui parle à qui.
 - `office.js` : les dessins du thème Office.
-- `habits.js`, `habits.css` : la charpente commune des cinq thèmes suivants, et leurs couleurs de page.
-- `gens.js` : les visages de ces cinq thèmes, et ce qui sert à dessiner leurs établis.
-- `taverne.js`, `station.js`, `jardin.js`, `ile.js`, `usine.js` : les dessins de chacun.
+- `habits.js`, `habits.css` : la charpente commune des sept thèmes suivants, et leurs couleurs de page.
+- `gens.js` : les visages de ces sept thèmes, et ce qui sert à dessiner leurs établis.
+- `taverne.js`, `station.js`, `jardin.js`, `ile.js`, `usine.js`, `labo.js`, `planque.js` : les dessins de chacun.
 - `jeu.js` et `jeu.css` gèrent le mode Jeu. `village-jeu.js` pilote la gestion par projet, `village-gestion.js` les récompenses et les coûts. `village-batiments.js`, `village-metiers.js` et `village-quartier.js` dessinent les améliorations de la place et les ressources.
 - `signaux.js` : les poses, les visages et les écrans de ceux qui t'attendent ou sont en panne, dans tous les thèmes.
 - `actions.js` : le clic et le double-clic sur un agent de la pièce.
