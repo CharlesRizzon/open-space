@@ -2,6 +2,10 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
+## 1.17.1 · 29 décembre 2026
+
+- **Open Space travaille moins en arrière-plan.** L’état de Git de tes projets demande moins de calcul, surtout si tes agents travaillent dans plusieurs copies d’un même projet. Le suivi des agents est plus léger aussi. Rien ne change à l’écran.
+
 ## 1.17.0 · 29 décembre 2026
 
 - **Le résultat des tests, en clair.** Quand un travail est rendu, le bilan compte les tests réussis, échoués et ignorés, fichier par fichier. Il les retrouve plus souvent, et si le résultat reste inconnu, il dit pourquoi.
