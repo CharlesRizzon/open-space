@@ -161,8 +161,9 @@ Pendant la lecture des journaux, les chiffres sont provisoires. La vue se met à
 
 ## Notifications
 
-- Une question, un accord ou une panne : tout de suite, avec le son.
-- Une fin, si des agents travaillent encore : sans son, groupée avec les autres fins des deux minutes suivantes. Si plus personne ne travaille : tout de suite, avec le son.
+- Une question, un accord, une panne ou une fin : deux à trois secondes après l'arrêt de l'agent, le temps de voir s'il repart tout seul.
+- Une fin sonne si plus personne ne travaille. Sinon, elle arrive sans son. Celles qui suivent dans les 15 secondes se groupent, pour ne pas se recouvrir.
+- Si Claude finit par « Tu veux tester ? », jusqu'à 15 secondes : son app peut encore dessiner des boutons, et ce serait alors une question.
 - Un rappel, un seul, après 30 minutes sans réponse. Pendant une absence, il attend ton retour.
 - Une tâche mise dans « Plus tard » : à l'heure choisie.
 
@@ -172,7 +173,7 @@ Un clic ouvre la conversation si la notification est la seule, ou vient de s'aff
 
 Le nom et le robot en tête de chaque notification viennent d'une fiche que l'app écrit dans Windows à chaque démarrage (`Identite`, dans `app/Programme.cs`).
 
-Les délais sont en haut de la partie « Annonces » d'`moteur/socle/src/annonces.rs`.
+Les délais sont en haut de la partie « Annonces » de `moteur/socle/src/annonces.rs`. Le moteur regarde les agents chaque seconde tant que l'un d'eux travaille, sinon toutes les 5 secondes (`presse`, dans `moteur/src/releve.rs`).
 
 ## Essais
 
