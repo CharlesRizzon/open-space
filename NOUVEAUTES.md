@@ -10,6 +10,7 @@ La version la plus récente en haut. Son numéro est celui de l'app.
 - **Partir d’une autre copie du projet reste possible.** Le choix est replié sous la ligne « Branche ».
 - **L’activité affichée est celle du moment.** Si un agent fait plusieurs choses à la fois, tu vois la dernière lancée qui tourne encore. Une action terminée reste trois secondes, puis l’app affiche « Réfléchit ».
 - **« En attente » accueille aussi les agents qui attendent la fin d’un travail.** Ils quittent « En cours » tout de suite si le travail tourne en arrière-plan, sinon au bout d’une minute. Un agent dont l’équipe travaille encore reste « En cours ».
+- **Une conversation principale ne disparaît plus de la liste.** Avant, sa ligne s’effaçait quand une de ses sous-conversations te posait une question. Celles qui travaillent sont maintenant nommées sous elle.
 
 ## 1.24.0 · 29 décembre 2026
 
