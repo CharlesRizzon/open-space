@@ -1,5 +1,5 @@
 'use strict';
-// Le chat de la zone AFK, dans les thèmes Geek, Station et Usine : sept au choix, dans les réglages. Tous prennent les mêmes poses (`vieChat`, dans bureau.js), sauf le roux, qui dort toujours.
+// Le chat de la zone AFK, dans les thèmes Geek, Station, Usine, Labo et Planque : sept au choix, dans les réglages. Tous prennent les mêmes poses (`vieChat`, dans bureau.js), sauf le roux, qui dort toujours.
 // Chaque robe donne ses couleurs, [clair, ombre], et ce qui la distingue : `dos` se peint dans le corps, `face` dans la tête, `anneaux` sur la queue. Ajouter un chat : une entrée ici, et son nom dans CHATS de moteur/src/suivi.rs.
 const CREME = '#fff3dc', MUSEAU = k => { plein(rond(0, 21, 16, 12), k); plein('M-4 12 L0 -14 L4 12Z', k); };
 const CHATS = {

@@ -32,7 +32,7 @@
 :is(.g-modes,.g-themes) b{font-weight:600}:is(.g-modes,.g-themes) span{color:var(--doux);font-size:13px}
 
 /* Le chat : les autres thèmes ont leur propre animal */
-:root:not([data-theme=geek],[data-theme=station],[data-theme=usine]) #g-chat{display:none}
+:root:not([data-theme=geek],[data-theme=station],[data-theme=usine],[data-theme=labo],[data-theme=planque]) #g-chat{display:none}
 #g-chats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 #g-chats button{display:grid;justify-items:center;gap:2px;padding:6px 6px 9px;border-radius:12px;box-shadow:inset 0 0 0 1px var(--trait);font-size:13px}
 #g-chats button:hover{background:var(--survol)}#g-chats [aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--inter-on)}
