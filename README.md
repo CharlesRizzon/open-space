@@ -379,7 +379,7 @@ Elle se débloque seule (`app/Secours.cs`). La fenêtre demande deux fois par se
 - **Page figée** : sans réponse pendant 20 secondes, 8 dans la première minute, elle est rechargée. Si ça recommence, l'app passe sur un thème sobre, Light le plus souvent, cherche une mise à jour et dit pourquoi.
 - **App fermée pendant le blocage** : après deux ouvertures ratées, la suivante part directement sur le thème sobre.
 - **Page plantée** : elle revient, avec le même thème.
-- **Moteur arrêté ou bloqué** : il est relancé. Si des agents lancés d'ici travaillent, l'app attend deux minutes de plus : le relancer les arrête.
+- **Moteur arrêté ou bloqué**. L’app relance un moteur arrêté. Avant même de lancer un agent, le moteur prévient la fenêtre. S’il cesse de répondre pendant le travail, elle lui laisse deux minutes de plus pour reprendre avant de le relancer, car une relance arrêterait les agents. Dès que le dernier agent a fini, le délai habituel s’applique à nouveau.
 - **Juste après une mise à jour** : l'ancienne version revient.
 - **Une mise à jour est déjà prête** : elle est posée, elle corrige peut-être la panne.
 

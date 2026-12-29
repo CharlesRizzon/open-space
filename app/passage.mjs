@@ -38,8 +38,24 @@ export async function essayerSecours(app, dire = console.log) {
       (async () => { const a = preparer('fermee', casse, 'jeu'); for (const n of [1, 2]) { a.ouvrir(); await attendre(() => a.ouvertures() === n, 'ouverture ' + n, 30_000); await dormir(5000); arreter(a.d); await attendre(() => !programmes(a.d).length, 'fermée'); } a.ouvrir(); await attendre(() => a.theme() === 'light', 'la troisième ouverture marche tout de suite', 15_000); (await a.joindre('light')).quitter(); dire('fermée deux fois pendant le blocage, elle se rouvre débloquée'); })(),
       (async () => { const a = preparer('plantee', app, 'station'); a.ouvrir(); let p = await a.joindre('station'); p.envoyer('Page.crash').catch(() => {}); await dormir(4000); p.quitter(); p = await a.joindre('station'); assert.equal(await p.evaluer(message), ''); p.sain('après un plantage'); p.quitter(); dire('une page qui plante revient, avec le même thème'); })(),
       (async () => { const a = preparer('muette', app, 'station'); a.ouvrir(); const p = await a.joindre('station'); await dormir(4000); const moteur = () => programmes(a.d).find(x => x.nom.endsWith('moteur.exe'))?.id, avant = moteur(); suspendre(avant); await attendre(() => { const m = moteur(); return m && m !== avant; }, 'un moteur bloqué est relancé', 90_000); p.quitter(); const q = await a.joindre('station'); await q.voir(`(${message}) === ''`, 'la page retrouve le moteur'); q.quitter(); dire('un moteur bloqué est relancé'); })(),
-      (async () => { const a = preparer('occupee', app, 'station'); fauxAgent(a.d); a.ouvrir(); const p = await a.joindre('station'); await p.voir(`fetch('/api/tache', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: '', geste: 'demarrer', valeur: { projet: 'Atelier', equipe: 'codex', texte: 'Travaille' } }) }).then(r => r.ok)`, 'un agent part', 20_000); await attendre(() => fs.existsSync(path.join(a.d, 'au-travail')), 'il travaille', 20_000); await dormir(3000); p.quitter();
-        const moteur = () => programmes(a.d).find(x => x.nom.endsWith('moteur.exe'))?.id, avant = moteur(); suspendre(avant); await dormir(75_000); assert.equal(moteur(), avant, 'un moteur muet est relancé trop tôt : son agent est coupé'); reprendre(avant); (await a.joindre('station')).quitter(); await dormir(5000); assert.equal(moteur(), avant); dire("un moteur lent garde ses agents au travail"); })(),
+      (async () => {
+        const a = preparer('occupee', app, 'station'); fauxAgent(a.d);
+        const fenetre = a.ouvrir(), p = await a.joindre('station'), fichier = path.join(a.d, 'au-travail');
+        await p.voir(`fetch('/api/tache', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: '', geste: 'demarrer', valeur: { projet: 'Atelier', equipe: 'codex', texte: 'Travaille' } }) }).then(r => r.ok)`, 'un agent part', 20_000);
+        await attendre(() => fs.existsSync(fichier), 'il travaille', 20_000); await dormir(3000); p.quitter();
+        const agent = Number(fs.readFileSync(fichier, 'utf8'));
+        const moteur = () => programmes(a.d).find(x => x.nom.endsWith('moteur.exe'))?.id, avant = moteur();
+        assert.ok(avant && Number.isInteger(agent) && agent > 0, 'moteur et agent identifiés');
+        const verifier = () => {
+          assert.equal(fenetre.exitCode, null, "la fenêtre d’essai s’est fermée pendant la suspension");
+          assert.equal(moteur(), avant, 'un moteur muet est relancé trop tôt : son agent est coupé');
+          assert.doesNotThrow(() => process.kill(agent, 0), 'le même agent doit rester en vie');
+        };
+        verifier(); suspendre(avant); await dormir(75_000); verifier(); reprendre(avant);
+        const q = await a.joindre('station');
+        await q.voir("fetch('/api/agents').then(r => r.ok)", 'le moteur répond de nouveau', 20_000);
+        q.quitter(); await dormir(5000); verifier(); dire("un moteur lent garde ses agents au travail");
+      })(),
     ]);
   } finally { arreter(D); await dormir(500); fs.rmSync(D, { recursive: true, force: true, maxRetries: 20, retryDelay: 300 }); }
 }
@@ -47,7 +63,7 @@ export async function essayerSecours(app, dire = console.log) {
 function fauxAgent(d) {
   const projet = path.join(d, 'Atelier'), reglages = path.join(d, 'donnees', 'taches.json'); fs.mkdirSync(projet); fs.mkdirSync(path.join(d, 'codex'), { recursive: true });
   fs.writeFileSync(reglages, JSON.stringify({ ...JSON.parse(fs.readFileSync(reglages, 'utf8')), ajoutes: [{ nom: 'Atelier', dossier: projet, t: Date.now() }] }));
-  fs.writeFileSync(path.join(d, 'faux.mjs'), `import fs from 'node:fs'; import readline from 'node:readline'; const dire = o => console.log(JSON.stringify(o)); for await (const l of readline.createInterface({ input: process.stdin })) { const m = JSON.parse(l); if (m.id != null) dire({ id: m.id, result: m.method === 'thread/start' ? { thread: { id: 'essai-1' } } : {} }); if (m.method === 'turn/start') { dire({ method: 'turn/started', params: { threadId: 'essai-1', turn: { id: 'tour' } } }); fs.writeFileSync(${JSON.stringify(path.join(d, 'au-travail'))}, ''); } }`);
+  fs.writeFileSync(path.join(d, 'faux.mjs'), `import fs from 'node:fs'; import readline from 'node:readline'; const dire = o => console.log(JSON.stringify(o)); for await (const l of readline.createInterface({ input: process.stdin })) { const m = JSON.parse(l); if (m.id != null) dire({ id: m.id, result: m.method === 'thread/start' ? { thread: { id: 'essai-1' } } : {} }); if (m.method === 'turn/start') { dire({ method: 'turn/started', params: { threadId: 'essai-1', turn: { id: 'tour' } } }); fs.writeFileSync(${JSON.stringify(path.join(d, 'au-travail'))}, String(process.pid)); } }`);
 }
 const suspendre = id => geler(id, 'NtSuspendProcess'), reprendre = id => geler(id, 'NtResumeProcess');
 const geler = (id, quoi) => execFileSync('powershell.exe', ['-NoProfile', '-Command', "Add-Type -Name N -Namespace E -MemberDefinition '[DllImport(\"ntdll.dll\")] public static extern int " + quoi + "(IntPtr h);'; [void][E.N]::" + quoi + "((Get-Process -Id $env:ESSAI).Handle)"], { env: { ...process.env, ESSAI: String(id) } });
