@@ -56,11 +56,13 @@
 li:is(:hover:not(.lache),:has(:focus-visible),.vise)>.ouvres>.ouvre{opacity:1}li:has(>.ouvres):is(:hover:not(.lache),:has(:focus-visible),.vise) .quand{visibility:hidden}li:has(>.ouvres):is(:hover:not(.lache),:has(:focus-visible),.vise) .nom{padding-right:90px}:root[data-theme=serieux] #listes li .nom{padding-right:0}
 :root[data-theme=serieux] #listes .ouvres{grid-column:2;grid-row:1;position:static;justify-self:end;gap:4px;margin:0 16px 0 0}:root[data-theme=serieux] #listes .ouvres>.ouvre{margin:0}
 .tache>.gestes:not(.relais,.quand-tard):has(>:nth-child(4)) button{padding:0 7px}
-#l-base{font-size:13px;line-height:1.45;color:var(--texte2);overflow-wrap:anywhere}
-#l-base{margin:10px 20px 0}
 #lanceur{overflow-y:auto;scrollbar-width:thin}
-#l-base button{display:block;margin-top:7px;padding:6px 12px;border-radius:9px;background:var(--bouton);color:var(--bouton-texte);font:inherit;font-weight:600}#l-base button:hover{background:var(--bouton-survol)}#l-base button:disabled{opacity:.6}
-#l-base select{display:block;width:100%;margin-top:7px;padding:7px;border:1px solid var(--trait);border-radius:7px;background:var(--carte);color:var(--texte);font:inherit}
+/* La branche du projet, dans « Nouvelle tâche » : une ligne et son bouton, l'autre départ replié dessous. */
+#l-branche{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;min-width:0;min-height:40px;padding:0 3px;font-size:13.5px;line-height:1.4;color:var(--texte2)}
+#l-branche p{flex:0 1 auto;min-width:0;margin:0;overflow-wrap:anywhere}#l-branche b{color:var(--texte)}
+[id=l-branche] button{border-radius:11px}#l-branche button{flex:none;height:34px;margin:3px 0;padding:0 14px;background:var(--bouton);color:var(--bouton-texte);font:inherit;font-weight:600}#l-branche button:hover{background:var(--bouton-survol)}#l-branche button:disabled{opacity:.6}
+#l-branche details{flex:1 0 100%;min-width:0;padding-bottom:4px}#l-branche summary{width:fit-content;padding:4px 0;color:var(--doux);font-size:13px;cursor:pointer}#l-branche summary:hover{color:var(--texte)}#l-branche small{display:block;margin-top:5px;color:var(--doux);font-size:12.5px}
+#l-branche select{display:block;width:100%;margin-top:4px;padding:7px;border:1px solid var(--trait);border-radius:7px;background:var(--carte);color:var(--texte);font:inherit}
 /* Mission et bilan. */
 .f-critere{overflow-wrap:anywhere;white-space:pre-wrap}
 .f-critere textarea,.motif-reprise{max-width:100%;padding:6px 8px;border:1px solid var(--trait);border-radius:7px;background:var(--carte);color:var(--texte);font:inherit}

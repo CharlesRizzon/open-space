@@ -229,7 +229,7 @@ dialog{top:var(--haut);width:min(560px,calc(100vw - 32px));max-height:calc(100vh
 <div class="d-tete"><h2 id="l-titre">Nouvelle tâche</h2><button class="rond" id="l-fermer" type="button" title="Fermer (Échap)" aria-label="Fermer"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div>
 <div class="l-rang"><span aria-hidden="true">Projet</span><div id="l-projet" role="radiogroup" aria-label="Projet"></div></div>
 <div class="l-rang" id="l-avec"><span aria-hidden="true">Avec</span><div class="l-ia" role="group" aria-label="Avec qui"><button type="button" data-equipe="claude" aria-pressed="true">Claude</button><button type="button" data-equipe="codex" aria-pressed="false">Codex</button><button type="button" data-equipe="antigravity" aria-pressed="false" hidden>Antigravity</button><button type="button" data-equipe="gemini" aria-pressed="false" hidden>Gemini</button></div></div>
-<div id="l-base" hidden></div>
+<div class="l-rang" id="l-base" hidden><span aria-hidden="true">Branche</span><div id="l-branche" role="group" aria-label="Branche du projet"></div></div>
 <p id="l-erreur" role="alert"></p>
 <div class="l-bas"><button type="button" id="l-garder" title="Ctrl + Entrée">Garder pour plus tard</button><button type="submit" id="l-lancer" title="Entrée">Ouvrir dans Claude</button></div>
 <p class="d-aide" id="l-aide" aria-live="polite"></p>

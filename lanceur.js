@@ -31,24 +31,77 @@ const lanceur = parId('lanceur'), choixProjet = parId('l-projet'), erreurLanceur
 let projetsLanceur = new Map(), iaActives = [], noteOuverte = null, parRaccourci = false;
 const equipeChoisie = () => lanceur.querySelector('[data-equipe][aria-pressed=true]')?.dataset.equipe;
 const projetChoisi = () => choixProjet.querySelector('input:checked')?.value ?? '';
-// Si la branche du projet est en retard, on le dit, et on propose ses copies à jour. Rien ne bloque : sans choix, l'agent part du projet tel qu'il est.
-const encartBase = parId('l-base');
+// Où en est la branche du projet, seulement s'il lui manque des commits de la branche principale. Rien ne bloque : sans choix, l'agent part du projet tel qu'il est.
+// Sur la branche principale, un clic suffit. Ailleurs il faut fusionner, donc peut-être trancher un conflit : c'est le travail d'un agent.
+const encartBase = parId('l-base'), corpsBase = parId('l-branche');
 let bases = [], baseN = 0, envoiEnCours = false;
-function oublierBase() { baseN++; bases = []; encartBase.hidden = true; encartBase.replaceChildren(); }
-async function chercherBase() {
-  oublierBase(); const n = baseN, projet = projetChoisi(); if (!projet || DEMO) return;
-  let r = null; try { r = await (await fetch('/api/base?projet=' + encodeURIComponent(projet), { signal: AbortSignal.timeout(15000) })).json(); } catch {}
-  if (n !== baseN || !r) return;
-  const { courant, copies, manque, reference } = r; bases = copies;
-  encartBase.append(elt('span', '', `Ce projet est sur « ${courant.branche} », en retard de ${manque} commit${manque > 1 ? 's' : ''} sur ${reference}. L'agent partira de là${copies.length ? ', sauf si tu choisis une copie à jour' : ''}.`));
+const misAJourDemo = new Set();
+function oublierBase() { baseN++; bases = []; encartBase.hidden = true; corpsBase.replaceChildren(); }
+const nommerBranche = b => b === 'HEAD détachée' ? 'Sans branche' : b;
+async function chercherBase(faite = '') {
+  oublierBase(); const n = baseN, projet = projetChoisi(); if (!projet) return;
+  let r = null; if (DEMO) r = baseDemo(projet); else try { r = await (await fetch('/api/base?projet=' + encodeURIComponent(projet), { signal: AbortSignal.timeout(15000) })).json(); } catch {}
+  if (n !== baseN) return;
+  if (!r) { if (faite) { corpsBase.append(elt('p', '', elt('b', '', faite), ' à jour')); montrerBase(); } return; }
+  const { courant, copies, manque, avance, principale, avancer } = r, commits = pluriel(manque, 'commit'), sans = courant.branche === 'HEAD détachée'; bases = copies;
+  const etat = courant.branche === principale ? commits + ' à récupérer' + (avance ? ', ' + avance + ' à envoyer' : '') : sans ? commits + ' de ' + principale + ' en moins' : commits + ' de ' + principale + ' à intégrer';
+  corpsBase.append(elt('p', '', elt('b', '', nommerBranche(courant.branche)), ' · ' + etat));
+  if (avancer) {
+    const b = elt('button', '', 'Mettre à jour'); b.title = "Rien de ce que tu as modifié n'est écrasé";
+    b.addEventListener('click', async () => {
+      if (envoiEnCours) return;
+      envoiEnCours = b.disabled = true; b.textContent = 'Mise à jour…'; erreurLanceur.textContent = '';
+      const erreur = await avancerProjet(projet); envoiEnCours = false; if (n !== baseN) return;
+      await chercherBase(erreur ? '' : principale); erreurLanceur.textContent = erreur; if (!erreur) parId('l-lancer').focus();
+    });
+    corpsBase.append(b);
+  } else if (!sans && !noteOuverte?.texte) { // une demande déjà écrite garde la place
+    const b = elt('button'); b.dataset.confier = ''; b.title = "Ouvre une conversation avec la demande déjà écrite. Il ne reste qu'à l'envoyer.";
+    b.addEventListener('click', () => { erreurLanceur.textContent = ''; valider('lancer', demandeFusion(projet, r)); });
+    corpsBase.append(b);
+  }
   if (copies.length) {
-    const select = elt('select'); select.setAttribute('aria-label', 'Dossier de départ'); select.add(new Option(`Rester sur ${courant.branche}`, ''));
-    copies.forEach(({ dossier, branche }, i) => { const o = new Option(`${dossier.slice(courant.dossier.length + 1)} · ${branche}`, i); o.title = dossier; select.add(o); });
-    encartBase.append(select);
+    const select = elt('select'), resume = elt('summary', '', "Partir d'une autre copie"); select.setAttribute('aria-label', 'Dossier de départ'); select.add(new Option(nommerBranche(courant.branche) + ' · dossier du projet', ''));
+    copies.forEach(({ dossier, branche }, i) => { const o = new Option(nommerBranche(branche) + ' · ' + dossier.slice(courant.dossier.length + 1), i); o.title = dossier; select.add(o); });
+    select.addEventListener('change', () => { resume.textContent = select.value ? 'Départ : ' + nommerBranche(copies[select.value].branche) : "Partir d'une autre copie"; });
+    corpsBase.append(elt('details', '', resume, select, elt('small', '', 'Un autre agent y travaille peut-être déjà.')));
   }
   montrerBase();
 }
-const montrerBase = () => { encartBase.hidden = !encartBase.firstChild || !['claude', 'codex'].includes(equipeChoisie()); };
+const avecCopie = () => ['claude', 'codex'].includes(equipeChoisie());
+// Mettre à jour ne demande aucune IA. Confier la fusion ou choisir une copie n'a de sens qu'avec Claude ou Codex.
+function montrerBase() {
+  const e = equipeChoisie(), b = corpsBase.querySelector('[data-confier]');
+  encartBase.hidden = !corpsBase.firstChild || !!b && !avecCopie(); for (const d of corpsBase.querySelectorAll('details')) d.hidden = !avecCopie(); if (b) b.textContent = 'Confier à ' + nomIA(e);
+}
+// Rend rien si la branche a avancé, sinon la raison.
+async function avancerProjet(projet) {
+  if (DEMO) { misAJourDemo.add(projet); return ''; }
+  try {
+    const r = await (await fetch('/api/avancer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ projet }), signal: AbortSignal.timeout(300000) })).json();
+    return r.ok ? '' : r.erreur;
+  } catch { return "La mise à jour n'a pas répondu. Regarde l'état du projet avant de réessayer."; }
+}
+// La fusion, demandée à un agent. Les noms viennent du dépôt : un nom inhabituel n'entre pas dans la demande.
+function demandeFusion(projet, { courant, principale, reference, manque }) {
+  const net = s => /^[\w./-]{1,100}$/.test(s || '') ? s : '', branche = net(courant.branche), source = net(reference) || 'la branche principale', distante = source.startsWith('origin/');
+  const cible = !branche ? 'la branche ouverte' : 'la branche ' + branche;
+  return `Intègre ${source} dans ${cible} ${deProjet(projet)}.
+
+Vu dans l’app : ${pluriel(manque, 'commit')} de ${source} ${manque > 1 ? 'manquent' : 'manque'} à cette branche. Vérifie l’état réel, il a pu changer.
+
+1. Lis les consignes du projet et regarde git status. Si une fusion est en cours, si des fichiers ne sont pas commités ou si un autre agent travaille dans ce dossier, ne touche à rien et dis-le-moi.
+2. ${distante ? 'Fais git fetch origin, puis fusionne' : 'Fusionne'} ${source} dans ${cible}, sans rebase.
+3. En cas de conflit, garde le travail des deux côtés. Si un choix change le résultat, demande-moi.
+4. Lance les contrôles du projet utiles à ce qui a changé.
+5. Dis-moi ce qui est arrivé et comment les conflits ont été réglés, puis attends mon accord avant de pousser.`;
+}
+// En démo : le premier projet est sur sa branche principale, les autres sur une branche de travail.
+function baseDemo(projet) {
+  const l = gitVu.filter(g => g.retard), i = l.findIndex(g => g.projet === projet); if (i < 0 || misAJourDemo.has(projet)) return null;
+  const dossier = 'C:\\Projets\\' + projet, courant = { branche: i ? 'nouvel-atelier' : 'main', dossier };
+  return { reference: 'origin/main', principale: 'main', manque: l[i].retard, avance: i ? 2 : 0, avancer: !i, courant, copies: i ? [{ branche: 'nuit', dossier: dossier + '\\Essais\\nuit' }] : [] };
+}
 // Une pastille par projet, à sa couleur, du plus récent au plus ancien. Au-delà de huit, les autres attendent derrière un bouton.
 const PROJETS_VUS = 8;
 const avecApp = () => !!window.chrome?.webview; // le sélecteur de dossier est celui de Windows : l'app l'ouvre, un navigateur ne peut pas
@@ -140,15 +193,16 @@ async function chargerProjets(voulu) {
   } else { choisirEquipe(noteOuverte?.projet === voulu ? noteOuverte.equipe : undefined); chercherBase(); }
   return true;
 }
-async function valider(g) {
+// demande : un texte à lancer à la place de la tâche ouverte, qui reste gardée.
+async function valider(g, demande) {
   if (envoiEnCours || parId('l-lancer').disabled) return;
-  const texte = noteOuverte?.texte || '';
+  const note = demande ? null : noteOuverte, texte = demande || note?.texte || '';
   if (g === 'lancer' && texte && equipeChoisie() === 'gemini' && !await copierPourGemini(texte)) { erreurLanceur.textContent = "Le texte n'a pas pu être copié. Réessaie."; return; }
-  const select = g !== 'noter' && !encartBase.hidden && encartBase.querySelector('select');
+  const select = !demande && g !== 'noter' && avecCopie() && corpsBase.querySelector('select');
   const projet = projetChoisi(), equipe = equipeChoisie(), base = select?.value ? bases[select.value] : undefined;
   let conflit = false;
   envoiEnCours = true;
-  const ok = await envoyer(g, '', { id: noteOuverte?.id, texte, projet, dossier: projetsLanceur.get(projet)?.dossier, equipe, lourd: !!noteOuverte?.lourd, base }, () => { conflit = true; });
+  const ok = await envoyer(g, '', { id: note?.id, texte, projet, dossier: projetsLanceur.get(projet)?.dossier, equipe, lourd: !!note?.lourd, base }, () => { conflit = true; });
   envoiEnCours = false;
   if (conflit) { chercherBase(); erreurLanceur.textContent = 'Cette copie a changé entre-temps. Choisis de nouveau, ou reste sur la branche du projet.'; return; }
   if (ok) { noteOuverte = null; if (g === 'lancer') parRaccourci = false; lanceur.close(); } // gardée depuis une autre app, on te la rend

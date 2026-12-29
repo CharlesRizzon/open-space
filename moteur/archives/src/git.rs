@@ -1,5 +1,5 @@
 //! Où en est Git, par projet : à envoyer, à récupérer, pas encore commité. Sans jamais bloquer un agent qui s'en sert.
-//! Le suivi demande les nouveautés au dépôt distant (`git fetch`), sans jamais toucher aux fichiers ni aux branches locales.
+//! Le suivi demande les nouveautés au dépôt distant (`git fetch`), sans jamais toucher aux fichiers ni aux branches locales. Seul `avancer`, sur un clic, met la branche principale à jour.
 use chrono::{DateTime, SecondsFormat};
 use serde_json::{Value, json};
 use socle::js;
@@ -63,7 +63,33 @@ pub fn retard(d: &str) -> Option<Value> {
     let courant = courant?;
     if courant["revision"] == cible { return None; }
     let manque = lire(&["rev-list", "--count", &format!("HEAD..{cible}")])?.trim().parse::<usize>().ok()?;
-    (manque > 0).then(|| json!({ "reference": reference, "manque": manque, "courant": courant, "copies": copies }))
+    let avance = lire(&["rev-list", "--count", &format!("{cible}..HEAD")])?.trim().parse::<usize>().ok()?;
+    let principale = reference.trim_start_matches("origin/");
+    // Seule la branche principale, sans commit à elle, peut avancer sans fusion. Le reste se confie à un agent.
+    let avancer = nom.starts_with("refs/remotes/") && courant["branche"] == principale && avance == 0;
+    (manque > 0).then(|| json!({ "reference": reference, "principale": principale, "manque": manque, "avance": avance, "avancer": avancer, "courant": courant, "copies": copies }))
+}
+/// Avance la branche principale ouverte jusqu'à ce que le dépôt distant a déjà donné. Jamais de fusion ni d'écrasement : Git refuse si un fichier changé ici, même ignoré, change aussi là-bas. Pas de délai : l'interrompre laisserait des fichiers à moitié posés.
+pub fn avancer(d: &str) -> Result<(), String> {
+    static UN_SEUL: Mutex<()> = Mutex::new(());
+    let _garde = UN_SEUL.lock().unwrap_or_else(|e| e.into_inner());
+    let r = retard(d).ok_or("Rien n'a bougé : ce projet est déjà à jour, ou Git ne répond pas.")?;
+    let (branche, cible) = (r["courant"]["branche"].as_str().unwrap_or_default(), r["courant"]["cible"].as_str().unwrap_or_default());
+    if r["avancer"] != true { return Err(format!("Rien n'a bougé : « {branche} » demande une fusion. Confie-la à un agent.")); }
+    // Sans « autoStash », que l'utilisateur a pu activer : ses modifications ne sont jamais mises de côté.
+    let fait = Command::new("git").args(["-C", d, "-c", "merge.autoStash=false", "merge", "--ff-only", "--no-overwrite-ignore", "--quiet", cible]).env("GIT_TERMINAL_PROMPT", "0").env("GCM_INTERACTIVE", "never").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).creation_flags(SANS_FENETRE).status();
+    if fait.is_ok_and(|s| s.success()) { return Ok(()); }
+    let noms = |args: &[&str]| -> Vec<String> { git(d, &[&["diff", "--name-only", "--no-renames", "-z"][..], args].concat()).unwrap_or_default().split('\0').filter(|f| !f.is_empty()).map(String::from).collect() };
+    let arrivent = noms(&["HEAD", cible]);
+    let mut genes = noms(&["HEAD"]);
+    genes.retain(|f| arrivent.contains(f));
+    genes.extend(noms(&["--diff-filter=A", "HEAD", cible]).into_iter().filter(|f| Path::new(d).join(f).exists())); // un nouveau fichier de là-bas, déjà présent ici sans être suivi
+    genes.sort();
+    genes.dedup();
+    Err(match genes.len() {
+        0 => "Git n'a pas pu mettre ce projet à jour. Un fichier est peut-être ouvert, ou un agent se sert de Git. Réessaie.".into(),
+        n => format!("Rien n'a bougé : {}{} ici, et la mise à jour y touche aussi. Fais d'abord commiter ce travail.", genes[0], match n { 1 => " a changé".into(), 2 => " et 1 autre fichier ont changé".into(), n => format!(" et {} autres fichiers ont changé", n - 1) }),
+    })
 }
 /// Un projet peut réunir plusieurs dépôts, rangés côte à côte dans son dossier. Une copie de travail (`.git` est un fichier) appartient à un dépôt déjà compté.
 pub fn depots_de(dossier: &str) -> Vec<String> {
@@ -628,16 +654,38 @@ mod essais {
         assert_eq!(fiche(), json!({"nom":"mien","branche":"main","suivi":"origin/main",
             "retard":1,"avance":0,"modifs":0,"etat":"retard"}));
         assert_eq!(std::fs::read_to_string(base.join("mien/a.txt")).unwrap(), "1"); // les fichiers n'ont pas bougé
-        assert_eq!(retard(&mien).unwrap()["manque"], 1);
+        assert_eq!(retard(&mien).unwrap()["avancer"], true);
         let lien = ici("lien"); // le même projet, ouvert par une jonction
         assert!(Command::new("cmd").args(["/d", "/c", "mklink", "/J", &lien, &mien]).stdout(Stdio::null()).status().unwrap().success());
-        assert_eq!(retard(&lien).expect("un projet ouvert par un autre chemin")["manque"], 1);
+        assert_eq!(retard(&lien).expect("un projet ouvert par un autre chemin")["avancer"], true);
         std::fs::remove_dir(&lien).unwrap();
         ecrire("mien", "a.txt", "à moi");
         assert_eq!(etat(), (Some(0), 1, 1));
+        git(&mien, &["config", "merge.autoStash", "true"]); // même ainsi, rien n'est mis de côté
+        assert!(avancer(&mien).unwrap_err().contains("a.txt a changé ici"));
+        assert_eq!(std::fs::read_to_string(base.join("mien/a.txt")).unwrap(), "à moi");
         git(&mien, &["checkout", "a.txt"]);
+        // Un fichier ignoré ici, mais ajouté là-bas : Git l'écraserait sans rien dire.
+        ecrire("autre", "secret.txt", "là-bas");
+        git(&autre, &["add", "."]);
+        git(&autre, &["commit", "-m", "Secret"]);
+        git(&autre, &["push"]);
+        recuperer(&p, T + 5 * MIN);
+        ecrire("mien", ".git/info/exclude", "secret.txt\n");
+        ecrire("mien", "secret.txt", "à moi");
+        assert!(avancer(&mien).unwrap_err().contains("secret.txt a changé ici"));
+        assert_eq!(std::fs::read_to_string(base.join("mien/secret.txt")).unwrap(), "à moi");
+        std::fs::remove_file(base.join("mien/secret.txt")).unwrap();
+        // Une autre branche ne bouge jamais d'ici, même sans commit à elle.
+        git(&mien, &["checkout", "-q", "-b", "essai"]);
+        assert_eq!(retard(&mien).unwrap()["avancer"], false);
+        assert!(avancer(&mien).unwrap_err().contains("demande une fusion"));
+        git(&mien, &["checkout", "-q", "main"]);
+        git(&mien, &["branch", "-q", "-D", "essai"]);
         ecrire("mien", "b.txt", "à moi");
-        git(&mien, &["merge", "-q", "--ff-only", "@{upstream}"]); // récupéré hors de l'app
+        avancer(&mien).unwrap(); // un fichier modifié que la mise à jour ne touche pas ne gêne pas
+        assert!(retard(&mien).is_none());
+        assert!(avancer(&mien).unwrap_err().contains("déjà à jour"));
         assert_eq!(etat(), (Some(0), 0, 1));
         assert_eq!(fiche()["etat"], "a_jour"); // les modifications restent indiquées à part
         assert_eq!(fiche()["modifs"], 1);
@@ -645,19 +693,21 @@ mod essais {
         git(&autre, &["commit", "--allow-empty", "-m", "Trois"]);
         git(&autre, &["push"]);
         git(&mien, &["commit", "-am", "À moi"]);
-        recuperer(&p, T + MIN);
+        recuperer(&p, T + 6 * MIN);
         assert_eq!(etat(), (Some(1), 0, 0)); // pas plus d'une demande toutes les cinq minutes
         assert_eq!(fiche()["etat"], "avance");
-        recuperer(&p, T + 5 * MIN);
+        recuperer(&p, T + 10 * MIN);
         assert_eq!(etat(), (Some(1), 1, 0));
         assert_eq!(fiche()["etat"], "diverge");
+        assert_eq!(retard(&mien).unwrap()["avancer"], false);
+        assert!(avancer(&mien).unwrap_err().contains("demande une fusion"));
         // Le fetch réussit mais n'annonce plus main. L'ancienne référence locale ne suffit pas.
         git(&ici("distant.git"), &["branch", "-m", "main", "renommee"]);
-        recuperer(&p, T + 10 * MIN);
+        recuperer(&p, T + 15 * MIN);
         assert!(demandes().iter().any(|x| x.dossier == mien && !x.muet));
         assert_eq!(fiche()["etat"], "inconnu");
         git(&mien, &["remote", "set-url", "origin", &ici("absent.git")]);
-        recuperer(&p, T + 15 * MIN);
+        recuperer(&p, T + 20 * MIN);
         assert!(demandes().iter().any(|x| x.dossier == mien && x.muet)); // le dépôt distant se tait
         assert_eq!(fiche()["etat"], "inconnu");
         let _ = std::fs::remove_dir_all(&base);
