@@ -237,12 +237,24 @@ impl Moteur {
     // ---------- Tâches ----------
     // Une tâche demande ton attention quand son agent pose une question ou a fini. Elle reste dans la liste tant que tu ne l'as pas traitée,
     // même si l'agent a quitté le bureau. Lui répondre la retire toute seule.
+    /// Archivée dans son app, par toi ou par l'agent lui-même : il n'y a plus rien à en attendre.
+    fn archivee(&mut self, id: &str, lien: &str) -> bool {
+        if let Some(n) = id.strip_prefix("codex:") { return self.fil_codex(n, ["CAST(archived AS TEXT)"]).is_some_and(|[a]| a == "1"); }
+        id.starts_with("claude:") && lien.strip_prefix("claude://claude.ai/epitaxy/").is_some_and(|s| self.boites.archivee(s))
+    }
+    /// Une conversation archivée quitte le bureau, comme après « Fait ». Un relais commencé la retient.
+    fn ranger_archivees(&mut self, presents: &HashSet<String>, now: i64) {
+        let absentes: Vec<(String, String)> = self.suivi(now).table("gardees").iter().filter(|(id, _)| !presents.contains(*id)).map(|(id, q)| (id.clone(), q["lien"].texte())).collect();
+        for (id, lien) in absentes { if !self.s().v["relais"][&id].vrai() && self.archivee(&id, &lien) { self.s().geste(&id, now, "vu", None); } }
+    }
     /// Une session au travail qui disparaît, app fermée, plantage ou PC redémarré, ne dira plus rien : son journal montre si elle avait fini.
     fn chercher_disparus(&mut self, presents: &HashSet<String>, now: i64) {
         let actifs = self.suivi(now).table("actifs").clone();
         self.disparus.retain(|id, _| !presents.contains(id) && actifs.contains_key(id));
         for (id, a) in actifs {
-            if presents.contains(&id) || now - *self.disparus.entry(id.clone()).or_insert(now) < DISPARU { continue; }
+            if presents.contains(&id) { continue; }
+            if self.archivee(&id, a["lien"].s()) { self.s().retirer("actifs", &id); continue; } // l'archivage ferme la conversation avant la fin du tour : ce n'est pas une coupure
+            if now - *self.disparus.entry(id.clone()).or_insert(now) < DISPARU { continue; }
             let equipe = a["equipe"].s();
             let fin = self.journaux.fin(equipe, a["journal"].s());
             if fin.as_ref().is_some_and(|f| now - f.ts < DISPARU) { continue; } // elle écrit encore
@@ -281,6 +293,7 @@ impl Moteur {
             match q { Some(q) => s.garder(&a.id, avec_etapes(q, &a.plan, a.etat == "attend" || a.coupe.is_some())), None => { s.retirer("gardees", &a.id); if a.etat == "travail" { s.retirer("gestes", &a.id); s.retirer("faites", &a.id); } } }
         }
         self.chercher_disparus(&presents, now);
+        self.ranger_archivees(&presents, now);
         self.retenir_faites(now);
         let gardees: Vec<(String, i64, bool)> = self.suivi(now).table("gardees").iter().map(|(id, q)| (id.clone(), q["t"].n(), q["type"] == "fini")).collect();
         for (id, t, fini) in gardees {

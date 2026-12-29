@@ -68,6 +68,29 @@ test('les fins et les attentes restent toutes visibles jusqu’au traitement, m�
   moteur.kill(); p.kill(); await dormir(500);
 });
 
+test('une conversation archivée quitte le bureau, même si elle s’archive elle-même en plein tour', { timeout: 90000 }, async () => {
+  const base = new DatabaseSync(path.join(codex, 'state_1.sqlite')); base.exec('CREATE TABLE threads (id TEXT, rollout_path TEXT, source TEXT, thread_source TEXT, archived INT, updated_at INT, name TEXT, title TEXT, cwd TEXT, model TEXT, originator TEXT, agent_nickname TEXT, agent_path TEXT)');
+  for (const id of ['cx-range', 'cx-garde']) { const f = path.join(codex, id + '.jsonl'); ecrire(f, [[60, { type: 'task_started' }], [50, { type: 'message', role: 'assistant', content: [{ text: 'Je publie ?' }] }], [40, { type: 'task_complete' }]].map(([s, payload]) => ({ timestamp: h(s), payload }))); base.prepare('INSERT INTO threads (id, rollout_path, source, archived, updated_at, name, cwd) VALUES (?,?,?,0,?,?,?)').run(id, f, 'vscode', Math.floor(Date.now() / 1000), id, projet); }
+  fs.mkdirSync(path.join(D, 'faux')); fs.copyFileSync(process.execPath, path.join(D, 'faux', 'codex.exe')); const cx = spawn(path.join(D, 'faux', 'codex.exe'), ['-e', 'setInterval(()=>{},1e9)'], { stdio: 'ignore' }); procs.push(cx);
+  const archiver = (id, oui = true) => fs.writeFileSync(path.join(boites, `local_${id}.json`), JSON.stringify({ isArchived: oui }));
+  const l = Object.fromEntries(['range-seul', 'coupe-seul', 'range-question', 'range-fini', 'garde-fini'].map(id => [id, vivant()])), range = outil(5); range.message.content[0] = { type: 'tool_use', id: 't', name: 'mcp__ccd_session_mgmt__archive_session', input: { session_id: 'self' } };
+  ecrire(journal('range-seul'), [moi('Archive', 60), range]); ecrire(journal('coupe-seul'), [moi('Vas-y', 60), outil(5)]); ecrire(journal('range-question'), [moi('Vas-y', 60), dit('Je publie ?', 50)]);
+  for (const id of ['range-fini', 'garde-fini']) ecrire(journal(id), [moi('Vas-y', 60), dit('Tout est fait.', 50)]);
+  for (const [id, p] of Object.entries(l)) { session(id, p, id.endsWith('seul') ? 'busy' : 'idle'); archiver(id, false); }
+  fs.writeFileSync(path.join(donnees, 'taches.json'), JSON.stringify({ debut: Date.now() - 3600_000, notif: true }));
+  await demarrer(); const noms = async () => (await releve()).taches.map(t => t.nom).sort(); await dormir(1500);
+  assert.deepEqual(await noms(), ['cx-garde', 'cx-range', 'garde-fini', 'range-fini', 'range-question']);
+  // l'app ferme la conversation avant que l'agent ait rendu la main
+  for (const id of ['range-seul', 'range-question', 'range-fini']) archiver(id);
+  base.exec("UPDATE threads SET archived = 1 WHERE id = 'cx-range'"); base.close(); for (const p of Object.values(l)) p.kill();
+  assert.ok(await jusque(() => tache('coupe-seul')), 'une vraie coupure se voit toujours');
+  const r = await releve(); assert.deepEqual(r.taches.map(t => t.nom).sort(), ['coupe-seul', 'cx-garde', 'garde-fini']); assert.ok(!r.agents.some(a => a.nom.includes('range')));
+  await jusque(() => annonce('coupe-seul'), 15); assert.ok(annonce('coupe-seul')); assert.equal(annonce('range-seul'), undefined, 'rien à annoncer');
+  moteur.kill(); await dormir(500); const garde = JSON.parse(fs.readFileSync(path.join(donnees, 'taches.json'))); assert.ok(garde.faites['claude:range-fini'], 'ce qui est fini reste dans « Où on en est »');
+  cx.kill(); await dormir(500); for (const id of Object.keys(l)) { fs.rmSync(journal(id)); fs.rmSync(path.join(claude, 'sessions', l[id].pid + '.json')); fs.rmSync(path.join(boites, `local_${id}.json`)); }
+  for (const f of fs.readdirSync(codex)) fs.rmSync(path.join(codex, f)); fs.rmSync(path.join(donnees, 'taches.json'), { force: true });
+});
+
 test('le moteur distingue fin, interruption, erreur et arrêt brutal', { timeout: 240_000 }, async () => {
   fs.writeFileSync(path.join(donnees, 'taches.json'), JSON.stringify({ debut: Date.now() - 3600_000, faites: Object.fromEntries([['hier', 2], ['oubliee', 8]].map(([n, j]) => ['claude:' + n, { id: 'claude:' + n, nom: n, projet: 'Demo', equipe: 'claude', lien: 'claude://secret', t: Date.now() - j * 864e5, texte: 'Fait.' }])) }));
   // Codex : la table et les journaux que l'app lit
