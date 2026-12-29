@@ -75,6 +75,7 @@
   .br-projets .x-info>:is(.proj,.proj+span){display:none}.br-projets .x-info>.proj+span+span::before{display:none}
   .br-cours section .corps:has(>.x-mesure:empty)>.act,.br-cours .corps>.act{grid-area:2/1;color:var(--doux)}
   .br-cours .corps>.x-mesure{display:grid;grid-area:1/2/3/3;align-content:center;gap:2px;justify-items:stretch;min-width:0}.br-cours .x-avance{grid-column:1;font-size:12px}.br-cours .x-charge{display:block;grid-column:1;font-size:11.5px;overflow:hidden;text-overflow:ellipsis}
+  .br-cours section:is(.cours,.attentes) li>.sous:has(>.vue){margin:-2px 0 6px 6px;padding-left:14px}.br-cours .sousconv{padding:0 4px;gap:8px}.br-cours .sousconv::before{left:-14px;width:14px}
   .br-projets .x-avance i{background-image:linear-gradient(var(--projet),var(--projet))}
   .br-projets .quand{display:none}.br-cours section:not([data-liste="En cours"]) .quand{grid-area:1/2;align-self:start}.br-cours section:not([data-liste="En cours"]) .corps:has(>.quand:empty){grid-template-columns:minmax(0,1fr) 0}
   .br-cours li>:is(.gestes:not(.quand-tard),.ouvre,.ouvres){padding:0 2px 0 44px;margin:0}.br-cours :is(.gestes button,.ouvres>.ouvre){background:var(--fort);color:var(--fort-texte)}.br-cours :is(.gestes button,.ouvres>.ouvre):hover{background:var(--fort-survol)}.br-cours .br-corps .gestes button+button{background:var(--bouton);color:var(--bouton-texte)}.br-cours .br-corps .gestes button+button:hover{background:var(--bouton-survol)}

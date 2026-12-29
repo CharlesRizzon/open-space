@@ -317,6 +317,8 @@ La pièce ne repeint que ce qui bouge, dix fois par seconde au repos. Fenêtre r
 
 Une conversation lancée par une autre est rangée sous elle : une seule carte, un seul « à traiter », et un trait dans le bureau. Le lien vient du début des journaux (`derived-from` chez Claude, `source_thread_id` chez Codex). La fin d'une sous-conversation n'est pas annoncée, sa conversation principale s'en charge.
 
+Tous ceux qui travaillent ou attendent leur équipe se voient dans la liste. Les sous-conversations au travail sont nommées sous la principale, avec ce qu'elles font. Si l'une du groupe te demande quelque chose, sa carte va dans « À traiter » et celles qui travaillent gardent leur ligne. La principale a toujours sa ligne, dans la liste de son propre état. Celles qui ont fini restent dans la fiche, sous « Conversations liées » (`groupes`, dans `bureau.js`).
+
 ## Conversations sans dossier
 
 Ouverte sans choisir de dossier, une conversation démarre « Hors projet ». Elle rejoint un projet quand ses commandes et ses fichiers en citent les chemins : au moins cinq gestes, deux tiers de ceux qui citent un projet, et un dixième de tous. Sinon elle prend le projet de la conversation qui l'a lancée. Une question générale, ou qui touche à plusieurs projets, reste « Hors projet ». Un sous-agent suit toujours son chef.
