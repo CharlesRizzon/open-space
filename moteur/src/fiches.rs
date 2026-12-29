@@ -231,6 +231,11 @@ pub fn montrer_media(cle: &str) -> bool {
     let f = medias::chemin_de(cle);
     !f.is_empty() && !f.contains('"') && Path::new(&f).exists() && std::process::Command::new("explorer.exe").raw_arg(format!("/select,\"{f}\"")).spawn().is_ok()
 }
+/// Une fiche de mémoire s'ouvre dans le logiciel choisi pour ses fichiers. Toujours un « .md » déjà lu, jamais un chemin venu de la page.
+pub fn ouvrir_fiche(id: &str) -> bool {
+    let f = archives::memoire::chemin_de(id).unwrap_or_default();
+    f.to_lowercase().ends_with(".md") && !f.contains('"') && Path::new(&f).is_file() && std::process::Command::new("explorer.exe").raw_arg(format!("\"{f}\"")).spawn().is_ok()
+}
 
 #[cfg(test)]
 mod essais {

@@ -100,7 +100,9 @@ test('chaque thème affiche ses agents, ouvre ses vues et ses fenêtres', { time
   assert.ok(THEMES.length >= 12, THEMES.join()); t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride'));
   for (const [taille, width, height] of [['', 1500, 820], [' en petit', 744, 512]]) for (const theme of THEMES) await t.test(theme + taille, async () => { // la plus petite fenêtre permise par l'app (MinimumSize, dans Programme.cs)
     await p.envoyer('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }); await visiter(theme);
-    for (const v of ['avancement', 'memoire']) { await p.cliquer('#ouvrir-' + v); await p.voir(`!document.getElementById('${v}').hidden && document.getElementById('${v}').innerText.trim().length > 20`, `${theme} : ${v}`); await bien(`${theme} : ${v}`); }
+    await p.cliquer('#ouvrir-avancement'); await p.voir("!document.getElementById('avancement').hidden && document.getElementById('avancement').innerText.trim().length > 20", `${theme} : Projets`); await bien(`${theme} : Projets`);
+    await p.voir("!parId('m-deplier').hidden", `${theme} : la mémoire`); await p.cliquer('#m-deplier'); await p.cliquer('[data-memoire="Projet A"]'); await p.cliquer('[data-fiche=m1]'); await p.voir("!parId('m-fiche').hidden && parId('m-fiche').innerText.includes('Ouvrir le fichier')", `${theme} : une fiche de mémoire`);
+    assert.equal(await p.evaluer("document.getElementById('a-page').scrollWidth - document.getElementById('a-page').clientWidth"), 0, `${theme} : la mémoire tient en largeur`); await bien(`${theme} : la mémoire`); await p.cliquer('#m-fiche [data-fermer]');
     await p.cliquer('#ouvrir-avancement'); await p.cliquer('[data-periode=semaine]'); await p.voir("document.querySelectorAll('.a-activite button').length === 2", `${theme} : la semaine`); await p.cliquer('[data-semaine="Projet A"]'); await p.voir("document.querySelectorAll('.a-marquable select').length === 5", `${theme} : la semaine d'un projet`);
     assert.equal(await p.evaluer("document.getElementById('a-page').scrollWidth - document.getElementById('a-page').clientWidth"), 0, `${theme} : la semaine tient en largeur`); await bien(`${theme} : la semaine`);
     await p.cliquer('#ouvrir-bureau');
@@ -448,6 +450,24 @@ test('Projets : depuis la démo des versions, changer de projet, réunir les con
   await p.cliquer('[data-projet="Open Space"]');
   assert.match(await texte(), /Préparer la version/);
   await bien('sélecteur de projets');
+});
+
+test('Mémoire dans Projets : liste complète, projet sans dossier, recherche, liens et Échap', async () => {
+  await p.aller(`http://localhost:${port}/?demo`); const texte = s => p.evaluer(`document.querySelector('${s}').innerText`);
+  assert.equal(await p.evaluer("!!document.querySelector('#ouvrir-memoire, #memoire')"), false);
+  await p.cliquer('#ouvrir-avancement'); await p.voir("parId('m-total').textContent === '5 fiches' && parId('m-corps').hidden", 'le résumé, replié');
+  await p.cliquer('#m-deplier'); assert.match(await texte('#m-arbre'), /Commun à tous[\s\S]*Projet A[\s\S]*1 à revoir[\s\S]*Projet rangé[\s\S]*Dossier introuvable/);
+  await p.cliquer('[data-memoire="Projet rangé"]'); assert.match(await texte('#m-arbre'), /Toutes les mémoires[\s\S]*Le combat/); await p.cliquer('[data-retour]');
+  assert.equal(await p.evaluer('document.activeElement.dataset.memoire'), 'Projet rangé', 'le clavier revient à la ligne');
+  await p.cliquer('#m-cherche'); await p.envoyer('Input.insertText', { text: 'combat' }); await p.voir("document.querySelectorAll('.m-feuille').length === 1", 'la recherche couvre tous les projets');
+  await p.cliquer('[data-fiche=m4]'); await p.voir("!parId('m-fiche').hidden", 'la fiche trouvée');
+  const echap = () => p.evaluer("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
+  await echap(); assert.ok(await p.evaluer("parId('m-fiche').hidden && parId('m-cherche').value === 'combat'")); await echap(); await p.voir("document.querySelectorAll('.m-projet').length === 3", 'Échap vide la recherche'); assert.equal(await p.evaluer('ongletActif'), 'avancement');
+  await p.cliquer('#a-projets [data-projet="Projet A"]'); await p.voir("parId('m-total').textContent === '3 fiches' && parId('m-arbre').innerText.includes('Hors index')", 'la mémoire suit le projet choisi');
+  await p.cliquer('[data-fiche=m1]'); await p.cliquer('#m-fiche .m-lien'); await p.voir("parId('m-fiche').querySelector('h2').textContent === 'Le volume des salles'", 'un lien ouvre une autre fiche');
+  await p.cliquer('#m-fiche [data-ouvrir]'); await p.voir("info.textContent === 'Fichier simulé'", 'le fichier s’ouvre'); await p.cliquer('#a-projets [data-projet="Projet B"]'); await p.voir("parId('m-fiche').hidden && parId('m-deplier').hidden && parId('m-resume').innerText.includes('rien retenu')", 'un projet sans mémoire');
+  await p.cliquer('[data-periode=semaine]'); assert.ok(await p.evaluer("parId('a-memoire').hidden")); await p.cliquer('[data-periode=tout]'); assert.ok(await p.evaluer("!parId('a-memoire').hidden"));
+  await p.sain('Mémoire dans Projets');
 });
 
 test('Projets par semaine : activité, commits, reprises, copie et retour à tout l’historique', async () => {

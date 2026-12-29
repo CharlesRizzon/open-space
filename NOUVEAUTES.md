@@ -6,6 +6,8 @@ La version la plus récente en haut. Son numéro est celui de l'app.
 
 - **Semaine** rejoint **Projets**. Choisis « Par semaine » pour voir l’activité, les commits, les reprises et les conversations de tous tes projets ou d’un seul. « Copier » donne un résumé de dix lignes au plus.
 - L’onglet **Semaine**, son graphique par jour et son total d’heures sont retirés. Tes reprises déjà marquées sont conservées.
+- **Mémoire** rejoint aussi **Projets**, en bas de page. Choisis un projet pour voir ses fiches, ou « Tous les projets » pour les réunir toutes. La recherche lit maintenant leur texte, « Ouvrir le fichier » les ouvre dans ton logiciel, et les projets dont le dossier a disparu sont signalés.
+- L’onglet **Mémoire** est retiré. Toutes ses fiches restent accessibles.
 
 ## 1.17.1 · 29 décembre 2026
 

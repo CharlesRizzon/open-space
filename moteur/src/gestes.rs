@@ -367,6 +367,7 @@ impl Moteur {
                 garder(self, true)
             }
             "montrerMedia" => fiches::montrer_media(id),
+            "ouvrirFiche" => !app && fiches::ouvrir_fiche(id),
             "repondre" => !app && self.repondre(id, valeur),
             "reprendreMessage" => { let ok = !app && self.s().retirer("messages", id); garder(self, ok) }
             "choisir" => !app && repondre::choisir(id, &valeur["cle"], &valeur["reponses"]),

@@ -72,8 +72,8 @@
 .vs-point i:not(:empty){height:20px;width:20px;font-size:15px;line-height:16px}
 .vs-point:not(:nth-last-child(2))::after{left:calc(50% + 15px);width:calc(100% - 30px)}
 .vs-point{color:var(--doux)}
-:root[data-theme=geek] #a-fiche{--trait:#514077;--verre:#150f2d;--vs-accent:#d1bbff;--rail:#584285}
-:root[data-theme=geek] #a-fiche :is(.vs-violet,.a-entete small,.a-pages button,.vs-actualiser){background-color:#392963;color:#d9c9ff}
+:root[data-theme=geek] :is(#a-fiche,#a-memoire){--trait:#514077;--verre:#150f2d;--vs-accent:#d1bbff;--rail:#584285}
+:root[data-theme=geek] :is(#a-fiche,#a-memoire) :is(.vs-violet,.a-entete small,.a-pages button,.vs-actualiser){background-color:#392963;color:#d9c9ff}
 :root[data-theme=geek] #versions .vs-preparer{background:#ccb7ff;color:#160f2e}
 :root[data-theme=geek] #versions .vs-preparer:enabled:hover{background:#dfd1ff}
 @media(max-height:700px){#a-page{padding-top:12px}#avancement header,#a-projets:not([hidden]){margin-bottom:8px}.vs-grille:not(.vs-entete){min-height:44px;padding-block:2px}.vs-bas{margin-top:9px}}

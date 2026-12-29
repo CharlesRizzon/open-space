@@ -34,9 +34,9 @@ fn verrou<T>(m: &Mutex<T>) -> MutexGuard<'_, T> { m.lock().unwrap_or_else(|e| e.
 /// Un nombre comme JavaScript l'écrit : sans « .0 ».
 fn nombre(x: f64) -> Value { if x.fract() == 0. { json!(x as i64) } else { json!(x) } }
 
+static DOSSIERS: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
 /// Dossier de Claude -> dossier de travail, lu dans une de ses conversations.
 pub fn travail_de(dir: &str) -> Option<String> {
-    static DOSSIERS: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
     if let Some(c) = verrou(&DOSSIERS).as_ref().and_then(|m| m.get(dir)) { return Some(c.clone()); }
     let c = lister(dir).iter().filter(|f| f.nom.ends_with(".jsonl")).take(5).find_map(|f| {
         let b = morceau(&std::fs::File::open(joindre(dir, &f.nom)).ok()?, 0, 65536).ok()?;
@@ -78,15 +78,17 @@ struct Fiche {
     refs: Vec<(String, usize)>, // nom -> fiche
 }
 struct Groupe { titre: String, fiches: Vec<usize> }
-struct Branche { titre: &'static str, note: String, groupes: Vec<Groupe> }
+struct Branche { titre: &'static str, note: String, groupes: Vec<Groupe>, ancien: bool, lieu: String } // ancien : le dossier de cette mémoire n'existe plus
 #[derive(Default)]
-struct Projet { nom: String, racines: Vec<String>, branches: Vec<Branche>, claude: i64, codex: i64, signatures: HashSet<String>, copies: i64 }
+struct Projet { nom: String, racines: Vec<String>, branches: Vec<Branche>, claude: i64, codex: i64, signatures: HashSet<String>, copies: i64, cherche: bool, present: bool }
 impl Projet {
     fn racine(&mut self, r: String) { if !self.racines.contains(&r) { self.racines.push(r); } }
     fn branche(&mut self, titre: &'static str, note: &str, mut groupes: Vec<Groupe>) {
         groupes.retain(|g| !g.fiches.is_empty());
-        if !groupes.is_empty() { self.branches.push(Branche { titre, note: note.into(), groupes }); }
+        if !groupes.is_empty() { self.branches.push(Branche { titre, note: note.into(), groupes, ancien: false, lieu: String::new() }); }
     }
+    /// Un dossier connu de ce projet. Il est introuvable quand aucun n'existe plus.
+    fn lieu(&mut self, present: bool) { self.cherche = true; self.present |= present; }
 }
 fn de<'a>(projets: &'a mut Vec<Projet>, nom: &str) -> &'a mut Projet {
     let i = projets.iter().position(|p| p.nom == nom).unwrap_or_else(|| { projets.push(Projet { nom: nom.into(), ..Default::default() }); projets.len() - 1 });
@@ -190,7 +192,7 @@ pub fn memoires(s: &Sources) -> Value {
     let (mut fiches, mut projets, mut vus): (Vec<Fiche>, Vec<Projet>, HashSet<String>) = (vec![], vec![], HashSet::new());
 
     // Où travaille chaque dossier de Claude ; à défaut de conversation, on le reconnaît parmi les voisins des projets déjà trouvés.
-    struct Lieu { dir: String, cwd: String, mem: bool }
+    struct Lieu { dir: String, cwd: String, mem: bool, sur: bool } // sur : lu dans une conversation, pas deviné
     let base = joindre(s.claude, "projects");
     let (mut lieux, mut perdus, mut parents): (Vec<Lieu>, Vec<(String, String)>, Vec<String>) = (vec![], vec![], vec![]);
     for d in lister(&base).into_iter().filter(|d| d.dossier) {
@@ -199,7 +201,7 @@ pub fn memoires(s: &Sources) -> Value {
         match travail_de(&dir).filter(|c| !c.is_empty()) {
             Some(cwd) => {
                 if let Some(p) = (s.racine)(&cwd).filter(|r| !r.is_empty()).map(|r| js::parent(&r).to_string()) && !parents.contains(&p) { parents.push(p); }
-                lieux.push(Lieu { dir, cwd, mem });
+                lieux.push(Lieu { dir, cwd, mem, sur: true });
             }
             None if mem => perdus.push((dir, d.nom)),
             None => {}
@@ -213,31 +215,40 @@ pub fn memoires(s: &Sources) -> Value {
             let reste = String::from_utf16_lossy(&nom.encode_utf16().skip(longueur(p) + 1).collect::<Vec<_>>());
             Some(joindre(p, &motif!(r"-\d+(-\d+)*$").remplace_un(&reste, |_| String::new())))
         });
-        if let Some(cwd) = cwd { lieux.push(Lieu { dir, cwd, mem: true }); }
+        if let Some(cwd) = cwd { lieux.push(Lieu { dir, cwd, mem: true, sur: false }); }
     }
+    lieux.sort_by_key(|l| !Path::new(&l.cwd).is_dir()); // la mémoire en service passe avant ses anciennes copies
     for l in lieux {
         let (nom, r) = ((s.projet)(&l.cwd), (s.racine)(&l.cwd).filter(|r| !r.is_empty()));
         if !l.mem && (nom == HORS || !projets.iter().any(|p| p.nom == nom)) {
             if let Some(r) = r.filter(|r| nom != HORS && Path::new(&joindre(r, "CLAUDE.md")).exists()) { de(&mut projets, &nom).racine(r); }
             continue;
         }
+        let (ici, la) = (Path::new(&l.cwd).is_dir(), r.as_ref().is_some_and(|r| Path::new(r).is_dir()));
         let p = de(&mut projets, &nom);
+        if l.sur || ici { p.lieu(ici || la); }
         if let Some(r) = r { p.racine(r); }
         if !l.mem { continue; }
         let avant = fiches.len();
         let Some(m) = memoire_claude(&joindre(&l.dir, "memory"), &mut fiches) else { continue };
         if !p.signatures.insert(m.signature) { fiches.truncate(avant); p.copies += 1; continue; } // même mémoire sous un ancien emplacement
         p.claude = p.claude.max(jetons(js::debut(&m.index, 25000)));
-        let note = if nom == HORS || p.signatures.len() > 1 { js::nom_de(&l.cwd) } else { "" };
+        let note = if nom == HORS { js::nom_de(&l.cwd) } else { "" };
         p.branche("Mémoire Claude", note, m.groupes);
+        if let Some(b) = p.branches.last_mut() { (b.ancien, b.lieu) = (l.sur && !ici, l.cwd.clone()); }
     }
+    for p in projets.iter_mut().filter(|p| p.nom != HORS && p.branches.len() > 1) { for b in &mut p.branches { b.note = b.lieu.clone(); } } // plusieurs mémoires : leur dossier les distingue
     // Mémoire Codex : un seul fichier, découpé par sujet, chaque sujet nomme son dossier.
     let fc = joindre(s.codex, "memories\\MEMORY.md");
     let (tc, mut sujets): (String, Vec<(String, Vec<usize>)>) = (lire(&fc).unwrap_or_default(), vec![]);
     for x in motif!(r"^(?=# Task Group: )", "m").coupe(&tc) {
         let Some(titre) = motif!(r"^# Task Group: (.+)").trouve(x).map(|m| net(m.t(1))).filter(|t| !t.is_empty()) else { continue };
         let cwd = motif!(r"^applies_to:\s*cwd=([^;\n]+)", "m").trouve(x).map_or("", |m| net(m.t(1)));
-        let mut noms: Vec<String> = if cwd.is_empty() || motif!("^all", "i").test(cwd) { vec![COMMUN.into()] } else { motif!(r"(?:\s+(?:or|and)\s+|\s*,\s*)(?=[a-z]:\\|\\\\)", "i").coupe(cwd).into_iter().map(|c| (s.projet)(net(c))).collect() }; // un sujet peut citer plusieurs dossiers
+        let mut noms: Vec<String> = if cwd.is_empty() || motif!("^all", "i").test(cwd) { vec![COMMUN.into()] } else { motif!(r"(?:\s+(?:or|and)\s+|\s*,\s*)(?=[a-z]:\\|\\\\)", "i").coupe(cwd).into_iter().map(|c| { // un sujet peut citer plusieurs dossiers
+            let (c, nom) = (net(c), (s.projet)(net(c)));
+            de(&mut projets, &nom).lieu(Path::new(c).is_dir() || (s.racine)(c).is_some_and(|r| Path::new(&r).is_dir()));
+            nom
+        }).collect() };
         noms.dedup();
         let maj = motif!(r"updated_at=([\dT:.+-]+Z?)").toutes(x).map(|m| js::date(m.t(1))).max().unwrap_or(0).max(0); // la date du fichier vaut pour tous les sujets : on prend celle du sujet
         let desc = motif!(r"^scope:\s*(.+)$", "m").trouve(x).map_or(String::new(), |m| propre(m.t(1)));
@@ -292,11 +303,12 @@ pub fn memoires(s: &Sources) -> Value {
         if let Some(x) = rangs.get(&p.nom) { r["rang"] = (*x).into(); }
         r["commun"] = commun.into();
         r["copies"] = p.copies.into();
+        r["introuvable"] = (!commun && p.nom != HORS && p.cherche && !p.present).into();
         r["total"] = siennes.len().into();
         r["maj"] = nombre(maj);
         r["alertes"] = siennes.iter().filter(|f| !f.alerte.is_empty()).count().into();
         r["demarrage"] = json!({ "claude": p.claude + if commun { 0 } else { tous_claude }, "codex": p.codex + if commun { 0 } else { tous_codex } });
-        r["branches"] = p.branches.iter().map(|b| json!({ "titre": b.titre, "note": b.note, "groupes": b.groupes.iter().map(|g| json!({ "titre": g.titre, "fiches": g.fiches.iter().map(vue).collect::<Vec<_>>() })).collect::<Vec<_>>() })).collect();
+        r["branches"] = p.branches.iter().map(|b| json!({ "titre": b.titre, "note": b.note, "ancien": b.ancien && p.present && p.nom != HORS, "groupes": b.groupes.iter().map(|g| json!({ "titre": g.titre, "fiches": g.fiches.iter().map(vue).collect::<Vec<_>>() })).collect::<Vec<_>>() })).collect();
         ((p.nom == HORS, !commun, -maj), r)
     }).collect();
     l.sort_by(|a, b| (a.0.0, a.0.1).cmp(&(b.0.0, b.0.1)).then(a.0.2.total_cmp(&b.0.2)));
@@ -304,11 +316,25 @@ pub fn memoires(s: &Sources) -> Value {
     *verrou(&RELEVE) = Releve { t: js::maintenant(), projets: projets.clone(), fiches };
     projets
 }
+fn numero(id: &str) -> Option<usize> { id.strip_prefix('m').filter(|n| *n == "0" || n.bytes().all(|c| c.is_ascii_digit()) && !n.starts_with('0'))?.parse().ok() }
+/// Sans majuscules ni accents : « Éclairage » se trouve avec « eclairage ».
+fn simple(s: &str) -> String {
+    s.chars().flat_map(char::to_lowercase).map(|c| match c { 'à' | 'â' | 'ä' => 'a', 'é' | 'è' | 'ê' | 'ë' => 'e', 'î' | 'ï' => 'i', 'ô' | 'ö' => 'o', 'ù' | 'û' | 'ü' => 'u', 'ç' => 'c', '’' => '\'', _ => c }).collect()
+}
+/// Les fiches qui contiennent tous les mots, dans leur titre, leur description ou leur texte.
+pub fn chercher(q: &str) -> Vec<String> {
+    let q = simple(q);
+    let mots: Vec<&str> = q.split_whitespace().collect();
+    if mots.is_empty() { return vec![]; }
+    let r = verrou(&RELEVE);
+    r.fiches.iter().enumerate().filter(|(_, f)| { let t = simple(&format!("{}\n{}\n{}", f.titre, f.desc, f.texte)); mots.iter().all(|m| t.contains(m)) }).map(|(i, _)| format!("m{i}")).collect()
+}
+/// Le fichier d'une fiche déjà trouvée.
+pub fn chemin_de(id: &str) -> Option<String> { verrou(&RELEVE).fiches.get(numero(id)?).map(|f| f.chemin.clone()) }
 /// Le texte d'une fiche. Seulement une fiche déjà trouvée : la page ne peut pas demander un autre fichier.
 pub fn fiche(id: &str) -> Option<Value> {
     let r = verrou(&RELEVE);
-    let i = id.strip_prefix('m').filter(|n| *n == "0" || n.bytes().all(|c| c.is_ascii_digit()) && !n.starts_with('0'))?;
-    let f = r.fiches.get(i.parse::<usize>().ok()?)?;
+    let f = r.fiches.get(numero(id)?)?;
     let refs: Map<String, Value> = f.refs.iter().map(|(n, i)| (n.clone(), format!("m{i}").into())).collect();
     Some(json!({ "id": id, "titre": f.titre, "desc": f.desc, "chemin": f.chemin, "maj": nombre(f.maj), "jetons": f.jetons, "texte": js::debut(&f.texte, 200_000), "manque": f.manque, "refs": refs }))
 }
@@ -349,9 +375,31 @@ mod essais {
         let f = fiche(index["id"].as_str().unwrap()).unwrap();
         assert_eq!((&f["manque"], f["refs"].as_object().unwrap().len()), (&json!(["perdu.md"]), 2));
         assert!(fiche("m999").is_none() && fiche("x").is_none() && fiche("m01").is_none());
+        assert!(chemin_de(index["id"].as_str().unwrap()).unwrap().ends_with("MEMORY.md") && chemin_de("m999").is_none() && chemin_de("../m1").is_none());
+        let titres = |q: &str| chercher(q).iter().map(|i| fiche(i).unwrap()["titre"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+        assert_eq!(titres("TROUVEE nom"), ["Autre"], "le texte compte, sans accent ni majuscule");
+        assert!(titres(" ").is_empty() && titres("trouvee absent").is_empty());
+        let introuvable = |n: &str| r.as_array().unwrap().iter().find(|p| p["nom"] == n).unwrap()["introuvable"].clone();
+        assert_eq!((introuvable("Démo"), introuvable(COMMUN)), (json!(false), json!(false)));
+        assert_eq!(p["branches"][1]["ancien"], false);
         let commun = r.as_array().unwrap().iter().find(|p| p["commun"] == true).unwrap();
         assert!(commun["branches"].as_array().unwrap().iter().any(|b| b["groupes"][0]["fiches"][0]["desc"] == "tout faire"));
         assert_eq!(travail_de(&ici("claude\\projects\\d")).as_deref(), Some(projet.as_str()));
+        let _ = std::fs::remove_dir_all(&base);
+        // Une mémoire dont le dossier a disparu se lit encore, et le dit.
+        poser("la/CLAUDE.md", "Règles");
+        for (d, cwd, texte) in [("a", ici("avant\\la"), "# Actuelle"), ("b", ici("avant2\\la"), "# Plus ancienne"), ("c", ici("la"), "# Actuelle"), ("d", ici("parti"), "# Seule")] {
+            poser(&format!("claude/projects/{d}/a.jsonl"), &format!("{{\"cwd\":{}}}\n", json!(cwd)));
+            poser(&format!("claude/projects/{d}/memory/MEMORY.md"), texte);
+        }
+        verrou(&DOSSIERS).take();
+        verrou(&RELEVE).t = 0;
+        let r = memoires(&Sources { claude: &claude, codex: &codex, projet: &|d| js::nom_de(d).to_string(), racine: &|d| Some(d.to_string()), colorer: &|_| vec![] });
+        let dit = |n: &str| { let p = r.as_array().unwrap().iter().find(|p| p["nom"] == n).unwrap(); (p["introuvable"].clone(), p["branches"].as_array().unwrap().iter().filter(|b| b["titre"] == "Mémoire Claude").map(|b| b["ancien"].as_bool().unwrap()).collect::<Vec<_>>()) };
+        assert!(r.as_array().unwrap().iter().find(|p| p["nom"] == "la").unwrap()["branches"].as_array().unwrap().iter().filter(|b| b["titre"] == "Mémoire Claude").all(|b| b["note"].as_str().unwrap().ends_with("la")), "deux mémoires du même projet disent leur dossier");
+        let (present, mut anciens) = dit("la");
+        anciens.sort();
+        assert_eq!((present, anciens, dit("parti")), (json!(false), vec![false, true], (json!(true), vec![false])));
         let _ = std::fs::remove_dir_all(&base);
     }
 }

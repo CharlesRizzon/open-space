@@ -61,7 +61,7 @@ test('changements, images, mémoire, recherche et semaine, avec la vraie page', 
   await ouvrir(); const id = 'claude:fini', c = await lire('changements?id=' + id); assert.deepEqual(c.fichiers.map(f => f.nom.split(/[\\/]/).at(-1)), ['page.js']);
   await p.evaluer(`voirChangements('${id}')`); await p.voir("document.getElementById('c-feuille').innerText.includes('const a = 2')", 'le code changé'); await p.cliquer('#c-fermer');
   const m = await lire('medias?id=claude:question'); assert.equal((m.medias || m).length, 1, JSON.stringify(m).slice(0, 200)); await p.cliquer('#listes .medias button'); await p.voir("document.getElementById('visionneuse').open && [...document.querySelectorAll('#v-image img, img#v-image, #visionneuse img')].some(i => i.naturalWidth === 8)", "l'image s'affiche"); await p.cliquer('#v-fermer');
-  assert.match(JSON.stringify(await lire('memoires')), /Le menu/); await p.cliquer('#ouvrir-memoire'); await p.voir("document.getElementById('memoire').innerText.includes('menu')", 'la mémoire');
+  assert.match(JSON.stringify(await lire('memoires')), /Le menu/); await p.cliquer('#ouvrir-avancement'); await p.voir("!parId('m-deplier').hidden", 'le résumé de la mémoire'); await p.cliquer('#m-deplier'); await p.cliquer('#m-cherche'); await p.envoyer('Input.insertText', { text: 'menu' }); await p.voir("[...document.querySelectorAll('.m-feuille')].some(b => b.innerText.includes('Le menu'))", 'la mémoire'); await p.cliquer('#ouvrir-bureau');
   await p.cliquer('#ouvrir-avancement'); await p.cliquer('[data-periode=semaine]'); await p.voir("document.getElementById('a-historique').innerText.includes('Mon très long nom') && document.querySelector('.a-activite button')", 'la semaine', 40_000); await p.cliquer('#ouvrir-bureau');
   await p.cliquer('#ouvrir-recherche'); await p.envoyer('Input.insertText', { text: 'version' }); await p.voir("document.getElementById('r-liste').innerText.includes('tu préfères la B')", 'la recherche trouve la conversation', 30_000); await p.cliquer('#r-fermer'); await bien('fenêtres');
 });
@@ -70,7 +70,7 @@ test('notes, absence, barre cachée : ce que tu fais reste après une réouvertu
   const note = { texte: 'une note', projet: '', equipe: 'claude' }, textes = r => r.file.map(x => x.texte); let r = await geste('noter', note); assert.deepEqual(textes(r), ['une note']); const id = r.file[0].id;
   assert.deepEqual(textes(await geste('oublierNote', undefined, id)), []); assert.deepEqual(textes(await geste('remettreNote', undefined, id)), ['une note']); await geste('oublierNote', undefined, 'inconnue', 400);
   await geste('retour', { de: Date.now() - 36e5, a: Date.now() }); await geste('absenceVue'); assert.ok(!(await lire('agents')).absence);
-  for (const g of ['ouvrirTrouve', 'montrerMedia', 'relancerEssai']) await geste(g, 'x', 'inconnu', 400);
+  for (const g of ['ouvrirTrouve', 'montrerMedia', 'ouvrirFiche', 'relancerEssai']) await geste(g, 'x', 'inconnu', 400);
   await ouvrir(); await p.cliquer('#replier'); await attendre(async () => (await lire('agents')).panneau === false, 'la barre cachée est retenue'); await p.aller('about:blank'); await p.aller(`http://localhost:${port}/`); await p.voir("document.body.classList.contains('replie')", 'elle reste cachée'); await p.cliquer('#deplier'); await attendre(async () => (await lire('agents')).panneau === true, 'elle revient');
   await bien('après réouverture');
 });
