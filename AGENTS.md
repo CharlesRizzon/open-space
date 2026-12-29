@@ -31,7 +31,13 @@ Une cible correspond à un fichier `tests/<cible>.test.mjs`. Tu peux en donner p
 
 Tout passe par une branche et une PR, même un petit changement. Jamais de `git push` direct sur `main`.
 
-Prépare une version à essayer et indique brièvement comment la tester sans l’ouvrir. Sauf demande explicite contraire, attends l’accord de Charles après son essai avant tout commit ou push. Respecte la portée de son accord pour la PR et la fusion. Une publication exige toujours une demande distincte.
+Pour tout changement visible, fais essayer l'app native à Charles, toujours de la même manière :
+
+- Lance `node app/essayer.mjs mon-sujet` depuis ta branche. Le script fabrique une copie qui tourne à côté de l'app installée, avec ses propres réglages et sans notifications. Ne l'ouvre pas toi-même : contrôle-la hors écran, comme dit dans « Essayer ».
+- Donne-lui la commande affichée, puis 3 ou 4 gestes à essayer et ce qu'il doit savoir. Rappelle que la copie montre ses vrais agents : « Ouvrir » et « Arrêter » agissent pour de vrai.
+- Après une correction, relance le script et redonne la commande.
+
+Sauf demande explicite contraire, attends l’accord de Charles après son essai avant tout commit ou push. Respecte la portée de son accord pour la PR et la fusion. Une publication exige toujours une demande distincte.
 
 1. Avant de modifier un fichier, crée ta branche dans son dossier, depuis `main` : `git worktree add -b ma-tache .claude/worktrees/ma-tache main`. Ne modifie rien dans le dossier principal : il reste sur `main` et sert à fusionner et à publier.
 2. Après validation, commite seulement tes fichiers.
