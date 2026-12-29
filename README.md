@@ -121,7 +121,7 @@ Clique sur le personnage, sur son nom dans « Où on en est » ou sur « Voir la
 **Épingler un critère de réussite** garde ce que tu veux vérifier pour cette conversation. Tu peux le modifier ou le retirer. Il reste sur ce PC, dans les données d’Open Space, sans être envoyé à l’agent. À la fin, le bilan apparaît dans la même fenêtre.
 
 - **S’il attend quelque chose de toi**, son dernier message ou ses questions apparaissent sous les étapes. « Ouvrir » mène à la conversation dans son app.
-- **Sa place.** Déplace-la par son titre et agrandis-la par le coin en bas à droite. Elle garde sa place tant qu’elle reste ouverte, même si tu masques l’app ou passes à un autre agent. Ramène-la près de la liste pour qu’elle s’y recolle. Si tu la fermes avec la croix, Échap ou un clic dans le vide, elle se rouvre à gauche de la liste (`montrerLecture` dans `lire.js`).
+- **Sa place.** Elle s’ouvre collée à gauche de la liste. Déplace-la par son titre, agrandis-la par le coin en bas à droite. Sa nouvelle place est gardée, même après un redémarrage, et suit le bord de l’app le plus proche. Ramène-la près de la liste pour qu’elle s’y recolle (`placeParDefaut` et `garderPlace`, dans `lire.js` ; `fenetre`, dans `taches.json`).
 - **Un clic dans le vide la ferme**, et désélectionne l’agent. Elle reste si tu as commencé à y écrire (`fermerFil`, dans `fil.js`).
 - **Ses photos et vidéos** sont en bas de la fenêtre, comme sur sa carte.
 - Le bureau reste utilisable derrière. Il n'y en a qu'une : un clic sur un autre personnage y montre la sienne. Tu peux rouvrir une fiche immédiatement après en avoir fermé une.

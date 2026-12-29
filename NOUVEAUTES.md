@@ -2,10 +2,6 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
-## 1.13.1 · 29 décembre 2026
-
-- **La fenêtre de suivi retrouve sa place à gauche de la liste** quand tu la rouvres après l’avoir fermée avec la croix, Échap ou un clic dans le vide. Tant qu’elle reste ouverte, tu peux la déplacer autant que tu veux. Elle garde sa position même si tu masques Open Space ou changes d’agent.
-
 ## 1.13.0 · 29 décembre 2026
 
 - **L'agent arrive dès que tu commences à écrire.** Une nouvelle conversation dans l'app de Codex fait venir un agent au bureau, comme avec Claude. Il pose son sac et t'attend avec une boisson, puis se met au travail à l'envoi. Si tu effaces ton message, il repart. Dans le terminal, Codex n'arrive toujours qu'à l'envoi.
