@@ -141,6 +141,7 @@ Clique sur le personnage ou sur sa ligne, puis sur **Suivi**, à côté d’« O
 - **Sa place.** Elle s’ouvre collée à gauche de la liste. Déplace-la par son titre, agrandis-la par le coin en bas à droite. Sa nouvelle place est gardée, même après un redémarrage, et suit le bord de l’app le plus proche. Ramène-la près de la liste pour qu’elle s’y recolle (`placeParDefaut` et `garderPlace`, dans `lire.js` ; `fenetre`, dans `taches.json`).
 - **Elle suit l’agent choisi.** Tant qu’elle est ouverte, un clic sur un autre agent, dans la pièce ou dans la liste, y montre le sien. Elle garde sa place et sa taille. Si tu as commencé à y écrire, elle reste sur le même agent (`changerFil`, dans `fil.js`).
 - **La croix ou Échap la ferme.** Un clic dans le vide désélectionne l’agent, sans la fermer. Une fois fermée, elle ne revient qu’avec « Suivi ».
+- **Dans « Projets », elle se cache.** Elle revient au bureau comme tu l’as laissée, avec ton texte commencé.
 - **Ses photos et vidéos** sont en bas de la fenêtre, comme sur sa carte.
 - Le bureau reste utilisable derrière. Il n'y en a qu'une. Tu peux la rouvrir immédiatement après l'avoir fermée.
 - **Quand l'agent quitte la pièce**, sa fenêtre se ferme (`suivreSortie`, dans `fil.js`), sauf si tu es en train de remplir une carte de choix ou de consulter un message retiré de la file.
