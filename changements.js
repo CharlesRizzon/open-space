@@ -48,7 +48,7 @@ function garderRemarque(z, garder = true) { // une remarque vide s'efface
 const garderOuverte = () => { const z = regarde && feuilleC.querySelector('.c-saisie'); if (z) garderRemarque(z); }; // changer de fichier ou fermer ne perd pas ce que tu écrivais
 function basC() {
   const n = regarde?.l.length || 0, q = regarde && (lesTaches.find(q => q.id === regarde.id) || derniers.find(a => a.id === regarde.id)), ouvrable = !!(q?.lien || q?.ouvrable);
-  parId('c-compte').textContent = n ? pluriel(n, 'remarque') : 'Clique sur une ligne pour écrire une remarque.'; for (const id of ['c-copier', 'c-effacer']) parId(id).hidden = !n; parId('c-ouvrir').hidden = !n || !ouvrable; parId('c-ouvrir').textContent = `Copier et ${motOuvrir(q?.equipe).replace(/^O/, 'o')}`;
+  parId('c-compte').textContent = n ? pluriel(n, 'remarque') : 'Clique sur une ligne pour écrire une remarque.'; for (const id of ['c-copier', 'c-effacer']) parId(id).hidden = !n; parId('c-ouvrir').hidden = !ouvrable; parId('c-ouvrir').textContent = motOuvrir(q?.equipe);
   for (const b of listeC.querySelectorAll('button')) { const m = regarde.l.filter(x => x.cle === regarde.r.fichiers[b.dataset.i].cle).length; b.lastChild.textContent = m || ''; b.lastChild.title = m ? pluriel(m, 'remarque') : ''; }
 }
 function messageRemarques() { // ce que tu colles dans la conversation
@@ -71,7 +71,7 @@ parId('c-fermer').addEventListener('click', () => vueChangements.close());
 vueChangements.addEventListener('close', () => { garderOuverte(); demandeC++; regarde = null; feuilleC.replaceChildren(); listeC.replaceChildren(); });
 parId('c-effacer').addEventListener('click', () => { regarde.l.length = 0; montrerFichier(regarde.i); });
 parId('c-copier').addEventListener('click', async e => { const b = e.currentTarget; if (await copierRemarques(b)) { b.textContent = 'Copié'; setTimeout(() => { b.textContent = 'Copier'; }, 2500); } });
-parId('c-ouvrir').addEventListener('click', async e => { const { id } = regarde; if (await copierRemarques(e.currentTarget)) { vueChangements.close(); geste(id, 'ouvrir'); } });
+parId('c-ouvrir').addEventListener('click', () => { const { id } = regarde; vueChangements.close(); geste(id, 'ouvrir'); });
 
 // ---------- Démo ----------
 function changementsDemo(id) {

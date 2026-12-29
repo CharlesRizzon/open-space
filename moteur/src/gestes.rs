@@ -240,7 +240,7 @@ impl Moteur {
             "notif" | "panneau" => { let v = !self.s().v[geste].vrai(); self.s().v[geste] = v.into(); garder(self, true) }
             "absent" => { self.absent = true; true }
             "theme" | "mode" => {
-                let t = if geste == "mode" { if matches!(valeur.s(), "fun" | "serieux") { self.s().v["themes"][valeur.s()].texte() } else { return false } } else { valeur.s().to_string() };
+                let t = if geste == "mode" { if matches!(valeur.s(), "fun" | "serieux" | "jeu") { self.s().v["themes"][valeur.s()].texte() } else { return false } } else { valeur.s().to_string() };
                 if !THEMES.contains(&t.as_str()) { return false; }
                 let s = self.s();
                 (s.v["theme"], s.v["themes"][mode_de(&t)]) = (t.as_str().into(), t.as_str().into());
@@ -253,6 +253,11 @@ impl Moteur {
                 self.s().v["son"] = v.into();
                 if *APP { dire(&format!("SON {v}")); } // l'app le fait écouter
                 garder(self, true)
+            }
+            "jeu" => { if !valeur.is_object() { return false; } self.s().v["jeu"] = lire_jeu(valeur); garder(self, true) }
+            "villages" => {
+                let ok = self.s().garder_villages(valeur);
+                garder(self, ok)
             }
             "chat" => {
                 if !CHATS.contains(&valeur.s()) { return false; }
@@ -276,6 +281,48 @@ impl Moteur {
             "lancer" | "demarrer" | "arreter" | "noter" | "lancerNote" | "oublierNote" | "remettreNote" | "retour" | "absenceVue" | "ouvrirTrouve" => {
                 if geste == "retour" { self.absent = false; } // les rappels attendent le retour
                 self.organiser(id, geste, valeur, now)
+            }
+            "critere" | "motifReprise" | "validerResultat" | "corriger" if !app => {
+                if !motif!(r"^(?:claude|codex|antigravity):[\w-]{1,160}$").test(id) { return false; }
+                match geste {
+                    "critere" => {
+                        let Some(texte) = valeur.as_str().map(str::trim) else { return false };
+                        if js::longueur(texte) > 500 { return false; }
+                        if texte.is_empty() { self.s().retirer("criteres", id); }
+                        else { self.s().table("criteres").insert(id.clone(), texte.into()); }
+                    }
+                    "motifReprise" => {
+                        let Some(motif) = valeur["motif"].as_str() else { return false };
+                        let t = valeur["t"].n();
+                        if t <= 0 || t > now || !matches!(motif, "" | "sans" | "test" | "objectif" | "regression" | "autre") { return false; }
+                        let cle = format!("{}|{id}", archives::semaine::bornes(0, t).de);
+                        if motif.is_empty() { self.s().retirer("reprises", &cle); }
+                        else { self.s().table("reprises").insert(cle, motif.into()); }
+                    }
+                    "corriger" => { // ouvrir sans classer et sans envoyer de message
+                        let Some(q) = self.dernier.taches.iter().find(|q| q["id"] == id.as_str() && q["t"] == valeur["t"] && q["lien"].vrai()) else { return false };
+                        self.ouvrir_lien(&q["lien"].texte());
+                        return true;
+                    }
+                    _ => {
+                        let (t, Some(oui)) = (&valeur["t"], valeur["oui"].as_bool()) else { return false };
+                        if !t.is_i64() || t.n() <= 0 { return false; }
+                        if oui {
+                            let Some(q) = self.dernier.taches.iter().find(|q| q["id"] == id.as_str() && q["t"] == *t && rendu(q)) else { return false };
+                            if !q["essai"].vrai() && !q["parent"].vrai() && !q["chef"].vrai() && q["origine"] != "Sous-agent" {
+                                // La prime vient du dernier relevé du moteur, jamais du geste envoyé par la page.
+                                let (projet, prime) = (q["projet"].s().to_owned(), prime_resultat(q));
+                                self.s().noter_exploit(id, t.n(), Some((&projet, prime)), now);
+                            }
+                            self.s().table("validations").insert(id.clone(), t.clone());
+                        } else if self.s().v["validations"][id] == *t {
+                            self.s().retirer("validations", id);
+                            self.s().noter_exploit(id, t.n(), None, now);
+                        }
+                        else { return false; }
+                    }
+                }
+                garder(self, true)
             }
             "montrerMedia" => fiches::montrer_media(id),
             "repondre" => !app && self.repondre(id, valeur),

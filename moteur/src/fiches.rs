@@ -36,7 +36,7 @@ impl Moteur {
                 journaux.extend([f].into_iter().chain(sous.iter().map(|p| chaine(p)).filter(|p| motif!(r"agent-\w+\.jsonl$").test(p))).map(|fichier| Source { fichier, ..Default::default() }));
             }
             _ => {
-                let b = self.base.as_ref()?;
+                let b = self.ouvrir_codex().ok()??; // le relevé ne l'ouvre pas quand Codex est fermé
                 let mut q = b.prepare_cached("SELECT id, rollout_path FROM threads WHERE id = ? OR source LIKE '%subagent%' AND instr(source, ?) > 0").ok()?;
                 let l: Vec<(String, String)> = q.query_map([n, &format!("\"parent_thread_id\":\"{n}\"")], |l| Ok((l.get(0)?, l.get(1)?))).ok()?.flatten().collect();
                 for (i, j) in l { journaux.push(Source { fichier: j, codex: true, ..Default::default() }); dossiers.push(chaine(&CODEX.join("generated_images").join(i))); }
@@ -73,14 +73,45 @@ static BILANS: Mutex<Option<HashMap<String, (String, Value)>>> = Mutex::new(None
 // Les lignes repliées du bureau n'ouvrent pas la fiche. Une seule file lit les
 // bilans hors du verrou du moteur, une fois par fin de tour ou nouvel essai.
 type Cle = (String, i64, i64);
-static CONTROLES: LazyLock<Mutex<HashMap<Cle, Option<bool>>>> = LazyLock::new(Default::default);
+#[derive(Default)]
+struct Controle { bloque: bool, resume: String, fichiers: i64, verifie: bool, debut: i64 }
+impl Controle {
+    fn estimer(&self, q: &mut Value) {
+        // Un bilan plus récent appartient déjà à une autre demande.
+        let courant = self.debut <= q["t"].n();
+        let fichiers = if courant { self.fichiers } else { 0 };
+        let verifie = courant && self.verifie && !self.bloque;
+        let etapes = q["etapesFaites"].n();
+        // Chaque indice est plafonné. Répéter une commande ou retoucher le même fichier ne paie pas plus.
+        let ampleur = (etapes / 3).clamp(0, 2) + (fichiers / 3).clamp(0, 2);
+        q["prime"] = (if ampleur >= 2 && verifie { 3 } else if ampleur > 0 { 2 } else { 1 }).into();
+        q["fichiersQuete"] = fichiers.into();
+        q["controlesQuete"] = verifie.into();
+    }
+}
+fn controle(b: &Value) -> Controle {
+    let essais = b["essais"].l();
+    let mut mots = vec![];
+    if essais.iter().any(|e| e["etat"] == "echoue") { mots.push("Échec"); }
+    if b["nonLance"].vrai() { mots.push("Aucun test repéré"); }
+    if essais.iter().any(|e| e["avant"].vrai()) { mots.push("À relancer"); }
+    if essais.iter().any(|e| e["etat"] == "inconnu") { mots.push("Résultat inconnu"); }
+    if mots.is_empty() && !essais.is_empty() { mots.push("Contrôles réussis"); }
+    if !b["reste"].l().is_empty() { mots.push("À essayer"); }
+    // Un simple « merci » peut afficher le bilan précédent dans la fiche. Il ne rapporte aucun bonus.
+    let actuel = !b["ancien"].vrai();
+    let fichiers = if actuel { b["total"].n().max(0) } else { 0 };
+    let verifie = actuel && !essais.is_empty() && essais.iter().all(|e| e["etat"] == "reussi" && !e["avant"].vrai());
+    Controle { bloque: !b["bloque"].l().is_empty(), resume: mots.join(" · "), fichiers, verifie, debut: b["tour"].n() }
+}
+static CONTROLES: LazyLock<Mutex<HashMap<Cle, Option<Controle>>>> = LazyLock::new(Default::default);
 static A_LIRE: LazyLock<mpsc::Sender<Cle>> = LazyLock::new(|| {
     let (envoi, lecture) = mpsc::channel::<Cle>();
     std::thread::spawn(move || {
         for cle in lecture {
             let b = bilan_de(&cle.0);
             if let Some(resultat) = crate::suivi::tenir(&CONTROLES).get_mut(&cle) {
-                *resultat = Some(!b["bloque"].l().is_empty());
+                *resultat = Some(controle(&b));
             }
         }
     });
@@ -90,7 +121,7 @@ pub fn signaler_blocages(taches: &mut [Value]) {
     let mut controles = crate::suivi::tenir(&CONTROLES);
     let mut presents = std::collections::HashSet::new();
     for q in taches {
-        if q["type"] != "fini" || q["enCours"].vrai() || !matches!(q["equipe"].s(), "claude" | "codex") { continue; }
+        if q["type"] != "fini" || q["enCours"].vrai() { continue; }
         let id = q["id"].texte();
         let dernier = relance::derniere(&id);
         let cle = (id, q["t"].n(), dernier);
@@ -99,7 +130,11 @@ pub fn signaler_blocages(taches: &mut [Value]) {
             let _ = A_LIRE.send(cle);
             None
         });
-        if bloque.unwrap_or_else(|| !bilan::verifications_bloquees(q["texte"].s()).is_empty()) {
+        if let Some(c) = bloque.as_ref() {
+            if !c.resume.is_empty() { q["controles"] = c.resume.as_str().into(); }
+            c.estimer(q);
+        } else { q["estimationEnCours"] = true.into(); }
+        if matches!(q["equipe"].s(), "claude" | "codex") && bloque.as_ref().map(|c| c.bloque).unwrap_or_else(|| !bilan::verifications_bloquees(q["texte"].s()).is_empty()) {
             q["type"] = "question".into();
             q["verification"] = true.into();
             if let Some(m) = q.as_object_mut() { m.shift_remove("attente"); } // elle est « À traiter », pas « En attente »
@@ -108,10 +143,23 @@ pub fn signaler_blocages(taches: &mut [Value]) {
     controles.retain(|c, _| presents.contains(c));
 }
 
+/// Si l'utilisateur valide dès l'ouverture, la file n'a pas toujours fini de lire son bilan.
+/// Lire hors verrou, puis s'assurer que le résultat affiché est toujours le même.
+pub fn completer_estimation(id: &str, t: i64) {
+    let attendu = |q: &Value| q["id"] == id && q["t"].n() == t && q["estimationEnCours"].vrai() && crate::suivi::rendu(q);
+    if !moteur().dernier.taches.iter().any(attendu) { return; }
+    let c = controle(&bilan_de(id));
+    if let Some(q) = moteur().dernier.taches.iter_mut().find(|q| attendu(q)) {
+        if c.bloque { q["verification"] = true.into(); }
+        c.estimer(q);
+        if let Some(m) = q.as_object_mut() { m.shift_remove("estimationEnCours"); }
+    }
+}
+
 pub fn bilan_de(id: &str) -> Value {
     let Some(s) = sources(id).filter(|s| !s.journaux.is_empty()) else { return Value::Null };
     let relances = relance::relances(id);
-    let taille = format!("{:?} {} {:?}", s.journaux.iter().map(|j| std::fs::metadata(&j.fichier).map_or(0, |m| m.len())).collect::<Vec<_>>(), relances.len(), relances.last().map(|e| e.t));
+    let taille = format!("{:?} {} {:?}", s.journaux.iter().map(|j| std::fs::metadata(socle::journal::reel(&j.fichier)).map_or(0, |m| m.len())).collect::<Vec<_>>(), relances.len(), relances.last().map(|e| e.t));
     let connu = crate::suivi::tenir(&BILANS).as_ref().and_then(|m| m.get(id)).filter(|v| v.0 == taille).map(|v| v.1.clone());
     let mut b = connu.unwrap_or_else(|| {
         let b = tours_de(id, &s).map_or(Value::Null, |(tours, racines)| bilan::composer(&tours, &racines, relance::relancable));
@@ -139,7 +187,7 @@ pub fn fil_de(id: &str) -> Value {
     let (vif, gestes) = (repondre::flux(id), repondre::gestes(id)); // avant le journal : ce qui finit entre les deux y sera
     let lu = sources(id).and_then(|s| {
         let f = &s.moi()?.fichier;
-        let taille = std::fs::metadata(f).ok()?.len();
+        let taille = std::fs::metadata(socle::journal::reel(f)).ok()?.len();
         let connu = crate::suivi::tenir(&FILS).as_ref().and_then(|m| m.get(f)).filter(|v| v.0 == taille).map(|v| v.1.clone());
         connu.or_else(|| {
             let mut r = crate::fil::lire(f, &s.equipe)?;
@@ -156,6 +204,11 @@ pub fn fil_de(id: &str) -> Value {
     if lu.is_none() && vif.is_none() && attente.is_none() { return Value::Null; }
     let mut r = lu.unwrap_or_else(|| json!({ "entrees": [], "avant": false }));
     crate::fil::completer(&mut r, &gestes);
+    let mut m = moteur();
+    let v = &m.s().v;
+    if v["criteres"][id].is_string() { r["critere"] = v["criteres"][id].clone(); }
+    if v["validations"][id].is_i64() { r["validation"] = v["validations"][id].clone(); }
+    drop(m);
     let dernier = |k: &str| r["entrees"].l().iter().rev().filter(|e| e["k"] == k).take(3).map(|e| e["texte"].texte()).collect::<Vec<_>>();
     let ecrit = vif.as_deref().map(socle::js::net).filter(|v| !v.is_empty() && !dernier("dit").iter().any(|d| d == v)).unwrap_or("").to_string();
     let attente = attente.filter(|a| dernier("moi").first().is_none_or(|d| d != socle::js::net(a)));
@@ -182,6 +235,28 @@ pub fn montrer_media(cle: &str) -> bool {
 #[cfg(test)]
 mod essais {
     use super::*;
+    #[test]
+    fn primes_limitees_au_travail_du_rendu() {
+        let prime = |etapes: i64, bilan: Value| {
+            let mut q = json!({"t": 200, "etapesFaites": etapes});
+            controle(&bilan).estimer(&mut q);
+            q["prime"].n()
+        };
+        let ok = json!({"etat":"reussi", "n":99});
+        assert_eq!(prime(0, Value::Null), 1);
+        assert_eq!(prime(1, json!({"total":2, "essais":[ok]})), 1);
+        assert_eq!(prime(3, Value::Null), 2);
+        assert_eq!(prime(0, json!({"total":3})), 2);
+        assert_eq!(prime(3, json!({"total":3, "essais":[ok]})), 3);
+        assert_eq!(prime(6, json!({"essais":[ok]})), 3);
+        assert_eq!(prime(0, json!({"total":6, "essais":[ok]})), 3);
+        for autre in [json!({"avant":true,"etat":"reussi"}),json!({"etat":"echoue"}),json!({"etat":"inconnu"})] {
+            assert_eq!(prime(9, json!({"total":14, "essais":[ok,autre]})), 2);
+        }
+        assert_eq!(prime(1, json!({"total":8, "ancien":true, "essais":[ok]})), 1);
+        assert_eq!(prime(1, json!({"total":8, "tour":201, "essais":[ok]})), 1);
+        assert_eq!(prime(9, json!({"bloque":["test"], "essais":[ok]})), 2);
+    }
     #[test]
     fn une_verification_bloquee_n_est_plus_en_attente() {
         let tache = |texte: &str| json!({ "id": "claude:essai-bloque-en-attente", "equipe": "claude", "type": "fini", "t": 1, "texte": texte, "attente": "J'attends ton accord." });

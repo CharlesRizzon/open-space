@@ -4,7 +4,6 @@ use serde_json::Value;
 use socle::js::{self, Lire, net};
 use socle::questions::questions;
 use socle::{antigravity, cartes, journal, motif};
-use std::fs::File;
 
 pub fn en_texte(c: &Value) -> String { if let Some(s) = c.as_str() { s.into() } else { c.l().iter().filter_map(|b| b["text"].as_str()).collect::<Vec<_>>().join("\n") } }
 pub fn demande_de(s: &str) -> String { // « /revue » : la commande, sans ce qu'elle contient
@@ -53,11 +52,11 @@ impl Lecture {
 /// Les questions qui attendent encore ta réponse. On remonte depuis la fin, jusqu'à ta dernière demande. Rien si le journal n'est pas lisible.
 pub fn questions_posees(fichier: &str, equipe: &str) -> Vec<Value> { derniere_question(fichier, equipe).map_or(vec![], |q| questions(&q)) }
 fn derniere_question(fichier: &str, equipe: &str) -> Option<Value> {
-    let f = File::open(fichier).ok()?;
-    let (taille, mut r) = (f.metadata().ok()?.len(), Lecture::default());
+    let f = journal::ouvrir(fichier).ok()?;
+    let (taille, mut r) = (f.taille(), Lecture::default());
     for n in PAS {
         let de = taille.saturating_sub(n);
-        let b = journal::morceau(&f, de, (taille - de) as usize).ok()?;
+        let Ok(b) = f.morceau(de, (taille - de) as usize) else { break }; // compressé, il ne remonte pas si haut
         r = Lecture::default();
         for e in journal::lignes(&b, de > 0).filter_map(js::json) {
             if equipe == "antigravity" { antigravity::traduire(&e, "").iter().for_each(|x| r.suivre(x, false)); } else { r.suivre(&e, equipe == "codex"); }

@@ -9,21 +9,45 @@ namespace OpenSpace;
 
 static class Programme
 {
+    internal static bool DemoQuartier { get; private set; }
+    internal static bool DemoVillage { get; private set; }
+
     [STAThread]
     static void Main(string[] args)
     {
         if (args is ["--poser", var cible, var pid] && int.TryParse(pid, out int n)) { ApplicationConfiguration.Initialize(); MiseAJour.Poser(cible, n); return; }
+        if (args is ["--rouvrir", var avant] && int.TryParse(avant, out int a)) try { using var p = Process.GetProcessById(a); p.WaitForExit(30_000); } catch (ArgumentException) { /* déjà fermée */ }
+        DemoQuartier = args.Contains("--demo-quartier");
+        DemoVillage = DemoQuartier || args.Contains("--demo-village");
+        if (DemoVillage)
+        {
+            // Les essais ont une sauvegarde indépendante et aucun journal d'agent réel.
+            var profil = Path.Combine(Path.GetTempPath(), "OpenSpace-Village-" + (args.Contains("--essai-jetable") ? Guid.NewGuid().ToString("N") : DemoQuartier ? "demo-quartier" : "demo-auto"));
+            Environment.SetEnvironmentVariable("BUREAU_DONNEES", profil);
+            Environment.SetEnvironmentVariable("CODEX_HOME", Path.Combine(profil, "codex"));
+            Environment.SetEnvironmentVariable("CLAUDE_CONFIG_DIR", Path.Combine(profil, "claude"));
+            Environment.SetEnvironmentVariable("BUREAU_ANTIGRAVITY", Path.Combine(profil, "antigravity"));
+            Environment.SetEnvironmentVariable("GEMINI_CLI_HOME", Path.Combine(profil, "gemini"));
+        }
         // Une seule fenêtre : un deuxième lancement ramène la première devant.
         using var reveil = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\LeBureau.Reveil" + (Environment.GetEnvironmentVariable("BUREAU_DONNEES") is { } essai ? "." + essai.Replace('\\', '_') : ""), out bool premier); // une copie d'essai peut tourner à côté de la vraie
         if (!premier) { reveil.Set(); return; }
-        if (!args.Contains("--sans-maj") && MiseAJour.Lancer()) return; // une version attend : elle se pose, puis rouvre l'app
+        var temoin = args is ["--apres-maj", var nom] ? nom : null; // première ouverture d'une version qui vient de se poser
+        if (temoin == null && !DemoVillage && !args.Contains("--sans-maj") && MiseAJour.Lancer()) return; // une version attend : elle se pose, puis rouvre l'app
         Identite.Declarer();
-        ApplicationConfiguration.Initialize();
-        using var f = new Fenetre();
+        ApplicationConfiguration.Initialize(); if (temoin != null) Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException); // une panne arrête l'app au lieu d'ouvrir une fenêtre d'erreur : l'ancienne version revient
+        using var f = new Fenetre(temoin);
         var attente = ThreadPool.RegisterWaitForSingleObject(reveil, (_, _) => { if (f.IsHandleCreated) f.BeginInvoke(f.Montrer); }, null, -1, false);
         Application.Run(f);
         attente.Unregister(null);
     }
+}
+
+// Une copie d'essai avec BUREAU_DISCRET=1 s'ouvre hors de l'écran, sans prendre la main ni notifier. Il faut aussi BUREAU_DONNEES : la vraie app reste toujours visible.
+static class Discretion
+{
+    internal static readonly bool Active = Environment.GetEnvironmentVariable("BUREAU_DISCRET") == "1" && Environment.GetEnvironmentVariable("BUREAU_DONNEES") is not null;
+    internal static void Ecarter(Form f) { var e = SystemInformation.VirtualScreen; f.StartPosition = FormStartPosition.Manual; f.Location = new Point(e.Right + 200, e.Top); f.ShowInTaskbar = false; } // pas réduite ni cachée : sa page s'arrêterait de dessiner
 }
 
 // Le nom et l'icône que Windows montre en tête de nos notifications. Sans cette fiche, il écrit l'identifiant de l'app, sans image.
@@ -61,7 +85,7 @@ sealed partial class Fenetre : Form
     Process? moteur;
     bool fermeture; string theme = "geek";
     readonly NotifyIcon notif = new() { Text = "Open Space" };
-    int relances, attendent;
+    int relances, attendent; long dernierArret;
     string origine = "";
     readonly string cle = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)); // sans elle, le moteur ne répond pas : un autre programme du PC ne peut ni lire tes conversations, ni accepter à ta place
 
@@ -69,25 +93,36 @@ sealed partial class Fenetre : Form
     [StructLayout(LayoutKind.Sequential)] struct FLASHWINFO { public uint cbSize; public IntPtr hwnd; public uint dwFlags, uCount, dwTimeout; }
     [DllImport("user32.dll")] static extern bool FlashWindowEx(ref FLASHWINFO f);
 
-    public Fenetre()
+    // Juste après une mise à jour, tant que la page n'a pas répondu dix secondes de suite, la version est à l'essai : au premier échec elle se ferme avec un code d'erreur, et MiseAJour.Poser remet l'ancienne.
+    string? temoin; readonly long ouverte = Environment.TickCount64; // une fenêtre restée vide dix secondes, que tu fermes toi-même, compte aussi comme un échec
+    void Vivante() { if (temoin == null) return; try { using var e = EventWaitHandle.OpenExisting(temoin); e.Set(); } catch (Exception x) when (x is WaitHandleCannotBeOpenedException or UnauthorizedAccessException or IOException) { /* personne n'attend plus */ } temoin = null; }
+    void Renoncer(string message)
     {
-        Text = "Open Space"; BackColor = Fond; MinimumSize = new Size(760, 520);
+        if (fermeture) return; if (temoin == null && !Discretion.Active) MessageBox.Show(this, message, "Open Space", MessageBoxButtons.OK, MessageBoxIcon.Error); else Environment.ExitCode = MiseAJour.Ratee; Close();
+    }
+
+    public Fenetre(string? temoin)
+    {
+        this.temoin = temoin;
+        Text = Programme.DemoVillage ? "Open Space · La Vallée en démo" : "Open Space"; BackColor = Fond; MinimumSize = new Size(760, 520);
         using (var ico = typeof(Fenetre).Assembly.GetManifestResourceStream("icone.ico")!) Icon = new Icon(ico, SystemInformation.IconSize); // toutes les tailles, pour une barre des tâches nette
         StartPosition = FormStartPosition.CenterScreen; ClientSize = LogicalToDeviceUnits(new Size(1500, 860));
-        Restaurer();
+        if (Discretion.Active) Discretion.Ecarter(this); else Restaurer();
         boutons = new Boutons(this); Controls.Add(vue); Controls.Add(boutons); boutons.BringToFront(); vue.ZoomFactorChanged += (_, _) => Ranger();
-        notif.Icon = Icon; notif.Visible = true; notif.MouseClick += (_, _) => Montrer(); notif.BalloonTipClicked += (_, _) => { if (Cible() is { } id) Traiter(id, "ouvrir"); else Montrer(); };
-        Load += async (_, _) => await Demarrer();
+        notif.Icon = Icon; notif.Visible = !Discretion.Active; notif.MouseClick += (_, _) => Montrer(); notif.BalloonTipClicked += (_, _) => { if (Cible() is { } id) Traiter(id, "ouvrir"); else Montrer(); };
+        Load += async (_, _) => await Demarrer(); if (temoin != null) Load += async (_, _) => { await Task.Delay(MiseAJour.Patience); if (this.temoin != null) Renoncer(""); };
         presence.Tick += (_, _) => Presence(); presence.Start();
         Resize += (_, _) => { if (vue.CoreWebView2 is { } c) c.MemoryUsageTargetLevel = WindowState == FormWindowState.Minimized ? CoreWebView2MemoryUsageTargetLevel.Low : CoreWebView2MemoryUsageTargetLevel.Normal; }; // réduite, elle rend sa mémoire
-        FormClosing += (_, e) => { if (e.CloseReason != CloseReason.WindowsShutDown && !FermerQuandMeme("Fermer")) { e.Cancel = true; return; } fermeture = true; notif.Visible = false; notif.Dispose(); Memoriser(); ArreterMoteur(); };
+        FormClosing += (_, e) => { if (e.CloseReason != CloseReason.WindowsShutDown && !FermerQuandMeme("Fermer")) { e.Cancel = true; return; } if (this.temoin != null && Environment.TickCount64 - ouverte > 10_000) Environment.ExitCode = MiseAJour.Ratee;  FinirOuverture(); fermeture = true; notif.Visible = false; notif.Dispose(); Memoriser(); ArreterMoteur(); };
     }
+
+    protected override bool ShowWithoutActivation => Discretion.Active;
 
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e); Habiller(theme);
         SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0, 0x37); // Windows relit le cadre : sa barre de titre disparaît
-        raccourci = RegisterHotKey(Handle, 1, 0x4000 | 2 | 1, (uint)Keys.N); // sans effet s'il est déjà pris par une autre app : le bouton de la page suffit
+        raccourci = !Discretion.Active && RegisterHotKey(Handle, 1, 0x4000 | 2 | 1, (uint)Keys.N); // sans effet s'il est déjà pris par une autre app : le bouton de la page suffit
     }
 
     // Barre de titre, bord et fond de la fenêtre, selon le thème choisi dans la page
@@ -103,7 +138,10 @@ sealed partial class Fenetre : Form
             "station" => (Color.FromArgb(10, 16, 25), Color.FromArgb(62, 110, 140), false),
             "jardin" => (Color.FromArgb(235, 230, 216), Color.FromArgb(168, 158, 128), true),
             "ile" => (Color.FromArgb(217, 238, 238), Color.FromArgb(110, 165, 168), true),
+            "jeu" => (Color.FromArgb(228, 237, 210), Color.FromArgb(150, 170, 110), true),
             "usine" => (Color.FromArgb(19, 20, 21), Color.FromArgb(156, 69, 34), false),
+            "labo" => (Color.FromArgb(226, 238, 241), Color.FromArgb(120, 172, 178), true),
+            "planque" => (Color.FromArgb(24, 16, 13), Color.FromArgb(63, 122, 74), false),
             _ => (Fond, Color.FromArgb(143, 91, 255), false),
         };
         BackColor = fond; vue.DefaultBackgroundColor = fond;
@@ -156,10 +194,10 @@ sealed partial class Fenetre : Form
         }
         catch (Exception e)
         {
-            MessageBox.Show(this, "Le composant WebView2 de Windows ne démarre pas.\n\n" + e.Message, "Open Space", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            Close(); return;
+            Renoncer("Le composant WebView2 de Windows ne démarre pas.\n\n" + e.Message); return;
         }
         var c = vue.CoreWebView2;
+        if (Programme.DemoVillage) await c.AddScriptToExecuteOnDocumentCreatedAsync(Programme.DemoQuartier ? "window.essaiVillageNatif = true; window.essaiQuartier = true" : "window.essaiVillageNatif = true");
         c.Settings.AreDefaultContextMenusEnabled = false; c.Settings.IsStatusBarEnabled = false; c.Settings.AreDevToolsEnabled = false; c.Settings.AreBrowserAcceleratorKeysEnabled = false; c.Settings.IsNonClientRegionSupportEnabled = true; // « app-region: drag » déplace la fenêtre
         c.NewWindowRequested += (_, e) => e.Handled = true;
         c.NavigationStarting += (_, e) => { if (origine == "" || !e.Uri.StartsWith(origine, StringComparison.Ordinal)) e.Cancel = true; };
@@ -167,7 +205,7 @@ sealed partial class Fenetre : Form
         c.NavigationCompleted += (_, e) => { if (e.IsSuccess && raccourci) c.PostWebMessageAsString("raccourci Ctrl + Alt + N"); };
         c.WebMessageReceived += (_, e) => { if (!e.Source.StartsWith(origine, StringComparison.Ordinal)) return; var m = e.TryGetWebMessageAsString(); if (m == "fini") Rendre(); };
         c.ContainsFullScreenElementChanged += (_, _) => PleinEcran(c.ContainsFullScreenElement);
-        LancerMoteur();
+        Surveiller(c); LancerMoteur();
     }
 
     void LancerMoteur()
@@ -192,16 +230,16 @@ sealed partial class Fenetre : Form
             if (d == "REDEMARRER") { SurFenetre(() => { if (!FermerQuandMeme("Mettre à jour")) return; entendu = MiseAJour.Lancer(); if (entendu) Close(); }); return; } // demandé avant de lancer la mise à jour, qui attend la fermeture
             if (d.StartsWith("VIVANTS ")) { if (int.TryParse(d[8..], out var n)) SurFenetre(() => vivants = n); return; }
             var m = Regex.Match(d, @"^PORT (\d+)$");
-            if (m.Success) SurFenetre(() => { absent = false; origine = $"http://localhost:{m.Groups[1].Value}/"; DonnerCle(vue.CoreWebView2.CookieManager); vue.CoreWebView2.Navigate(origine); });
+            if (m.Success) SurFenetre(async () => { absent = false; origine = $"http://localhost:{m.Groups[1].Value}/"; DonnerCle(vue.CoreWebView2.CookieManager); if (mauvaises > 1 && !saine && temoin == null) { mauvaises = 0; await Sobre(); } vue.CoreWebView2.Navigate(origine + (Programme.DemoVillage ? "?demo=village&theme=jeu&heure=17" + (Programme.DemoQuartier ? "&replie" : "") : "")); });
         };
         p.Exited += (_, _) => SurFenetre(async () =>
         {
-            if (fermeture) return; vivants = 0;
-            if (++relances > 3) { MessageBox.Show(this, "Le moteur du bureau s'est arrêté.\n\n" + erreurs, "Open Space", MessageBoxButtons.OK, MessageBoxIcon.Error); Close(); return; }
+            if (fermeture) return; vivants = 0; pageDepuis = 0; long t = Environment.TickCount64; if (t - dernierArret > Oubli) relances = 0; dernierArret = t;
+            if (++relances > 3) { Renoncer("Le moteur du bureau s'est arrêté.\n\n" + erreurs); return; }
             await Task.Delay(1000); if (!fermeture) LancerMoteur();
         });
         try { p.Start(); p.StandardInput.WriteLine(cle); p.StandardInput.Flush(); p.BeginOutputReadLine(); p.BeginErrorReadLine(); moteur = p; try { p.PriorityClass = ProcessPriorityClass.BelowNormal; } catch { /* sans gravité */ } }
-        catch (Exception e) { MessageBox.Show(this, "Le moteur du bureau est introuvable.\n\n" + e.Message, "Open Space", MessageBoxButtons.OK, MessageBoxIcon.Error); Close(); }
+        catch (Exception e) { Renoncer("Le moteur du bureau est introuvable.\n\n" + e.Message); }
     }
 
     // Les agents lancés d'ici s'arrêtent avec l'app : on le dit avant. Windows qui s'éteint n'attend pas de réponse.
@@ -238,6 +276,7 @@ sealed partial class Fenetre : Form
     // Notification Windows : un clic ouvre la conversation ; s'il y en a plusieurs d'un coup, il ouvre la liste.
     void Notifier(string json)
     {
+        if (Discretion.Active) return;
         try
         {
             using var doc = System.Text.Json.JsonDocument.Parse(json); var l = doc.RootElement.GetProperty("taches").EnumerateArray().ToArray(); if (l.Length == 0 || ActiveForm == this) return;
@@ -439,7 +478,7 @@ sealed partial class Fenetre : Form
         Ranger();
     }
 
-    public void Montrer() { if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal; Activate(); BringToFront(); }
+    public void Montrer() { if (Discretion.Active) return; if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal; Activate(); BringToFront(); }
 
     void Memoriser()
     {
@@ -462,6 +501,8 @@ sealed partial class Fenetre : Form
 static class MiseAJour
 {
     internal const string Page = "https://github.com/CharlesRizzon/open-space/releases/latest"; // la même adresse que dans maj.rs
+    internal const int Ratee = 3; // le code de sortie d'une version qui n'a pas pu s'ouvrir
+    internal static readonly TimeSpan Patience = TimeSpan.FromSeconds(90); // au-delà, sans page qui répond, elle est jugée en panne
     const string Exe = "Open Space.exe";
     static readonly string Dossier = Path.Combine(Fenetre.Donnees, "maj"), FichierPrete = Path.Combine(Dossier, "prete.txt");
     static string Ici => Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
@@ -484,34 +525,68 @@ static class MiseAJour
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException) { return false; }
     }
 
-    static void Demarrer(string exe, params string[] args)
+    internal static void Demarrer(string exe, params string[] args) => Ouvrir(exe, args)?.Dispose();
+    static Process? Ouvrir(string exe, params string[] args)
     {
-        var i = new ProcessStartInfo(exe) { WorkingDirectory = Path.GetDirectoryName(exe)!, UseShellExecute = false }; foreach (var a in args) i.ArgumentList.Add(a); Process.Start(i)?.Dispose();
+        var i = new ProcessStartInfo(exe) { WorkingDirectory = Path.GetDirectoryName(exe)!, UseShellExecute = false }; foreach (var a in args) i.ArgumentList.Add(a); return Process.Start(i);
     }
 
     internal static void Poser(string cible, int pid)
     {
         cible = Path.TrimEndingDirectorySeparator(Path.GetFullPath(cible)); if (cible == Ici || !File.Exists(Path.Combine(cible, Exe))) return;
         using var seul = new Mutex(false, @"Local\LeBureau.Pose." + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(cible.ToLowerInvariant())))[..16], out bool premier); if (!premier) return; // l'app rouverte pendant la pose
-        string? erreur = null; using var f = new Form { Text = "Open Space", ClientSize = new Size(300, 90), FormBorderStyle = FormBorderStyle.FixedDialog, ControlBox = false, StartPosition = FormStartPosition.CenterScreen };
+        string? erreur = null; Pose? pose = null; using var f = new Attente { Text = "Open Space", ClientSize = new Size(300, 90), FormBorderStyle = FormBorderStyle.FixedDialog, ControlBox = false, StartPosition = FormStartPosition.CenterScreen };
+        if (Discretion.Active) Discretion.Ecarter(f);
         f.Controls.Add(new Label { Text = "Mise à jour d'Open Space…", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter });
-        f.Shown += async (_, _) => { try { await Task.Run(() => Remplacer(cible, pid)); } catch (Exception e) { erreur = e.Message; } f.Close(); };
+        f.Shown += async (_, _) => { try { pose = await Task.Run(() => Remplacer(cible, pid)); } catch (Exception e) { erreur = e.Message; } f.Close(); };
         Application.Run(f);
+        if (erreur == null) { Oublier(null); if (Demarre(Path.Combine(cible, Exe))) { pose?.Garder(); return; } erreur = "La nouvelle version ne s'est pas ouverte."; try { pose?.Annuler(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { erreur += " " + e.Message; } }
+        Oublier(erreur); Demarrer(Path.Combine(cible, Exe), "--sans-maj");
+    }
+
+    sealed class Attente : Form { protected override bool ShowWithoutActivation => Discretion.Active; }
+
+    // Plus rien n'attend. Avec une erreur, la page dira que cette version n'a pas pu s'installer : son numéro est celui du dossier, « maj\1.2.0\Open Space ».
+    static void Oublier(string? erreur)
+    {
+        try { if (erreur != null) File.WriteAllText(Path.Combine(Dossier, "echec.txt"), Path.GetFileName(Path.GetDirectoryName(Ici)) + "\n" + erreur); File.Delete(FichierPrete); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* « --sans-maj » et « --apres-maj » évitent de tourner en rond */ }
+    }
+
+    // Ouvre la version posée et attend que sa page réponde. Fermée avant sans erreur, c'est toi qui l'as fermée tout de suite : elle reste.
+    static bool Demarre(string exe)
+    {
+        var nom = @"Local\LeBureau.Vivante." + Guid.NewGuid().ToString("N"); using var vivante = new EventWaitHandle(false, EventResetMode.ManualReset, nom);
         try
         {
-            if (erreur != null) File.WriteAllText(Path.Combine(Dossier, "echec.txt"), Path.GetFileName(Path.GetDirectoryName(Ici)) + "\n" + erreur); // rangée dans « maj\1.2.0\Open Space » : la page dira que cette version n'a pas pu s'installer
-            File.Delete(FichierPrete);
+            using var p = Ouvrir(exe, "--apres-maj", nom); if (p == null) return false;
+            while (!vivante.WaitOne(200)) if (p.HasExited) return p.ExitCode == 0 || vivante.WaitOne(0);
+            return true;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* « --sans-maj » évite de tourner en rond */ }
-        Demarrer(Path.Combine(cible, Exe), "--sans-maj");
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException) { return false; }
+    }
+
+    // Une version posée, tant que l'ancienne est encore à côté.
+    sealed class Pose(string cible, string travail, Stack<(string Nom, bool Avait, bool Pose)> faits)
+    {
+        internal void Garder() { try { Directory.Delete(travail, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* à la prochaine mise à jour */ } }
+        internal void Annuler()
+        {
+            foreach (var (n, avait, pose) in faits)
+            {
+                var vers = Path.Combine(cible, n); if (pose) { var refuse = Path.Combine(travail, "refuse", n); Directory.CreateDirectory(Path.GetDirectoryName(refuse)!); Deplacer(vers, refuse); } // déplacé, pas effacé : Windows l'accepte même s'il sert encore
+                if (avait) Deplacer(Path.Combine(travail, "ancien", n), vers);
+            }
+            Garder();
+        }
     }
 
     // La copie, longue, se fait à côté. Ensuite chaque fichier change de place en un instant. Au premier refus, tout revient comme avant.
-    static void Remplacer(string cible, int pid)
+    static Pose Remplacer(string cible, int pid)
     {
         try { using var ancienne = Process.GetProcessById(pid); if (!ancienne.WaitForExit(30_000)) throw new IOException("L'ancienne version ne s'est pas fermée."); } catch (ArgumentException) { /* déjà fermée */ }
         string travail = Path.Combine(cible, ".maj"), neuf = Path.Combine(travail, "neuf"), ancien = Path.Combine(travail, "ancien"); if (Directory.Exists(travail)) Directory.Delete(travail, true);
-        var fichiers = Directory.GetFiles(Ici, "*", SearchOption.AllDirectories).Select(x => Path.GetRelativePath(Ici, x)).ToArray(); var faits = new Stack<(string Nom, bool Avait, bool Pose)>();
+        var fichiers = Directory.GetFiles(Ici, "*", SearchOption.AllDirectories).Select(x => Path.GetRelativePath(Ici, x)).ToArray(); var faits = new Stack<(string Nom, bool Avait, bool Pose)>(); var pose = new Pose(cible, travail, faits);
         try
         {
             foreach (var n in fichiers) { var vers = Path.Combine(neuf, n); Directory.CreateDirectory(Path.GetDirectoryName(vers)!); File.Copy(Path.Combine(Ici, n), vers); }
@@ -522,13 +597,8 @@ static class MiseAJour
                 faits.Push((n, avait, false)); Deplacer(Path.Combine(neuf, n), vers); faits.Pop(); faits.Push((n, avait, true));
             }
         }
-        catch
-        {
-            foreach (var (n, avait, pose) in faits) { var vers = Path.Combine(cible, n); if (pose) File.Delete(vers); if (avait) Deplacer(Path.Combine(ancien, n), vers); }
-            try { Directory.Delete(travail, true); } catch { /* à la prochaine mise à jour */ }
-            throw;
-        }
-        try { Directory.Delete(travail, true); } catch { /* à la prochaine mise à jour */ }
+        catch { pose.Annuler(); throw; }
+        return pose;
     }
 
     static void Deplacer(string de, string vers) // un antivirus tient parfois un fichier un court instant

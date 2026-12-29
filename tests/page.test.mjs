@@ -63,6 +63,43 @@ test('mise en forme', () => {
 });
 
 const source = f => fs.readFileSync(path.join(import.meta.dirname, '..', f), 'utf8').replaceAll('\r\n', '\n');
+function bulles() {
+  const page = source('bureau.js'), code = page.slice(page.indexOf('const POLICE ='), page.indexOf('function etiquetteIA('));
+  const ctx = { mesures: 0, measureText(s) { this.mesures++; return { width: s.length * 10 }; } };
+  return vm.runInNewContext(code + `\n({ ctx, mesurerLigne, mesurerIA, image(...blocs) {
+    indicePlace = 0;
+    return blocs.map(b => caser({}, b));
+  } })`, { ctx, JEU: false, K: .5, DPR: 1, cv: { width: 400 }, marge: () => 0, bouge: () => false, nomIA: x => x });
+}
+
+test('les bulles remesurent le texte si sa place, sa police ou les données changent', () => {
+  const { ctx, mesurerLigne, mesurerIA } = bulles();
+  const ligne = mesurerLigne('Projet A', 600, 12, 70), agent = { equipe: 'Codex', conso: { cpu: 8 } };
+  assert.equal(ligne.texte, 'Projet…');
+  assert.equal(ligne.largeur, 70);
+  const ia = mesurerIA(agent, 12), avant = ctx.mesures;
+  assert.equal(mesurerLigne('Projet A', 600, 12, 70), ligne);
+  assert.equal(mesurerIA(agent, 12), ia);
+  assert.equal(ctx.mesures, avant);
+  assert.equal(mesurerLigne('Projet A', 600, 12, 80).texte, 'Projet A');
+  assert.notEqual(mesurerLigne('Projet A', 400, 12, 70), ligne);
+  assert.notEqual(mesurerLigne('Projet A', 600, 14, 70), ligne);
+  assert.notEqual(mesurerIA(agent, 14).w, ia.w);
+  assert.notEqual(mesurerIA({ ...agent, conso: { gpu: 62 } }, 12).cle, ia.cle);
+});
+
+test('une bulle déplacée libère sa place et décale les suivantes sans toucher aux précédentes', () => {
+  const { image } = bulles(), a = [[10, 100, 40, 120]], b = [[100, 100, 150, 120]], c = [[220, 100, 250, 120]];
+  const initiale = image(a, b, b), stable = image(a, b, b);
+  assert.notEqual(initiale[2].join(), '0,0');
+  assert.equal(stable[2], initiale[2], 'même calcul réutilisé');
+  const apres = image(a, c, b);
+  assert.equal(apres[0], initiale[0]);
+  assert.equal(apres[2].join(), '0,0');
+  assert.equal(image(b, b)[1].join(), initiale[2].join());
+  assert.equal(image(b)[0].join(), '0,0');
+});
+
 test('un geste refusé se dit, et reste lisible au relevé suivant', async () => {
   const b = source('bureau.js'), bout = r => b.match(r)[0], horloge = { t: 1e6 }, etat = { erreurs: [], agents: [], taches: [{ id: 'a', nom: 'Essai', type: 'fini' }] };
   const defaire = { hidden: true, dataset: {}, querySelector: () => ({}) }, info = { hidden: true, textContent: '' }, reponse = { ok: false };
@@ -85,10 +122,21 @@ test("Entrée n'ouvre jamais un résultat de la recherche d'avant", async () => 
   saisie.value = 'chat'; const autre = form.lancer('submit'); await pause(); saisie.value = 'chaton'; attentes.shift()(); await autre; assert.deepEqual(ouverts, ['menu', 'son'], 'la question a changé entre-temps');
 });
 
+test('une conversation se traite dans son application, sauf accord ou choix local', () => {
+  const gestes = vm.runInNewContext(source('bureau.js').match(/^const gestesDe =[\s\S]*?; \/\/ les boutons d'une tâche/m)[0] + '\ngestesDe', { SERIEUX: false, motOuvrir: () => 'Ouvrir' });
+  const actions = q => Array.from(gestes(q), ([g]) => g);
+  for (const repondre of ['copie', 'direct', 'apres', undefined]) {
+    assert.deepEqual(actions({ type: 'question', lien: 'app', repondre }), ['ouvrir', 'tardVu', 'vu']);
+    assert.deepEqual(actions({ type: 'fini', lien: 'app', repondre }), ['ouvrir', 'vu']);
+  }
+  assert.deepEqual(actions({ accord: { entier: true, cle: 1 } }), ['accepter', 'refuser', 'repondre']);
+  assert.equal(gestes({ accord: { questions: [{}] } })[0][1], 'Choisir');
+});
+
 test("la fenêtre d'un agent montre sa tâche, et son message seulement quand tu dois y répondre", () => {
   const { contenuFil } = vm.runInNewContext(`${source('fil.js').match(/^function contenuFil[\s\S]*?^}/m)[0]};({ contenuFil })`), f = { tache: 'Corrige', entrees: [{ k: 'moi', texte: 'Et la doc' }, { k: 'dit', texte: 'Je publie ?' }, { k: 'fait', texte: 'npm test' }] }, message = (...x) => contenuFil(...x).message;
   assert.deepEqual({ ...contenuFil(f, undefined, true, false) }, { tache: 'Corrige', message: '' }); assert.equal(contenuFil({ attente: 'Va', entrees: [] }, undefined, true, false).tache, 'Va', 'pas encore dans son journal');
-  assert.equal(message(f, { type: 'question' }, false, false), 'Je publie ?'); assert.equal(message(f, { type: 'fini' }, false, false), ''); assert.equal(message(f, { type: 'fini' }, false, true), 'Je publie ?', 'tu lui réponds');
+  assert.equal(message(f, { type: 'question' }, false, false), 'Je publie ?'); assert.equal(message(f, { type: 'fini' }, false, false), ''); assert.equal(message(f, { type: 'fini' }, false, true), 'Je publie ?', 'le relais montre son dernier message');
   assert.equal(message(f, { type: 'question', panne: 'quota' }, false, false), ''); const pose = { ...f, questions: [{ question: 'A ou B ?' }, { question: 'Quand ?' }] }; assert.equal(message({ ...pose, repondre: 'copie' }, { type: 'question' }, false, false), '', 'ses cartes la disent déjà'); assert.equal(message(pose, { type: 'question', repondre: 'copie' }, true, false), '', 'de même');
   assert.equal(message(pose, { type: 'question' }, true, false), 'A ou B ?\n\nQuand ?', "sans réponse possible d'ici, la question seule, sans ses choix"); assert.equal(message(f, undefined, true, true), '', 'il travaille');
 });
@@ -100,5 +148,49 @@ test("la fenêtre d'un agent se ferme quand il quitte la pièce", () => {
   };
   assert.equal(essai([['a', 'b'], ['b']]), false, 'il part'); assert.equal(essai([['a', 'b'], ['a']]), true, 'un autre part'); assert.equal(essai([['b'], []]), true, "ouverte sur une conversation déjà rangée");
   const ecrit = { zoneReponse: { hidden: false }, champReponse: { value: 'Oui' } }; assert.equal(essai([['a'], []], ecrit), true, 'ta réponse en cours'); assert.equal(essai([['a'], []], { ...ecrit, filRelais: true }), false, 'la demande de relais est écrite par la page');
-  assert.equal(essai([['a'], []], { filEchos: ['Oui'] }), true, 'ta réponse vient de partir');
+  assert.equal(essai([['a'], []], { filEchos: ['Oui'] }), true, 'un message retiré de la file reste lisible');
+});
+
+// La Vallée, sans dessin : ce que gagne une partie, et ce que le clavier ne fait jamais.
+function vallee() {
+  const rien = () => {}, touches = {}, gestes = [], fetchs = [], ids = {}, E = () => { const l = {}, x = { hidden: false, dataset: {}, style: {}, l, append: rien, prepend: rien, replaceChildren: rien, setAttribute: rien, focus: rien, contains: () => false, querySelector: () => null, addEventListener: (n, f) => { l[n] = f; }, getContext: () => ({}), getBoundingClientRect: () => ({ left: 0, top: 0 }), clientWidth: 1600, clientHeight: 1000, offsetWidth: 0, width: 0, height: 0 }; return x; };
+  const faits = [], c = { console, performance: { now: () => 1000 }, Path2D: class {}, Image: class {}, document: { body: { dataset: {} }, activeElement: null, querySelector: () => null, createElement: E }, elt: (n, k) => { const x = E(); faits.push(x); if (k) x.classe = k; x.balise = n; return x; }, parId: id => ids[id] ||= E(), addEventListener: (n, f) => { touches[n] = f; }, ResizeObserver: class { observe() {} }, setTimeout: f => { f(); return 0; }, clearTimeout: rien, devicePixelRatio: 1, innerWidth: 1600, replie: true, DEMO: false, CALME: true, K: .5, DPR: 1, images: new Map(), LUM: { cle: '' }, fetch: async (u, o) => { fetchs.push(JSON.parse(o.body)); },
+    CHAPEAUX: { nu: { haut: 90 } }, HABITS: { taverne: {} }, TEINTS: [[]], TIFS: [[], [], [], [], []], manieDe: () => rien, reveiller: rien, hash: s => [...s].reduce((a, b) => a + b.charCodeAt(0), 0), enPanne: a => a.signal === 'panne', nomCourt: a => a.nom, nomIA: e => e, portrait: () => '', dessinIcone: rien, travailVu: { file: [] }, geste: (...a) => gestes.push(a), lesTaches: [], heure: () => 1e9, feux: new Map(), confier: rien, vigile: null, choisi: null, survol: null, jets: [], cv: {}, cliquerAgent: rien };
+  vm.createContext(c); vm.runInContext(source('bureau.js').match(/^const assisDe = .*$/m)[0] + ';globalThis.projetsPresents = projetsPresents;', c); // la vraie règle du mode Fun
+  c.scene = c.parId('scene'); vm.runInContext(source('jeu.js').replace(/\}\s*$/, ';globalThis.lieux = () => Object.fromEntries([...terres].map(([nom, t]) => [nom, [...t.places]])); }') + ';globalThis.T = { jouer: (...a) => jouer(...a), entrer: v => entrerJeu(v) };', c); c.T.entrer(true);
+  return { ...c.T, lieux: () => ({ ...c.lieux() }), touches, gestes, fetchs, toile: faits.find(x => x.balise === 'canvas'), echelle: () => c.K, carte: faits.find(x => x.balise === 'section'), pierres: () => fetchs.at(-1)?.valeur.pierres.Acme ?? 0 };
+}
+test('un coffre donne ses pierres une seule fois, et le clavier ne lance aucune action', () => {
+  const v = vallee(), a = { id: 'a', nom: 'Menu', projet: 'Acme', equipe: 'codex', etat: 'pause', genre: 'pause', action: '' }, q = { id: 'a', type: 'fini', t: 5000, texte: 'Fini' };
+  v.jouer([a], { taches: [q], jeu: { pierres: { Acme: 2 }, pris: {} } }); assert.equal(v.fetchs.length, 0, 'rien de gagné en arrivant');
+  v.jouer([], { taches: [] }); assert.equal(v.pierres(), 5); v.jouer([a], { taches: [q] }); v.jouer([], { taches: [] }); assert.equal(v.pierres(), 5, 'après « Annuler », pas deux fois');
+  const e = (code, key = code) => v.touches.keydown({ code, key, preventDefault() {}, target: { closest: () => null } }); v.jouer([a], { taches: [q] });
+  for (const k of ['KeyE', 'Enter', 'Space', 'KeyE', 'KeyE', 'Space', 'Enter', 'KeyW', 'KeyE']) e(k); assert.deepEqual(v.gestes, []);
+  v.carte.hidden = true; e('KeyE'); assert.equal(v.carte.hidden, false, 'E ouvre le panneau des missions'); e('Escape'); assert.equal(v.carte.hidden, true);
+});
+
+test('La Vallée : un château seulement pour les projets que le mode Fun affiche', () => {
+  const min = 60000, a = (id, projet, etat, x) => ({ id, nom: id, projet, etat, genre: etat === 'travail' ? 'code' : 'pause', action: '', depuis: 1e9, ...x }), fini = id => ({ id, type: 'fini', t: 1000 }), v = vallee();
+  const jeu = { pierres: { Ancien: 40, Acme: 2 }, pris: {} }, lieux = () => Object.entries(v.lieux()).map(([nom, l]) => nom.trim() + ':' + [...l].join('+')).sort().join(' ');
+  v.jouer([a('a', 'Acme', 'travail')], { taches: [], jeu }); assert.equal(lieux(), 'Acme:a', 'un ancien projet, même plein de pierres, n’a plus de château');
+  v.jouer([a('a', 'Acme', 'travail'), a('b', 'Bois', 'travail', { genre: 'cafe' })], { taches: [] }); assert.equal(lieux(), 'Acme:a Bois:b', 'un agent en attente reste chez lui');
+  v.jouer([a('a', 'Acme', 'pause', { depuis: 1e9 - 4 * min }), a('b', 'Bois', 'pause', { depuis: 1e9 - 6 * min })], { taches: [fini('a'), fini('b')] }); assert.equal(lieux(), 'Acme:a camp:b', 'cinq minutes après, son coffre attend sans château');
+  v.jouer([a('b', 'Bois', 'travail')], { taches: [] }); assert.equal(lieux(), 'Bois:b', 'il s’y remet : son château revient');
+  v.jouer([], { taches: [] }); assert.equal(lieux(), '', 'personne');
+  assert.equal(v.fetchs.at(-1).valeur.pierres.Ancien, 40, 'les pierres restent');
+});
+
+test('La Vallée : une pierre se ramasse au clic, une seule fois et sans geste sur l’agent', () => {
+  const v = vallee(), a = { id: 'a', nom: 'Menu', projet: 'Acme', etat: 'travail', avancement: { fait: 1, total: 3 } };
+  v.jouer([a], { taches: [] });
+  assert.equal(v.fetchs.length, 0);
+  // Une terre à droite du village. La première pierre est au pied du monstre.
+  const k = v.echelle(), clic = { clientX: 800 + (820 + 70 - 215 + 8 - 260) * k, clientY: 532 + (355 + 46 + 11 - 24 - 50) * k };
+  v.toile.l.click(clic);
+  assert.equal(v.pierres(), 1);
+  assert.equal(v.fetchs[0].valeur.pris.a, 1);
+  v.jouer([a], { taches: [] });
+  v.toile.l.click(clic);
+  assert.equal(v.fetchs.length, 1);
+  assert.deepEqual(v.gestes, []);
 });

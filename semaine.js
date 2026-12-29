@@ -1,5 +1,12 @@
 'use strict';
 // Le journal de la semaine : par projet, le temps des agents, les conversations et les commits. À lire, ou à copier pour l'équipe.
+function bilanReprises(conversations) {
+  const reprises = conversations.filter(c => Object.hasOwn(motifsReprise, c.motif));
+  const parts = Object.keys(motifsReprise).map(m => [m, reprises.filter(c => c.motif === m).length]).filter(([, n]) => n).sort((a, b) => b[1] - a[1]);
+  const connus = parts.filter(([m]) => m !== 'sans');
+  const dominant = connus.length && connus[0][1] !== connus[1]?.[1] ? connus[0][0] : '';
+  return { reprises, parts, dominant };
+}
 (() => {
   const vue = parId('semaine'), corps = parId('s-corps'), titre = parId('s-dates'), suivante = parId('s-apres'), copier = parId('s-copier'), note = parId('s-note'); let decalage = 0, demande = 0, attente = 0, montre = null; const ouverts = new Set(), VUES = 4;
   const duree = ms => { const m = Math.round(ms / 60000); return m < 1 ? "moins d'1 min" : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${String(m % 60).padStart(2, '0')}` : ''}`; };
@@ -24,15 +31,52 @@
       return x;
     })); g.id = 's-jours'; return g;
   }
+  const conseils = {
+    test: 'Dès le départ, indique le geste à tester et demande le résultat après le dernier changement.',
+    objectif: 'Donne un exemple du résultat attendu et épingle-le comme critère de réussite.',
+    regression: 'Précise ce qui doit continuer à fonctionner et demande un test qui le vérifie.',
+    autre: 'Décris ce qui a manqué avec un exemple avant de relancer la tâche.'
+  };
+  function ligneConversation(c) {
+    const b = elt('button', 's-conv', elt('span', '', c.nom), elt('small', '', [c.pannes && pluriel(c.pannes, 'panne'), duree(c.temps)].filter(Boolean).join(' · ')));
+    b.dataset.id = c.id; b.disabled = !c.ouvrable;
+    b.title = [c.nom, nomIA(c.equipe), pluriel(c.demandes, 'demande'), !c.ouvrable && "ne peut pas être ouverte d’ici"].filter(Boolean).join(' · ');
+    const r = montre;
+    const choix = choixReprise(c, motif => {
+      if (montre !== r || r.etat?.enCours) { if (!vue.hidden) charger(); return; }
+      c.motif = motif; dessiner();
+      for (const x of corps.querySelectorAll('select')) if (x.dataset.id === c.id) { x.focus({ preventScroll: true }); break; }
+    });
+    choix.dataset.id = c.id;
+    return elt('div', 's-reprise', b, choix);
+  }
+  function suiviReprises(p, bilan) {
+    const { reprises, parts, dominant } = bilan, n = reprises.length;
+    const titre = n === 1 ? '1 tâche reprise' : n + ' tâches reprises';
+    const zone = elt('div', 's-motifs', elt('b', '', titre + ' sur ' + p.conversations.length),
+      elt('small', '', 'Une tâche par conversation de la semaine. Seules tes reprises marquées comptent.'));
+    for (const [motif, nombre] of parts) {
+      const barre = peindre(elt('i', 's-barre'), p, nombre / n);
+      zone.append(elt('div', 's-motif', elt('span', '', motifsReprise[motif]), barre, elt('b', '', nombre)));
+    }
+    if (dominant) zone.append(elt('div', '', elt('b', '', 'Pour la prochaine tâche · '), conseils[dominant]));
+    const cle = 'reprises|' + p.nom, filtre = n && ouverts.has(cle);
+    if (n) {
+      const b = elt('button', 'plus', filtre ? 'Toutes les conversations' : n === 1 ? 'Voir la reprise' : 'Voir les ' + n + ' reprises');
+      b.dataset.plus = cle; b.setAttribute('aria-pressed', !!filtre); zone.append(b);
+    }
+    return [zone, ...liste(filtre ? 'liste|' + cle : p.nom, filtre ? reprises : p.conversations, ligneConversation).filter(Boolean)];
+  }
   function projet(p, max) { // une ligne ; ses conversations et ses commits d'un clic
-    const cle = 'projet|' + p.nom, ouvert = ouverts.has(cle), b = elt('button', 's-projet', elt('i', 's-point'), elt('b', '', p.nom), elt('small', '', [pluriel(p.demandes, 'demande'), pluriel(p.conversations.length, 'conversation'), p.commits.length && pluriel(p.commits.length, 'commit'), p.pannes && pluriel(p.pannes, 'panne')].filter(Boolean).join(' · ')), elt('i', 's-barre'), elt('span', 's-temps', duree(p.temps)), chevron());
+    const bilan = bilanReprises(p.conversations), n = bilan.reprises.length;
+    const cle = 'projet|' + p.nom, ouvert = ouverts.has(cle), b = elt('button', 's-projet', elt('i', 's-point'), elt('b', '', p.nom), elt('small', '', [pluriel(p.demandes, 'demande'), pluriel(p.conversations.length, 'conversation'), n && pluriel(n, 'reprise'), p.commits.length && pluriel(p.commits.length, 'commit'), p.pannes && pluriel(p.pannes, 'panne')].filter(Boolean).join(' · ')), elt('i', 's-barre'), elt('span', 's-temps', duree(p.temps)), chevron());
     b.dataset.plus = cle; b.setAttribute('aria-expanded', ouvert); const s = peindre(elt('section', '', b), p, p.temps / max); s.dataset.p = p.nom; if (!ouvert) return s;
-    const d = elt('div', 's-detail', ...liste(p.nom, p.conversations, c => { const b = elt('button', 's-conv', elt('span', '', c.nom), elt('small', '', [c.pannes && pluriel(c.pannes, 'panne'), duree(c.temps)].filter(Boolean).join(' · '))); b.dataset.id = c.id; b.disabled = !c.ouvrable; b.title = `${c.nom}\n${nomIA(c.equipe)} · ${pluriel(c.demandes, 'demande')}${c.ouvrable ? '' : " · ne peut pas être ouverte d'ici"}`; return b; }).filter(Boolean));
+    const d = elt('div', 's-detail', ...suiviReprises(p, bilan));
     if (p.commits.length) d.append(elt('h4', '', 'Commits'), ...liste(p.nom + '|commits', p.commits, c => { const x = elt('span', 's-commit', c.titre); x.title = c.titre; return x; }).filter(Boolean)); s.append(d); return s;
   }
   function dessiner() {
-    const r = montre, l = r.projets; titre.textContent = dates(r).toLowerCase(); suivante.disabled = !decalage; copier.disabled = !l.length;
-    note.textContent = r.erreur ? "Le journal n'a pas pu être lu. Réessaie dans un instant." : r.etat?.enCours && r.etat.total > 20 ? `Lecture des conversations : ${r.etat.fait} sur ${r.etat.total}. Les chiffres vont encore monter.` : l.length ? '' : 'Aucune conversation cette semaine-là.';
+    const r = montre, l = r.projets; titre.textContent = dates(r).toLowerCase(); suivante.disabled = !decalage; copier.disabled = !l.length || !!r.etat?.enCours;
+    note.textContent = r.erreur ? "Le journal n'a pas pu être lu. Réessaie dans un instant." : r.etat?.enCours ? `Lecture des conversations : ${r.etat.fait} sur ${r.etat.total}. Chiffres provisoires.` : l.length ? '' : 'Aucune conversation cette semaine-là.';
     corps.replaceChildren(...(l.length ? [enTete(l), elt('h3', '', 'Jour par jour', elt('small', '', "Le temps des agents s'additionne quand ils travaillent ensemble")), semaineEnBarres(r), elt('h3', '', 'Par projet'), ...l.map(p => projet(p, Math.max(1, l[0].temps)))] : []));
   }
   function viser(e) { // le projet survolé ressort dans les barres
@@ -43,9 +87,9 @@
     const n = ++demande; clearTimeout(attente); let r;
     try { const x = DEMO ? semaineDemo() : await (await fetch('/api/semaine?decalage=' + decalage, { signal: AbortSignal.timeout(40000) })).json(); r = x; } catch { r = { projets: [], de: montre?.de || Date.now(), a: montre?.a || Date.now(), erreur: true }; }
     if (n !== demande || vue.hidden) return; for (const [p, c] of r.couleurs || []) rangs.set(p, c); montre = r; dessiner();
-    if (r.etat?.enCours && r.etat.total > 20) attente = setTimeout(charger, 3000); // première lecture : les chiffres arrivent
+    if (r.etat?.enCours) attente = setTimeout(charger, r.etat.total > 20 ? 3000 : 500); // même un seul journal peut arriver par morceaux
   }
-  const changer = n => { decalage = Math.min(0, decalage + n); ouverts.clear(); note.textContent = 'Lecture…'; charger(); };
+  const changer = n => { decalage = Math.min(0, decalage + n); ouverts.clear(); copier.disabled = true; note.textContent = 'Lecture…'; charger(); };
   function enTexte() { // pour un message d'équipe
     return [`Semaine ${dates(montre).toLowerCase()}`, ...montre.projets.map(p => [`\n${p.nom} (${chiffres(p)})`, ...p.conversations.map(c => `- ${c.nom}`), ...(p.commits.length ? ['Commits :', ...p.commits.map(c => `- ${c.titre}`)] : [])].join('\n'))].join('\n');
   }
@@ -64,6 +108,10 @@
   function semaineDemo() {
     const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - (d.getDay() + 6) % 7 + 7 * decalage); const de = d.getTime(), c = (i, nom, min, pannes = 0) => ({ id: 'demo' + i, nom, equipe: i % 2 ? 'codex' : 'claude', temps: min * 60000, jours: [.3, .1, .25, .2, .15, 0, 0].map((_, j, l) => l[(j + i) % 5] * (j < 5) * min * 60000), demandes: 2 + i, pannes, ouvrable: true });
     const projets = [['Projet A', [c(0, 'Écran de pause', 210), c(1, 'Relecture du combat', 95, 1), c(2, 'Sons des salles', 40), c(3, 'Animations de parade', 32), c(4, 'Corrections du menu', 12)], ['Ajoute le menu pause', 'Corrige le volume après une cinématique']], ['Projet B', [c(5, 'Sauvegarde par salle', 74)], []]].map(([nom, conversations, l]) => ({ nom, conversations, commits: l.map(titre => ({ t: de, titre })), temps: conversations.reduce((n, x) => n + x.temps, 0), jours: Array.from({ length: 7 }, (_, j) => conversations.reduce((n, x) => n + x.jours[j], 0)), demandes: conversations.reduce((n, x) => n + x.demandes, 0), pannes: conversations.reduce((n, x) => n + x.pannes, 0) }));
+    for (const p of projets) for (const x of p.conversations) {
+      x.t = de;
+      x.motif = reprisesDemo.get(de + '|' + x.id) ?? (!decalage && ({ demo0: 'test', demo1: 'objectif', demo3: 'test' })[x.id]);
+    }
     return { de, a: de + 7 * 864e5, projets };
   }
 })();

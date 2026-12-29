@@ -17,4 +17,23 @@ li:is(:hover:not(.lache),:has(:focus-visible),.vise)>.ouvres>.ouvre{opacity:1}li
 #lanceur{overflow-y:auto;scrollbar-width:thin}
 #l-base button{display:block;margin-top:7px;padding:6px 12px;border-radius:9px;background:var(--bouton);color:var(--bouton-texte);font:inherit;font-weight:600}#l-base button:hover{background:var(--bouton-survol)}#l-base button:disabled{opacity:.6}
 #l-base select{display:block;width:100%;margin-top:7px;padding:7px;border:1px solid var(--trait);border-radius:7px;background:var(--carte);color:var(--texte);font:inherit}
+/* Mission et bilan, dans les fenêtres et cartes existantes. */
+#i-corps .f-critere:not(:empty){margin-top:16px}
+.f-critere{overflow-wrap:anywhere;white-space:pre-wrap}
+.f-critere textarea,.motif-reprise{max-width:100%;padding:6px 8px;border:1px solid var(--trait);border-radius:7px;background:var(--carte);color:var(--texte);font:inherit}
+.f-critere textarea{display:block;width:100%;margin:5px 0;resize:vertical}
+.motif-reprise{min-width:0;font-size:12.5px}
+#i-corps .fiche{padding:0;gap:7px;font-size:14px}
+#i-corps .fiche p{margin:0}
+.fiche>.f-actions{align-items:center;margin-top:4px}
+/* Répartition avec les barres et la couleur du projet de Semaine. */
+.s-motifs{display:grid;gap:8px;margin:6px 8px 10px}
+.s-motifs small{color:var(--doux)}
+.s-motifs button{justify-self:start}
+.s-motif{display:grid;grid-template-columns:minmax(0,1fr) minmax(40px,2fr) auto;align-items:center;gap:12px}
+.s-motif .s-barre{display:block;grid-area:auto}
+.s-reprise{display:flex;align-items:center;gap:6px;margin:4px 8px 4px 0}
+.s-reprise .s-conv{min-width:0;padding-right:6px}
+.s-reprise select{flex:none;max-width:48%}
+@media(max-width:560px){.s-reprise{display:grid;gap:2px}.s-reprise select{max-width:100%;margin-left:8px;justify-self:start}}
 .fiche .blocage,.fiche .blocage i{color:var(--alerte-texte);font-weight:600}

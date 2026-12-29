@@ -19,25 +19,52 @@ fn ids(m: Option<Annonce>) -> Vec<String> { m.map_or(vec![], |m| m.taches.iter()
 fn reconnait_une_question_une_fin_et_une_panne() {
     let e = extrait("Les tests passent.\n\nJe publie la version ?", false, Some("Je publie ?"));
     assert_eq!(e, Extrait { question: true, texte: "Je publie ?".into(), ..Default::default() }, "sa carte à boutons");
-    for x in ["C'est installé.\n\nDis-moi si la vitesse te convient.", "Le plan est prêt.\n\nJ’attends ton accord avant de supprimer."] { assert!(!extrait(x, false, None).question, "sans question, c'est fini : {x}"); }
+    for x in ["C'est installé.\n\nDis-moi si la vitesse te convient.", "C'est poussé.\n\nJ'attends la fin des essais."] { assert!(!extrait(x, false, None).question, "rien à te demander : {x}"); }
     for (x, phrase) in [("Les tests passent.\n\nJe publie la version ?", "Je publie la version ?"), ("Tout est terminé ici : j'archive cette session ?", "Tout est terminé ici : j'archive cette session ?"), ("Trois maquettes. **Tu préfères A, B ou C ?**", "Tu préfères A, B ou C ?"), ("Tu gardes « A » ou « B » ?", "Tu gardes « A » ou « B » ?"), ("Je publie (ou j'attends demain ?)", "Je publie (ou j'attends demain ?)")] {
         assert_eq!(extrait(x, false, None), Extrait { question: true, texte: phrase.into(), ..Default::default() }, "il s'arrête sur une question");
     }
-    for x in ["Je publie ?\n\nSinon, tout est prêt.", "Je publie ? Dis-moi.", "Le menu demande « Continuer ? »", "C'est prêt.\n\nTu veux tester ?"] { assert!(!extrait(x, false, None).question, "{x}"); }
+    for x in ["Je publie ?\n\nTout est prêt.\n\nLa suite est notée.", "Le menu demande « Continuer ? »", "C'est prêt.\n\nTu veux tester ?"] { assert!(!extrait(x, false, None).question, "{x}"); }
     assert_eq!(extrait("**Fait.**\n\nTout marche.", false, None).texte, "Fait.");
     assert!(extrait("API Error: 500", false, Some("Et ?")).panne);
     let e = "Failed to authenticate: OAuth session expired."; // signalée par Claude, quelle que soit la phrase
     assert_eq!(extrait(e, true, None), Extrait { question: true, panne: true, texte: e.into(), attente: None });
 }
 #[test]
-fn sans_boutons_il_peut_quand_meme_attendre_quelque_chose() {
+fn ce_qui_depend_de_toi_est_une_question_meme_sans_point_d_interrogation() {
+    for (x, phrase) in [
+        ("J'ai refait la pièce.\n\nJ’attends ton retour sur le rendu et la fluidité avant d’aller plus loin.", "J’attends ton retour sur le rendu et la fluidité avant d’aller plus loin."), ("Le plan est prêt.\n\nJ’attends ton accord avant de supprimer.", "J’attends ton accord avant de supprimer."),
+        ("La version est prête.\n\nJe la fabrique maintenant ? Le reste est fait.", "Je la fabrique maintenant ?"), ("Je publie ?\n\nSinon, tout est prêt.", "Je publie ?"), ("Prêt.\n\nDis-moi quand c'est fermé et je lance le build.", "Dis-moi quand c'est fermé et je lance le build."),
+    ] { assert_eq!(extrait(x, false, None), Extrait { question: true, texte: phrase.into(), ..Default::default() }); }
+    for x in ["J'attends que tu fermes l'éditeur.", "Je m'arrête ici, dans l'attente de ta validation.", "En attente de ton ok.", "La fusion attend ton feu vert.", "À toi de choisir.", "Il me manque ta réponse sur le numéro.", "Je ne fusionne pas sans ton feu vert.", "Avec ton accord, je publie.", "Rien ne part avant ton ok.", "I'm waiting for your decision."] { assert!(extrait(&format!("C'est prêt.\n\n{x}"), false, None).question, "{x}"); }
+    for x in ["Réglé hier, avec ton accord, c'est déjà fait.", "Pour reprendre, dis-moi « reporte la fiche ».", "Je n'y touche pas : si le jeu saccade, dis-le-moi.", "L'autre session attend ton accord.", "Elle attend ton choix chez elle.", "Quand elle aura fini, dis-le-moi et je ferai la fusion.", "Dis-le-moi à ce moment-là : je réglerai les conflits.", "J'attends ta review.", "J'attends la fin des essais avant de te redemander."] { assert!(!extrait(&format!("C'est prêt.\n\n{x}"), false, None).question, "{x}"); }
+}
+#[test]
+fn un_rappel_sur_la_suite_ne_reclame_pas_de_reponse() {
+    let bilan = "✅ **La version est officiellement validée.**\n\nLe suivi est à jour.\n\nTa sauvegarde est préservée.";
+    for rappel in ["La phase 2 reste en attente de ton feu vert.", "**Étape suivante** : en attente de ta validation.", "La prochaine phase attend ton accord.", "La suite attend ton feu vert."] {
+        let e = extrait(&format!("{bilan} {rappel}"), false, None);
+        assert_eq!(e, Extrait { texte: "✅ La version est officiellement validée.".into(), ..Default::default() }, "{rappel}");
+    }
+
+    let rappel = "La phase 2 reste en attente de ton feu vert.";
+    for demande in ["Je lance la phase 2 ?", "J’attends ton accord pour démarrer la phase 2.", "La fusion attend ton feu vert.", "La phase 2 reste en attente de ton feu vert, confirme ton choix."] {
+        assert_eq!(extrait(&format!("{bilan} {demande}\n\n{rappel}"), false, None).texte, demande);
+        assert!(extrait(&format!("{bilan} {rappel} {demande}"), false, None).question, "{demande}");
+    }
+    let message = format!("{bilan} {rappel}");
+    assert!(extrait(&message, false, Some("Confirmer")).question);
+    assert!(extrait(&message, true, None).panne);
+    assert_eq!(extrait(&format!("{message}\n\nJ’attends ta relecture."), false, None).attente.as_deref(), Some("J’attends ta relecture."));
+}
+#[test]
+fn il_peut_attendre_autre_chose_que_toi() {
     let a = |x: &str| extrait(x, false, None).attente;
     for (x, phrase) in [
-        ("La version est prête.\n\nJe la fabrique maintenant ? Le reste est fait.", "Je la fabrique maintenant ?"), ("C'est prêt.\n\nTu veux tester ?", "Tu veux tester ?"), ("Le plan est prêt.\n\nJ’attends ton accord avant de supprimer.", "J’attends ton accord avant de supprimer."),
+        ("C'est prêt.\n\nTu veux tester ?", "Tu veux tester ?"),
         ("Le message est parti. J'attends la réponse de l'autre session.", "J'attends la réponse de l'autre session."), ("C'est poussé.\n\n- **PR :** en attente de relecture.", "PR : en attente de relecture."),
         ("Rien ne change.\n\nL'installation attend toujours que son accueil soit fini.", "L'installation attend toujours que son accueil soit fini."),
     ] { assert_eq!(a(x).as_deref(), Some(phrase)); }
-    for x in ["C'est installé.\n\nDis-moi si la vitesse te convient.", "Il reste à fusionner.\n\nDis-le-moi à ce moment-là : je réglerai les conflits.", "Deux sessions y travaillent.\n\nQuand elles auront fini, dis-le-moi et je ferai la fusion.", "La PR est verte.\n\nJe ne fusionne pas sans ton feu vert.", "Prêt.\n\nAvec ton accord, je publie.", "Done.\n\nI'm waiting for the other agent."] { assert!(a(x).is_some(), "{x}"); }
+    for x in ["C'est installé.\n\nDis-moi si la vitesse te convient.", "Il reste à fusionner.\n\nDis-le-moi à ce moment-là : je réglerai les conflits.", "Deux sessions y travaillent.\n\nQuand elles auront fini, dis-le-moi et je ferai la fusion.", "Done.\n\nI'm waiting for the other agent."] { assert!(a(x).is_some(), "{x}"); }
     for x in ["Les tests passent. Deux fichiers modifiés.", "C'est corrigé.\n\nSi ça ne te plaît pas, dis-moi.", "Le menu demande « Continuer ? » avant de quitter.", "C'est corrigé.\n\nAucun commit sans ton accord.", "Avec ton accord, j'ai publié.", "Tout est dans main, et aucune PR n'est en attente de relecture.", "Je publie ?\n\nFait.\n\nLa version est en ligne.", ""] { assert_eq!(a(x), None, "{x}"); }
     assert_eq!(extrait("Fait.\n\nJe publie ?", false, Some("Je publie ?")).attente, None, "sa carte le dit déjà");
 }
@@ -48,7 +75,7 @@ fn celui_qui_attend_la_tache_d_un_autre_n_a_pas_fini() {
         "Le plus simple est d'attendre qu'elle ait terminé, puis de tout installer.", "Mieux vaut attendre la fin de ce travail pour réinstaller l'app.", "Il faudra la réinstaller une fois ce travail terminé.",
         "Une fois l'autre session finie, il faudra refabriquer l'app.", "Je relis son résultat dès qu'elle a fini.", "Je reprends quand la session a fini ses essais.", "Il vaut mieux le faire quand l'autre session aura terminé.", "I'll merge once the other agent is done.",
     ] { let a = extrait(&format!("C'est commité.\n\n{x}"), false, None).attente; assert!(a.as_deref().is_some_and(|a| !relecture(a)), "{x} : {a:?}"); }
-    for x in ["Quand l'agent a fini, sa bulle dit « C'est fait ».", "Une fois la tâche terminée, l'agent part.", "Une fois ces sessions terminées, j'ai fusionné.", "Tout est poussé, je ne serai pas prévenu quand elle aura fini.", "Quand la 1.2.0 sera publiée, elle se mettra à jour seule.", "Les fichiers des autres agents sont intacts."] { assert_eq!(extrait(&format!("C'est corrigé.\n\n{x}"), false, None).attente, None, "{x}"); }
+    for x in ["Quand l'agent a fini, sa bulle dit « C'est fait ».", "Une fois la tâche terminée, l'agent part.", "Une fois ces sessions terminées, j'ai fusionné.", "Tout est poussé, je ne serai pas prévenu quand elle aura fini.", "Quand la 1.2.0 sera publiée, elle se mettra à jour seule.", "Les fichiers des autres agents sont intacts.", "Avant de la fermer, attends que les agents Codex lancés d'ici aient fini, car ça les arrête.", "Fermer l'app arrête les agents lancés d'ici : attends qu'ils aient fini."] { assert_eq!(extrait(&format!("C'est corrigé.\n\n{x}"), false, None).attente, None, "{x}"); }
 }
 #[test]
 fn une_relecture_n_est_pas_une_autre_attente() {
