@@ -8,6 +8,7 @@ La version la plus récente en haut. Son numéro est celui de l'app.
 - **La fenêtre de suivi et le bouton « Suivi » sont retirés.** La fiche les remplace dans tous les modes. En Fun et en Jeu, « Passer le relais » s’y trouve aussi, et la liste ne garde qu’une ligne pour le bilan et les photos.
 - **Le mode Jeu a un thème Light et un thème Dark.** Light montre la clairière en plein jour, à toute heure. Dark est celle que tu connais. Choisis dans **Réglages**, « Apparence ».
 - **Projets a la même vue dans tous les modes.** Chaque projet y porte aussi la couleur qu’il a au bureau.
+- **Les dépôts d’un projet se choisissent avec des boutons.** Si un projet en réunit plusieurs, chaque bouton indique ce qui reste à envoyer ou à récupérer.
 - **En mode Sérieux**, « Accepter » et « Refuser » sont directement sur la carte. « À lancer » montre toutes les tâches et ce que chacune attend.
 - **Un bilan plus court et plus juste.** Un test raté en cours de route disparaît quand les mêmes tests passent ensuite. Un échec jamais réparé reste affiché.
 - **« Demander une correction » et « Voir la mission » sont retirés du bilan.** « Ouvrir » mène toujours à la conversation. Pour marquer une reprise, va dans **Projets**, « Conversations », « Par semaine ». « Annuler ma validation » reste dans la fiche.
