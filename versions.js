@@ -11,7 +11,7 @@
   };
   const repere = bouton('', '', () => {
     allerOnglet('avancement');
-    deplier(true);
+    afficherProjet('Open Space');
     section.scrollIntoView({ block: 'nearest' });
     titre.focus({ preventScroll: true });
   });
@@ -23,24 +23,30 @@
   const message = elt('p', 'vs-message'), contenu = elt('div', 'vs-contenu');
   message.setAttribute('role', 'status');
   contenu.id = 'vs-contenu';
-  section.append(titre, contenu);
+
   const boite = elt('dialog', '');
   boite.id = 'vrs-dialogue';
   boite.setAttribute('aria-labelledby', 'vs-question');
   document.body.append(boite);
   const dansMain = x => x.type === 'fusion' || x.type === 'commit';
   const dateLocale = d => new Date(+d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-  const age = d => Number.isFinite(Date.parse(d)) ? passe(Date.now() - Date.parse(d)) : '';
+  const age = d => {
+    if (!Number.isFinite(Date.parse(d))) return '';
+    const duree = passe(Date.now() - Date.parse(d));
+    return duree === '1 j' ? 'hier' : duree.startsWith('à') ? duree : 'il y a ' + duree;
+  };
   const jours = date => (Date.parse(dateLocale(new Date())) - Date.parse(date)) / 86400000;
   const retard = date => jours(date) > 0 ? jours(date) + ' j de retard' : '';
-  const statuts = { prete:'Prête', conflit:'Conflit', attente:'En attente', brouillon:'Brouillon', echec:'Échec', retard:'À actualiser' };
   const selection = new Set();
-  let ouvert = false, lecture = null, erreur = '', charge = false, choix = '', resultat = '', brouillon;
+  const minute = 60_000;
+  let ouvert = false, initialise = false, lecture = null, erreur = '', charge = false, choix = '', resultat = '', brouillon, enCours;
   const cle = x => [x.type, x.numero, x.branche, x.sha].join('/');
   const selectionnees = () => lecture.changements.filter(x => selection.has(cle(x)) && x.type === 'pr' && x.etat === 'prete');
   function deplier(oui) {
     ouvert = oui;
+    initialise = true;
     dessiner();
+    if (oui) actualiser();
   }
   async function demander(geste, options = {}) {
     if (DEMO) return simuler(geste, options);
@@ -54,14 +60,17 @@
     } catch { /* Ne jamais renvoyer automatiquement une écriture. */ }
     return { erreur:'Réponse du moteur perdue. Actualise pour vérifier le résultat.' };
   }
-  async function actualiser() {
-    if (charge || boite.open) return;
-    charge = true;
-    dessiner();
+  function actualiser() {
+    if (charge) return;
+    // Partager le relevé entre le minuteur, l'ouverture et le bouton, sans bloquer la lecture du tableau.
+    return enCours ??= relever().finally(() => { enCours = null; });
+  }
+  async function relever() {
     const r = await demander('lire');
-    charge = false;
     if (r.absent) {
       lecture = null;
+      selection.clear();
+      boite.close();
       section.hidden = repere.hidden = true;
       return;
     }
@@ -74,57 +83,95 @@
       gardees.forEach(k => selection.add(k));
     }
     section.hidden = repere.hidden = false;
+    const actif = document.activeElement;
+    const ligne = actif?.closest('.vs-rang')?.querySelector('[data-cle]')?.dataset.cle;
+    const action = ['.vs-fusion', '.vs-preparer', '.vs-seul'].find(s => actif?.matches(s));
     dessiner();
+    window.suivreAvancement?.();
+    if (ligne) {
+      const b = [...tableau.querySelectorAll('[data-cle]')].find(b => b.dataset.cle === ligne);
+      (actif.matches('input') ? b?.parentElement.querySelector('input') : b)?.focus({preventScroll:true});
+    } else if (action) tableau.querySelector(action)?.focus({preventScroll:true});
   }
+  // Garder les champs en place pendant la saisie et la lecture des notes.
+  const niveau = elt('div', 'vs-ligne'), quand = elt('span'), tableau = elt('div');
+  const relire = bouton('↻', 'vs-actualiser', async () => {
+    relire.disabled = true;
+    relire.classList.add('vs-tourne');
+    await actualiser();
+    relire.classList.remove('vs-tourne');
+    relire.disabled = charge;
+  });
+  relire.title = 'Actualiser';
+  relire.setAttribute('aria-label','Actualiser');
+  const date = elt('input');
+  date.type = 'date';
+  date.addEventListener('change', async () => {
+    if (!date.validity.valid || charge) return;
+    const valeur = date.value, base = lecture.publiee;
+    const verification = Date.now() - lecture.heure >= minute ? actualiser() : enCours;
+    charge = true;
+    date.disabled = true;
+    await verification;
+    if (lecture && !erreur && lecture.publiee === base) {
+      const r = await demander('date', {date:valeur});
+      if (r.erreur || r.absent) resultat = r.erreur || 'Date non enregistrée.';
+      else lecture.echeance = r.echeance;
+    } else resultat = 'La date n’a pas été enregistrée.';
+    charge = false;
+    dessiner();
+  });
+  const notes = elt('div', 'vs-publication');
+  const dossier = elt('div','vs-dossier');
+  dossier.id = 'vs-dossier';
+  const branche = elt('div');
+  branche.id = 'vs-branche';
+  const publication = elt('div', 'vs-ligne vs-haut', elt('div','vs-ligne', niveau, branche), elt('label', 'vs-ligne', 'Publication prévue', date));
+  section.append(elt('div','vs-ligne vs-haut',titre,elt('div','vs-ligne',quand,relire)),contenu);
+  contenu.append(message, publication, dossier, tableau);
   function dessiner() {
     const l = lecture?.changements || [], attente = l.filter(x => x.type === 'pr').length;
-    const publies = l.filter(dansMain).length, sans = l.length - attente - publies;
-    const delai = retard(lecture?.echeance), n = l.length;
-    const resume = erreur ? 'À vérifier' : !lecture ? 'Vérification…' : [
-      sans && (sans + ' sans PR'), attente && (attente + (attente === 1 ? ' PR ouverte' : ' PR ouvertes')),
-      publies && (publies + ' à publier')
-    ].filter(Boolean).join(' · ') || 'Aucun changement en attente';
+    const fusions = l.filter(x => x.type === 'fusion').length, directs = l.filter(x => x.type === 'commit').length;
+    const aPublier = fusions + directs, sans = l.length - attente - aPublier;
+    const delai = retard(lecture?.echeance);
+    const resume = [
+      erreur && 'À vérifier', !lecture && !erreur && 'Vérification…',
+      lecture && (fusions + ' PR à publier'), directs && (directs + (directs === 1 ? ' commit direct' : ' commits directs')),
+      attente && (attente + (attente === 1 ? ' PR ouverte' : ' PR ouvertes')), sans && (sans + ' sans PR')
+    ].filter(Boolean).join(' · ');
     const ecart = lecture?.installee && lecture.installee.localeCompare(lecture.publiee, 'fr', {numeric:true}) < 0;
-    repere.replaceChildren(elt('span', '', 'Versions'), elt('b', '', erreur ? '?' : n ? String(n) : ecart ? '↓' : '✓'));
+    repere.replaceChildren(elt('span', '', 'Versions'), elt('b', '', lecture ? String(fusions) : erreur ? '?' : '…'));
+    if (erreur && lecture) repere.append('!');
+    else if (ecart) repere.append('↓');
     if (!erreur && delai) repere.append(elt('span', 'vs-rouge', delai));
-    repere.className = erreur || delai ? 'vs-retard' : n ? 'vs-attente' : '';
+    repere.className = erreur || delai ? 'vs-retard' : fusions ? 'vs-attente' : '';
     repere.title = ['Versions d’Open Space', resume, delai, ecart && lecture.publiee + ' à installer', 'Ouvrir le suivi'].filter(Boolean).join(' · ');
     repere.setAttribute('aria-label', repere.title);
     titre.setAttribute('aria-expanded', ouvert);
-    titre.replaceChildren(elt('b', '', 'Versions d’Open Space'), DEMO ? elt('small', 'vs-puce', 'Simulation') : '',
-      elt('span', '', resume), delai ? elt('small', 'vs-puce vs-rouge', delai) : '', elt('i', '', ouvert ? '−' : '+'));
+    titre.title = resume;
+    titre.replaceChildren(elt('b', '', 'Versions d’Open Space'), elt('span', 'vs-puce vs-violet', lecture ? fusions + ' PR à publier' : resume),
+      delai ? elt('small','vs-puce vs-rouge',delai) : '', !ouvert ? '+' : '');
     contenu.hidden = !ouvert;
     if (!ouvert) return;
-    const relire = bouton(charge ? 'Vérification…' : 'Actualiser', 'vs-actualiser', actualiser);
     relire.disabled = charge;
-    const quand = lecture ? 'Vérifié ' + majAge(lecture.heure) : '';
-    const niveau = lecture ? elt('div', 'vs-ligne', 'Sur ce PC', elt('b', '', lecture.installee || 'inconnue'), 'Publiée', elt('b', 'vs-vert', lecture.publiee)) : '';
-    contenu.replaceChildren(elt('div', 'vs-ligne vs-haut', niveau, elt('div', 'vs-ligne', quand, relire)), message);
+    quand.textContent = lecture ? 'Vérifié ' + majAge(lecture.heure) : '';
+    niveau.replaceChildren();
+    if (lecture) niveau.append('Sur ce PC', elt('b', '', lecture.installee || 'inconnue'), 'Publiée', elt('b', 'vs-vert', lecture.publiee));
     message.textContent = [resultat, erreur, erreur && lecture && 'Dernier relevé conservé. Actions suspendues.'].filter(Boolean).join(' ');
     message.classList.toggle('vs-rouge', !!erreur);
+    tableau.replaceChildren();
+    publication.hidden = !lecture;
     if (!lecture) return;
-    const date = elt('input');
-    date.type = 'date';
-    date.value = lecture.echeance || '';
+    if (document.activeElement !== date) date.value = lecture.echeance || '';
     date.disabled = charge || !!erreur;
-    date.addEventListener('change', async () => {
-      if (!date.validity.valid || charge) return;
-      charge = true;
-      const r = await demander('date', {date:date.value});
-      if (r.erreur || r.absent) resultat = r.erreur || 'Date non enregistrée.';
-      else lecture.echeance = r.echeance;
-      charge = false;
-      dessiner();
-    });
     const futur = !lecture.installee ? 'Installation inconnue' : lecture.installee === lecture.publiee ? 'Installée' :
       lecture.installee.localeCompare(lecture.publiee, 'fr', { numeric:true }) < 0 ? 'À installer' : 'Version locale plus récente';
-    const notes = elt('details', 'vs-publication', elt('summary', '', 'Version ' + lecture.publiee + ' · ' + futur),
+    notes.replaceChildren(elt('b', '', 'Version ' + lecture.publiee + ' · ' + futur),
       elt('p', '', lecture.publication || 'Aucune note de publication.'));
     if (!DEMO && futur === 'À installer' && majEtat?.actif) {
       notes.append(bouton(majEtat.etat === 'prete' ? 'Voir la mise à jour' : 'Vérifier la mise à jour', '', () => majVerifier.click()));
     }
-    contenu.append(elt('div', 'vs-ligne vs-haut', notes, elt('label', 'vs-ligne', 'Publication prévue', date)));
-    if (!l.length) return;
+
     const table = elt('div', 'vs-table', elt('div', 'vs-grille vs-entete', ...['Changement', 'Poussé', 'Fusionné', 'Publié', 'Installé', 'État'].map(t => elt('span', '', t))));
     const detail = elt('div', 'vs-detail');
     const lot = bouton('', 'vs-fort vs-fusion', () => confirmerFusion(selectionnees()));
@@ -134,9 +181,10 @@
       const n = selection.size;
       lot.textContent = n ? 'Fusionner ' + n + ' PR' : 'Fusionner la sélection';
       lot.disabled = !permis || !n || n > 20;
-      preparer.disabled = !permis || !publies || !!n;
+      preparer.disabled = !permis || !aPublier || !!n;
       explication.textContent = !lecture.ecriture ? 'Lecture seule sur GitHub.' : n > 20 ? '20 PR maximum par groupe.' :
-        n ? 'Après fusion, relis les notes avant de préparer la version.' : !publies ? 'Fusionne une PR pour préparer la version.' : 'La préparation inclut tout ce qui est déjà dans main.';
+        n ? 'Après fusion, relis les notes avant de préparer la version.' : !aPublier ? 'Fusionne une PR pour préparer la version.' : '';
+      preparer.title = 'La préparation inclut tout ce qui est déjà dans main.';
     };
     const explication = elt('small');
     const derniere = {type:'publication', sha:lecture.publiee, titre:'Version ' + lecture.publiee};
@@ -144,7 +192,7 @@
       choix = cle(x);
       for (const b of table.querySelectorAll('button')) b.setAttribute('aria-pressed', b.dataset.cle === choix);
       if (x.type === 'publication') {
-        detail.replaceChildren(elt('div', '', elt('b', '', x.titre + ' · ' + futur), elt('small','', lecture.publication || 'Aucune note de publication.')));
+        detail.replaceChildren(notes);
         return;
       }
       const ref = x.numero ? 'PR #' + x.numero : x.sha.slice(0, 8);
@@ -167,7 +215,7 @@
     for (const x of [...l, derniere]) {
       const pret = x.type === 'pr' && x.etat === 'prete', fusion = dansMain(x);
       const publie = x.type === 'publication', installe = futur === 'Installée';
-      const etat = publie ? installe || ecart ? futur : 'Publiée' : fusion ? 'À publier' : x.type === 'branche' ? 'Sans PR' : statuts[x.etat] || 'À vérifier';
+      const etat = publie ? installe || ecart ? futur : 'Publiée' : fusion ? 'À publier' : x.type === 'branche' ? 'Sans PR' : etatsPR[x.etat] || 'À vérifier';
       const ton = publie ? installe ? 'vs-vert' : 'vs-violet' : fusion ? 'vs-violet' : ['echec','conflit'].includes(x.etat) ? 'vs-rouge' : 'vs-jaune';
       const casePr = elt('input');
       casePr.type = 'checkbox';
@@ -182,23 +230,19 @@
       const ligne = bouton(elt('span', 'vs-nom', elt('b', '', x.titre), elt('small', '', sousTitre)), 'vs-grille', () => montrer(x));
       ligne.title = x.titre + ' · ' + sousTitre;
       ligne.dataset.cle = cle(x);
-      for (let i=0; i<4; i++) {
-        const niveau = publie ? installe ? 4 : 3 : fusion ? 2 : 1;
-        const fait = i < niveau, ici = i === niveau;
-        const point = elt('span', 'vs-point ' + (fait ? 'vs-vert' : ici ? ton : ''), elt('i', '', fait ? '✓' : ici ? ton === 'vs-rouge' ? '!' : '◷' : ''));
-        point.setAttribute('aria-hidden', 'true');
-        ligne.append(point);
-      }
+      etapesVersion(ligne, publie ? installe ? 4 : 3 : fusion ? 2 : 1, ton, 4, x.type === 'commit');
       ligne.append(elt('span', 'vs-puce ' + ton, etat));
       table.append(elt('div', 'vs-rang', pret ? casePr : elt('span'), ligne));
     }
-    montrer([...l, derniere].find(x => cle(x) === choix) || l.find(x => x.etat === 'prete') || l[0]);
+    const courant = [...l, derniere].find(x => cle(x) === choix);
+    if (courant) montrer(courant);
     compter();
-    contenu.append(table, detail, elt('div', 'vs-bas', explication, lot, preparer));
+    tableau.append(table, detail, elt('div', 'vs-bas', explication, lot, preparer));
   }
 
   function confirmer(question, corps, oui, action) {
     if (charge || erreur || boite.open) return;
+    const origine = lecture;
     const h = elt('h2', '', question);
     h.id = 'vs-question';
     const annuler = bouton('Annuler', 'vs-annuler', () => boite.close());
@@ -207,7 +251,7 @@
       const demande = action();
       if (!demande) return;
       boite.close();
-      agir(demande);
+      agir(demande, origine);
     });
     boite.replaceChildren(h, DEMO ? elt('p', 'vs-jaune', 'Simulation · aucun changement réel') : '', corps, elt('div','vs-actions',annuler,suite));
     boite.showModal();
@@ -244,8 +288,23 @@
       return {geste:'preparer', version:version.value, notes:notes.value};
     });
   }
-  async function agir({geste, ...options}) {
+  async function agir({geste, ...options}, origine) {
+    // Le dialogue a pu rester ouvert pendant plusieurs relevés. Ne jamais appliquer
+    // la confirmation à une autre révision, même si la PR a gardé le même numéro.
+    const verification = geste === 'fusionner' || erreur || Date.now() - lecture.heure >= minute
+      ? actualiser() : enCours;
     charge = true;
+    resultat = 'Vérification…';
+    dessiner();
+    await verification;
+    if (!lecture || erreur || !lecture.ecriture || (geste === 'fusionner'
+      ? !options.pr.every(p => lecture.changements.some(x => x.type === 'pr' && x.numero === p.numero && x.sha === p.sha && x.etat === 'prete'))
+      : lecture.main !== origine.main || lecture.publiee !== origine.publiee)) {
+      charge = false;
+      resultat = erreur ? 'Action annulée.' : 'Les informations ont changé. Vérifie la sélection ou les notes.';
+      dessiner();
+      return;
+    }
     resultat = geste === 'fusionner' ? 'Fusion en cours sur GitHub…' : 'Création de la copie de travail…';
     dessiner();
     const r = await demander(geste, { ...options, confirme:true });
@@ -263,7 +322,14 @@
     if (!exemple) {
       const construire = (titre,type,branche,numero,etat,raison,h) => ({titre,type,branche,numero,etat,raison,
         sha:(numero || 45).toString().repeat(20),date:new Date(Date.now()-h*3600000).toISOString()});
-      exemple = { installee:'1.0.0', publiee:'1.1.0', publication:'- Aperçu des images dans la fenêtre d’un agent.',
+      exemple = demoVersions ? {
+        installee:'1.14.0', publiee:'1.14.0', publication:'Nouveaux thèmes du bureau.',
+        ecriture:true, main:'125fe873', echeance:'2026-12-31', changements:[
+          construire('Filtres du journal','pr','filtres-journal',47,'prete','Contrôles réussis.',2),
+          construire('Nouveau style des thèmes','fusion','themes',46,null,null,25),
+          construire('Déplacement de la chambre','fusion','chambre',45,null,null,32)
+        ]
+      } : { installee:'1.0.0', publiee:'1.1.0', publication:'- Aperçu des images dans la fenêtre d’un agent.',
         ecriture:true, main:'125fe873', echeance:dateLocale(new Date(Date.now()-86400000)), changements:[
           construire('Filtres du journal','branche','filtres-journal',null,null,null,3),
           construire('Dictée vocale','pr','dictee',42,'prete','Contrôles réussis.',8),
@@ -286,11 +352,10 @@
     if (geste === 'date') exemple.echeance = d.date;
     return {...exemple, heure:Date.now()};
   }
+  window.versionsBureau = { ouvrir:() => deplier(true), get initialise() { return initialise; } };
   actualiser();
-  const verifier = () => {
-    if (!document.hidden && !charge && !boite.open && !contenu.contains(document.activeElement) &&
-        (!lecture || Date.now() - lecture.heure >= 300000)) actualiser();
-  };
-  setInterval(verifier, 300000);
+  if (demoVersions) addEventListener('load', () => repere.click(), {once:true});
+  const verifier = () => { if (!document.hidden) actualiser(); };
+  setInterval(verifier, minute);
   document.addEventListener('visibilitychange', verifier);
 })();

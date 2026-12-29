@@ -62,6 +62,7 @@ test('versions : état des PR, sélection, confirmation et préparation isolée'
     await p.envoyer('Emulation.setDeviceMetricsOverride',{width,height,mobile:false,deviceScaleFactor:1});
     await visiter(theme);
     await p.evaluer("document.documentElement.classList.add('app'); document.getElementById('maj').hidden = false");
+    assert.equal(await p.evaluer("document.querySelector('#vrs-repere b').textContent"), '2');
     await p.cliquer('#vrs-repere');
     const lire = sel => p.evaluer(`document.querySelector(${JSON.stringify(sel)}).innerText`);
     const texte = await lire('#versions');
@@ -71,6 +72,7 @@ test('versions : état des PR, sélection, confirmation et préparation isolée'
     assert.doesNotMatch(await lire('#versions'),/j de retard/);
     assert.equal(await p.evaluer("document.querySelectorAll('.vs-rang input').length"),2);
     assert.ok(await p.evaluer("document.querySelector('#regler').getBoundingClientRect().right <= innerWidth - 145 && document.getElementById('a-page').scrollWidth <= document.getElementById('a-page').clientWidth"));
+    await p.cliquer('.vs-rang:has(input) .vs-grille');
     await p.cliquer('.vs-seul'); await p.cliquer('.vs-annuler');
     assert.equal(await p.evaluer("document.querySelectorAll('.vs-rang input').length"),2);
     await p.cliquer('.vs-rang input'); await p.cliquer('.vs-rang input:not(:checked)');
@@ -80,6 +82,7 @@ test('versions : état des PR, sélection, confirmation et préparation isolée'
     assert.doesNotMatch(await lire('#vrs-dialogue'), /#43/);
     await p.cliquer('.vs-confirmer');
     await p.voir("document.querySelector('.vs-message').textContent.includes('#42, #44')",'fusions');
+    assert.equal(await lire('#vrs-repere b'), '4');
     await p.cliquer('.vs-preparer');
     const notes = await p.evaluer("document.querySelector('#vrs-dialogue textarea').value");
     assert.match(notes,/Dictée vocale[\s\S]*Rappels personnalisés[\s\S]*Recherche par projet/);
@@ -150,8 +153,9 @@ test('les conversations ordinaires renvoient à leur application sans composer d
 });
 
 // Les vrais agents ont des noms et des actions de toutes tailles. Une étiquette trop longue a déjà figé toute l'app (mode Jeu, 1.6.0 à 1.8.1).
-test('« Où on en est » dit où chaque projet en est resté, sans les essais jetables', { timeout: 60_000 }, async () => {
+test('« Projets » dit où chaque projet en est resté, sans les essais jetables', { timeout: 60_000 }, async () => {
   await visiter('geek'); await p.cliquer('#ouvrir-avancement');
+  await p.cliquer('#a-voir-taches');
   for (const [c, quoi] of [['a-derniere', 'la dernière tâche finie'], ['a-essayer', 'ce qu\'il reste à essayer'], ['a-git', "l'état de Git"]]) await p.voir(`[...document.querySelectorAll('#a-corps .${c}')].some(e => e.checkVisibility() && e.textContent.trim())`, quoi);
   await p.evaluer(`{ const vraie = demo; demo = () => { const d = vraie(), q = (id, type, essai) => ({ id, nom: 'Tâche ' + id, projet: 'Projet ' + id, equipe: 'claude', type, essai, t: Date.now() - 6e5, texte: 'Je continue ?' }); d.agents = []; d.taches = [q('garde', 'fini'), q('jetable', 'fini', true), q('attendu', 'question', true)]; return d; }; } relever()`);
   const projets = "[...document.querySelectorAll('#a-corps [data-projet]')].map(b => b.dataset.projet)"; await p.voir(`${projets}.includes('Projet garde')`, 'la tâche finie ordinaire');
@@ -314,4 +318,169 @@ test("l'accueil se suit jusqu'au bout, et les choix restent après une réouvert
     await p.aller('about:blank'); await p.aller(url); await p.voir(habille(theme), `${theme} est gardé`); assert.equal(await p.evaluer(ouverte('accueil')), false, "l'accueil ne revient pas");
   }
   await bien('vraie page');
+});
+
+test('versions : Git et la publication restent distincts par projet et par dépôt', async t => {
+  t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride'));
+  await p.envoyer('Emulation.setDeviceMetricsOverride',{width:744,height:512,mobile:false,deviceScaleFactor:1});
+  await visiter('geek');
+  await p.cliquer('#ouvrir-avancement');
+  await p.voir("document.querySelector('.a-bilan .suivi-git')", 'état de la branche');
+  await p.evaluer(`{
+    const depots = [
+      {nom:'Serveur', branche:'dev', suivi:'origin/dev', etat:'a_jour', publication:{version:'v2.1',etat:'incluse',pr:3}},
+      {nom:'Client', branche:'main', etat:'retard', retard:4, publication:{version:'v1.0',etat:'exacte',pr:0}},
+      {nom:'Outils', branche:'test', etat:'inconnu', publication:{version:'v3.0',perimee:true}},
+      {nom:'Docs', etat:'local', publication:{locale:true,tag:'v0.9'}}
+    ];
+    suiviDemo = () => [{projet:'Projet A',depots},{projet:'Projet B',depots:[]},{projet:'Sans activité',depots:[{nom:'Test',etat:'sans_suivi',publication:{aucune:true}}]}];
+    suivreProjets();
+  }`);
+  const lignes = sel => p.evaluer(`[...document.querySelectorAll('${sel} .suivi-depot')].map(e => [e.querySelector('.suivi-git')?.textContent,e.querySelector('.suivi-version')?.textContent])`);
+  const attendu = await lignes('[data-bilan="Projet A"]');
+  assert.equal(attendu.length,4);
+  assert.match(attendu[0][0],/À jour/);
+  assert.match(attendu[0][1],/v2.1.*incluse.*3 PR à publier/);
+  assert.match(attendu[1][0],/4 à récupérer/);
+  assert.match(attendu[1][1],/v1.0.*même révision.*0 PR à publier/);
+  assert.match(attendu[2][0],/À vérifier/);
+  assert.match(attendu[2][1],/v3.0.*à vérifier/);
+  assert.match(attendu[3][1],/tag local v0.9/);
+  assert.match((await lignes('[data-bilan="Sans activité"]'))[0][1],/Aucune sur GitHub/);
+  await p.cliquer('[data-bilan="Projet A"]');
+  assert.equal(await p.evaluer("document.querySelector('.a-depots').options.length"),4);
+  await p.evaluer("document.querySelector('.a-depots').selectedIndex=1;document.querySelector('.a-depots').dispatchEvent(new Event('change'))");
+  assert.match(await p.evaluer("parId('a-versions').innerText"),/4 à récupérer/);
+  await p.cliquer('[data-projet="Projet B"]');
+  await p.voir("document.querySelector('#a-historique .a-conversation')", 'historique même sans Git');
+  assert.doesNotMatch(await p.evaluer("parId('a-fiche').innerText"), /Git|commiter|récupérer|envoyer|publier|publication/i);
+  assert.equal(await p.evaluer("document.querySelectorAll('#a-fiche :is(.a-git,.a-depot,.suivi-depot)').length"),0);
+  assert.ok(await p.evaluer("parId('a-page').scrollWidth <= parId('a-page').clientWidth"));
+  await p.cliquer('#regler'); await p.cliquer('#g-o-projets');
+  await p.voir("document.querySelector('#g-projets .suivi-depot')", 'états dans les réglages');
+  assert.deepEqual(await lignes('[data-suivi="Projet A"]'), attendu);
+  assert.ok(await p.evaluer("parId('g-corps').scrollWidth <= parId('g-corps').clientWidth"));
+  assert.equal(await p.evaluer("performance.getEntriesByType('resource').some(r => r.name.endsWith('/api/suivi-projets'))"),false);
+  await p.cliquer('#g-fermer');
+  await bien('versions par projet');
+});
+
+test('Projets : filtrer, parcourir les conversations et distinguer commits, fichiers et arrivées', async () => {
+  await p.aller(`http://localhost:${port}/?demo=calme&theme=geek&replie`);
+  await p.voir("gitVu.some(g => g.projet === 'Projet C' && g.modifs === 1)", 'projets de la démo Windows');
+  assert.equal(await p.evaluer("parId('ouvrir-avancement').textContent.trim()"), 'Projets');
+  await p.cliquer('#ouvrir-avancement');
+  const choisir = lettre => p.cliquer('[data-projet="Projet ' + lettre + '"]');
+  await choisir('A');
+  await p.cliquer('[data-fiche=detail]');
+  await p.voir("document.querySelector('.a-conversation') && document.querySelector('.a-envoye')", 'conversations et historique du dépôt');
+  const texte = sel => p.evaluer(`document.querySelector('${sel}').textContent`);
+  assert.equal(await p.evaluer("document.querySelectorAll('.a-conversation').length"), 8);
+  await p.cliquer('[data-fiche=apres]');
+  assert.match(await texte('#a-historique'), /Plan de la première mission/);
+  await p.cliquer('[data-fiche=avant]');
+  assert.doesNotMatch(await texte('#a-historique'), /Plan de la première mission/);
+  await p.cliquer('[data-fiche=entrants]');
+  assert.equal(await p.evaluer("document.querySelectorAll('.a-entrant').length"), 2);
+  await choisir('C');
+  await p.cliquer('[data-fiche=detail]');
+  await p.cliquer('[data-fiche=modifs]');
+  assert.match(await texte('.a-journal'), /Source\/Menu.cpp/);
+  await choisir('B');
+  await p.cliquer('[data-fiche=detail]');
+  assert.equal(await p.evaluer("document.querySelectorAll('.a-journal .a-local').length"),3);
+  await p.evaluer("parId('a-filtre').value = 'projet k'; parId('a-filtre').dispatchEvent(new Event('input'))");
+  assert.equal(await p.evaluer("document.querySelectorAll('#a-projets [data-projet]:not([data-projet=\"\"])').length"),1);
+  await choisir('K');
+  assert.ok(await p.evaluer("document.querySelector('.a-conversation') && !document.querySelector('.a-depot')"));
+  await bien('Projets');
+  await p.cliquer('.a-conversation');
+  assert.match(await texte('#info'), /Conversation simulée/);
+  assert.equal(await p.evaluer("performance.getEntriesByType('resource').some(r => /api\\/(historique-git|conversations-projet)/.test(r.name))"), false);
+  p.sain('conversation simulée');
+});
+
+test('Projets : depuis Versions, changer de projet, réunir les conversations et isoler les actions', async () => {
+  await p.aller(`http://localhost:${port}/?demo=calme&theme=geek&replie&versions`);
+  await p.voir("document.querySelector('#versions .vs-preparer')?.checkVisibility()", 'fiche Open Space');
+  const texte = () => p.evaluer("parId('a-fiche').innerText");
+  assert.match(await texte(), /2 PR à publier[\s\S]*Filtres du journal[\s\S]*Suivi des versions par projet/);
+  assert.equal(await p.evaluer("document.querySelectorAll('#versions .vs-rang').length"),4);
+  await p.cliquer('[data-projet="ÉCHO"]');
+  assert.match(await texte(), /1 PR à publier[\s\S]*grappin[\s\S]*Éclairage/);
+  assert.doesNotMatch(await texte(), /Fusionner la sélection|Préparer la version|Installé|Filtres du journal/);
+  await p.cliquer('[data-projet="Shuren"]');
+  assert.match(await texte(), /tag local v0.4.0/);
+  await p.cliquer('[data-projet="Notes"]');
+  assert.match(await texte(), /Relecture des notes/);
+  assert.doesNotMatch(await texte(), /Versions|Git|publi|PR |grappin/i);
+  await p.cliquer('[data-projet=""]');
+  assert.match(await texte(), /Versions des projets[\s\S]*Conversations/);
+  assert.deepEqual(await p.evaluer("[...document.querySelectorAll('.a-nom-fil small')].map(e=>e.textContent)"),['Open Space','ÉCHO','Shuren']);
+  await p.cliquer('#vrs-repere');
+  assert.match(await texte(), /Fusionner la sélection/);
+  await bien('sélecteur de projets');
+});
+
+test('versions : le compteur suit uniquement les PR fusionnées, même avec le focus dans le panneau', async () => {
+  await p.aller(`http://localhost:${port}/?suivi`);
+  // Le moteur d'essai interdit /api/versions. Simuler ses réponses et les minutes dans cette page seule.
+  await p.evaluer(`{
+    accueilFerme = true; if (accueil.open) accueil.close();
+    const origine = window.fetch, intervalle = window.setInterval;
+    window.suivi = { lectures:0, ecritures:0, changements:[
+      { type:'pr', numero:5, branche:'essai', sha:'abc', titre:'Ouverte', etat:'prete' },
+      { type:'branche', branche:'autre', sha:'def', titre:'Sans PR' },
+      { type:'commit', sha:'123', titre:'Envoi direct' }
+    ] };
+    window.fetch = async (url, options) => {
+      if (url !== '/api/versions') return origine(url, options);
+      if (JSON.parse(options.body).geste !== 'lire') suivi.ecritures++;
+      suivi.lectures++;
+      return Response.json(suivi.panne ? {erreur:'GitHub indisponible'} : {
+        lecture:suivi.lectures, heure:Date.now(), installee:'1.0.0', publiee:'1.1.0',
+        ecriture:true, main:'123', changements:suivi.changements
+      });
+    };
+    window.setInterval = (f, ms, ...args) => {
+      if (ms === 60000) { suivi.minute = f; return 0; }
+      return intervalle(f, ms, ...args);
+    };
+    document.documentElement.setAttribute('data-versions','');
+    const script = document.createElement('script');
+    script.src = '/versions.js';
+    script.onload = () => { window.setInterval = intervalle; };
+    document.body.append(script);
+  }`);
+  const compteur = "document.querySelector('#vrs-repere b')?.textContent";
+  await p.voir("suivi.lectures === 1 && document.querySelector('#vrs-repere b')", 'premier relevé');
+  assert.equal(await p.evaluer(compteur),'0');
+  await p.evaluer("suivi.changements.push({type:'fusion',numero:4,sha:'456',titre:'Fusionnée'})");
+  await p.cliquer('#vrs-repere');
+  await p.voir(`${compteur} === '1'`, 'relecture dès l’ouverture');
+  await p.cliquer('.vs-rang input');
+  await p.evaluer("suivi.changements.push({type:'fusion',numero:6,sha:'789',titre:'Autre fusion'}); suivi.minute()");
+  await p.voir(`${compteur} === '2'`, 'compteur mis à jour avec le focus');
+  assert.ok(await p.evaluer("document.activeElement.matches('.vs-rang input:checked')"));
+  await p.evaluer("suivi.panne = true; suivi.minute()");
+  await p.voir("document.querySelector('.vs-message').innerText.includes('indisponible')", 'panne signalée');
+  assert.equal(await p.evaluer(compteur),'2');
+  assert.ok(await p.evaluer("document.querySelector('.vs-fusion').disabled"));
+  await p.evaluer("suivi.panne = false; suivi.changements.splice(3); suivi.minute()");
+  await p.voir(`${compteur} === '0'`, 'publication et retour de GitHub');
+  await p.cliquer('.vs-fusion');
+  await p.evaluer("suivi.changements[0].sha = 'nouveau'");
+  await p.cliquer('.vs-confirmer');
+  await p.voir("!document.querySelector('#vrs-dialogue').open && document.querySelector('.vs-message').textContent.includes('changé')", 'révision obsolète refusée');
+  assert.equal(await p.evaluer('suivi.ecritures'),0);
+  await p.cliquer('.vs-preparer');
+  await p.evaluer(`document.querySelector('#vrs-dialogue textarea').value = 'Notes en cours';
+    suivi.changements.push({type:'fusion',numero:7,sha:'321',titre:'Pendant la rédaction'}); suivi.minute()`);
+  await p.voir(`${compteur} === '1'`, 'compteur pendant la rédaction');
+  assert.equal(await p.evaluer("document.querySelector('#vrs-dialogue textarea').value"),'Notes en cours');
+  await p.cliquer('.vs-annuler');
+  await p.cliquer('.vs-titre');
+  await p.evaluer("suivi.changements.pop(); suivi.minute()");
+  await p.voir(`${compteur} === '0'`, 'compteur même panneau fermé');
+  await bien('suivi automatique des versions');
 });

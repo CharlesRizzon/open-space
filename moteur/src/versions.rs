@@ -1,5 +1,5 @@
-//! Les changements d'Open Space sur GitHub, même sans copie locale du projet.
-//! Seule écriture : la fusion d'une PR, après une nouvelle lecture et avec la révision confirmée.
+//! Les publications GitHub des projets et les changements d'Open Space.
+//! Seule écriture : la fusion d'une PR d'Open Space, après vérification de la révision.
 use serde_json::{Value, json};
 use socle::js::Lire;
 use std::collections::{HashMap, HashSet};
@@ -11,6 +11,36 @@ use std::time::{Duration, Instant};
 
 const DEPOT: &str = "repos/CharlesRizzon/open-space";
 const INCOMPLET: &str = "Réponse incomplète de GitHub. Actualise le suivi.";
+const PUBLICATION: &str = r#"query=query($compte: String!, $nom: String!) {
+  repository(owner:$compte, name:$nom) {
+    latestRelease { tagName tagCommit { oid } }
+    defaultBranchRef { name target { oid } }
+    refs(refPrefix:"refs/heads/", first:1) { totalCount }
+    pullRequests(first:1, states:OPEN) { totalCount }
+  }
+}"#;
+// Le nom de la branche vient du premier relevé. Les contrôles et les comparaisons
+// peuvent être inaccessibles sans empêcher de connaître la dernière publication.
+const ATTENTE: &str = r#"query=query($compte: String!, $nom: String!, $branche: String!) {
+  repository(owner:$compte, name:$nom) {
+    defaultBranchRef { name target { oid } }
+    pullRequests(first:100, states:OPEN, baseRefName:$branche, orderBy:{field:UPDATED_AT,direction:DESC}) {
+      totalCount
+      nodes {
+        number title state createdAt headRefName headRefOid baseRefName isCrossRepository
+        isDraft mergeable mergeStateStatus reviewDecision
+        commits(last:1) { nodes { commit { oid statusCheckRollup { state } } } }
+      }
+    }
+    refs(refPrefix:"refs/heads/", first:100) {
+      totalCount
+      nodes {
+        name compare(headRef:$branche) { behindBy }
+        target { oid ... on Commit { committedDate messageHeadline } }
+      }
+    }
+  }
+}"#;
 const REQUETE: &str = r#"query=query {
   repository(owner:"CharlesRizzon", name:"open-space") {
     viewerPermission
@@ -41,7 +71,7 @@ fn expliquer(message: &[u8]) -> String {
     let m = String::from_utf8_lossy(message).to_ascii_lowercase();
     if m.contains("rate limit") || m.contains("http 429") { "Limite de GitHub atteinte. Réessaie plus tard." }
     else if m.contains("auth login") || m.contains("http 401") || m.contains("bad credentials") { "Connecte GitHub CLI avec gh auth login." }
-    else if m.contains("http 403") || m.contains("http 404") { "Accès refusé. Vérifie ton compte GitHub et tes droits sur Open Space." }
+    else if m.contains("http 403") || m.contains("http 404") { "Accès refusé. Vérifie ton compte GitHub et tes droits sur ce dépôt." }
     else if m.contains("http 409") { "La branche a changé. Actualise le suivi avant de confirmer." }
     else if m.contains("http 405") || m.contains("http 422") { "GitHub refuse la fusion. Vérifie la PR et ses contrôles." }
     else { "GitHub ne répond pas. Vérifie la connexion et GitHub CLI." }.into()
@@ -162,19 +192,20 @@ fn changement(c: &Value) -> Value {
     v
 }
 
-fn a_publier(api: &mut impl FnMut(&[&str]) -> Reponse, base: &str, main: &str) -> Result<Vec<Value>, String> {
+fn a_publier(api: &mut impl FnMut(&[&str]) -> Reponse, chemin_depot: &str, base: &str, main: &str) -> Result<Vec<Value>, String> {
     if base == main { return Ok(vec![]); }
     let mut commits = HashMap::new();
     for page in 1..=10 {
-        let chemin = format!("{DEPOT}/compare/{base}...{main}?per_page=100&page={page}");
+        let chemin = format!("{chemin_depot}/compare/{base}...{main}?per_page=100&page={page}");
         let mut r = api(&[&chemin, "--jq", "{behind_by,total_commits,commits:[.commits[]|{sha,parents,commit:{message:.commit.message,committer:{date:.commit.committer.date}}}]}"])?;
-        if r["behind_by"] != 0 { return Err("La version publiée n’est pas dans l’historique de main.".into()); }
+        if r["behind_by"] != 0 { return Err("La version publiée n’est pas dans l’historique de la branche principale.".into()); }
         let total = r["total_commits"].as_u64().ok_or(INCOMPLET)?;
         if total > 1000 { return Err("Plus de 1 000 commits à comparer. Vérifie le dépôt sur GitHub.".into()); }
         let lot = r.get_mut("commits").and_then(Value::as_array_mut).ok_or(INCOMPLET)?;
         if lot.is_empty() { return Err(INCOMPLET.into()); }
         for c in lot.drain(..) { commits.insert(c["sha"].s().to_owned(), c); }
         if commits.len() as u64 == total { break; }
+        if commits.len() as u64 > total || page == 10 { return Err(INCOMPLET.into()); }
     }
     // Comme git log --first-parent : une PR compte une fois, même si sa branche
     // contient plusieurs commits et des fusions intermédiaires de main.
@@ -182,11 +213,107 @@ fn a_publier(api: &mut impl FnMut(&[&str]) -> Reponse, base: &str, main: &str) -
     let mut sha = main.to_owned();
     while sha != base {
         let c = commits.remove(&sha).ok_or(INCOMPLET)?;
+        if !c["commit"]["message"].is_string() { return Err(INCOMPLET.into()); }
         liste.push(changement(&c));
         sha = c["parents"][0]["sha"].s().to_owned();
     }
     Ok(liste)
 }
+
+// En lecture seule, ne déduire aucun succès de l'absence de contrôles.
+fn etat_lu(p: &Value) -> (&'static str, &'static str) {
+    let statut = p["mergeStateStatus"].s();
+    if p["isDraft"] == true { return ("brouillon", "PR en brouillon."); }
+    if statut == "DIRTY" || p["mergeable"] == "CONFLICTING" { return ("conflit", "Conflit de fusion."); }
+    if statut == "BEHIND" { return ("retard", "La branche principale a avancé."); }
+    let tete = &p["commits"]["nodes"][0]["commit"];
+    if tete["oid"] != p["headRefOid"] { return ("attente", "Contrôles non vérifiés pour cette révision."); }
+    match tete["statusCheckRollup"]["state"].s() {
+        "FAILURE" | "ERROR" => ("echec", "Les contrôles ont échoué."),
+        "SUCCESS" if statut == "CLEAN" && p["mergeable"] == "MERGEABLE" && p["isDraft"] == false
+            && (p["reviewDecision"] == "APPROVED" || matches!(p.get("reviewDecision"), Some(Value::Null))) =>
+            ("prete", "Contrôles réussis, fusion possible selon GitHub."),
+        _ => ("attente", "PR ouverte, fusion à vérifier."),
+    }
+}
+
+/// Une seule requête pour les PR et les branches, bornée à 100 de chaque.
+/// Si une PR manque, on ne peut plus garantir qu'une branche est sans PR.
+fn attentes_du_projet(d: &Value, branche: &str, liste: &mut Vec<Value>) -> bool {
+    let complet = |cle: &str| d[cle]["nodes"].as_array().is_some_and(|l| d[cle]["totalCount"].as_u64() == Some(l.len() as u64));
+    let mut suivies = HashSet::new();
+    let mut fiable = complet("pullRequests");
+    for p in d["pullRequests"]["nodes"].l() {
+        if p["state"] != "OPEN" || p["baseRefName"] != branche || p["number"].as_u64().unwrap_or(0) == 0
+            || !revision(p["headRefOid"].s()) || p["headRefName"].s().is_empty() {
+            fiable = false;
+            continue;
+        }
+        if p["isCrossRepository"] != true { suivies.insert(p["headRefName"].s()); }
+        let (etat, raison) = etat_lu(p);
+        liste.push(json!({"type":"pr", "numero":p["number"], "titre":p["title"], "branche":p["headRefName"],
+            "sha":p["headRefOid"], "date":p["createdAt"], "etat":etat, "raison":raison}));
+    }
+    if !fiable { return false; }
+    for b in d["refs"]["nodes"].l() {
+        let nom = b["name"].s();
+        if nom == branche || suivies.contains(nom) || b["compare"]["behindBy"] == 0 { continue; }
+        let c = &b["target"];
+        if nom.is_empty() || !revision(c["oid"].s()) || b["compare"]["behindBy"].as_u64().is_none() {
+            fiable = false;
+            continue;
+        }
+        liste.push(json!({"type":"branche", "titre":c["messageHeadline"], "branche":nom, "sha":c["oid"], "date":c["committedDate"]}));
+    }
+    fiable && complet("refs")
+}
+
+/// Lecture seule pour tout dépôt GitHub. Ne pas confondre l'absence de publication
+/// avec un accès refusé ou une comparaison impossible sur la branche par défaut.
+fn publication(api: &mut impl FnMut(&[&str]) -> Reponse, depot: &str) -> Reponse {
+    let Some((compte, nom)) = depot.split_once('/') else { return Err("Dépôt GitHub invalide.".into()); };
+    if !socle::motif!(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,38}$").test(compte)
+        || !socle::motif!(r"^[A-Za-z0-9_.-]{1,100}$").test(nom) || matches!(nom, "." | "..") {
+        return Err("Dépôt GitHub invalide.".into());
+    }
+    let r = api(&["graphql", "-f", PUBLICATION, "-f", &format!("compte={compte}"), "-f", &format!("nom={nom}")])?;
+    if r["errors"].vrai() { return Err(INCOMPLET.into()); }
+    let d = &r["data"]["repository"];
+    let publiee = d.get("latestRelease").ok_or(INCOMPLET)?;
+    let version = publiee["tagName"].s();
+    let base = publiee["tagCommit"]["oid"].s();
+    let mut v = if publiee.is_null() { json!({"aucune":true}) } else {
+        if version.is_empty() || !revision(base) { return Err(INCOMPLET.into()); }
+        json!({"version":version,"sha":base})
+    };
+    let branche = &d["defaultBranchRef"];
+    let tete = branche["target"]["oid"].s();
+    let nom_branche = branche["name"].s();
+    let mut changements = Vec::new();
+    let travail = d["pullRequests"]["totalCount"] != 0 || !matches!(d["refs"]["totalCount"].as_u64(), Some(0 | 1));
+    if !nom_branche.is_empty() { v["branche"] = nom_branche.into(); }
+    if nom_branche.is_empty() || !revision(tete) {
+        if travail || !publiee.is_null() { v["incomplet"] = true.into(); }
+    } else {
+        if travail {
+            let detail = api(&["graphql", "-f", ATTENTE, "-f", &format!("compte={compte}"), "-f", &format!("nom={nom}"), "-f", &format!("branche={nom_branche}")]);
+            if !detail.is_ok_and(|r| {
+                let projet = &r["data"]["repository"];
+                !r["errors"].vrai() && projet["defaultBranchRef"] == *branche && attentes_du_projet(projet, nom_branche, &mut changements)
+            }) { v["incomplet"] = true.into(); }
+        }
+        if !publiee.is_null() && let Ok(liste) = a_publier(api, &format!("repos/{depot}"), base, tete) {
+            let pr = liste.iter().filter(|x| x["type"] == "fusion").count();
+            v["pr"] = pr.into();
+            v["directs"] = (liste.len() - pr).into();
+            changements.extend(liste);
+        } else if !publiee.is_null() { v["incomplet"] = true.into(); }
+    }
+    v["changements"] = changements.into();
+    Ok(v)
+}
+
+pub fn publication_github(depot: &str) -> Reponse { publication(&mut github, depot) }
 
 fn suivi(api: &mut impl FnMut(&[&str]) -> Reponse) -> Reponse {
     let d = depot(api)?;
@@ -196,8 +323,8 @@ fn suivi(api: &mut impl FnMut(&[&str]) -> Reponse) -> Reponse {
     let publiee = version.filter(|_| revision(base)).ok_or("Dernière version publiée introuvable sur GitHub.")?;
     let main = d["ref"]["target"]["oid"].s();
     let mut changements = en_attente(&d)?;
-    changements.extend(a_publier(api, base, main)?);
-    Ok(json!({"publiee":publiee, "publication":publication["description"].s(), "main":main, "ecriture":ecriture(&d), "changements":changements}))
+    changements.extend(a_publier(api, DEPOT, base, main)?);
+    Ok(json!({"publiee":publiee, "base":base, "publication":publication["description"].s(), "main":main, "ecriture":ecriture(&d), "changements":changements}))
 }
 
 pub fn relever() -> Reponse { suivi(&mut github) }
@@ -257,6 +384,7 @@ mod tests {
         }).unwrap();
         assert_eq!(v["publication"], "Notes");
         assert_eq!(v["publiee"], "1.13.0");
+        assert_eq!(v["base"], BASE);
         let lignes = v["changements"].l();
         assert_eq!(lignes.iter().map(|l| l["type"].s()).collect::<Vec<_>>(), ["pr","branche","fusion","commit"]);
         assert_eq!(lignes[1]["titre"], "Filtres");
@@ -271,8 +399,101 @@ mod tests {
         let mut v = donnees();
         v["data"]["repository"]["refs"]["totalCount"] = json!(101);
         assert!(suivi(&mut |_| Ok(v.clone())).is_err());
-        assert!(a_publier(&mut |_| Ok(json!({"behind_by":0,"total_commits":1,"commits":[{"sha":MAIN,"parents":[{"sha":"absent"}]}]})), BASE, MAIN).is_err());
-        assert!(a_publier(&mut |_| panic!("comparaison inutile"), BASE, BASE).unwrap().is_empty());
+        assert!(a_publier(&mut |_| Ok(json!({"behind_by":0,"total_commits":1,"commits":[{"sha":MAIN,"parents":[{"sha":"absent"}],"commit":{"message":"Autre"}}]})), DEPOT, BASE, MAIN).is_err());
+        assert!(a_publier(&mut |_| panic!("comparaison inutile"), DEPOT, BASE, BASE).unwrap().is_empty());
+    }
+
+    #[test]
+    fn versions_publication_du_projet_sur_sa_branche_par_defaut() {
+        let r = json!({"data":{"repository":{
+            "latestRelease":{"tagName":"edition-42","tagCommit":{"oid":BASE}},
+            "refs":{"totalCount":1}, "pullRequests":{"totalCount":0},
+            "defaultBranchRef":{"name":"stable","target":{"oid":TETE}}
+        }}});
+        let v = publication(&mut |args| {
+            if args[0] == "graphql" {
+                assert_eq!(args, ["graphql", "-f", PUBLICATION, "-f", "compte=Mon-Equipe", "-f", "nom=jeu.test"]);
+                return Ok(r.clone());
+            }
+            assert_eq!(args[0],format!("repos/Mon-Equipe/jeu.test/compare/{BASE}...{TETE}?per_page=100&page=1"));
+            assert_eq!(args[1], "--jq");
+            Ok(json!({"behind_by":0,"total_commits":2,"commits":[
+                {"sha":MAIN,"parents":[{"sha":BASE}],"commit":{"message":"Autre changement"}},
+                {"sha":TETE,"parents":[{"sha":MAIN}],"commit":{"message":"Merge pull request #3 from Mon-Equipe/jeu"}}
+            ]}))
+        }, "Mon-Equipe/jeu.test").unwrap();
+        assert_eq!(v, json!({"version":"edition-42","sha":BASE,"branche":"stable","pr":1,"directs":1,"changements":[
+            {"type":"fusion","numero":3,"titre":"Merge pull request #3 from Mon-Equipe/jeu","branche":"jeu","sha":TETE,"date":null},
+            {"type":"commit","sha":MAIN,"date":null,"titre":"Autre changement"}
+        ]}));
+        for comparaison in [Err("Indisponible".to_string()), Ok(json!({"behind_by":1})), Ok(json!({"behind_by":0,"total_commits":2000}))] {
+            let v = publication(&mut |args| if args[0] == "graphql" { Ok(r.clone()) } else { comparaison.clone() }, "a/b").unwrap();
+            assert_eq!(v,json!({"version":"edition-42","sha":BASE,"branche":"stable","changements":[],"incomplet":true}));
+        }
+        let mut a_jour = r;
+        a_jour["data"]["repository"]["defaultBranchRef"]["target"]["oid"] = BASE.into();
+        let v = publication(&mut |args| { assert_eq!(args[0],"graphql"); Ok(a_jour.clone()) }, "a/b").unwrap();
+        assert_eq!(v,json!({"version":"edition-42","sha":BASE,"branche":"stable","pr":0,"directs":0,"changements":[]}));
+    }
+
+    #[test]
+    fn versions_pr_et_branches_meme_sans_publication() {
+        let mut r = donnees();
+        let d = &mut r["data"]["repository"];
+        d["latestRelease"] = Value::Null;
+        d["defaultBranchRef"] = json!({"name":"stable","target":{"oid":MAIN}});
+        d["pullRequests"]["nodes"][0]["baseRefName"] = "stable".into();
+        let mut appels = 0;
+        let v = publication(&mut |args| {
+            appels += 1;
+            assert_eq!(args[0],"graphql");
+            if appels == 1 { assert_eq!(args[2],PUBLICATION); }
+            else { assert_eq!(args,["graphql","-f",ATTENTE,"-f","compte=a","-f","nom=b","-f","branche=stable"]); }
+            Ok(r.clone())
+        },"a/b").unwrap();
+        assert_eq!(appels,2);
+        assert_eq!(v,json!({"aucune":true,"branche":"stable","changements":[
+            {"type":"pr","numero":42,"titre":"Dictée","branche":"dictee","sha":TETE,"date":"2026-12-29T05:42:44Z","etat":"prete","raison":"Contrôles réussis, fusion possible selon GitHub."},
+            {"type":"branche","titre":"Filtres","branche":"filtres","sha":TETE,"date":"2026-12-29T04:20:00Z"}
+        ]}));
+        let d = &mut r["data"]["repository"];
+        d["latestRelease"] = json!({"tagName":"v1","tagCommit":{"oid":MAIN}});
+        d["pullRequests"]["totalCount"] = 101.into();
+        let v = publication(&mut |_| Ok(r.clone()),"a/b").unwrap();
+        assert_eq!(v["incomplet"],true);
+        assert_eq!(v["changements"].l().len(),1); // aucune branche marquée à tort sans PR
+        assert_eq!(v["changements"][0]["numero"],42);
+        let v = publication(&mut |args| if args[2] == PUBLICATION { Ok(r.clone()) } else { Err("Contrôles inaccessibles".into()) },"a/b").unwrap();
+        assert_eq!(v,json!({"version":"v1","sha":MAIN,"branche":"stable","pr":0,"directs":0,"changements":[],"incomplet":true}));
+    }
+
+    #[test]
+    fn versions_pr_lue_sans_supposer_les_controles() {
+        for (chemin, valeur, attendu) in [
+            ("isDraft",json!(true),"brouillon"), ("mergeable",json!("CONFLICTING"),"conflit"),
+            ("mergeStateStatus",json!("BEHIND"),"retard"), ("reviewDecision",json!("CHANGES_REQUESTED"),"attente"),
+            ("commits/nodes/0/commit/oid",json!(MAIN),"attente"), ("commits/nodes/0/commit/statusCheckRollup",Value::Null,"attente"),
+            ("commits/nodes/0/commit/statusCheckRollup/state",json!("FAILURE"),"echec"),
+        ] {
+            let mut r = donnees();
+            let p = &mut r["data"]["repository"]["pullRequests"]["nodes"][0];
+            *p.pointer_mut(&format!("/{chemin}")).unwrap() = valeur;
+            assert_eq!(etat_lu(p).0,attendu,"{chemin}");
+        }
+    }
+
+    #[test]
+    fn versions_publication_absente_inaccessible_ou_depot_invalide() {
+        for depot in ["", "a", "a/", "/b", "a/b/c", "a/..", "../jeu", "a/b?c", "a/b\n", "a/b#test", "--header/x"] {
+            assert!(publication(&mut |_| panic!("aucun accès GitHub"), depot).is_err(),"{depot:?}");
+        }
+        let aucune = json!({"data":{"repository":{"latestRelease":null,"refs":{"totalCount":0},"pullRequests":{"totalCount":0}}}});
+        assert_eq!(publication(&mut |_| Ok(aucune.clone()), "a/b").unwrap(),json!({"aucune":true,"changements":[]}));
+        let mut erreur = aucune;
+        erreur["errors"] = json!([{"message":"refus"}]);
+        for r in [erreur, json!({"data":{"repository":null}}), json!({"data":{"repository":{"latestRelease":{"tagName":"v3"}}}})] {
+            assert!(publication(&mut |_| Ok(r.clone()), "a/b").is_err());
+        }
     }
 
     #[test]
@@ -328,6 +549,10 @@ mod tests {
     fn versions_github_lecture_reelle() {
         let v = relever().unwrap();
         assert!(revision(v["main"].s()));
+        let autre = publication_github("CharlesRizzon/open-space").unwrap();
+        assert_eq!(autre["version"], format!("v{}", v["publiee"].s()));
+        assert!(autre["changements"].is_array() && autre["pr"].is_number());
+        assert_eq!(autre["pr"], v["changements"].l().iter().filter(|x| x["type"] == "fusion").count());
         println!("Version publiée {}, {} changements suivis.", v["publiee"].s(), v["changements"].l().len());
     }
 }

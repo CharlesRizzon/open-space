@@ -2,6 +2,10 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
+**À la prochaine version**
+
+- **Projets** remplace « Où on en est ». Retrouve les versions et les conversations de tous les projets ou d’un seul. Sans Git, seules les conversations apparaissent. Les anciennes lignes de suivi restent accessibles dans **Tâches**. Le compteur **Versions** suit automatiquement les PR fusionnées d’Open Space qui restent à publier.
+
 ## 1.15.0 · 29 décembre 2026
 
 - **Le mode Jeu devient une clairière magique.** Tous tes agents sont sur une seule carte, dans le style de Geek. Chaque projet combat son champignon, plus gros quand le travail a plus d’étapes. Le sort lancé dit ce que fait l’agent : feu pour le code, givre pour la lecture, foudre pour une commande.

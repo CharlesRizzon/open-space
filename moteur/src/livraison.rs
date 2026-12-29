@@ -52,6 +52,7 @@ pub fn traiter(d: &Value) -> Result<Value,String> {
         let date = moteur().s().v["echeanceVersion"].clone();
         if date["base"] == v["publiee"] { v["echeance"] = date["date"].clone(); }
         v["installee"] = maj().version().into();
+        crate::publications::open_space(&v);
         v["lecture"] = uuid::Uuid::new_v4().simple().to_string().into();
         v["heure"] = js::maintenant().into();
         *dernier() = Some(v.clone());

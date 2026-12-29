@@ -34,9 +34,11 @@ L'app regarde la dernière version publiée sur GitHub 30 secondes après son ou
 
 ### Suivre les versions et préparer la prochaine
 
-Dans l’app Windows, le bouton **Versions** ouvre le détail dans **Où on en est**. Il apparaît quand le projet « Open Space » est connu de l’app et que son dépôt `origin` est `CharlesRizzon/open-space` sur GitHub. Si besoin, ajoute le dossier dans Réglages. Ce suivi utilise GitHub CLI (`gh auth login`). Il interroge GitHub à l’ouverture, puis toutes les cinq minutes quand la fenêtre est visible, et sur **Actualiser**. Il ne concerne pas les autres projets. La mise à jour automatique de l’app reste indépendante.
+Dans l’app Windows, le bouton **Versions** affiche le nombre de PR fusionnées dans `main` depuis la dernière publication GitHub, même quand ce nombre vaut zéro. Une fusion classique compte une fois, quel que soit le nombre de commits de la branche. Clique pour voir le détail dans **Projets**. Les branches distantes sans PR, les PR ouvertes et les commits directs restent visibles à part. Les commits directs font aussi partie de la prochaine version.
 
-Le nombre additionne les branches distantes sans PR vers main, les PR ouvertes vers main et les changements de main absents de la dernière publication. Une PR fusionnée de façon classique compte une fois, même si sa branche contenait plusieurs commits. Les envois directs sur main apparaissent aussi. Le détail donne la version installée, la version publiée et ses notes. En cas d’erreur, le dernier relevé reste visible, marqué à vérifier. Au-delà de 100 branches, 100 PR ouvertes ou 1 000 commits à comparer, le suivi signale une liste incomplète.
+Le bouton apparaît quand l’app connaît le projet « Open Space » et que son dépôt `origin` est `CharlesRizzon/open-space` sur GitHub. Si besoin, ajoute le dossier dans Réglages et connecte GitHub CLI (`gh auth login`). Le suivi interroge GitHub au démarrage, toutes les minutes quand la fenêtre est visible, à son retour à l’écran et à l’ouverture du panneau. **Actualiser** permet de vérifier immédiatement. En cas d’erreur, le dernier nombre connu reste affiché avec un « ! » jusqu’au prochain relevé réussi. Un « ? » indique qu’aucun relevé n’a encore réussi. Au-delà de 100 branches, 100 PR ouvertes ou 1 000 commits à comparer, le suivi signale une liste incomplète.
+
+Le détail donne la version installée, la version publiée et ses notes. La flèche ↓ signale une version à installer. La mise à jour automatique de l’app reste indépendante.
 
 - **Publication prévue** enregistre une date facultative sur ce PC. Seule une date dépassée donne un retard. La publication suivante rend cette date caduque.
 - **Fusionner** propose les PR prêtes, individuellement ou par groupe de 20 au plus. Relis les numéros et les branches avant de confirmer. L’app vérifie à nouveau les droits, la révision, les contrôles et les conflits avant chaque fusion sur GitHub. Une PR de texte seul peut être prête sans essai GitHub. Un refus arrête le groupe et laisse les fusions déjà faites en place. Le dossier principal ne change pas de branche.
@@ -128,7 +130,7 @@ Les règles sont en haut de `moteur/fiche/src/relance.rs`.
 
 ## La tâche d'un agent
 
-Clique sur le personnage, sur son nom dans « Où on en est » ou sur « Voir la mission » dans le bilan. En mode Sérieux, « Suivre » se trouve dans le détail d’une conversation en cours. La fenêtre garde ta demande de départ et les étapes. Elle montre aussi ta dernière précision distincte trouvée dans la fin du journal, en écartant les simples acquiescements et les commandes de réglage reconnues. Le fil complet reste dans l’app de l’agent.
+Clique sur le personnage, sur son nom dans « Projets » ou sur « Voir la mission » dans le bilan. En mode Sérieux, « Suivre » se trouve dans le détail d’une conversation en cours. La fenêtre garde ta demande de départ et les étapes. Elle montre aussi ta dernière précision distincte trouvée dans la fin du journal, en écartant les simples acquiescements et les commandes de réglage reconnues. Le fil complet reste dans l’app de l’agent.
 
 **Épingler un critère de réussite** garde ce que tu veux vérifier pour cette conversation. Tu peux le modifier ou le retirer. Il reste sur ce PC, dans les données d’Open Space, sans être envoyé à l’agent. À la fin, le bilan apparaît dans la même fenêtre.
 
@@ -143,7 +145,7 @@ Clique sur le personnage, sur son nom dans « Où on en est » ou sur « Voir la
 
 ## Répondre aux agents
 
-Dans la liste, la fenêtre de l’agent, les bilans et « Où on en est », utilise **Ouvrir** pour écrire ta réponse dans Codex ou Claude. Pour Antigravity, le bouton ouvre l’application. Open Space ne prépare ni ne copie de réponse. Les choix proposés dans l’application d’origine restent consultables ici.
+Dans la liste, la fenêtre de l’agent, les bilans et « Projets », utilise **Ouvrir** pour écrire ta réponse dans Codex ou Claude. Pour Antigravity, le bouton ouvre l’application. Open Space ne prépare ni ne copie de réponse. Les choix proposés dans l’application d’origine restent consultables ici.
 
 Un agent lancé dans Open Space peut avoir besoin de toi pendant son exécution.
 
@@ -154,6 +156,13 @@ Un agent lancé dans Open Space peut avoir besoin de toi pendant son exécution.
 - **Fermer Open Space arrête les agents lancés ici.** L’application te prévient avant de se fermer.
 
 ## État de Git
+
+Dans **Projets** et **Réglages → Projets**, chaque dépôt a deux indications séparées. Un projet sans Git ne montre aucune de ces indications.
+
+- **Git** compare les commits de la branche ouverte à ceux de la branche distante qu’elle suit. Survole le résultat pour voir les deux noms. Un dossier à jour peut encore avoir des fichiers modifiés. Sans branche suivie ou sans réponse vérifiable du serveur, l’app le précise. Avant Git 2.41, elle indique « À vérifier ».
+- **Publiée** donne la dernière version publiée sur GitHub et la compare au code du dossier. « Incluse dans le dossier » signifie que le dossier contient cette révision et des commits supplémentaires. On peut donc être à jour avec Git et avoir des PR à publier. Seule l’app Open Space connaît aussi sa propre version installée.
+
+Dans l’app Windows, tant que l’une de ces vues est visible, le moteur vérifie les publications environ toutes les minutes, un dépôt à la fois. Il utilise GitHub CLI pour les adresses GitHub.com reconnues sur `origin` et compare la publication à la branche par défaut du dépôt. Les fusions GitHub classiques comptent une fois. Les autres commits, y compris les fusions par écrasement ou rebasage, sont indiqués séparément. Si la comparaison échoue, le nombre est omis. En cas de panne, la dernière publication connue porte la mention « à vérifier ». Sur les autres hébergeurs, l’app indique le tag de version local le plus proche quand elle en trouve un, sans en déduire une publication. Le suivi des autres projets est en lecture seule.
 
 En haut à gauche, par projet : les commits à envoyer, ceux à récupérer et les fichiers à commiter. Un projet où tout est en ordre n'y est pas, un projet sans dépôt distant non plus. Au survol, le détail par dépôt et par branche.
 
@@ -232,13 +241,21 @@ Codex lancé d'ici reçoit l'outil de liste et la consigne de s'en servir dès t
 
 La liste des tâches ne montre pas les étapes. La fenêtre de l'agent les donne toutes : faites, en cours, restantes. En mode Sérieux, elles sont aussi dans le détail, à droite. Un agent arrêté sur une question ou une panne garde les siennes s'il lui en reste.
 
-## Où on en est
+## Projets
 
-L'onglet donne une ligne par projet et un trait par tâche : finie, en cours, à toi, en panne ou en attente (à lancer, plus tard, en pause, ou arrêté en attendant autre chose). Dessous, où tu l'as laissé : sa dernière tâche finie, ce qu'il te reste à essayer, et ce qu'il y a à envoyer, à récupérer ou à commiter. « À toi » marque les projets où un agent attend quelque chose, toujours en haut. Un clic déplie le projet : ce qu'on te demande, avec « Ouvrir » ou le choix à faire sur place, puis ce qui avance. Les tâches en attente et finies ne donnent que leur nombre, un clic les montre.
+**Tous les projets** réunit le suivi des dépôts et les conversations de tous les projets, du dernier échange au plus ancien. Sélectionne un projet en haut ou clique sur sa ligne dans le suivi. Quand les projets sont nombreux, tu peux les filtrer par nom. Sans Git, la fiche ne montre que les conversations.
+
+- **Versions** distingue la branche du dossier et la dernière publication. Pour un dépôt GitHub reconnu, le tableau montre les branches sans PR, les PR ouvertes et les changements fusionnés ou envoyés directement depuis la dernière publication. Le compteur « PR à publier » ne compte que les fusions reconnues. Les données se mettent à jour automatiquement. Si la liste est partielle, le tableau le signale. Les commandes de fusion, de préparation et le suivi de l’installation sont réservés au dépôt d’Open Space. Clique sur la dernière version pour lire ses notes.
+
+- **Conversations** reprend l’index local de Claude, Codex et Antigravity, au-delà des sept jours du bilan. La liste donne le titre, le logiciel et la date du dernier échange, par pages de huit, du plus récent au plus ancien. Les flèches changent de page. Clique sur une conversation pour l’ouvrir dans son logiciel quand un lien existe. Antigravity ouvre son application. Une conversation sans lien reste lisible dans la liste. Pendant l’indexation, les résultats se complètent automatiquement.
+- **Détail** ouvre l’activité Git du dépôt sélectionné. Dans **Commits**, les 15 dernières révisions indiquent le titre, l’auteur, la date du commit, son identifiant court et sa présence sur la branche distante suivie. Un commit peut exister ailleurs sur une autre branche. **À récupérer** montre jusqu’à 10 commits distants absents du dossier. Les dates sont celles des commits. Git ne fournit pas ici la date de leur envoi.
+- **Fichiers** liste jusqu’à 50 fichiers non commités du dossier ouvert, dont les nouveaux, ceux préparés pour le commit et les conflits. Le détail Git se relit toutes les 30 secondes tant que le projet est déplié à l’écran. Il ne modifie aucun fichier et n’envoie rien. S’il y a plusieurs dépôts, utilise le sélecteur pour passer de l’un à l’autre.
+
+Le bouton **Tâches** ouvre le suivi des agents et donne accès à **Nouvelle tâche**. Chaque projet occupe une ligne, avec un trait par tâche finie, en cours, à toi, en panne ou en attente. La ligne rappelle la dernière tâche finie, ce qu’il reste à essayer et les changements à envoyer, à récupérer ou à commiter. « À toi » marque les projets où un agent attend quelque chose, toujours en haut. Clique pour répondre ou suivre le travail. Les tâches en attente et finies ne donnent que leur nombre, un clic les montre.
 
 - Un trait en cours se remplit avec les étapes de l'agent. Il reste uni si l'agent n'en tient pas.
 - Les tâches finies restent sept jours, même retirées de « Terminé ». Une question close par « Fait » compte comme finie. Elles partent si l'agent reprend. Au-delà de trois, elles ne font qu'un trait, avec leur nombre.
-- Au-delà de six lignes, les projets où rien ne bouge sont repliés.
+- **Réduire** en bas de liste replie les projets inactifs au-delà des six premières lignes. Le filtre parcourt toujours la liste entière.
 - « À essayer » reprend le bilan de la plus récente des cinq dernières tâches finies qui laisse quelque chose. Au survol, son nom. Open Space ne sait pas si tu l'as essayé depuis.
 - Un essai lancé dans le dossier temporaire de Windows (`AppData\Local\Temp`), souvent par un autre agent, n'y est pas, sauf s'il t'attend. « Semaine » ne le compte jamais (`jetable`, dans `moteur/src/lieux.rs`). Un dossier ajouté comme projet compte toujours.
 
@@ -405,7 +422,7 @@ Les seuils sont en haut de `moteur/machine/src/quota.rs`.
 
 ## Barre du haut
 
-La barre de titre de Windows est remplacée par celle de l'app : quatre blocs (« Open Space », l'app elle-même, puis « Où on en est », « Semaine » et « Mémoire »), puis « Chercher » et « Réglages ». On la saisit pour déplacer la fenêtre, un double clic l'agrandit. Les blocs sont les mêmes dans tous les modes, le bloc ouvert est teinté. Au clavier : les flèches passent de l'un à l'autre, Échap ramène à « Open Space ». Un nouveau bloc s'ajoute dans `#onglets` et déclare dans `VUES_ONGLETS` ce qu'il fait à l'arrivée et au départ (`onglets.js`). En mode Sérieux, sur le bureau, « Chercher » est un champ à droite du titre. Elle est dessinée par la page (`#barre` dans `index.html`) ; `Programme.cs` retire le cadre du haut, garde une bande de 4 px pour redimensionner et dessine les trois boutons. Un nouveau thème doit donner à `--barre` la couleur de fond de `Habiller`, et `--haut` (36 px dans l'app) va avec `Page`.
+La barre de titre de Windows est remplacée par celle de l'app : quatre blocs (« Open Space », l'app elle-même, puis « Projets », « Semaine » et « Mémoire »), puis « Chercher » et « Réglages ». On la saisit pour déplacer la fenêtre, un double clic l'agrandit. Les blocs sont les mêmes dans tous les modes, le bloc ouvert est teinté. Au clavier : les flèches passent de l'un à l'autre, Échap ramène à « Open Space ». Un nouveau bloc s'ajoute dans `#onglets` et déclare dans `VUES_ONGLETS` ce qu'il fait à l'arrivée et au départ (`onglets.js`). En mode Sérieux, sur le bureau, « Chercher » est un champ à droite du titre. Elle est dessinée par la page (`#barre` dans `index.html`) ; `Programme.cs` retire le cadre du haut, garde une bande de 4 px pour redimensionner et dessine les trois boutons. Un nouveau thème doit donner à `--barre` la couleur de fond de `Habiller`, et `--haut` (36 px dans l'app) va avec `Page`.
 
 ## Si l'app se bloque
 
@@ -486,10 +503,10 @@ Les fichiers en `.rs` sont ceux du moteur, dans `moteur/`. Les autres sont ceux 
 - `moteur/fiche/src/changements.rs`, `changements.js` : les changements ligne à ligne, et les remarques.
 - `moteur/fiche/src/relance.rs` : relancer un essai.
 - `moteur/fiche/src/lire.rs`, `lire.js` : le dernier message entier d'un agent.
-- `moteur/archives/src/git.rs`, `veille.js` : l'état de Git.
+- `moteur/archives/src/git.rs`, `moteur/src/publications.rs`, `veille.js` : l'état de Git et les publications par projet.
 - `moteur/src/versions.rs`, `livraison.rs`, `preparation.rs`, `versions.js` et `versions.css` suivent les PR et préparent les notes de la prochaine version.
 - `onglets.js` : les blocs du haut.
-- `avancement.js`, `avancement.css` : « Où on en est », et l'allure des étapes. Les tâches finies sont gardées par `retenir_faites`, dans `moteur/src/suivi.rs`.
+- `avancement.js`, `historique.js`, `avancement.css` : « Projets », son historique et l'allure des étapes. Les tâches finies sont gardées par `retenir_faites`, dans `moteur/src/suivi.rs`.
 - `moteur/archives/src/semaine.rs`, `semaine.js` : le journal de la semaine.
 - `moteur/fiche/src/lieu.rs` : le projet d'une conversation ouverte sans dossier.
 - `moteur/machine/src/conso.rs`, `mesure.rs` : la part de CPU et de GPU de chaque agent.
