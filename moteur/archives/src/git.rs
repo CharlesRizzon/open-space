@@ -80,6 +80,10 @@ pub struct Depot {
     pub copies: Vec<(String, i64)>, // les copies de travail qui ont des commits à envoyer : branche, nombre
     pub retard: i64,          // à récupérer, d'après la dernière réponse du dépôt distant
     pub modifs: i64,          // fichiers modifiés ou nouveaux, pas encore commités
+    suivi: String,
+    revision: Option<String>,
+    etat: &'static str,
+    avance: i64,              // uniquement la branche ouverte, comparée à sa branche suivie
 }
 #[derive(Debug, Clone, PartialEq)]
 pub struct Projet {
@@ -89,7 +93,8 @@ pub struct Projet {
 fn compter(d: &str, args: &[&str]) -> Option<i64> { git(d, &[&["rev-list", "--count"][..], args].concat()).and_then(|n| js::net(&n).parse().ok()) }
 /// Les commits qu'aucun dépôt distant n'a, sur la branche ouverte et dans les copies de travail : une branche jamais envoyée compte aussi, un commit partagé une seule fois.
 fn etat_de(d: &str) -> Depot {
-    let distant = git(d, &["remote"]).is_some_and(|r| !js::net(&r).is_empty());
+    let distants = git(d, &["remote"]);
+    let distant = distants.as_ref().is_some_and(|r| !js::net(r).is_empty());
     let (mut commits, mut copies) = (None, vec![]);
     if distant {
         let liste = git(d, &["worktree", "list", "--porcelain", "-z"]).unwrap_or_default();
@@ -103,34 +108,91 @@ fn etat_de(d: &str) -> Depot {
         }
         commits = compter(d, &[&tetes[..], &["--not", "--remotes"]].concat());
     }
+    // Une seule lecture pour les fichiers et les deux sens de la comparaison.
+    let statut = git(d, &["status", "--porcelain=v2", "--branch", "--ahead-behind", "--no-renames"]);
+    let lignes = statut.as_deref().unwrap_or_default();
+    let champ = |k: &str| lignes.lines().find_map(|l| l.strip_prefix(k));
+    let branche = champ("# branch.head ").filter(|b| *b != "(detached)").unwrap_or_default();
+    let suivi = champ("# branch.upstream ").unwrap_or_default();
+    let ecart = champ("# branch.ab +").and_then(|s| {
+        let (a, r) = s.split_once(" -")?;
+        Some((a.parse::<i64>().ok()?, r.parse::<i64>().ok()?))
+    });
+    let revision = match ecart {
+        Some((0, 0)) => champ("# branch.oid ").map(str::to_owned),
+        Some(_) => git(d, &["rev-parse", "--verify", "@{upstream}"]).map(|s| s.trim().to_owned()),
+        None => None,
+    };
+    let etat = match ecart {
+        _ if distants.is_none() || statut.is_none() => "inconnu",
+        _ if !distant => "local",
+        _ if suivi.is_empty() => "sans_suivi",
+        None => "inconnu",
+        Some((0, 0)) => "a_jour",
+        Some((0, _)) => "retard",
+        Some((_, 0)) => "avance",
+        Some(_) => "diverge",
+    };
     Depot {
         nom: js::nom_de(d).into(),
-        branche: git(d, &["branch", "--show-current"]).map_or(String::new(), |b| js::net(&b).into()),
+        branche: branche.into(),
         commits,
         copies,
-        retard: if distant { compter(d, &["HEAD..@{upstream}"]).unwrap_or(0) } else { 0 },
-        modifs: if distant { git(d, &["status", "--porcelain", "--no-renames"]).map_or(0, |s| s.lines().count() as i64) } else { 0 },
+        retard: if distant { ecart.map(|(_, r)| r).or_else(|| compter(d, &["HEAD..@{upstream}"])).unwrap_or(0) } else { 0 },
+        modifs: lignes.lines().filter(|l| !l.starts_with("# ")).count() as i64,
+        suivi: suivi.into(), revision, etat, avance: ecart.map_or(0, |(a, _)| a),
     }
 }
 
 /// Quand redemander à chaque projet, et si son dépôt distant s'est tu la dernière fois.
-static DEMANDES: Mutex<Vec<(String, i64, bool)>> = Mutex::new(vec![]);
-fn demandes() -> std::sync::MutexGuard<'static, Vec<(String, i64, bool)>> { DEMANDES.lock().unwrap_or_else(|e| e.into_inner()) }
+struct Demande {
+    dossier: String,
+    prochaine: i64,
+    muet: bool,
+    verifies: Vec<(String, String, String)>, // dossier, branche distante, révision annoncée
+}
+static DEMANDES: Mutex<Vec<Demande>> = Mutex::new(vec![]);
+fn demandes() -> std::sync::MutexGuard<'static, Vec<Demande>> { DEMANDES.lock().unwrap_or_else(|e| e.into_inner()) }
+
+// Une branche supprimée sur le serveur peut encore exister dans refs/remotes.
+// Ne déclarer le dossier à jour que si le dernier fetch a bien vu cette branche.
+fn branche_verifiee(d: &str, sortie: &str) -> Option<(String, String, String)> {
+    let nom = git(d, &["rev-parse", "--symbolic-full-name", "--verify", "@{upstream}"])?;
+    let suivi = nom.trim().strip_prefix("refs/remotes/")?;
+    sortie.lines().find_map(|l| {
+        let (champs, branche) = l.rsplit_once(' ')?;
+        let (_, sha) = champs.rsplit_once(' ')?;
+        (branche == nom.trim()).then(|| (d.into(), suivi.into(), sha.into()))
+    })
+}
 /// Demande aux dépôts distants ce qu'ils ont de nouveau, toutes les cinq minutes, un à la fois. Ni les fichiers ni les branches locales ne bougent, et aucun mot de passe n'est demandé. `relever_git` voit ensuite la différence.
 pub fn recuperer(projets: &[Projet], now: i64) {
     static EN_COURS: Mutex<()> = Mutex::new(());
     let _temoin = match EN_COURS.try_lock() { Ok(t) => t, Err(TryLockError::Poisoned(t)) => t.into_inner(), Err(TryLockError::WouldBlock) => return };
-    demandes().retain(|x| projets.iter().any(|p| p.dossier == x.0));
+    demandes().retain(|x| projets.iter().any(|p| p.dossier == x.dossier));
     for p in projets {
-        if demandes().iter().any(|x| x.0 == p.dossier && now < x.1) { continue; }
+        if demandes().iter().any(|x| x.dossier == p.dossier && now < x.prochaine) { continue; }
         let mut muet = false;
+        let mut verifies = vec![];
         for d in depots_de(&p.dossier) {
             if git(&d, &["remote"]).is_none_or(|r| js::net(&r).is_empty()) { continue; }
-            muet |= commande_git(&d, &["-c", "credential.interactive=false", "fetch", "--quiet", "--no-tags", "--no-recurse-submodules", "--no-auto-maintenance", "--no-write-fetch-head"], 120).is_none();
+            // Avant Git 2.41, garder le fetch silencieux sans prétendre connaître l'état du serveur.
+            static DETAIL: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+            let detail = *DETAIL.get_or_init(|| git(&d, &["version"]).is_some_and(|s| {
+                let mut n = s.trim_start_matches("git version ").split('.').filter_map(|x| x.parse::<u32>().ok());
+                (n.next(), n.next()) >= (Some(2), Some(41))
+            }));
+            let mut args = vec!["-c", "credential.interactive=false", "fetch", "--no-tags", "--no-recurse-submodules", "--no-auto-maintenance", "--no-write-fetch-head"];
+            if detail { args.extend(["--porcelain", "--verbose", "--no-progress"]); } else { args.push("--quiet"); }
+            match commande_git(&d, &args, 120) {
+                Some(s) if detail => verifies.extend(branche_verifiee(&d, &s)),
+                Some(_) => (),
+                None => muet = true,
+            }
         }
         let mut l = demandes();
-        l.retain(|x| x.0 != p.dossier);
-        l.push((p.dossier.clone(), now + if muet { 15 } else { 5 } * MIN, muet));
+        l.retain(|x| x.dossier != p.dossier);
+        l.push(Demande { dossier: p.dossier.clone(), prochaine: now + if muet { 15 } else { 5 } * MIN, muet, verifies });
     }
 }
 /// Avance la branche ouverte de chaque dépôt en retard jusqu'à ce que le dépôt distant a déjà donné. Jamais de fusion ni d'écrasement : Git refuse si un fichier modifié ici change aussi là-bas. Pas de délai : l'interrompre laisserait des fichiers à moitié posés.
@@ -179,7 +241,7 @@ fn connus() -> std::sync::MutexGuard<'static, Vec<Connu>> { CONNUS.lock().unwrap
 pub fn relever_git(projets: &[Projet], now: i64) -> bool {
     static EN_COURS: Mutex<()> = Mutex::new(()); // un témoin, que personne n'attend
     let _temoin = match EN_COURS.try_lock() { Ok(t) => t, Err(TryLockError::Poisoned(t)) => t.into_inner(), Err(TryLockError::WouldBlock) => return false };
-    connus().retain(|c| projets.iter().any(|p| p.nom == c.nom));
+    connus().retain(|c| projets.iter().any(|p| p.nom == c.nom && p.dossier == c.dossier));
     let (mut presses, mut anciens) = (vec![], vec![]);
     for p in projets {
         let connu = connus().iter().find(|c| c.nom == p.nom).map(|c| (now - c.t >= c.pause, c.vus.clone()));
@@ -200,16 +262,131 @@ pub fn relever_git(projets: &[Projet], now: i64) -> bool {
     }
     change
 }
+/// L'ensemble des projets, même sans dépôt ou sans changement. Aucune commande ici.
+pub fn dossiers_git() -> Value {
+    let now = js::maintenant();
+    let demandes = demandes();
+    connus().iter().map(|c| {
+        let recu = demandes.iter().find(|r| r.dossier == c.dossier && r.prochaine > now);
+        let depots: Vec<_> = c.vus.iter().zip(&c.depots).map(|((dossier, _), d)| {
+            dossier_git(dossier, d, recu)
+        }).collect();
+        json!({ "projet": c.nom, "depots": depots })
+    }).collect()
+}
+
+fn dossier_git(dossier: &str, d: &Depot, recu: Option<&Demande>) -> Value {
+    let verifie = recu.is_some_and(|r| r.verifies.iter().any(|(chemin, suivi, sha)| {
+        chemin == dossier && suivi == &d.suivi && Some(sha) == d.revision.as_ref()
+    }));
+    let etat = if verifie || matches!(d.etat, "local" | "sans_suivi") { d.etat } else { "inconnu" };
+    json!({ "nom": d.nom, "branche": d.branche, "suivi": d.suivi, "retard": d.retard,
+            "avance": d.avance, "modifs": d.modifs, "etat": etat })
+}
+
 /// Seulement les projets, et leurs dépôts, qui ont quelque chose à envoyer, à récupérer ou à commiter : `[{ projet, commits, retard, modifs, muet, depots: [{ nom, branche, commits, copies, retard, modifs }] }]`.
 pub fn etats_git() -> Value {
-    let muets: Vec<String> = demandes().iter().filter(|x| x.2).map(|x| x.0.clone()).collect();
+    let muets: Vec<String> = demandes().iter().filter(|x| x.muet).map(|x| x.dossier.clone()).collect();
     connus().iter().filter_map(|c| {
-        let depots: Vec<_> = c.depots.iter().filter(|d| d.commits.unwrap_or(0) + d.retard + d.modifs > 0).collect();
+        let depots: Vec<_> = c.depots.iter().filter(|d| d.etat != "local" && d.commits.unwrap_or(0) + d.retard + d.modifs > 0).collect();
         let total = |f: fn(&Depot) -> i64| depots.iter().map(|d| f(d)).sum::<i64>();
         (!depots.is_empty()).then(|| json!({
             "projet": c.nom, "commits": total(|d| d.commits.unwrap_or(0)), "retard": total(|d| d.retard), "modifs": total(|d| d.modifs), "muet": muets.contains(&c.dossier),
             "depots": depots.iter().map(|d| json!({ "nom": d.nom, "branche": d.branche, "commits": d.commits.unwrap_or(0), "copies": d.copies.iter().map(|(b, n)| json!({ "branche": b, "commits": n })).collect::<Vec<_>>(), "retard": d.retard, "modifs": d.modifs })).collect::<Vec<_>>()
         }))
+    }).collect()
+}
+
+// Une demande explicite de la fiche du projet. Les chemins sont relatifs au dépôt.
+// Les séparateurs NUL de Git préservent les espaces, accents et tabulations.
+fn fichier_en_cours(ligne: &str) -> Option<Value> {
+    let (chemin, etat) = match ligne.as_bytes().first()? {
+        b'?' => (ligne.strip_prefix("? ")?, "Nouveau".to_owned()),
+        b'u' => (ligne.splitn(11, ' ').nth(10)?, "Conflit".into()),
+        b'1' => {
+            let chemin = ligne.splitn(9, ' ').nth(8)?;
+            let [index, ici] = *ligne.as_bytes().get(2..4)? else { return None };
+            let mot = |code| match code {
+                b'A' => "Ajouté", b'D' => "Supprimé", b'T' => "Type modifié", _ => "Modifié",
+            };
+            let etat = match (index, ici) {
+                (b'.', _) => mot(ici).to_owned(),
+                (_, b'.') => format!("{} · prêt à commiter", mot(index)),
+                _ => format!("{} dans l’index · {} ensuite", mot(index), mot(ici).to_lowercase()),
+            };
+            (chemin, etat)
+        }
+        _ => return None,
+    };
+    Some(json!({ "chemin": chemin, "etat": etat }))
+}
+
+fn derniers_commits(d: &str, revisions: &str, limite: usize, etat: &str) -> Option<(Vec<Value>, bool)> {
+    // %ct est la date du commit, jamais celle de son envoi.
+    let texte = commande_git(d, &["log", "-z", "--no-show-signature", "--no-notes", "--no-patch",
+        "--pretty=tformat:%H%x00%ct%x00%an%x00%s", &format!("--max-count={}", limite + 1), revisions, "--"], 5)?;
+    let mut champs = texte.split_terminator('\0');
+    let mut liste = vec![];
+    while let Some(sha) = champs.next() {
+        if liste.len() == limite { return Some((liste, true)); }
+        let t = champs.next()?.parse::<i64>().ok()?.checked_mul(1000)?;
+        let auteur = js::debut(champs.next()?, 120);
+        let titre = js::debut(champs.next()?, 240);
+        liste.push(json!({ "sha": sha, "titre": titre, "t": t, "auteur": auteur, "etat": etat }));
+    }
+    Some((liste, false))
+}
+
+fn historique_de(projet: &str, d: &str, fiche: &mut Value) -> Result<(), &'static str> {
+    let statut = commande_git(d, &["status", "--porcelain=v2", "-z", "--branch", "--no-ahead-behind",
+        "--no-renames", "--untracked-files=all"], 10).ok_or("Git n’a pas pu lire les fichiers.")?;
+    let champ = |k: &str| statut.split('\0').find_map(|l| l.strip_prefix(k));
+    let branche = champ("# branch.head ").filter(|b| *b != "(detached)").unwrap_or_default();
+    let suivi = champ("# branch.upstream ").unwrap_or_default();
+    fiche["branche"] = json!(branche);
+    fiche["suivi"] = json!(suivi);
+    let mut modifs = statut.split('\0').filter_map(fichier_en_cours);
+    fiche["modifs"] = modifs.by_ref().take(50).collect();
+    fiche["plusModifs"] = json!(modifs.next().is_some());
+
+    let tete = champ("# branch.oid ").ok_or("Branche illisible.")?;
+    if tete == "(initial)" { return Ok(()); }
+    if !tete.bytes().all(|b| b.is_ascii_hexdigit()) { return Err("Révision illisible."); }
+    let (commits, plus) = derniers_commits(d, tete, 15, "inconnu").ok_or("Historique illisible.")?;
+    fiche["commits"] = Value::Array(commits);
+    fiche["plusCommits"] = json!(plus);
+    if suivi.is_empty() { return Ok(()); }
+
+    // Aucun contact réseau. Vérifier la branche suivie et figer sa révision pour
+    // les deux comparaisons, même si une récupération se termine entre les deux.
+    let erreur = "Branche distante non vérifiée.";
+    let nom = commande_git(d, &["rev-parse", "--symbolic-full-name", "--verify", "@{upstream}"], 3).ok_or(erreur)?;
+    if nom.trim().strip_prefix("refs/remotes/") != Some(suivi) { return Err(erreur); }
+    let revision = commande_git(d, &["rev-parse", "--verify", nom.trim()], 3).ok_or(erreur)?;
+    let distant = revision.trim();
+    if demandes().iter().find(|r| r.dossier == projet).is_some_and(|r| {
+        r.prochaine <= js::maintenant() || !r.verifies.iter().any(|(chemin, branche, sha)| chemin == d && branche == suivi && sha == distant)
+    }) { return Err(erreur); }
+    // Une seule comparaison, y compris si des commits d'autres auteurs ou
+    // d'autres branches s'intercalent dans l'historique après une fusion.
+    let locaux = commande_git(d, &["rev-list", "--max-count=1001", &format!("{distant}..{tete}"), "--"], 5).ok_or(erreur)?;
+    let complets = locaux.lines().count() <= 1000;
+    for c in fiche["commits"].as_array_mut().ok_or(erreur)? {
+        if locaux.lines().any(|sha| c["sha"] == sha) { c["etat"] = json!("local"); }
+        else if complets { c["etat"] = json!("envoye"); }
+    }
+    let (entrants, plus) = derniers_commits(d, &format!("{tete}..{distant}"), 10, "entrant").ok_or(erreur)?;
+    fiche["entrants"] = Value::Array(entrants);
+    fiche["plusEntrants"] = json!(plus);
+    Ok(())
+}
+
+pub fn historique_git(dossier: &str) -> Value {
+    depots_de(dossier).into_iter().map(|d| {
+        let mut fiche = json!({ "nom": js::nom_de(&d), "branche": "", "suivi": "",
+            "modifs": [], "commits": [], "entrants": [], "plusModifs": false, "plusCommits": false, "plusEntrants": false });
+        if let Err(e) = historique_de(dossier, &d, &mut fiche) { fiche["erreur"] = json!(e); }
+        fiche
     }).collect()
 }
 
@@ -247,6 +424,71 @@ mod essais {
     const T: i64 = 1_700_000_000_000;
 
     #[test]
+    fn historique_git_fichiers_et_commits_sans_contact_distant() {
+        let base = std::env::temp_dir().join(format!("historique-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&base).unwrap();
+        let d = base.to_str().unwrap();
+        let git = |args: &[&str]| {
+            let r = Command::new("git").args(["-C", d, "-c", "commit.gpgsign=false",
+                "-c", "user.name=Essai", "-c", "user.email=essai@exemple.test"]).args(args)
+                .env("GIT_CONFIG_GLOBAL", base.join("aucun")).env("GIT_CONFIG_NOSYSTEM", "1")
+                .creation_flags(SANS_FENETRE).output().unwrap();
+            assert!(r.status.success(), "{args:?} : {}", String::from_utf8_lossy(&r.stderr));
+        };
+        assert_eq!(historique_git(d), json!([]));
+        git(&["init", "-b", "main"]);
+        let voir = || historique_git(d)[0].take();
+        let ecrire = |f: &str, t: &str| std::fs::write(base.join(f), t).unwrap();
+        ecrire("déjà là.txt", "a");
+        git(&["add", "."]);
+        ecrire("déjà là.txt", "b");
+        std::fs::create_dir(base.join("autre dossier")).unwrap();
+        ecrire("autre dossier/nouveau.txt", "c");
+        let vide = voir();
+        assert_eq!(vide["branche"], "main");
+        assert_eq!(vide["commits"], json!([]));
+        assert!(vide.get("erreur").is_none());
+        assert_eq!(vide["modifs"], json!([
+            {"chemin":"déjà là.txt", "etat":"Ajouté dans l’index · modifié ensuite"},
+            {"chemin":"autre dossier/nouveau.txt", "etat":"Nouveau"}
+        ]));
+        git(&["commit", "-am", "Base", "--author", "Alice <alice@exemple.test>"]);
+        let seul = voir();
+        assert_eq!(seul["commits"][0]["etat"], "inconnu");
+        assert_eq!(seul["commits"][0]["auteur"], "Alice");
+        assert_eq!(seul["commits"][0]["sha"].as_str().unwrap().len(), 40);
+        assert!(seul["commits"][0]["t"].as_i64().unwrap() > 1_000_000_000_000);
+        // Simuler le dernier état connu du serveur avec une référence locale.
+        git(&["remote", "add", "origin", "../inexistant"]);
+        git(&["checkout", "-b", "autre"]);
+        for i in 1..=11 { git(&["commit", "--allow-empty", "-m", &format!("En ligne {i}")]); }
+        git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
+        git(&["checkout", "main"]);
+        git(&["branch", "--set-upstream-to=origin/main"]);
+        git(&["commit", "--allow-empty", "-m", "Ici"]);
+        let fiche = voir();
+        assert_eq!(fiche["suivi"], "origin/main");
+        assert_eq!(fiche["commits"][0]["etat"], "local");
+        assert_eq!(fiche["commits"][1]["etat"], "envoye");
+        assert_eq!(fiche["commits"][1]["auteur"], "Alice");
+        assert_eq!(fiche["entrants"][0]["titre"], "En ligne 11");
+        assert_eq!(fiche["entrants"][0]["etat"], "entrant");
+        assert_eq!(fiche["entrants"].as_array().unwrap().len(), 10);
+        assert_eq!(fiche["plusEntrants"], true);
+        assert_eq!(fiche["plusCommits"], false);
+        git(&["merge", "--no-edit", "autre"]);
+        for i in 1..=2 { git(&["commit", "--allow-empty", "-m", &format!("Suite {i}")]); }
+        for i in 0..50 { ecrire(&format!("fichier {i}"), "test"); }
+        let longue = voir();
+        assert_eq!(longue["modifs"].as_array().unwrap().len(), 50);
+        assert_eq!(longue["plusModifs"], true);
+        assert_eq!(longue["commits"].as_array().unwrap().len(), 15);
+        assert_eq!(longue["plusCommits"], true);
+        assert_eq!(longue["entrants"], json!([]));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
     fn seulement_les_projets_qui_ont_des_commits_a_envoyer_depots_cote_a_cote() {
         let base = std::env::temp_dir().join(format!("git-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&base).unwrap();
@@ -276,11 +518,16 @@ mod essais {
         };
         let un = ici("un");
         assert_eq!(voir(T), json!([])); // sans dépôt distant ou sans Git : absent
+        let dossiers = dossiers_git();
+        assert_eq!(dossiers[0]["depots"].as_array().unwrap().len(), 2);
+        assert_eq!(dossiers[1]["depots"][0]["etat"], "local");
+        assert_eq!(dossiers[2], json!({"projet":"Sans","depots":[]}));
         git(&d, &["init", "--bare", "distant.git"]);
         git(&un, &["remote", "add", "origin", &ici("distant.git")]);
         assert_eq!(voir(T + 1), json!([{ "projet": "Demo", "commits": 1, "retard": 0, "modifs": 0, "muet": false, "depots": [{ "nom": "un", "branche": "main", "commits": 1, "copies": [], "retard": 0, "modifs": 0 }] }])); // jamais envoyée ; le dépôt sans distant n'est pas listé
         git(&un, &["push", "origin", "main"]);
         assert_eq!(voir(T + 2), json!([])); // tout est envoyé : absent, sans attendre
+        assert_eq!(dossier_git(&un, &etat_de(&un), None)["etat"], "sans_suivi");
         git(&un, &["commit", "--allow-empty", "-m", "Ajoute encore"]);
         assert_eq!(voir(T + 3)[0]["commits"], 1);
         git(&un, &["pack-refs", "--all"]);
@@ -330,9 +577,16 @@ mod essais {
         git(&autre, &["push"]);
         let p = [Projet { nom: "Mien".into(), dossier: mien.clone() }];
         let etat = || { let e = etat_de(&mien); (e.commits, e.retard, e.modifs) };
+        let fiche = || {
+            let e = etat_de(&mien);
+            dossier_git(&mien, &e, demandes().iter().find(|x| x.dossier == mien))
+        };
         assert_eq!(etat(), (Some(0), 0, 0)); // rien n'a encore été demandé
+        assert_eq!(fiche()["etat"], "inconnu");
         recuperer(&p, T);
         assert_eq!(etat(), (Some(0), 1, 0));
+        assert_eq!(fiche(), json!({"nom":"mien","branche":"main","suivi":"origin/main",
+            "retard":1,"avance":0,"modifs":0,"etat":"retard"}));
         assert_eq!(std::fs::read_to_string(base.join("mien/a.txt")).unwrap(), "1"); // les fichiers n'ont pas bougé
         assert_eq!(retard(&mien).unwrap()["avancer"], true);
         let lien = ici("lien"); // le même projet, ouvert par une jonction
@@ -347,19 +601,29 @@ mod essais {
         ecrire("mien", "b.txt", "à moi");
         avancer(&mien).unwrap(); // un fichier modifié que la mise à jour ne touche pas ne gêne pas
         assert_eq!(etat(), (Some(0), 0, 1));
+        assert_eq!(fiche()["etat"], "a_jour"); // les modifications restent indiquées à part
+        assert_eq!(fiche()["modifs"], 1);
         assert_eq!(std::fs::read_to_string(base.join("mien/b.txt")).unwrap(), "à moi");
         git(&autre, &["commit", "--allow-empty", "-m", "Trois"]);
         git(&autre, &["push"]);
         git(&mien, &["commit", "-am", "À moi"]);
         recuperer(&p, T + MIN);
         assert_eq!(etat(), (Some(1), 0, 0)); // pas plus d'une demande toutes les cinq minutes
+        assert_eq!(fiche()["etat"], "avance");
         recuperer(&p, T + 5 * MIN);
         assert_eq!(etat(), (Some(1), 1, 0));
+        assert_eq!(fiche()["etat"], "diverge");
         assert_eq!(retard(&mien).unwrap()["avancer"], false);
         assert!(avancer(&mien).unwrap_err().contains("fusionner"));
-        git(&mien, &["remote", "set-url", "origin", &ici("absent.git")]);
+        // Le fetch réussit mais n'annonce plus main. L'ancienne référence locale ne suffit pas.
+        git(&ici("distant.git"), &["branch", "-m", "main", "renommee"]);
         recuperer(&p, T + 10 * MIN);
-        assert!(demandes().iter().any(|x| x.0 == mien && x.2)); // le dépôt distant se tait
+        assert!(demandes().iter().any(|x| x.dossier == mien && !x.muet));
+        assert_eq!(fiche()["etat"], "inconnu");
+        git(&mien, &["remote", "set-url", "origin", &ici("absent.git")]);
+        recuperer(&p, T + 15 * MIN);
+        assert!(demandes().iter().any(|x| x.dossier == mien && x.muet)); // le dépôt distant se tait
+        assert_eq!(fiche()["etat"], "inconnu");
         let _ = std::fs::remove_dir_all(&base);
     }
 }
