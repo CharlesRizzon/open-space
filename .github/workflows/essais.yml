@@ -1,31 +1,45 @@
-# Les essais de chaque PR : les règles du moteur, puis le vrai moteur et la page.
+# Le contrôle rapide de chaque PR. Les longs parcours (tous les boutons, tous les thèmes, la mise à jour) attendent une version : fabrication.yml.
 name: Essais
 on:
   pull_request:
-  workflow_dispatch:
+    paths-ignore: ['**.md']
+  push: # après une fusion : garde aussi les bibliothèques déjà compilées, que les PR suivantes reprennent
+    branches: [main]
+    paths-ignore: ['**.md']
 permissions:
   contents: read
 concurrency:
   group: essais-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  essais:
-    name: Moteur et page
+  regles:
+    name: Règles du moteur
     runs-on: windows-2025
-    timeout-minutes: 45
-    defaults:
-      run:
-        working-directory: Projets/open-space # rangé comme chez toi : un essai vérifie que ce dossier est reconnu comme un projet
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-        with: { persist-credentials: false, path: Projets/open-space }
+        with: { persist-credentials: false }
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            moteur/target
+          key: regles-${{ hashFiles('moteur/Cargo.lock') }}
+      - run: cargo test --locked --workspace
+        working-directory: moteur
+  page:
+    name: Moteur et page, l'essentiel
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
       - uses: actions/setup-node@v7
         with: { node-version: 26 }
-      - name: Essais des règles
-        working-directory: Projets/open-space/moteur
-        run: cargo test --locked --workspace
-      - name: Fabriquer le moteur
-        working-directory: Projets/open-space/moteur
-        run: cargo build --locked --release
-      - name: Essais du vrai moteur et de la page
-        run: node --test --test-concurrency=1 --test-timeout=600000 tests/ # un fichier à la fois : cette machine est petite, et des essais comptent les secondes
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            moteur/target
+          key: page-${{ hashFiles('moteur/Cargo.lock') }}
+      - run: node tests/essais.mjs fusion notifications antigravity base direct fil mission projets repondre ressources village
