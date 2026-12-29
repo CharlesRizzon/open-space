@@ -120,7 +120,9 @@ test('un projet créé pendant une conversation est proposé tout de suite', { t
   const base = fs.mkdtempSync(path.join(process.env.ProgramData, 'open-space-essai-')), projets = path.join(base, 'Projets'); t.after(() => fs.rmSync(base, { recursive: true, force: true, maxRetries: 5 }));
   const neuf = n => { const d = path.join(projets, n); fs.mkdirSync(d, { recursive: true }); return d; }, brouillon = dossier('scratch-workspaces', 'a'), encoder = d => d.replace(/[^a-z0-9]/gi, '-');
   const [deplace, cite, codexCite, inscrit, vieux] = ['Deplace', 'Cite', 'CiteCodex', 'Inscrit', 'Vieux'].map(neuf), liste = async () => (await lire('projets')).projets, chez = async d => { const p = (await liste()).find(p => p.dossier === d); return p && [p.claude, p.codex]; };
-  moteur.kill(); await dormir(300); fs.rmSync(path.join(claude, 'projects'), { recursive: true, force: true }); fs.writeFileSync(path.join(donnees, 'taches.json'), JSON.stringify({ debut: Date.now() })); await demarrer();
+  moteur.kill(); await dormir(300); fs.rmSync(path.join(claude, 'projects'), { recursive: true, force: true }); fs.writeFileSync(path.join(donnees, 'taches.json'), JSON.stringify({ debut: Date.now() }));
+  const codexOuvert = path.join(dossier('programmes'), 'codex.exe'); fs.copyFileSync(process.execPath, codexOuvert); const cx = spawn(codexOuvert, ['-e', 'setInterval(()=>{},1e9)'], { stdio: 'ignore', windowsHide: true }); procs.push(cx); t.after(() => cx.kill()); // sans programme de Codex ouvert, le moteur ne regarde pas ses conversations
+  await demarrer();
   const ligne = o => JSON.stringify(o) + '\n', heure = () => new Date().toISOString();
   // Claude range le journal dans le dossier du projet, mais sa première ligne garde le brouillon où il a commencé.
   const rangement = dossier('claude', 'projects', encoder(brouillon)), journal = path.join(rangement, 'fil.jsonl');
