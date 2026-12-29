@@ -39,7 +39,9 @@ async function explorer(nom, theme, preparer) {
     while (file.length) {
       const chemin = file.shift(); faits++; p.erreurs.length = 0;
       try {
-        await partir(); for (const c of chemin) { await aller(c); await dormir(120); }
+        // aller attend déjà que le prochain bouton soit visible et cliquable.
+        await partir(); for (const c of chemin) await aller(c);
+        await dormir(120); // laisser apparaître les boutons à découvrir après le dernier clic
         await p.evaluer('new Promise(r => requestAnimationFrame(() => r(1)))'); assert.deepEqual(p.erreurs, []); const info = await p.evaluer("typeof etatPage === 'function' && !/figée|perdue|échoué|enregistré|n'a pas pu/.test(document.getElementById('info').hidden ? '' : document.getElementById('info').textContent) ? etatPage() : document.getElementById('info').textContent"); assert.equal(info, 0);
         if (chemin.length < 5) for (const b of await voir()) if (!vus.has(b.cle)) { vus.add(b.cle); file.push([...chemin, b.cle]); }
       } catch (e) { rates.push(`${chemin.join('  →  ')} : ${e.message.split('\n').slice(0, 3).join(' ')}`); if (/figée|fermé/.test(e.message)) break; }

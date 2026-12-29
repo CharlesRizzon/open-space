@@ -27,7 +27,7 @@ export async function essayerSecours(app, dire = console.log) {
   const casse = path.join(D, 'casse'); fs.cpSync(app, casse, { recursive: true }); fs.appendFileSync(path.join(casse, 'moteur', 'jeu.js'), '\nimageJeu = () => { for (;;); };\n'); // le mode Jeu se fige, comme de la 1.7.0 à la 1.8.1
   const preparer = (nom, source, theme) => {
     const d = path.join(D, nom), donnees = path.join(d, 'donnees'), ou = path.join(d, 'app'); fs.cpSync(source, ou, { recursive: true }); fs.mkdirSync(donnees); fs.writeFileSync(path.join(donnees, 'taches.json'), JSON.stringify({ accueilVu: true, theme }));
-    const env = { ...process.env, BUREAU_DONNEES: donnees, CLAUDE_CONFIG_DIR: path.join(d, 'claude'), CODEX_HOME: path.join(d, 'codex'), BUREAU_ANTIGRAVITY: path.join(d, 'antigravity'), BUREAU_NODE: process.execPath, BUREAU_FAUX_AGENT: path.join(d, 'faux.mjs'), BUREAU_DISCRET: '1', WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=0' }; delete env.BUREAU_MOTEUR;
+    const env = { ...process.env, BUREAU_DONNEES: donnees, CLAUDE_CONFIG_DIR: path.join(d, 'claude'), CODEX_HOME: path.join(d, 'codex'), BUREAU_ANTIGRAVITY: path.join(d, 'antigravity'), BUREAU_NODE: process.execPath, BUREAU_FAUX_AGENT: path.join(d, 'faux.mjs'), BUREAU_DISCRET: '1', WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=0 --mute-audio' }; delete env.BUREAU_MOTEUR;
     return { d, ouvrir: () => spawn(path.join(ou, 'Open Space.exe'), [], { cwd: ou, env, stdio: 'ignore' }), theme: () => { try { return JSON.parse(fs.readFileSync(path.join(donnees, 'taches.json'), 'utf8')).theme; } catch { return ''; } }, ouvertures: () => { try { return +fs.readFileSync(path.join(donnees, 'ouverture.txt'), 'utf8'); } catch { return 0; } },
       joindre: theme => attendre(async () => { let p; try { p = await rejoindre(path.join(donnees, 'WebView2', 'EBWebView')); await p.voir(`document.readyState === 'complete' && (document.documentElement.dataset.ton || document.documentElement.dataset.theme) === '${theme}'`, theme, 3000); return p; } catch { p?.quitter(); return null; } }, 'la page en ' + theme, 60_000) }; // l'app est peut-être en train de remplacer la page
   };
@@ -89,15 +89,16 @@ async function passer(D, ancienne, neuve, zip, bonne) {
   fs.cpSync(ancienne, app, { recursive: true }); const origine = new Map(fichiers(app).map(f => [f, empreinte(path.join(app, f))]));
   const site = http.createServer((q, r) => q.url === '/api' ? r.end(JSON.stringify({ tag_name: 'v' + apres, body: 'Essai', assets: [{ name: 'Open-Space.zip', size: corps.length, digest: 'sha256:' + empreinte(zip), browser_download_url: `http://127.0.0.1:${site.address().port}/zip` }] })) : r.end(corps));
   await new Promise(r => site.listen(0, '127.0.0.1', r));
-  const env = { ...process.env, BUREAU_DONNEES: donnees, BUREAU_MAJ: `http://127.0.0.1:${site.address().port}/api`, CLAUDE_CONFIG_DIR: path.join(D, 'claude'), CODEX_HOME: path.join(D, 'codex'), BUREAU_ANTIGRAVITY: path.join(D, 'antigravity'), BUREAU_DISCRET: '1', WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=0' }; delete env.BUREAU_MOTEUR;
+  const env = { ...process.env, BUREAU_DONNEES: donnees, BUREAU_MAJ: `http://127.0.0.1:${site.address().port}/api`, CLAUDE_CONFIG_DIR: path.join(D, 'claude'), CODEX_HOME: path.join(D, 'codex'), BUREAU_ANTIGRAVITY: path.join(D, 'antigravity'), BUREAU_DISCRET: '1', WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=0 --mute-audio' }; delete env.BUREAU_MOTEUR;
   const etat = p => p.evaluer("fetch('/api/agents').then(r => r.json())"), geste = (p, g, valeur) => p.evaluer(`fetch('/api/tache', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: '', geste: ${JSON.stringify(g)}, valeur: ${JSON.stringify(valeur)} }) }).then(r => r.status)`);
   const joindre = async quoi => { const p = await rejoindre(vue, 60_000); await p.voir("document.readyState === 'complete' && location.hostname === 'localhost' && !!document.getElementById('info')?.hidden && document.documentElement.dataset.theme", quoi, 30_000); return p; };
   const gardes = r => ({ theme: r.theme, notif: r.notif, son: r.son, chat: r.chat, accueil: r.accueil, file: r.file.map(x => x.texte) });
   try {
     spawn(path.join(app, 'Open Space.exe'), [], { cwd: app, env, stdio: 'ignore' }); let p = await joindre(`la ${avant} s'ouvre`);
     await p.cliquer('#b-x');
-    for (const [g, v] of [['theme', 'station'], ['son', 'harpe'], ['chat', 'noir'], ['noter', { texte: 'une tâche gardée', projet: '', equipe: 'claude' }], ['majVerifier']]) assert.equal(await geste(p, g, v), 200, g);
-    await attendre(async () => (await etat(p)).maj.etat === 'prete', `la ${avant} télécharge la ${apres}`, 90_000); const choix = gardes(await etat(p)); assert.deepEqual([choix.theme, choix.son, choix.file], ['station', 'harpe', ['une tâche gardée']]);
+    // L'ancienne app joue la préécoute même hors écran. « Aucun » diffère du réglage initial « Windows ».
+    for (const [g, v] of [['theme', 'station'], ['son', 'aucun'], ['chat', 'noir'], ['noter', { texte: 'une tâche gardée', projet: '', equipe: 'claude' }], ['majVerifier']]) assert.equal(await geste(p, g, v), 200, g);
+    await attendre(async () => (await etat(p)).maj.etat === 'prete', `la ${avant} télécharge la ${apres}`, 90_000); const choix = gardes(await etat(p)); assert.deepEqual([choix.theme, choix.son, choix.file], ['station', 'aucun', ['une tâche gardée']]);
     await p.cliquer('#maj'); await p.voir("document.getElementById('nouveautes').open", 'les nouveautés');
     await p.cliquer('#n-redemarrer');
     await attendre(() => fs.existsSync(path.join(donnees, 'maj', bonne ? 'prete.txt' : 'echec.txt')) !== bonne, `la ${apres} ${bonne ? 'se pose' : 'est refusée'}`, 120_000);
