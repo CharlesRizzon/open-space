@@ -37,6 +37,9 @@ const PASSE: &str = r"\bj['’]ai\b|\bne serai pas\b"; // « une fois ces sessio
 const RELECTURE: &str = r"\b(?:attend(?:s|ent|rai|re)?|attente|reste|manque|besoin|needs?|waiting) (?:(?:toujours|encore|maintenant|donc|plus que|de|du|la|le|une|ta|ton|sa|leur|for|on|a|the|your|code) |d['’]une )*(?:relecture|review|revue|(?:essai|test)(?! (?:de |d['’])(?:l['’]autre|une autre|cette|la) (?:session|agent|conversation)))\b|(?:\battend(?:s|rai)? (?:que tu (?:la |le |les |l['’])?|d['’]être )|(?<!\p{L})à toi (?:de |d['’])(?:la |le |les |l['’])?)(?:relire|relises|relue?|tester|testes|essayer|essaies|vérifier|vérifies|regarder|regardes)\b|\b(?:pr|pull request) attend(?! (?:que|ton (?:accord|feu vert|go)))\b|\b(?:dis|préviens)(?:-le)?[- ]moi (?:si|ce que tu en penses)\b";
 const PROPOSE: &str = r"\b(?:(?:peux|pourrais|veux)-tu|tu (?:peux|pourrais|veux)) (?:la |le |les |l['’])?(?:relire|tester|essayer|vérifier|regarder)\b";
 
+// Te proposer de ranger sa conversation ne demande rien : son travail est fini. La question entière doit s'y tenir, après au plus un constat (« Tout est terminé ici : … ») : « Je publie et j'archive cette session ? » ou « J'archive ces fichiers ? » restent à traiter.
+const ARCHIVER: &str = r"^(?:(?![^,:;–—]*\b(?:je|on|tu|vous|ou|i|we|you)\b)[^,:;–—?]+[,:;–—]\s*)?(?:(?:est-ce que|(?:veux|voulez|souhaites|souhaitez)-(?:tu|vous)|(?:tu|vous) (?:veux|voulez|souhaites|souhaitez)|dois-je|puis-je|faut-il|(?:est-ce que )?(?:je|on|tu|vous) (?:peux|peut|pouvez)|(?:do you )?want me to|would you like me to|should i|shall i|can i|may i) (?:que |qu['’])?)?(?:(?:j['’]|je |on |tu |vous )?(?:archives?|archiver|archivez)) (?:maintenant |donc |aussi |now )?(?:cette|la|ma|ta|ces|les|mes|tes|this|the|that|these) (?:(?!(?:ou|et)\b)[\p{L}\d]+ )?(?:sessions?|conversations?|discussions?|fils?|chats?)(?!\p{L})(?:(?!(?<!\p{L})(?:ou|et|puis|or|and|then|avant|après|before|after)(?!\p{L}))[^?,:;])*\?$";
+
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Extrait {
     pub question: bool,
@@ -65,10 +68,10 @@ pub fn extrait(texte: &str, panne: bool, carte: Option<&str>) -> Extrait {
 }
 fn phrases(p: &str) -> Vec<&str> { motif!(r"\n|(?<=[.!?…])\s+(?![\s»”])").coupe(p) }
 fn sans_citation(s: &str) -> String { net(&motif!("«[^»]*»|\"[^\"]*\"|“[^”]*”").remplace(s, |_| String::new())).to_string() }
-/// La question sur laquelle il s'arrête. Te proposer de relire ou d'essayer n'en est pas une : son travail est fini (`relecture`).
+/// La question sur laquelle il s'arrête. Te proposer de relire, d'essayer ou d'archiver n'en est pas une : son travail est fini (`relecture`, `archivage`).
 fn question_finale(paragraphes: &[String]) -> Option<String> {
     let s = net(phrases(paragraphes.last()?).last()?).to_string();
-    (sans_citation(&s).trim_end_matches([')', ' ']).ends_with('?') && !relecture(&s)).then_some(s)
+    (sans_citation(&s).trim_end_matches([')', ' ']).ends_with('?') && !relecture(&s) && !archivage(&s)).then_some(s)
 }
 fn dernieres(paragraphes: &[String]) -> impl Iterator<Item = &str> {
     paragraphes.iter().rev().take(2).flat_map(|p| phrases(p))
@@ -80,20 +83,22 @@ fn demande(paragraphes: &[String]) -> Option<String> {
     dernieres(paragraphes).find(|s| {
         let nu = sans_citation(s);
         let nu = nu.as_str();
-        !relecture(nu) && !d_un_autre(nu) && !motif!(SUITE, "iu").test(nu) && !motif!(PLUS_TARD, "iu").test(nu) && !motif!(FACULTATIF, "iu").test(nu) && (nu.ends_with('?') || (motif!(TOI, "iu").test(nu) || motif!(ACCORD, "iu").test(nu) && !motif!(DONNE, "iu").test(nu)) && !motif!(AILLEURS, "iu").test(nu))
+        !relecture(nu) && !archivage(nu) && !d_un_autre(nu) && !motif!(SUITE, "iu").test(nu) && !motif!(PLUS_TARD, "iu").test(nu) && !motif!(FACULTATIF, "iu").test(nu) && (nu.ends_with('?') || (motif!(TOI, "iu").test(nu) || motif!(ACCORD, "iu").test(nu) && !motif!(DONNE, "iu").test(nu)) && !motif!(AILLEURS, "iu").test(nu))
     }).map(|s| net(s).into())
 }
 fn attente(paragraphes: &[String]) -> Option<String> {
     dernieres(paragraphes).find(|s| {
         let nu = sans_citation(s);
         let nu = nu.as_str();
-        nu.ends_with('?') || motif!(SUITE, "iu").test(nu) || d_un_autre(nu) || motif!(ATTENTE, "iu").test(nu) && !motif!(FACULTATIF, "iu").test(nu)
+        nu.ends_with('?') && !archivage(nu) || motif!(SUITE, "iu").test(nu) || d_un_autre(nu) || motif!(ATTENTE, "iu").test(nu) && !motif!(FACULTATIF, "iu").test(nu)
     }).map(|s| court(s, 220))
 }
+/// Il te propose seulement d'archiver sa conversation : il a fini.
+pub fn archivage(question: &str) -> bool { motif!(ARCHIVER, "iu").test(&sans_citation(question)) }
 /// Ce qu'il attend (`attente`) est une relecture : son travail à lui est fini.
 pub fn relecture(attente: &str) -> bool { if attente.ends_with('?') { motif!(PROPOSE, "iu").test(attente) } else { motif!(RELECTURE, "iu").test(attente) } }
-/// L'app Claude dessine ses boutons sous une réponse qui finit par une question, quelques secondes après elle.
-pub fn finit_par_question(texte: &str) -> bool { paragraphes(texte).last().is_some_and(|p| motif!(r"\?[\s»”\x22)]*$").test(p)) }
+/// L'app Claude dessine ses boutons sous une réponse qui finit par une question, quelques secondes après elle. Rien à attendre s'il propose seulement d'archiver.
+pub fn finit_par_question(texte: &str) -> bool { paragraphes(texte).last().is_some_and(|p| motif!(r"\?[\s»”\x22)]*$").test(p) && !phrases(p).last().is_some_and(|s| archivage(net(s)))) }
 /// `extrait(texte, …).panne`, sans lire tout le message quand aucune panne n'y est nommée.
 pub fn est_panne(texte: &str) -> bool {
     motif!(r"API Error|(?:hit|reached) your|usage limit|Prompt is too long|Credit balance|Invalid API key|\/login", "i").test(texte) && extrait(texte, false, None).panne
