@@ -69,6 +69,13 @@ jobs:
         with: { dotnet-version: 9.0.x }
       - name: Donner un numéro d'essai, jamais envoyé
         run: node app/numero-essai.mjs
+      # GitHub lance tout en administrateur, et WebView2 ignore alors WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS (MicrosoftEdge/WebView2Feedback, 5645).
+      # Seule une règle de la machine compte encore. Celle-ci est jetable : ne fais jamais ça sur un vrai PC.
+      - name: Laisser l'essai piloter la page de l'app
+        run: |
+          $cle = 'HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item -Path $cle -Force | Out-Null
+          New-ItemProperty -Path $cle -Name 'Open Space.exe' -Value '--remote-debugging-port=0 --mute-audio' -PropertyType String | Out-Null
       - name: Fabriquer l'app et essayer sa mise à jour
         run: node app/publier.mjs --essais-a-part
         env:
