@@ -35,10 +35,10 @@ L'app regarde la dernière version publiée sur GitHub 30 secondes après son ou
 ### Publier une version
 
 1. Ajouter la version en haut de `NOUVEAUTES.md` : `## 1.1.0 · 3 janvier 2027`, puis ce qui change, écrit pour ceux qui s'en servent. C'est le seul endroit où le numéro s'écrit : l'app et la page GitHub le lisent là.
-2. Commiter sur `main` et envoyer.
+2. Commiter sur une branche, puis la fusionner dans `main` par une PR. Mettre à jour le `main` d'ici.
 3. `node app/publier.mjs` lance les essais, fabrique l'app depuis ce commit, vérifie qu'elle démarre, puis essaie la vraie mise à jour, sans rien envoyer. Compter cinq à dix minutes. Au premier échec, rien ne part. Avec `--publier`, il l'envoie ensuite sur GitHub, avec les notes. Il faut `gh` connecté.
 
-L'essai de la mise à jour (`app/passage.mjs`) part de la dernière version publiée. Elle télécharge la nouvelle, la pose sur un clic, et la nouvelle doit s'ouvrir avec les mêmes réglages et les mêmes tâches gardées. Il recommence avec une version en panne, puis avec une version qui se fige : l'ancienne doit revenir. Il provoque ensuite quatre pannes dans la nouvelle, qui doit se débloquer seule sans couper un agent au travail (« Si l'app se bloque »). Des fenêtres d'essai s'ouvrent, sans toucher à ton app ni à tes réglages.
+L'essai de la mise à jour (`app/passage.mjs`) part de la dernière version publiée. Elle télécharge la nouvelle, la pose sur un clic, et la nouvelle doit s'ouvrir avec les mêmes réglages et les mêmes tâches gardées. Il recommence avec une version en panne, puis avec une version qui se fige : l'ancienne doit revenir. Il provoque ensuite quatre pannes dans la nouvelle, qui doit se débloquer seule sans couper un agent au travail (« Si l'app se bloque »). Les fenêtres d'essai s'ouvrent hors de l'écran, sans toucher à ton app ni à tes réglages, et l'essai échoue si l'une d'elles se voit. Seule une ancienne version d'avant `BUREAU_DISCRET` se montre encore.
 
 Une version publiée pose problème : `gh release edit v1.8.0 --prerelease`. GitHub redonne alors la précédente. Ceux qui n'ont pas encore la mauvaise ne la reçoivent plus, et une app ouverte qui l'avait seulement téléchargée l'oublie à sa prochaine vérification. Ceux qui l'ont déjà la gardent jusqu'à la suivante : publie vite une correction, avec un numéro plus haut.
 
@@ -504,7 +504,7 @@ Les fichiers en `.rs` sont ceux du moteur, dans `moteur/`. Les autres sont ceux 
 
 Dans l'app, le moteur ne répond qu'à sa fenêtre : elle seule a la clé, tirée au hasard à chaque ouverture. Lancé à la main sur le port 4848, il répond à tout programme de ce PC.
 
-Les réglages restent dans `%LOCALAPPDATA%\LeBureau`, l'ancien nom de l'app. La variable `BUREAU_DONNEES` en donne un autre, pour essayer sans y toucher, même à côté de l'app ouverte. `BUREAU_ANTIGRAVITY` donne un autre dossier d'Antigravity, pour les essais.
+Les réglages restent dans `%LOCALAPPDATA%\LeBureau`, l'ancien nom de l'app. La variable `BUREAU_DONNEES` en donne un autre, pour essayer sans y toucher, même à côté de l'app ouverte. Avec `BUREAU_DISCRET=1` en plus, la fenêtre de cette copie s'ouvre hors de l'écran, sans prendre la main ni notifier. `BUREAU_ANTIGRAVITY` donne un autre dossier d'Antigravity, pour les essais.
 
 ## Licence
 

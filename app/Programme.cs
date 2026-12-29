@@ -43,6 +43,13 @@ static class Programme
     }
 }
 
+// Une copie d'essai avec BUREAU_DISCRET=1 s'ouvre hors de l'écran, sans prendre la main ni notifier. Il faut aussi BUREAU_DONNEES : la vraie app reste toujours visible.
+static class Discretion
+{
+    internal static readonly bool Active = Environment.GetEnvironmentVariable("BUREAU_DISCRET") == "1" && Environment.GetEnvironmentVariable("BUREAU_DONNEES") is not null;
+    internal static void Ecarter(Form f) { var e = SystemInformation.VirtualScreen; f.StartPosition = FormStartPosition.Manual; f.Location = new Point(e.Right + 200, e.Top); f.ShowInTaskbar = false; } // pas réduite ni cachée : sa page s'arrêterait de dessiner
+}
+
 // Le nom et l'icône que Windows montre en tête de nos notifications. Sans cette fiche, il écrit l'identifiant de l'app, sans image.
 static class Identite
 {
@@ -91,7 +98,7 @@ sealed partial class Fenetre : Form
     void Vivante() { if (temoin == null) return; try { using var e = EventWaitHandle.OpenExisting(temoin); e.Set(); } catch (Exception x) when (x is WaitHandleCannotBeOpenedException or UnauthorizedAccessException or IOException) { /* personne n'attend plus */ } temoin = null; }
     void Renoncer(string message)
     {
-        if (fermeture) return; if (temoin == null) MessageBox.Show(this, message, "Open Space", MessageBoxButtons.OK, MessageBoxIcon.Error); else Environment.ExitCode = MiseAJour.Ratee; Close();
+        if (fermeture) return; if (temoin == null && !Discretion.Active) MessageBox.Show(this, message, "Open Space", MessageBoxButtons.OK, MessageBoxIcon.Error); else Environment.ExitCode = MiseAJour.Ratee; Close();
     }
 
     public Fenetre(string? temoin)
@@ -100,20 +107,22 @@ sealed partial class Fenetre : Form
         Text = Programme.DemoVillage ? "Open Space · La Vallée en démo" : "Open Space"; BackColor = Fond; MinimumSize = new Size(760, 520);
         using (var ico = typeof(Fenetre).Assembly.GetManifestResourceStream("icone.ico")!) Icon = new Icon(ico, SystemInformation.IconSize); // toutes les tailles, pour une barre des tâches nette
         StartPosition = FormStartPosition.CenterScreen; ClientSize = LogicalToDeviceUnits(new Size(1500, 860));
-        Restaurer();
+        if (Discretion.Active) Discretion.Ecarter(this); else Restaurer();
         boutons = new Boutons(this); Controls.Add(vue); Controls.Add(boutons); boutons.BringToFront(); vue.ZoomFactorChanged += (_, _) => Ranger();
-        notif.Icon = Icon; notif.Visible = true; notif.MouseClick += (_, _) => Montrer(); notif.BalloonTipClicked += (_, _) => { if (Cible() is { } id) Traiter(id, "ouvrir"); else Montrer(); };
+        notif.Icon = Icon; notif.Visible = !Discretion.Active; notif.MouseClick += (_, _) => Montrer(); notif.BalloonTipClicked += (_, _) => { if (Cible() is { } id) Traiter(id, "ouvrir"); else Montrer(); };
         Load += async (_, _) => await Demarrer(); if (temoin != null) Load += async (_, _) => { await Task.Delay(MiseAJour.Patience); if (this.temoin != null) Renoncer(""); };
         presence.Tick += (_, _) => Presence(); presence.Start();
         Resize += (_, _) => { if (vue.CoreWebView2 is { } c) c.MemoryUsageTargetLevel = WindowState == FormWindowState.Minimized ? CoreWebView2MemoryUsageTargetLevel.Low : CoreWebView2MemoryUsageTargetLevel.Normal; }; // réduite, elle rend sa mémoire
         FormClosing += (_, e) => { if (e.CloseReason != CloseReason.WindowsShutDown && !FermerQuandMeme("Fermer")) { e.Cancel = true; return; } if (this.temoin != null && Environment.TickCount64 - ouverte > 10_000) Environment.ExitCode = MiseAJour.Ratee;  FinirOuverture(); fermeture = true; notif.Visible = false; notif.Dispose(); Memoriser(); ArreterMoteur(); };
     }
 
+    protected override bool ShowWithoutActivation => Discretion.Active;
+
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e); Habiller(theme);
         SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0, 0x37); // Windows relit le cadre : sa barre de titre disparaît
-        raccourci = RegisterHotKey(Handle, 1, 0x4000 | 2 | 1, (uint)Keys.N); // sans effet s'il est déjà pris par une autre app : le bouton de la page suffit
+        raccourci = !Discretion.Active && RegisterHotKey(Handle, 1, 0x4000 | 2 | 1, (uint)Keys.N); // sans effet s'il est déjà pris par une autre app : le bouton de la page suffit
     }
 
     // Barre de titre, bord et fond de la fenêtre, selon le thème choisi dans la page
@@ -265,6 +274,7 @@ sealed partial class Fenetre : Form
     // Notification Windows : un clic ouvre la conversation ; s'il y en a plusieurs d'un coup, il ouvre la liste.
     void Notifier(string json)
     {
+        if (Discretion.Active) return;
         try
         {
             using var doc = System.Text.Json.JsonDocument.Parse(json); var l = doc.RootElement.GetProperty("taches").EnumerateArray().ToArray(); if (l.Length == 0 || ActiveForm == this) return;
@@ -466,7 +476,7 @@ sealed partial class Fenetre : Form
         Ranger();
     }
 
-    public void Montrer() { if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal; Activate(); BringToFront(); }
+    public void Montrer() { if (Discretion.Active) return; if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal; Activate(); BringToFront(); }
 
     void Memoriser()
     {
@@ -523,13 +533,16 @@ static class MiseAJour
     {
         cible = Path.TrimEndingDirectorySeparator(Path.GetFullPath(cible)); if (cible == Ici || !File.Exists(Path.Combine(cible, Exe))) return;
         using var seul = new Mutex(false, @"Local\LeBureau.Pose." + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(cible.ToLowerInvariant())))[..16], out bool premier); if (!premier) return; // l'app rouverte pendant la pose
-        string? erreur = null; Pose? pose = null; using var f = new Form { Text = "Open Space", ClientSize = new Size(300, 90), FormBorderStyle = FormBorderStyle.FixedDialog, ControlBox = false, StartPosition = FormStartPosition.CenterScreen };
+        string? erreur = null; Pose? pose = null; using var f = new Attente { Text = "Open Space", ClientSize = new Size(300, 90), FormBorderStyle = FormBorderStyle.FixedDialog, ControlBox = false, StartPosition = FormStartPosition.CenterScreen };
+        if (Discretion.Active) Discretion.Ecarter(f);
         f.Controls.Add(new Label { Text = "Mise à jour d'Open Space…", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter });
         f.Shown += async (_, _) => { try { pose = await Task.Run(() => Remplacer(cible, pid)); } catch (Exception e) { erreur = e.Message; } f.Close(); };
         Application.Run(f);
         if (erreur == null) { Oublier(null); if (Demarre(Path.Combine(cible, Exe))) { pose?.Garder(); return; } erreur = "La nouvelle version ne s'est pas ouverte."; try { pose?.Annuler(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { erreur += " " + e.Message; } }
         Oublier(erreur); Demarrer(Path.Combine(cible, Exe), "--sans-maj");
     }
+
+    sealed class Attente : Form { protected override bool ShowWithoutActivation => Discretion.Active; }
 
     // Plus rien n'attend. Avec une erreur, la page dira que cette version n'a pas pu s'installer : son numéro est celui du dossier, « maj\1.2.0\Open Space ».
     static void Oublier(string? erreur)
