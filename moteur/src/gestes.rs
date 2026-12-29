@@ -155,7 +155,7 @@ impl Moteur {
     fn joignable(&mut self, id: &str, agents: Option<&[Agent]>) -> Option<Value> {
         let q = self.s().v["gardees"][id].clone();
         if q.vrai() { return Some(q); }
-        if let Some(a) = agents.unwrap_or(&self.dernier.agents).iter().find(|a| a.id == id) { return (!a.sous_agent() && !a.arrive).then(|| json!({ "id": id, "nom": a.nom, "projet": a.projet, "equipe": a.equipe, "lien": a.lien })); }
+        if let Some(a) = agents.unwrap_or(&self.dernier.agents).iter().find(|a| a.id == id) { return (!a.sous_agent()).then(|| json!({ "id": id, "nom": a.nom, "projet": a.projet, "equipe": a.equipe, "lien": a.lien })); }
         let q = self.s().v["faites"][id].clone();
         if q.vrai() { return Some(q); }
         let lien = self.trouves.get(id)?.clone();

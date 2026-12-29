@@ -2,6 +2,10 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
+**À la prochaine version**
+
+- **L'agent arrive après l'envoi.** Dans Claude et Codex, écrire ou effacer ton premier message ne fait plus venir d'agent au bureau ni dans la liste « En attente ».
+
 ## 1.14.0 · 29 décembre 2026
 
 - **Où en est la prochaine version ?** Si tu travailles sur le dépôt d’Open Space avec GitHub CLI, le bouton « Versions » indique combien de changements attendent. Fixe une date de publication pour voir aussi les jours de retard.
