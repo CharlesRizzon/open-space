@@ -309,11 +309,16 @@ const fichesProjets = (() => {
       const cadre = special ? parId('vs-dossier') : versions;
       if (!special) cadre.append(entete('Versions ' + deProjet(nom), v));
       if (liste.length > 1) {
-        const choix = elt('select','a-depots');
-        choix.setAttribute('aria-label','Dépôt du projet');
-        choix.dataset.fiche = 'depot';
-        liste.forEach((g,i) => choix.add(new Option(g.nom,i,false,g === d)));
-        choix.onchange = () => { depot = choix.selectedIndex; rubrique = 'commits'; redessiner(); };
+        const choix = elt('nav','a-depots'), releve = gitVu.find(g=>g.projet===nom);
+        choix.setAttribute('aria-label','Choisir le dépôt');
+        for (const g of liste) {
+          // Ce qui attend se voit sans ouvrir chaque dépôt.
+          const git = releve?.depots.find(r=>r.nom===g.nom), retard = g.etat === 'inconnu' ? git?.retard : g.retard;
+          const reste = motsGit({commits:git?.commits, retard}), b = bouton(g.nom,'','depot-' + g.nom);
+          if (reste) b.append(elt('small', retard ? 'a-entrant' : '', reste));
+          b.setAttribute('aria-pressed',g === d);
+          choix.append(b);
+        }
         cadre.append(choix);
       }
       const [etat] = etatsProjet([d],gitVu.find(g=>g.projet===nom),true);
@@ -347,6 +352,10 @@ const fichesProjets = (() => {
     } else if (action === 'avant' || action === 'apres') {
       page += action === 'avant' ? -1 : 1;
       if (semaine) redessiner(); else conversations();
+    } else if (action.startsWith('depot-')) {
+      depot = Math.max(0, (suiviProjets.get(nom) || []).findIndex(g => g.nom === action.slice(6)));
+      rubrique = 'commits';
+      redessiner();
     } else if (action === 'commits-semaine') {
       tousCommits = !tousCommits;
       redessiner();
