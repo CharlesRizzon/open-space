@@ -6,9 +6,10 @@
 /* Les spores : dans le titre du panneau, et sur le bouton de l'Atelier */
 .spores{display:inline-flex;align-items:center;gap:6px;padding:4px 11px 4px 7px;border-radius:12px;background:var(--survol);font-weight:700;font-size:14px;font-variant-numeric:tabular-nums}.spores img{width:20px;height:20px}
 #panneau header .spores{margin-right:4px;flex:none}
-#ouvrir-atelier{position:absolute;right:187px;bottom:16px;display:flex;align-items:center;gap:9px;height:44px;padding:0 14px 0 12px;border-radius:16px;background:var(--verre);border:1px solid var(--trait);font-weight:600}
+[data-theme=jeu] #actions-taches{position:absolute;right:16px;bottom:16px;display:flex;gap:12px}
+[data-theme=jeu] #nouvelle{position:static}
+#ouvrir-atelier{display:flex;align-items:center;gap:9px;height:44px;padding:0 14px 0 12px;border-radius:16px;background:var(--verre);border:1px solid var(--trait);font-weight:600}
 #ouvrir-atelier:hover{background:var(--survol)}#ouvrir-atelier svg{width:20px;height:20px;fill:none;stroke:var(--or,currentColor);stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}#ouvrir-atelier .spores{background:none;padding:0;font-size:13.5px;color:var(--or)}
-body:is([data-onglet=avancement],[data-onglet=semaine],[data-onglet=memoire])>#ouvrir-atelier{visibility:hidden}
 
 /* Les quotas en fioles de mana */
 [data-theme=jeu] #quotas{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
