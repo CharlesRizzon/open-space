@@ -1,6 +1,6 @@
 'use strict';
 // Photos et vidéos d'un agent : quelques vignettes sous sa ligne, et une fenêtre pour les voir en grand.
-// Chargé avant bureau.js, qui appelle poserMedias à chaque dessin de la liste. Seules les lignes choisies ou à traiter en montrent, et la fenêtre d'un agent (fil.js).
+// Chargé avant bureau.js, qui appelle poserMedias à chaque dessin de la liste. La fiche d'un agent les montre (fil.js) ; sa carte, en Fun et en Jeu, dit seulement combien il y en a.
 const VIGNETTES = 4, bandes = new Map(); // id -> { t, vu, medias, total, bande }
 const adresse = m => m.url || `/api/media?cle=${m.cle}&v=${m.v}`;
 const combien = l => { const v = l.filter(m => m.type === 'video').length, p = l.length - v, mot = (n, x) => n && `${n} ${x}${n > 1 ? 's' : ''}`; return [mot(p, 'photo'), mot(v, 'vidéo')].filter(Boolean).join(' et '); };
@@ -15,6 +15,7 @@ function dessinerBande(d) {
   const l = d.medias.slice(0, VIGNETTES), reste = d.total - l.length, cours = d.bande.contains(document.activeElement) && document.activeElement.dataset.media;
   d.bande.hidden = !l.length; d.bande.replaceChildren(...l.map(vignette)); d.bande.setAttribute('aria-label', combien(d.medias));
   if (reste) { const b = d.bande.lastChild; b.append(elt('span', 'm-reste', `+${reste}`)); b.title = 'Tout voir'; b.setAttribute('aria-label', `Voir les ${reste} autres`); }
+  if (d.compte) d.compte.textContent = d.total > d.medias.length ? `${d.total} photos et vidéos` : combien(d.medias);
   if (cours) d.bande.querySelector(`[data-media="${cours}"]`)?.focus({ preventScroll: true });
 }
 async function chargerMedias(id, d) {
@@ -27,10 +28,10 @@ function nouvelleBande() {
   d.bande.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; e.stopPropagation(); voir(d.medias, +b.dataset.media, d.total); }); return d;
 }
 function poserMedias(zone) {
-  for (const li of zone.querySelectorAll('li.vise, li.tache')) {
-    const id = li.querySelector(':scope > .corps')?.dataset.id; if (!id) continue; let d = bandes.get(id);
-    if (!d) { if (bandes.size > 60) bandes.clear(); d = nouvelleBande(); bandes.set(id, d); }
-    if (d.bande.parentNode !== li) li.insertBefore(d.bande, li.querySelector(':scope > :is(.relais, .gestes, .sous)'));
+  for (const bref of zone.querySelectorAll('.bref')) {
+    const { id } = bref.dataset; let d = bandes.get(id);
+    if (!d) { if (bandes.size > 60) bandes.clear(); d = nouvelleBande(); d.compte = elt('span'); bandes.set(id, d); }
+    if (d.compte.parentNode !== bref) bref.append(d.compte);
     chargerMedias(id, d);
   }
 }

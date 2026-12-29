@@ -148,15 +148,7 @@ test("la fenêtre d'un agent montre sa tâche, et son message seulement quand tu
   assert.equal(message(pose, { type: 'question' }, true, false), 'A ou B ?\n\nQuand ?', "sans réponse possible d'ici, la question seule, sans ses choix"); assert.equal(message(f, undefined, true, true), '', 'il travaille');
 });
 
-test("la fenêtre d'un agent se ferme quand il quitte la pièce", () => {
-  const essai = (pieces, x = {}) => {
-    const monde = { SERIEUX: false, filDe: 'a', filLa: false, lue: 'a', filRelais: false, filEchos: [], envoiReponse: false, zoneReponse: { hidden: true }, champReponse: { value: '' }, ...x }; monde.lecture = { open: true, close() { this.open = false; } };
-    const suivre = vm.runInNewContext(source('fil.js').match(/^function suivreSortie[\s\S]*?^}/m)[0] + ';suivreSortie', monde); for (const p of pieces) suivre(p.map(id => ({ id }))); return monde.lecture.open;
-  };
-  assert.equal(essai([['a', 'b'], ['b']]), false, 'il part'); assert.equal(essai([['a', 'b'], ['a']]), true, 'un autre part'); assert.equal(essai([['b'], []]), true, "ouverte sur une conversation déjà rangée");
-  const ecrit = { zoneReponse: { hidden: false }, champReponse: { value: 'Oui' } }; assert.equal(essai([['a'], []], ecrit), true, 'ta réponse en cours'); assert.equal(essai([['a'], []], { ...ecrit, filRelais: true }), false, 'la demande de relais est écrite par la page');
-  assert.equal(essai([['a'], []], { filEchos: ['Oui'] }), true, 'un message retiré de la file reste lisible');
-});
+
 
 // Le mode Jeu, sans dessin : un champignon par projet, d'autant plus gros qu'il lui reste d'étapes en tout.
 function clairiere() {

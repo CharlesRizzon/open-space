@@ -1,10 +1,10 @@
 'use strict';
 // La fenêtre de l’agent affiche sa mission, ses étapes et ses demandes.
 // Les questions posées dans son application y restent en lecture seule.
-let filConnu = null, filDe = '', filVu = null, filN = 0, filGestes = '', filLa = false, suiteFil = '';
+let filConnu = null, filDe = '', filVu = null, filN = 0, filGestes = '', suiteFil = '';
 let bandeFil = null; // ses photos et vidéos (medias.js)
 let filEchos = []; // messages retirés de l’ancienne file, consultables jusqu’à la fermeture du fil
-const filNote = elt('p', 'i-note'), filTache = elt('div'), filCritere = elt('div', 'f-critere'), filBilan = elt('div'), filMedias = elt('div', 'f-medias'), filEtapes = elt('div'), filFin = elt('div', 'f-fin');
+const filNote = elt('p', 'i-note'), filTache = elt('div'), filCritere = elt('div', 'f-critere'), filBilan = elt('div', 'f-bilan'), filMedias = elt('div', 'f-medias'), filEtapes = elt('div'), filFin = elt('div', 'f-fin');
 
 // Ce qui se lit dans la fenêtre. tache : la demande qui l'a mis au travail ; message : le sien, seulement quand tu as à y répondre. Si ses choix ne peuvent se faire que dans son app, il ne reste que ses questions.
 function contenuFil(f, q, actif, relais) {
@@ -50,8 +50,8 @@ function montrerCritere(id, texte, edition = false) {
     filCritere.replaceChildren(...(texte ? [titre, texteTache(texte)] : []), elt('div', 'f-actions', modifier, texte && action('Retirer', () => garder(''))));
   }
 }
-// L'ordre de lecture. En Sérieux, ancrée à droite, elle commence par ce qu'il fait et ce qu'il te demande.
-function rangerFil() { const l = SERIEUX ? [filNote, detailVif, filFin, detailLong, filTache, filCritere, filEtapes, filBilan, filMedias, detailSuite] : [filNote, filTache, filCritere, filEtapes, filFin, filBilan, filMedias]; if (l.length !== lectureCorps.children.length || l.some((z, i) => z !== lectureCorps.children[i])) lectureCorps.replaceChildren(...l); }
+// L'ordre de lecture : d'abord ce qu'il fait ou ce qu'il te demande. En Fun et en Jeu, les étapes viennent avant la demande, et le bilan remonte quand il a fini (fil.css).
+function rangerFil() { const l = SERIEUX ? [filNote, detailVif, filFin, detailLong, filTache, filCritere, filEtapes, filBilan, filMedias, detailSuite] : [filNote, detailVif, filFin, filEtapes, filTache, filCritere, filBilan, filMedias, detailLong, detailSuite]; if (l.length !== lectureCorps.children.length || l.some((z, i) => z !== lectureCorps.children[i])) lectureCorps.replaceChildren(...l); }
 function dessinerFil() {
   const f = filVu, q = lesTaches.find(q => q.id === filDe), posees = !filRelais && f.accord?.questions, cle = f.accord?.cle, a = derniers.find(a => a.id === filDe), actif = f.ici || a && a.etat !== 'pause';
   parId('i-info').replaceChildren(elt('span', 'proj', a?.projet || q?.projet || filConnu?.projet || ''), ` · ${nomIA(filDe.split(':')[0])} · ${f.accord?.questions ? 'Te pose une question' : f.accord ? 'Attend ton accord' : actif ? a?.etat === 'travail' && a.genre !== 'cafe' ? 'Au travail' : a?.action || 'Démarre' : q ? `${q.verification ? 'Vérification bloquée' : q.panne ? panneDe(q) : q.type === 'question' ? 'Te demande' : q.attente ? 'En attente' : 'Travail rendu'} · ${passe(heure() - q.t)}` : filConnu ? `Fini · ${passe(heure() - filConnu.t)}` : 'En pause'}`);
@@ -64,7 +64,7 @@ function dessinerFil() {
   ]);
   filCritere.hidden = !!a?.provisoire;
   if (filCritere.dataset.vu !== (f.critere || '') && !filCritere.querySelector('textarea')) montrerCritere(filDe, f.critere || '');
-  if (SERIEUX && q ? !filRelais && lecture.dataset.tache : !actif && !f.accord && !f.questions && !filRelais && (q?.type === 'fini' || q?.verification)) { // en Sérieux, une question garde son bilan : la carte ne le montre pas
+  if (q && !filRelais && lecture.dataset.tache) { // une question garde son bilan : sa carte n'en montre qu'un résumé
     if (ficheFil?.id !== filDe) {
       ficheFil = nouvelleFiche(filDe, true); filBilan.replaceChildren(elt('h4', '', 'Bilan'), ficheFil.zone);
     }
@@ -105,40 +105,33 @@ function boutonReprendre() { // Une ancienne réponse en attente peut encore êt
 function gestesFil(q) {
   const a = derniers.find(a => a.id === filDe), arret = (filVu?.ici || a?.arretable) && ['arreter', 'Arrêter'];
   if (filVu?.accord?.questions) return [arret].filter(Boolean); if (filVu?.accord) return [['accepter', 'Accepter', filVu.accord.cle], ['refuser', 'Refuser', filVu.accord.cle], arret].filter(Boolean);
-  if (filVu?.ici) return [arret].filter(Boolean);
+  if (filVu?.ici) return [a?.ouvrable && ['ouvrir', motOuvrir(a.equipe)], arret].filter(Boolean);
   if (q) return gestesDe(q).filter(([g]) => g !== 'repondre');
   return [a?.ouvrable ? ['ouvrir', motOuvrir(a.equipe)] : !a && filConnu?.ouvrable && ['ouvrirTrouve', motOuvrir(filConnu.equipe)], arret].filter(Boolean);
 }
-// discret : ouverte en choisissant une ligne, en Sérieux. Le clavier reste dans la liste.
+// discret : ouverte en choisissant un agent. Le clavier reste où il est.
 async function suivreAgent(id, connu = null, relayer = false, discret = false) {
   id = ligneDe(id, derniers); if (filDe !== id && retenirLecture()) return;
   if (lecture.open && filDe === id && relayer === filRelais) { (zoneReponse.hidden ? lectureCorps : champReponse).focus({ preventScroll: true }); return; }
   filRelais = relayer;
   const a = derniers.find(a => a.id === id), q = lesTaches.find(q => q.id === id), n = ++filN;
-  filDe = lue = id; filConnu = connu; filVu = null; filEchos = []; filGestes = ''; filLa = aLeurPoste(derniers, lesTaches).some(a => a.id === id); lectureTard = false; for (const z of [filTache, filCritere, filEtapes, filFin, filBilan]) { z.replaceChildren(); delete z.dataset.vu; } filNote.hidden = false; filNote.textContent = 'Lecture…';
+  filDe = lue = id; filConnu = connu; filVu = null; filEchos = []; filGestes = ''; lectureTard = false; for (const z of [filTache, filCritere, filEtapes, filFin, filBilan]) { z.replaceChildren(); delete z.dataset.vu; } filNote.hidden = false; filNote.textContent = 'Lecture…';
   lecture.style.setProperty('--projet', nuance(teinte((a || q || connu)?.projet || ''))); parId('i-titre').textContent = (a || q || connu)?.nom || 'Nouvel agent'; parId('i-info').textContent = ''; ficheFil = null; rangerFil(); bandeFil = nouvelleBande(); filMedias.replaceChildren(bandeFil.bande); lectureGestes.hidden = true;
-  montrerLecture(discret); poserReponse(); if (SERIEUX && !discret && choisi !== id) { choisi = id; panneau(derniers, lesTaches); }
+  montrerLecture(discret); poserReponse(); if (!discret && choisi !== id) { choisi = id; panneau(derniers, lesTaches); }
   let premier = true, rates = 0;
   while (n === filN && lecture.open) {
     let r; try { const x = DEMO ? null : await fetch('/api/fil?id=' + encodeURIComponent(filDe), { signal: AbortSignal.timeout(15000) }); r = DEMO ? filDemo(filDe) : x.ok ? await x.json() : null; } catch { r = null; }
     if (n !== filN || !lecture.open) return;
     if (r) {
-      const finit = filVu?.ici && !r.ici; rates = 0; if (r.id !== filDe) { if (SERIEUX && choisi === filDe) choisi = r.id; filDe = lue = r.id; filLa = false; } // Codex vient de choisir son numéro
-      filVu = r; dessinerFil(); chargerMedias(filDe, bandeFil); if (premier) { rentrerLecture(); lectureCorps.scrollTop = 0; if (cartes) voirCartes(); if (!discret && document.activeElement !== champReponse) (zoneReponse.hidden ? lectureCorps : champReponse).focus({ preventScroll: true }); } premier = false;
+      const finit = filVu?.ici && !r.ici; rates = 0; if (r.id !== filDe) { if (choisi === filDe) choisi = r.id; filDe = lue = r.id; } // Codex vient de choisir son numéro
+      filVu = r; dessinerFil(); chargerMedias(filDe, bandeFil); if (premier) { lectureCorps.scrollTop = 0; if (cartes) voirCartes(); if (!discret && document.activeElement !== champReponse) (zoneReponse.hidden ? lectureCorps : champReponse).focus({ preventScroll: true }); } premier = false;
       if (finit && !DEMO) fetch('/api/agents').then(r => r.json()).then(recevoir).catch(() => {}); // sa carte arrive sans attendre le prochain relevé
     } else if (premier && ++rates > 2) { filNote.textContent = "Cette conversation n'a pas pu être lue. Ouvre-la dans son app."; dessinerGestes(); }
     await new Promise(r => setTimeout(r, document.hidden ? 4000 : 1500));
   }
 }
-// À chaque relevé : quand l'agent quitte la pièce, sa fenêtre se ferme. Celle d'une conversation déjà rangée reste, et une réponse pas encore partie la retient.
-function suivreSortie(piece) {
-  if (SERIEUX || !lecture.open || !filDe) return; if (piece.some(a => a.id === filDe)) { filLa = true; return; }
-  if (!filLa || envoiReponse || filEchos.length || !filRelais && !zoneReponse.hidden && champReponse.value.trim()) return;
-  lue = ''; lecture.close(); // sans numéro, le clavier reste où tu l'as laissé
-}
-// Ouverte, elle passe à l'agent que tu choisis, dans la pièce ou la liste, sans bouger. Un texte commencé la retient sur le sien ; les choix des cartes, eux, sont gardés. Seuls sa croix, Échap et ses boutons la ferment.
+// Un texte commencé la retient sur son agent. Les choix des cartes, eux, sont gardés.
 const filRetenu = () => { const critere = filCritere.querySelector('textarea'); return envoiReponse || filEchos.length > 0 || filRelais && champReponse.value !== DEMANDE || !!critere && critere.value.trim() !== (filVu?.critere || ''); };
-function changerFil(id) { if (id && id !== vigile?.id && lecture.open && filDe !== ligneDe(id, derniers) && !filRetenu()) suivreAgent(id); }
 const quitterFil = () => { filN++; filDe = ''; filVu = null; filRelais = false; };
 // Après un départ d'ici, sa fenêtre s'ouvre. Vrai si un agent est bien parti.
 function suivreDepart() { const id = suiteFil; suiteFil = ''; if (id) suivreAgent(id); return !!id; }
