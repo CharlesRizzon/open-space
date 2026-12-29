@@ -331,7 +331,7 @@ const fichesProjets = (() => {
     catch { b.textContent = 'Réessaie'; }
     setTimeout(() => { b.textContent = 'Copier'; }, 2500);
   });
-  return { ouvrir, choisirPeriode, montrer, get nom() { return nom; }, changerDepots, get projets() { return disponibles().keys(); } };
+  return { ouvrir, montrer, get nom() { return nom; }, changerDepots, get projets() { return disponibles().keys(); } };
 
   // La démonstration n'ouvre aucun logiciel et ne lit aucun dépôt.
   function filsDemo(projet, page) {
