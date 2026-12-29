@@ -96,9 +96,9 @@ Un agent qui attend la fin d'un travail n'a pas terminé : il reste à son burea
 
 ## Bilan de fin de tâche
 
-Dès la fin, la ligne résume les contrôles repérés. Clique sur la tâche ou ouvre la fenêtre de l’agent pour lire le bilan. Tu y retrouves ton critère, la compilation, les tests, les fichiers changés et ce que l’agent te laisse à essayer. Clique sur les fichiers pour les voir, puis sur l’un d’eux pour lire les changements.
+Dès la fin, la ligne résume les contrôles repérés. Sur une carte, il tient en quelques mots : tests, fichiers changés, essai à faire. Clique sur la tâche pour lire le bilan entier dans sa fiche. Tu y retrouves ton critère, la compilation, les tests, les fichiers changés et ce que l’agent te laisse à essayer. Clique sur les fichiers pour les voir, puis sur l’un d’eux pour lire les changements.
 
-- **Travail rendu** indique que l’agent a fini. **Valider après essai** enregistre ton propre avis pour cette réponse seulement. Tu peux l’annuler dans sa fenêtre, avec **Suivi**, ou dans le panneau de droite en mode Sérieux. Ni une lecture, ni un classement, ni la réussite des tests ne valent validation. Une attente de relecture reste visible. Une panne, un blocage ou une question à traiter restent prioritaires.
+- **Travail rendu** indique que l’agent a fini. **Valider après essai** enregistre ton propre avis pour cette réponse seulement. Tu peux l’annuler au même endroit, dans la fiche de l’agent. Ni une lecture, ni un classement, ni la réussite des tests ne valent validation. Une attente de relecture reste visible. Une panne, un blocage ou une question à traiter restent prioritaires.
 - Pour demander une correction, « Ouvrir » mène à la conversation dans son app. La reprise se marque, avec ou sans motif, dans « Projets », sous-onglet « Conversations », par semaine. Le motif reste dans Open Space. Une reprise déjà marquée se modifie ou se retire aussi dans le bilan.
 - Les contrôles en échec, inconnus ou à relancer passent en tête. Si le journal montre du code modifié sans trace de tests, la fiche le signale même si la compilation a réussi. Le journal peut être incomplet.
 
@@ -134,32 +134,29 @@ Les règles sont en haut de `moteur/fiche/src/relance.rs`.
 
 ## La tâche d'un agent
 
-Clique sur le personnage ou sur sa ligne, puis sur **Suivi**, à côté d’« Ouvrir ». Le bouton est sur toutes les cartes, même sans cliquer sur l’agent, sauf en mode Sérieux (`avecSuivi`, dans `bureau.js`). Une tâche sur une seule ligne le montre une fois choisie. La fenêtre garde ta demande de départ et les étapes. Elle montre aussi ta dernière précision distincte trouvée dans la fin du journal, en écartant les simples acquiescements et les commandes de réglage reconnues. Le fil complet reste dans l’app de l’agent.
+Clique sur un personnage ou sur sa ligne : sa fiche s’ouvre à droite. Elle réunit tout ce qu’Open Space sait de lui : son état, ce qu’il fait ou ce qu’il te demande, ses étapes, ta demande de départ, ton critère, son bilan, ses photos et vidéos, la longueur de la conversation et les conversations liées. Ses boutons restent visibles. Elle montre aussi ta dernière précision distincte trouvée dans la fin du journal, en écartant les simples acquiescements et les commandes de réglage reconnues. Le fil complet reste dans l’app de l’agent.
 
-**Épingler un critère de réussite** garde ce que tu veux vérifier pour cette conversation. Tu peux le modifier ou le retirer. Il reste sur ce PC, dans les données d’Open Space, sans être envoyé à l’agent. À la fin, le bilan apparaît dans la même fenêtre.
+**Épingler un critère de réussite** garde ce que tu veux vérifier pour cette conversation. Tu peux le modifier ou le retirer. Il reste sur ce PC, dans les données d’Open Space, sans être envoyé à l’agent. À la fin, le bilan apparaît dans la même fiche.
 
-**En mode Sérieux, c’est le panneau de droite.** Un clic sur une ligne l’ouvre, un second clic, la croix ou Échap le ferme. Il montre toujours l’agent de la ligne choisie : son état et ses boutons en haut, puis ce qu’il fait ou ce qu’il te demande, ta demande, ses étapes, son bilan, ses images et ses conversations liées. C’est la même fenêtre, ancrée (`ancrerLecture` et `detailler`, dans `serieux.js`). Si tu as commencé à y écrire, le panneau et la ligne restent sur le même agent (`retenirLecture`). Ce qui suit sur sa place et sa fermeture vaut pour Fun et Jeu.
-
-- **S’il attend quelque chose de toi**, son dernier message ou ses questions apparaissent sous les étapes. « Ouvrir » mène à la conversation dans son app.
-- **Sa place.** Elle s’ouvre collée à gauche de la liste. Déplace-la par son titre, agrandis-la par le coin en bas à droite. Sa nouvelle place est gardée, même après un redémarrage, et suit le bord de l’app le plus proche. Ramène-la près de la liste pour qu’elle s’y recolle (`placeParDefaut` et `garderPlace`, dans `lire.js` ; `fenetre`, dans `taches.json`).
-- **Elle suit l’agent choisi.** Tant qu’elle est ouverte, un clic sur un autre agent, dans la pièce ou dans la liste, y montre le sien. Elle garde sa place et sa taille. Si tu as commencé à y écrire, elle reste sur le même agent (`changerFil`, dans `fil.js`).
-- **La croix ou Échap la ferme.** Un clic dans le vide désélectionne l’agent, sans la fermer. Une fois fermée, elle ne revient qu’avec « Suivi ».
+- **En Fun et en Jeu, elle prend la place de la liste.** « Toutes les tâches », Échap ou un clic dans le vide ramènent à la liste. Les flèches passent à l’agent précédent ou suivant, dans l’ordre de la liste. Le bouton à leur droite élargit la fiche (`situerFil`, dans `lire.js`). Si la liste était cachée, la fiche s’ouvre quand même.
+- **En mode Sérieux, elle est à droite du tableau.** Un second clic sur la ligne, la croix ou Échap la ferme. Ses boutons sont en haut.
+- **Elle montre toujours l’agent choisi**, dans les trois modes (`detailler`, dans `serieux.js`). Si tu as commencé à y écrire, elle reste sur le même agent (`retenirLecture`).
+- **La liste, elle, résume.** Une carte dit en une ligne ce que montre le bilan, combien il y a de photos, si la conversation est longue et combien d’autres y sont liées. Une ligne en cours montre son IA, sa durée et son avancement.
+- **S’il attend quelque chose de toi**, son dernier message ou ses questions apparaissent en premier. S’il a fini, son bilan passe avant les étapes. « Ouvrir » mène à la conversation dans son app.
 - **Dans « Projets », elle se cache.** Elle revient au bureau comme tu l’as laissée, avec ton texte commencé.
-- **Ses photos et vidéos** sont en bas de la fenêtre, comme sur sa carte.
-- Le bureau reste utilisable derrière. Il n'y en a qu'une. Tu peux la rouvrir immédiatement après l'avoir fermée.
-- **Quand l'agent quitte la pièce**, sa fenêtre se ferme (`suivreSortie`, dans `fil.js`), sauf si tu es en train de remplir une carte de choix ou de consulter un message retiré de la file.
+- **Quand l'agent quitte la pièce**, sa fiche se ferme, sauf si tu es en train de remplir une carte de choix ou de consulter un message retiré de la file.
 - La demande est lue au début du journal, dans ses 8 premiers Mo ; le reste à la fin, seulement quand il a grandi (`moteur/src/fil.rs`). La page n'en montre que l'utile (`fil.js`).
 - Codex compresse ses conversations au bout d’une semaine environ (`.jsonl.zst`). Open Space les lit aussi, en mémoire, sans rien écrire : seulement leurs 8 premiers et 8 derniers Mo (`ouvrir`, dans `moteur/socle/src/journal.rs`). La recherche et les images qu’elles citent (`avancer`, dans `moteur/fiche/src/medias.rs`) demandent de les lire en entier, une seule fois.
 
 ## Répondre aux agents
 
-Dans la liste, la fenêtre de l’agent, les bilans et « Projets », utilise **Ouvrir** pour écrire ta réponse dans Codex ou Claude. Pour Antigravity, le bouton ouvre l’application. Open Space ne prépare ni ne copie de réponse. Les choix proposés dans l’application d’origine restent consultables ici.
+Dans la liste, la fiche de l’agent, les bilans et « Projets », utilise **Ouvrir** pour écrire ta réponse dans Codex ou Claude. Pour Antigravity, le bouton ouvre l’application. Open Space ne prépare ni ne copie de réponse. Les choix proposés dans l’application d’origine restent consultables ici.
 
 Un agent lancé dans Open Space peut avoir besoin de toi pendant son exécution.
 
-- **Accords**. « Accepter » et « Refuser » s’appliquent à la demande affichée. Une demande trop longue se lit en entier dans la fenêtre avant de décider.
+- **Accords**. « Accepter » et « Refuser » s’appliquent à la demande affichée. Une demande trop longue se lit en entier dans la fiche avant de décider.
 - **Cartes de choix**. Quand Codex attend tes choix dans Open Space, utilise « Choisir ». Tu peux sélectionner une option ou préciser ta réponse sur la carte.
-- **Anciennes réponses**. Un message déjà mis en file peut encore partir. « Retirer de la file » annule l’envoi et laisse le texte visible dans la fenêtre. Un brouillon en échec reste lisible.
+- **Anciennes réponses**. Un message déjà mis en file peut encore partir. « Retirer de la file » annule l’envoi et laisse le texte visible dans la fiche. Un brouillon en échec reste lisible.
 - **Limites** : la conversation garde son mode, « plan », lecture seule et « sans limites » compris. Si Codex est en approbation automatique dans son app, son relecteur (`approvalsReviewer`) donne aussi ses accords ici ; sinon, ils passent par toi. En automatique et en accès complet, il garde ses serveurs MCP, ses extensions et le pilotage du navigateur et du PC, comme dans son app. Dans les autres modes, ils sont coupés, car ils agissent hors de son bac à sable : pour eux, passe par « Ouvrir ». Si un outil MCP attend ton accord, sa carte le demande. Un formulaire à remplir ou un lien à ouvrir est refusé d'ici.
 - **Fermer Open Space arrête les agents lancés ici.** L’application te prévient avant de se fermer.
 
@@ -251,7 +248,7 @@ En modes Fun et Jeu, fais glisser le décor pour le déplacer et utilise la mole
 
 ## Ouvrir une conversation
 
-Dans la pièce, un double-clic sur un personnage ouvre sa conversation. Un clic le met en haut de la liste, avec ses boutons, et ouvre la barre si elle est cachée (`actions.js`). Un clic à côté le remet à sa place. Un sous-agent mène à la conversation de son chef.
+Dans la pièce, un double-clic sur un personnage ouvre sa conversation. Un clic ouvre sa fiche à droite, même si la liste est cachée (`actions.js`). Un clic à côté ramène à la liste. Un sous-agent mène à la conversation de son chef.
 
 Dans la liste, l'agent choisi a la même carte qu'une demande « À traiter », même en cours ou en pause (`enCarte`, dans `bureau.js`). Le mode Sérieux garde sa ligne, avec le panneau de droite. Sur les autres agents en cours ou en pause, « Ouvrir » apparaît au survol. « Ouvrir » ne range rien. Il manque pour les sessions sans lien, comme celles du terminal.
 
@@ -317,10 +314,10 @@ La limite est celle du résumé automatique : 367 000 tokens pour Claude, celle 
 
 Une tâche finie n'affiche rien de tout cela : il n'y a rien à renouveler. Si tu relances la conversation, le conseil revient.
 
-Quand l’agent et ses sous-agents se sont arrêtés et qu’une réponse est attendue, **Passer le relais** apparaît directement sur la carte, au-dessus des actions habituelles. En mode Sérieux, il se trouve dans le panneau de droite.
+Quand l’agent et ses sous-agents se sont arrêtés et qu’une réponse est attendue, **Passer le relais** apparaît dans la fiche de l’agent, à droite. Sur sa carte, « Longue » te le signale.
 
 - Pour Claude, un clic suffit : une nouvelle conversation s’ouvre dans le même dossier, avec le texte déjà dans la zone de saisie. Relis-le et envoie-le. Il donne le journal de l’ancienne conversation et son dernier message ; le nouvel agent y retrouve la suite, puis te dit où on en est avant de modifier quoi que ce soit. L’ancien agent n’a rien à faire. Claude peut demander de confirmer le dossier.
-- Si Codex peut préparer le résumé directement, sa fenêtre s’ouvre avec la demande de résumé préremplie. Tu peux la modifier avant de cliquer sur « Demander le résumé ». Fermer la fenêtre sans envoyer ne démarre pas le relais.
+- Si Codex peut préparer le résumé directement, sa fiche s’ouvre avec la demande de résumé préremplie. Tu peux la modifier avant de cliquer sur « Demander le résumé ». Fermer la fenêtre sans envoyer ne démarre pas le relais.
 - Si Codex ne peut pas préparer le résumé directement, c’est comme pour Claude.
 
 Dès qu’il reconnaît le résumé de Codex, Open Space ouvre une nouvelle conversation dans le même dossier avec le résumé prêt à relire et à envoyer. « Annuler » arrête la reprise automatique, sans interrompre le travail de l’agent. Si tu as relancé Open Space entre-temps, clique sur « Reprendre avec le résumé » quand il est prêt.
@@ -341,7 +338,7 @@ Dans l'app Windows, une nouvelle tâche vide sans projet utilise la commande de 
 
 ### Les tâches gardées avant la 1.4.3
 
-Elles ont encore leur texte. Il est déjà écrit dans la conversation qui s'ouvre. Avec un projet et Codex, « Lancer avec Codex » fait partir l'agent sans ouvrir son app, et sa fenêtre s'ouvre (« La tâche d'un agent »). Une « tâche lourde » attend toujours qu'Unreal ait fini, quel que soit le projet : elle passe alors à « PC libre » dans la file.
+Elles ont encore leur texte. Il est déjà écrit dans la conversation qui s'ouvre. Avec un projet et Codex, « Lancer avec Codex » fait partir l'agent sans ouvrir son app, et sa fiche s'ouvre (« La tâche d'un agent »). Une « tâche lourde » attend toujours qu'Unreal ait fini, quel que soit le projet : elle passe alors à « PC libre » dans la file.
 
 - **Autorisations** : il part avec le mode choisi dans son app, relu à chaque départ (`moteur/src/modes.rs`). En automatique, rien ne t'est demandé d'habitude ; en accès complet, il n'a pas de limites ici non plus. C'est le mode de son app, sinon celui de `config.toml`. Sans choix, il modifie le dossier du projet et demande ton accord pour le reste. Ses serveurs MCP et ses extensions ne restent qu'en automatique et en accès complet.
 - **Pendant qu'il travaille** : « Arrêter » remplace « Ouvrir ». Ce qu'il a déjà modifié reste.
@@ -430,7 +427,7 @@ Quand Unreal se ferme, la file des tâches se met à jour sans notification Wind
 
 ## Photos et vidéos
 
-Les photos et vidéos qu'un agent a créées, modifiées ou regardées apparaissent en vignettes sous sa ligne : toujours sur une carte « À traiter », et sur l'agent choisi ailleurs. Elles sont aussi dans sa fenêtre. Un clic les ouvre en grand. Flèches pour passer de l'une à l'autre, molette pour zoomer là où pointe la souris, clic gauche maintenu pour déplacer la photo, simple clic pour passer de la taille réelle à la photo entière. Au clavier : `+`, `-` et `0`. « Ouvrir le dossier » montre le fichier dans l'Explorateur.
+Les photos et vidéos qu'un agent a créées, modifiées ou regardées apparaissent en vignettes dans sa fiche. Sa carte dit combien il y en a. Un clic les ouvre en grand. Flèches pour passer de l'une à l'autre, molette pour zoomer là où pointe la souris, clic gauche maintenu pour déplacer la photo, simple clic pour passer de la taille réelle à la photo entière. Au clavier : `+`, `-` et `0`. « Ouvrir le dossier » montre le fichier dans l'Explorateur.
 
 - Les chemins viennent du journal : outils et messages de l'agent, et de ses sous-agents. Un fichier vu seulement dans le résultat d'une commande ne compte que s'il a été créé ou modifié pendant la conversation.
 - Un fichier supprimé ou déplacé n'apparaît plus. Une image collée dans la conversation, sans fichier, n'apparaît pas.
@@ -524,15 +521,15 @@ Les fichiers en `.rs` sont ceux du moteur, dans `moteur/`. Les autres sont ceux 
 - `moteur/machine/src/travail.rs`, `lanceur.js` : nouvelle tâche, file d'attente, absence, suivi d'Unreal.
 - `moteur/machine/src/depart.rs` : le programme de Codex, les agents lancés d'ici et leur arrêt.
 - `moteur/machine/src/repondre.rs`, `repondre.js` : démarrer Codex, gérer ses accords, ses choix et les demandes de résumé.
-- `moteur/src/fil.rs`, `fil.js`, `fil.css` : la fenêtre d'un agent : sa tâche et ses étapes.
+- `moteur/src/fil.rs`, `fil.js`, `fil.css` : la fiche d'un agent, à droite : sa tâche et ses étapes.
 - `accueil.js`, `apercus/` : l'accueil du premier lancement, et les images des thèmes.
 - `moteur/machine/src/quota.rs` : les quotas de Claude et de Codex.
 - `moteur/machine/src/logiciels.rs` : les gros logiciels reconnus, et leur activité.
 - `moteur/fiche/src/medias.rs`, `medias.js` : les photos et vidéos des agents.
-- `moteur/fiche/src/bilan.rs`, `bilan.js` : la fiche de fin de tâche.
+- `moteur/fiche/src/bilan.rs`, `bilan.js` : le bilan de fin de tâche, dans la fiche, et son résumé sur la carte.
 - `moteur/fiche/src/changements.rs`, `changements.js` : les changements ligne à ligne, et les remarques.
 - `moteur/fiche/src/relance.rs` : relancer un essai.
-- `moteur/fiche/src/lire.rs`, `lire.js` : le dernier message entier d'un agent.
+- `moteur/fiche/src/lire.rs`, `lire.js` : le dernier message entier d'un agent, et la barre et les boutons de sa fiche.
 - `moteur/archives/src/git.rs`, `moteur/src/publications.rs`, `veille.js` : l'état de Git et les publications par projet.
 - `moteur/src/versions.rs`, `livraison.rs`, `versions.js` et `versions.css` suivent les PR et préparent la demande de la prochaine version.
 - `onglets.js` : les blocs du haut.
@@ -557,7 +554,7 @@ Les fichiers en `.rs` sont ceux du moteur, dans `moteur/`. Les autres sont ceux 
 - `signaux.js` : les poses, les visages et les écrans de ceux qui t'attendent ou sont en panne, dans tous les thèmes.
 - `actions.js` : le clic et le double-clic sur un agent de la pièce.
 - `reglages.js`, `reglages.css` : la fenêtre des réglages.
-- `serieux.js`, `serieux.css` : le mode Sérieux, et les couleurs de Light et de Dark.
+- `serieux.js`, `serieux.css` : le mode Sérieux, les couleurs de Light et de Dark, et ce qui garde la fiche sur l'agent choisi dans les trois modes.
 - `moteur/reseau/src/maj.rs`, `maj.js`, `maj.css` : la mise à jour et la fenêtre « Nouveautés ».
 - `NOUVEAUTES.md` : le numéro de version et les notes.
 - `moteur/CONVENTIONS.md` : comment écrire, compiler et essayer le moteur.
