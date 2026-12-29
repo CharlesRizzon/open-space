@@ -152,6 +152,23 @@ test('Jeu : tous les agents restent dans la Vallée quand on change de projet ou
   await bien('La Vallée et ses deux projets');
 });
 
+test('un agent choisi, en cours ou en pause, a la même carte qu\'une demande', { timeout: 60_000 }, async () => {
+  const allure = sel => p.evaluer(`(() => { const li = document.querySelector(${JSON.stringify(sel)}), L = li.getBoundingClientRect(), css = (e, ...k) => k.map(k => getComputedStyle(e)[k]).join(' '), place = s => { const r = li.querySelector(s).getBoundingClientRect(); return [r.left - L.left, r.top - L.top].map(Math.round).join(); };
+    return { largeur: Math.round(L.width), carte: css(li, 'backgroundColor', 'borderRadius', 'paddingBottom'), corps: css(li.querySelector('.corps'), 'backgroundColor', 'padding'), nom: css(li.querySelector('.nom'), 'fontSize', 'fontWeight', 'color'), tete: place('.tete') + ' ' + css(li.querySelector('.tete'), 'opacity'), projet: place('.proj') + ' ' + css(li.querySelector('.proj'), 'fontSize'), titre: place('.nom'), act: css(li.querySelector('.act'), 'fontSize', 'color') }; })()`);
+  for (const theme of ['geek', 'office', 'jeu']) {
+    await p.aller('about:blank'); await visiter(theme);
+    await p.evaluer("{ const d = demo(), libre = a => !d.taches.some(q => q.id === a.id), q = d.taches.find(q => q.type === 'question'), a = d.agents.find(a => a.etat === 'travail' && libre(a)); d.taches = [q]; d.agents.push({ ...a, id: 'pause1', nom: 'En pause', etat: 'pause', genre: 'pause', action: '' }, { ...a, id: 'ici1', nom: 'Lancé ici', ouvrable: false, arretable: true }); window.essai = { q: q.id, a: a.id }; demo = () => d; relever(); }");
+    await p.voir("lesTaches.length === 1", theme + ' : une seule demande'); const { q, a } = await p.evaluer('essai');
+    await p.evaluer(`montrer('${q}', true)`); const demande = await allure('#listes li.vise');
+    for (const [id, bouton] of [[a, 'ouvrir'], ['pause1', 'ouvrir'], ['ici1', 'arreter']]) {
+      await p.evaluer(`montrer('${id}', true)`); await p.voir(`document.querySelector('#listes .en-tete li.vise > .corps')?.dataset.id === '${id}'`, theme + ' : en tête');
+      assert.deepEqual(await allure('#listes li.vise'), demande, `${theme} : ${id}`);
+      assert.equal(await p.evaluer("[...document.querySelectorAll('#listes li.vise > .gestes button')].map(b => b.dataset.geste).join()"), bouton, `${theme} : le bouton de ${id}`); assert.equal(await p.evaluer("!!document.querySelector('#listes li.vise > .ouvres')"), false);
+    }
+    await p.evaluer('choisir(choisi)'); assert.equal(await p.evaluer(`document.querySelector('#listes [data-id="${a}"]').closest('li').classList.contains('tache')`), false, theme + ' : il redevient une ligne'); await bien(theme + ' : la carte choisie');
+  }
+});
+
 test('Jeu : un agent se survole, se clique et s’ouvre comme en Fun', { timeout: 60_000 }, async () => {
   const souris = (type, x, y, n = 1) => p.envoyer('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: n }), clic = async (x, y, n) => { for (const t of ['mousePressed', 'mouseReleased']) await souris(t, x, y, n); };
   const vu = {};

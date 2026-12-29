@@ -189,7 +189,7 @@ Trois essais ouvrent la vraie page dans Edge, sans fenêtre. Une erreur dans la 
 
 Dans la pièce, un double-clic sur un personnage ouvre sa conversation. Un clic montre sa tâche, le met en haut de la liste, avec ses boutons, et ouvre la barre si elle est cachée (`actions.js`). Un clic à côté le remet à sa place. Un sous-agent mène à la conversation de son chef.
 
-Dans la liste, « Ouvrir » apparaît au survol d'un agent en cours ou en pause. « Ouvrir » ne range rien. Il manque pour les sessions sans lien, comme celles du terminal.
+Dans la liste, l'agent choisi a la même carte qu'une demande « À traiter », même en cours ou en pause (`enCarte`, dans `bureau.js`). Le mode Sérieux garde sa ligne, avec le détail à droite. Sur les autres agents en cours ou en pause, « Ouvrir » apparaît au survol. « Ouvrir » ne range rien. Il manque pour les sessions sans lien, comme celles du terminal.
 
 ## Avancement
 
