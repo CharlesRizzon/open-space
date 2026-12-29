@@ -1,7 +1,8 @@
 // Publie une version : « node app/publier.mjs » fabrique et vérifie tout sans rien envoyer, « node app/publier.mjs --publier » l'envoie ensuite sur GitHub.
+// Si le même contenu vient d'être vérifié, « --publier » envoie ce fichier tout de suite (preuve.mjs). Sinon il vérifie tout d'abord.
 // Part du dernier commit, dans un dossier à part : ce qui n'est pas commité n'est pas publié. Le numéro et les notes viennent de NOUVEAUTES.md.
 import { execFileSync, spawn } from 'node:child_process'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
-import { essayerPassage, essayerSecours } from './passage.mjs';
+import { essayerPassage, essayerSecours } from './passage.mjs'; import { garder, oublier, retrouver } from './preuve.mjs';
 process.env.PATH += ';' + path.join(process.env.CARGO_HOME || path.join(os.homedir(), '.cargo'), 'bin'); // Rust n'y est pas toujours
 const racine = path.join(import.meta.dirname, '..'), envoyer = process.argv.includes('--publier'), aPart = process.argv.includes('--essais-a-part'), dire = t => console.log('\n' + t), arreter = t => { console.error('\nARRÊT : ' + t); process.exit(1); };
 const lire = (...a) => execFileSync(a[0], a.slice(1), { cwd: racine, encoding: 'utf8' }).trim(), faire = (cwd, ...a) => execFileSync(a[0], a.slice(1), { cwd, stdio: 'inherit' });
@@ -15,6 +16,17 @@ const commit = lire('git', 'rev-parse', 'HEAD'), [note] = lireNotes(lire('git', 
 const etiquette = 'v' + note.version; if (lire('git', 'ls-remote', '--tags', 'origin', 'refs/tags/' + etiquette)) arreter(`la version ${note.version} est déjà publiée. Ajoute la suivante en haut de NOUVEAUTES.md.`);
 if (envoyer && lire('git', 'ls-remote', 'origin', 'refs/heads/main').split(/\s/)[0] !== commit) arreter("le dernier commit d'ici n'est pas celui de main sur GitHub. Envoie-le d'abord.");
 if (lire('git', 'status', '--porcelain')) dire('Attention : des changements ne sont pas commités. Ils ne seront pas dans cette version.');
+
+// Commune à toutes les copies de travail : une version vérifiée sur sa branche se publie depuis main, une fois fusionnée sans autre changement.
+const verifiee = path.join(lire('git', 'rev-parse', '--path-format=absolute', '--git-common-dir'), 'version-verifiee'), derniere = lire('gh', 'release', 'view', '--json', 'tagName', '--jq', '.tagName'), vu = { arbre: lire('git', 'rev-parse', 'HEAD^{tree}'), depuis: derniere };
+function envoyerVersion(fichier) {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'publier-notes-')), notes = path.join(d, 'notes.md');
+  try { fs.writeFileSync(notes, note.texte); faire(racine, 'gh', 'release', 'create', etiquette, fichier, '--target', commit, '--title', `Open Space ${note.version}`, '--notes-file', notes); } finally { fs.rmSync(d, { recursive: true, force: true }); }
+  dire('Publiée. Les apps ouvertes la prendront dans les quatre heures.');
+}
+const pret = envoyer && retrouver(verifiee, vu);
+if (pret) { dire(`La ${note.version} a déjà tout réussi, avec ce contenu exact : envoi du fichier vérifié.`); try { envoyerVersion(pret); } catch (e) { arreter(e.message); } process.exit(0); }
+if (!aPart) oublier(verifiee);
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'publier-')), source = path.join(tmp, 'source'), zip = path.join(racine, 'app', 'bin', 'Open-Space.zip'); let moteur;
 try {
@@ -33,11 +45,12 @@ try {
   if ((await (await u('/api/nouveautes')).json()).version !== note.version) throw new Error('les notes manquent dans l\'app'); moteur.kill(); moteur = null;
   fs.mkdirSync(path.dirname(zip), { recursive: true }); fs.rmSync(zip, { force: true }); faire(source, path.join(process.env.SystemRoot, 'System32', 'tar.exe'), '-a', '-cf', zip, 'Open Space');
   // La mise à jour telle que chacun la vivra, depuis la version que GitHub donne aujourd'hui. Sans elle, rien ne part.
-  const derniere = lire('gh', 'release', 'view', '--json', 'tagName', '--jq', '.tagName'); dire(`Essai de la mise à jour depuis ${derniere} : une fenêtre de l'ancienne version peut s'ouvrir, laisse-la faire`);
+  dire(`Essai de la mise à jour depuis ${derniere} : une fenêtre de l'ancienne version peut s'ouvrir, laisse-la faire`);
   const avant = path.join(tmp, 'avant'); lire('gh', 'release', 'download', derniere, '--pattern', 'Open-Space.zip', '--dir', avant); lire(path.join(process.env.SystemRoot, 'System32', 'tar.exe'), '-xf', path.join(avant, 'Open-Space.zip'), '-C', avant);
   await essayerPassage(path.join(avant, 'Open Space'), zip); dire("Essai des pannes : l'app doit se débloquer seule"); await essayerSecours(app);
+  if (!aPart) garder(verifiee, zip, vu);
   dire(`Prête : ${zip} (${Math.round(fs.statSync(zip).size / 1e6)} Mo)`);
-  if (envoyer) { const notes = path.join(tmp, 'notes.md'); fs.writeFileSync(notes, note.texte); faire(racine, 'gh', 'release', 'create', etiquette, zip, '--target', commit, '--title', `Open Space ${note.version}`, '--notes-file', notes); dire('Publiée. Les apps ouvertes la prendront dans les quatre heures.'); }
-  else dire('Rien n\'a été envoyé. « node app/publier.mjs --publier » la publie.');
+  if (envoyer) envoyerVersion(zip);
+  else dire('Rien n\'a été envoyé. « node app/publier.mjs --publier » la publie, sans refaire les essais si rien ne change d\'ici demain.');
 } catch (e) { console.error('\nARRÊT : ' + e.message); process.exitCode = 1; }
 finally { moteur?.kill(); try { lire('git', 'worktree', 'remove', '--force', source); } catch { lire('git', 'worktree', 'prune'); } fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); }
