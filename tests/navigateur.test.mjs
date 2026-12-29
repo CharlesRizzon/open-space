@@ -426,6 +426,18 @@ test('en Sérieux, un seul panneau à droite suit la ligne choisie, et répond s
   await bien('le panneau de Sérieux');
 });
 
+test('Un agent qui attend la fin d’un travail est dans « En attente »', { timeout: 60_000 }, async () => {
+  for (const [theme, cours] of [['geek', 'En cours'], ['dark', 'En cours'], ['jeu', 'Combats en cours']]) {
+    await p.aller('about:blank'); await visiter(theme); await p.voir("!!document.querySelector('#listes section')", 'la liste');
+    const rangs = await p.evaluer(`(() => {
+      const d = demo(), modele = d.agents.find(a => a.etat === 'travail'), a = (id, x) => ({ ...modele, id, nom: id, chef: undefined, parent: undefined, origine: 'Session', genre: 'cafe', action: 'Attend : Build the game', avancement: undefined, ...x });
+      d.taches = []; d.agents = [a('patient', { attente: true }), a('bref'), a('chef', { attente: true }), a('aide', { chef: 'chef', origine: 'Sous-agent', genre: 'code' }), a('code', { genre: 'code', action: 'Écrit a.js' })]; recevoir(d);
+      return Object.fromEntries(['patient', 'bref', 'chef', 'code'].map(id => [id, document.querySelector('#listes .corps[data-id="' + id + '"]')?.closest('section').dataset.liste]));
+    })()`);
+    assert.deepEqual(rangs, { patient: 'En attente', bref: cours, chef: cours, code: cours }, theme);
+  }
+});
+
 test('Brume : trois blocs, et une demande à la fois', { timeout: 60_000 }, async t => {
   t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride')); const taille = (width, height) => p.envoyer('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }); await taille(1500, 860);
   await p.aller('about:blank'); await visiter('brume'); await p.voir("!!document.querySelector('#listes > .br-appel')", 'les trois blocs');
