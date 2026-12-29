@@ -17,10 +17,17 @@ pub const THEMES: [&str; 12] = ["geek", "office", "taverne", "station", "jardin"
 pub fn mode_de(theme: &str) -> &'static str { match theme { "light" | "dark" => "serieux", "jeu" => "jeu", _ => "fun" } }
 pub fn habit(t: &str) -> String { if mode_de(t) == "serieux" { format!("data-theme=\"serieux\" data-ton=\"{t}\"") } else { format!("data-theme=\"{t}\"") } }
 fn lire_theme(t: &str) -> &str { match t { "pro" => "office", "serieux" => "dark", t if THEMES.contains(&t) => t, _ => "geek" } } // « pro » et « serieux » : les noms d'avant les modes
-/// La partie du mode Jeu : { pierres : projet -> nombre, pris : id d'agent -> étapes déjà ramassées }. Le reste est ignoré.
+/// La partie du mode Jeu : { atelier : projet -> { acquis, porte }, l'arme, la coiffe et la tenue, de 1 à 3 }. pierres et pris datent de la Vallée : on les garde. Le reste est ignoré.
 pub fn lire_jeu(v: &Value) -> Value {
     let nombres = |v: &Value| v.as_object().map(|m| m.iter().filter(|(k, n)| k.len() <= 200 && n.as_u64().is_some_and(|n| n < 1_000_000)).take(500).map(|(k, n)| (k.clone(), n.clone())).collect::<Map<String, Value>>()).unwrap_or_default();
-    json!({ "pierres": nombres(&v["pierres"]), "pris": nombres(&v["pris"]) })
+    let niveaux = |v: &Value| v.as_array().filter(|l| l.len() == 3).and_then(|l| l.iter().map(|n| n.as_u64().filter(|n| (1..=3).contains(n))).collect::<Option<Vec<u64>>>());
+    let equipement = |e: &Value| {
+        let (acquis, porte) = (niveaux(&e["acquis"])?, niveaux(&e["porte"])?);
+        porte.iter().zip(&acquis).all(|(p, a)| p <= a).then(|| json!({ "acquis": acquis, "porte": porte })) // on ne porte que ce qu'on a
+    };
+    let cle = |k: &str| k.len() <= 200 && !matches!(k, "" | "__proto__" | "prototype" | "constructor");
+    let atelier = v["atelier"].as_object().map(|m| m.iter().filter(|(k, _)| cle(k)).filter_map(|(k, e)| Some((k.clone(), equipement(e)?))).take(500).collect::<Map<String, Value>>()).unwrap_or_default();
+    json!({ "pierres": nombres(&v["pierres"]), "pris": nombres(&v["pris"]), "atelier": atelier })
 }
 /// La place choisie pour la fenêtre d'un agent : { cote, x, y }, x depuis ce côté de la page. Rien, ou une place abîmée : collée à la liste.
 pub fn lire_fenetre(v: &Value) -> Value {
@@ -450,6 +457,13 @@ mod essais {
     fn place_de_la_fenetre() {
         for v in [json!({"cote":"droite","x":396,"y":16}), json!({"cote":"gauche","x":-120,"y":0})] { assert_eq!(lire_fenetre(&v), v); }
         for v in [Value::Null, json!("droite"), json!({"cote":"haut","x":1,"y":1}), json!({"cote":"gauche","x":1}), json!({"cote":"gauche","x":1.5,"y":1}), json!({"cote":"gauche","x":1,"y":i64::MIN + 1})] { assert_eq!(lire_fenetre(&v), Value::Null); }
+    }
+    #[test]
+    fn partie_d_avant_l_atelier_et_equipements_impossibles() {
+        assert_eq!(lire_jeu(&json!({"pierres":{"A":4},"pris":{"x":2}})), json!({"pierres":{"A":4},"pris":{"x":2},"atelier":{}}));
+        let bon = json!({"acquis":[3,1,2],"porte":[2,1,2]});
+        let recu = json!({"atelier":{"A":bon,"trop":{"acquis":[4,1,1],"porte":[1,1,1]},"triche":{"acquis":[1,1,1],"porte":[2,1,1]},"court":{"acquis":[1,1],"porte":[1,1]},"":bon,"__proto__":bon,"rien":null}});
+        assert_eq!(lire_jeu(&recu)["atelier"], json!({"A":bon}));
     }
     #[test]
     fn exploits_du_jour_local_et_prime_figee() {

@@ -80,7 +80,7 @@ visionneuse.addEventListener('keydown', e => { if (e.target.tagName === 'VIDEO')
 
 // ---------- Démo ----------
 function mediasDemo(id) {
-  if (new URLSearchParams(location.search).get('demo')==='village') return {medias:[],total:0};
+  if (new URLSearchParams(location.search).get('demo')==='clairiere') return {medias:[],total:0};
   const n = +id.replace(/\D/g, '') % 7, l = Array.from({ length: n }, (_, i) => ({ cle: '', nom: `Vue-${i + 1}.png`, dossier: 'D:\\Démo', type: 'image', ext: 'png', visible: i !== 2, v: 0, url: `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900"><rect width="1600" height="900" fill="hsl(${(n * 50 + i * 40) % 360} 50% 45%)"/><circle cx="${300 + i * 200}" cy="420" r="220" fill="hsl(${(n * 50 + i * 40 + 60) % 360} 70% 70%)"/></svg>`)}` }));
   return { medias: l, total: l.length };
 }
