@@ -3,6 +3,7 @@ use crate::js::{Lire, debut, longueur, net, serrer};
 use crate::motif;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
+use std::sync::{LazyLock, Mutex, PoisonError};
 
 const MIN: i64 = 60_000;
 pub fn court(s: &str, n: usize) -> String {
@@ -56,7 +57,20 @@ fn paragraphes(texte: &str) -> Vec<String> {
     }).filter(|p| !p.is_empty() && !p.starts_with('|') && !p.starts_with("::") && !p.starts_with('<')).collect()
 }
 /// La panne, la question de sa carte, celle qui finit son message ou ce qu'il attend de toi ; sinon le premier paragraphe, là où se trouve le résultat.
+/// Le même message revient à chaque relevé, pour chaque conversation arrêtée : sa lecture est gardée.
 pub fn extrait(texte: &str, panne: bool, carte: Option<&str>) -> Extrait {
+    type Lus = HashMap<String, Vec<(bool, Option<String>, Extrait)>>;
+    static LUS: LazyLock<Mutex<Lus>> = LazyLock::new(Mutex::default);
+    let lus = || LUS.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(e) = lus().get(texte).and_then(|l| l.iter().find(|x| x.0 == panne && x.1.as_deref() == carte)) { return e.2.clone(); }
+    let e = lire_extrait(texte, panne, carte);
+    let mut l = lus();
+    if l.len() >= LUS_MAX { l.clear(); }
+    l.entry(texte.into()).or_default().push((panne, carte.map(String::from), e.clone()));
+    e
+}
+const LUS_MAX: usize = 300;
+fn lire_extrait(texte: &str, panne: bool, carte: Option<&str>) -> Extrait {
     let p = paragraphes(texte);
     let premier = p.first().map_or("", |s| s);
     let panne = panne || motif!(PANNE, "i").test(premier);

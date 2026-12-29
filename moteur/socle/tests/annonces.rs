@@ -15,6 +15,17 @@ impl Court for Annonceur {
 fn ids(m: Option<Annonce>) -> Vec<String> { m.map_or(vec![], |m| m.taches.iter().map(|x| x["id"].as_str().unwrap().into()).collect()) }
 
 #[test]
+fn un_message_deja_lu_ne_se_confond_pas_avec_un_autre() { // la lecture est gardée d'un relevé à l'autre
+    let x = "Le menu est prêt.\n\nJe garde la version A ?";
+    for _ in 0..2 {
+        assert_eq!(extrait(x, false, None).texte, "Je garde la version A ?");
+        assert_eq!(extrait(x, false, Some("Carte ?")).texte, "Carte ?", "sa carte vient d'arriver");
+        assert_eq!((extrait(x, true, None).panne, extrait(x, true, None).texte), (true, "Le menu est prêt.".into()));
+    }
+    for i in 0..700 { assert_eq!(extrait(&format!("Fait {i}."), false, None).texte, format!("Fait {i}.")); } // plus qu'il n'en garde
+    assert_eq!(extrait(x, false, None).texte, "Je garde la version A ?");
+}
+#[test]
 fn reconnait_une_question_une_fin_et_une_panne() {
     let e = extrait("Les tests passent.\n\nJe publie la version ?", false, Some("Je publie ?"));
     assert_eq!(e, Extrait { question: true, texte: "Je publie ?".into(), ..Default::default() }, "sa carte à boutons");

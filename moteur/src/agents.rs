@@ -34,8 +34,10 @@ fn contexte(tokens: i64, limite: i64, n: i64) -> Value {
     json!({ "tokens": tokens, "limite": limite, "pct": pct, "resumes": n, "niveau": if pct >= 70 || n >= 2 { 2 } else if pct >= 50 || n >= 1 { 1 } else { 0 } })
 }
 impl Moteur {
-    fn compter(&mut self, fichier: &str, mot: &str) -> i64 {
+    /// `taille` : celle que ce relevé vient de lire. Sans rien de neuf, le journal n'est pas rouvert.
+    fn compter(&mut self, fichier: &str, taille: Option<u64>, mot: &str) -> i64 {
         let v = self.resumes.entry(fichier.into()).or_default();
+        if taille.and_then(|t| t.checked_sub(v.0)).is_some_and(|reste| reste < mot.len() as u64) { return v.1; }
         let budget = &mut self.budget;
         let _ = (|| -> std::io::Result<()> {
             let f = File::open(fichier)?;
@@ -96,7 +98,7 @@ impl Moteur {
             };
             let entree = s["entrypoint"].s();
             let dossier = net(s["cwd"].s());
-            let contexte = fin.map(|f| contexte(f.ctx, SEUIL_CLAUDE, self.compter(journal.as_deref().unwrap_or(""), r#""subtype":"compact_boundary""#))).unwrap_or(Value::Null);
+            let contexte = fin.map(|f| contexte(f.ctx, SEUIL_CLAUDE, { let j = journal.as_deref().unwrap_or(""); self.compter(j, self.journaux.claude.taille(j), r#""subtype":"compact_boundary""#) })).unwrap_or(Value::Null);
             agents.push(Agent {
                 id: format!("claude:{id}"), pid: Some(s["pid"].n() as u32), equipe: "claude".into(), nom: if s["name"].vrai() { s["name"].texte() } else { "Session Claude".into() }, etat,
                 genre: if etat != "travail" { etat } else if attend.is_some() { "cafe" } else if genre_vu.is_empty() { "pense" } else { genre_vu },
@@ -141,15 +143,23 @@ impl Moteur {
         if !r.is_empty() { self.surveilles.insert(id.into(), r.clone()); }
         r
     }
+    /// Les conversations récentes de Codex. La base n'est relue que si elle a changé, ou si l'une d'elles est devenue trop vieille : une autre peut alors prendre sa place.
+    fn fils_codex(&mut self, debut: i64, now: i64) -> Result<Vec<[String; 11]>, String> {
+        let (recent, limite) = ((now - CODEX_VISIBLE).div_euclid(1000), (debut + 24 * 60 * MIN).max(now - OUBLI).div_euclid(1000));
+        if let Some(f) = self.vu_codex.fils.as_ref().filter(|f| f.debut == debut && f.lu <= now && f.l.iter().all(|(t, seul, _)| *t > recent || *t > limite && *seul)) { return Ok(f.l.iter().map(|x| x.2.clone()).collect()); }
+        let Some(b) = self.ouvrir_codex()? else { return Ok(vec![]) };
+        let mut q = b.prepare_cached("SELECT *, updated_at AS vu_le, source NOT LIKE '%subagent%' AS seul FROM threads WHERE archived = 0 AND (updated_at > ? OR updated_at > ? AND source NOT LIKE '%subagent%') ORDER BY updated_at DESC LIMIT 100").map_err(|e| e.to_string())?;
+        let l = q.query_map([recent, limite], |l| Ok((l.get("vu_le")?, l.get::<_, Option<bool>>("seul")?.unwrap_or(false), ["id", "rollout_path", "source", "thread_source", "agent_path", "agent_nickname", "name", "title", "cwd", "model", "originator"].map(|c| l.get::<_, Option<String>>(c).ok().flatten().unwrap_or_default()))));
+        let l: Vec<(i64, bool, [String; 11])> = l.and_then(|l| l.collect()).map_err(|e| e.to_string())?;
+        drop(q);
+        let r = l.iter().map(|x| x.2.clone()).collect();
+        self.vu_codex.fils = Some(FilsCodex { lu: now, debut, l });
+        Ok(r)
+    }
     pub fn agents_codex(&mut self, now: i64) -> Result<Vec<Agent>, String> {
         if !self.ouvert("codex") { return Ok(vec![]); }
         let debut = self.suivi(now).debut();
-        let r = (|| {
-            let Some(b) = self.ouvrir_codex()? else { return Ok(vec![]) };
-            let mut q = b.prepare_cached("SELECT * FROM threads WHERE archived = 0 AND (updated_at > ? OR updated_at > ? AND source NOT LIKE '%subagent%') ORDER BY updated_at DESC LIMIT 100").map_err(|e| e.to_string())?;
-            let l = q.query_map([(now - CODEX_VISIBLE).div_euclid(1000), (debut + 24 * 60 * MIN).max(now - OUBLI).div_euclid(1000)], |l| Ok(["id", "rollout_path", "source", "thread_source", "agent_path", "agent_nickname", "name", "title", "cwd", "model", "originator"].map(|c| l.get::<_, Option<String>>(c).ok().flatten().unwrap_or_default())));
-            l.and_then(|l| l.collect::<Result<Vec<_>, _>>()).map_err(|e| e.to_string())
-        })();
+        let r = self.fils_codex(debut, now);
         if r.is_err() { self.base = None; }
         let (mut agents, mut accords) = (vec![], None);
         for [id, journal, source, sorte, chemin, surnom, nom, titre, cwd, modele, auteur] in r? {
@@ -181,7 +191,7 @@ impl Moteur {
                 depuis: match etat { "pause" if fin.fin != 0 => fin.fin, "attend" => accord.unwrap_or_else(|| fin.carte().map_or(fin.ts, |c| c.t)), "pause" => fin.ts, _ => 0 },
                 dit: fin.dit.clone().map(|d| crate::journaux::Dit { t: if fin.fin != 0 { fin.fin } else { d.t }, ..d }), carte: fin.carte().filter(|_| accord.is_none()).map(|c| c.texte.clone()), lien: if sous { String::new() } else { format!("codex://threads/{id}") }, dossier: net(&cwd),
                 coupe: if actif { None } else if fin.en_tour { Some(Coupe { t: fin.ts, texte: MUET.into(), muet: true }) } else if fin.arret != 0 { Some(Coupe { t: fin.arret, texte: COUPE.into(), muet: false }) } else { None },
-                contexte: Some(if sous { Value::Null } else { let n = self.compter(&journal, r#""type":"compacted""#); contexte(fin.ctx, fin.limite, n) }), debut: fin.debut,
+                contexte: Some(if sous { Value::Null } else { let n = self.compter(&journal, self.journaux.codex.taille(&journal), r#""type":"compacted""#); contexte(fin.ctx, fin.limite, n) }), debut: fin.debut,
                 avancement: Some(if actif && !sous { plan.clone() } else { Value::Null }), plan,
                 chef: Some(&src["subagent"]["thread_spawn"]).filter(|t| t.vrai()).map(|t| format!("codex:{}", t["parent_thread_id"].texte())),
                 id: cle, journal: Some(journal), adresses: vec![if chemin.is_empty() { "/root".into() } else { chemin }], mots: fin.mots.clone(), ..Default::default()

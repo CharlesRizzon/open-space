@@ -29,6 +29,8 @@ pub struct Cache<T>(HashMap<String, Vu<T>>);
 impl<T> Default for Cache<T> { fn default() -> Self { Cache(HashMap::new()) } }
 impl<T: Journal> Cache<T> {
     pub fn lire_fin(&mut self, fichier: &str) -> Option<Arc<T>> { self.essayer(fichier).ok().flatten() }
+    /// Sa taille à la dernière lecture.
+    pub fn taille(&self, fichier: &str) -> Option<u64> { self.0.get(fichier).map(|v| v.taille) }
     fn essayer(&mut self, fichier: &str) -> std::io::Result<Option<Arc<T>>> {
         let f = File::open(fichier)?;
         let taille = f.metadata()?.len();

@@ -295,6 +295,16 @@ Au-dessus de la bulle de l'agent : la part du processeur (bleu) et de la carte g
 
 Les seuils sont en haut de `moteur/machine/src/conso.rs`.
 
+### Ce que consomme Open Space
+
+Le moteur fait un relevé par seconde quand un agent travaille, toutes les cinq secondes sinon. Il ne refait un calcul que si sa source a changé :
+
+- la base de Codex, sous-agents compris, n'est relue que si Codex y a écrit (`suivre_codex`, dans `moteur/src/moteur.rs`) ;
+- un journal n'est lu que s'il a grandi, et un message déjà analysé ne l'est plus (`extrait`, dans `annonces.rs`) ;
+- la liste des programmes du PC et les conversations archivées sont vérifiées toutes les trois secondes.
+
+La pièce ne repeint que ce qui bouge, dix fois par seconde au repos. Fenêtre réduite, elle s'arrête et rend sa mémoire.
+
 ## Sous-conversations
 
 Une conversation lancée par une autre est rangée sous elle : une seule carte, un seul « à traiter », et un trait dans le bureau. Le lien vient du début des journaux (`derived-from` chez Claude, `source_thread_id` chez Codex). La fin d'une sous-conversation n'est pas annoncée, sa conversation principale s'en charge.
