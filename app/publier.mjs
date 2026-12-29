@@ -32,7 +32,7 @@ try {
   if ((await (await u('/api/nouveautes')).json()).version !== note.version) throw new Error('les notes manquent dans l\'app'); moteur.kill(); moteur = null;
   fs.mkdirSync(path.dirname(zip), { recursive: true }); fs.rmSync(zip, { force: true }); faire(source, path.join(process.env.SystemRoot, 'System32', 'tar.exe'), '-a', '-cf', zip, 'Open Space');
   // La mise à jour telle que chacun la vivra, depuis la version que GitHub donne aujourd'hui. Sans elle, rien ne part.
-  const derniere = lire('gh', 'release', 'view', '--json', 'tagName', '--jq', '.tagName'); dire(`Essai de la mise à jour depuis ${derniere} : des fenêtres vont s'ouvrir, laisse-les faire`);
+  const derniere = lire('gh', 'release', 'view', '--json', 'tagName', '--jq', '.tagName'); dire(`Essai de la mise à jour depuis ${derniere} : une fenêtre de l'ancienne version peut s'ouvrir, laisse-la faire`);
   const avant = path.join(tmp, 'avant'); lire('gh', 'release', 'download', derniere, '--pattern', 'Open-Space.zip', '--dir', avant); lire(path.join(process.env.SystemRoot, 'System32', 'tar.exe'), '-xf', path.join(avant, 'Open-Space.zip'), '-C', avant);
   await essayerPassage(path.join(avant, 'Open Space'), zip); dire("Essai des pannes : l'app doit se débloquer seule"); await essayerSecours(app);
   dire(`Prête : ${zip} (${Math.round(fs.statSync(zip).size / 1e6)} Mo)`);
