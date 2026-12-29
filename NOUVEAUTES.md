@@ -4,6 +4,7 @@ La version la plus récente en haut. Son numéro est celui de l'app.
 
 **À la prochaine version**
 
+- **Tous les thèmes Fun ont le style de Geek.** Office, Taverne, Station, Jardin japonais, Île, Usine, Labo et Planque gardent leur univers et leurs métiers, avec des robots à visage-écran, une pièce sombre et des néons à leurs couleurs. Les personnages humains et les versions claires de ces thèmes sont retirés. Le mode Jeu ne change pas.
 - **L'agent arrive après l'envoi.** Dans Claude et Codex, écrire ou effacer ton premier message ne fait plus venir d'agent au bureau ni dans la liste « En attente ».
 
 ## 1.14.0 · 29 décembre 2026
