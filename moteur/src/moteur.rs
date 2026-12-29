@@ -106,6 +106,7 @@ pub struct Moteur {
     pub gardes: Vec<Garde>, // contrôles de sécurité récents, faits par le gardien de Codex, et actions refusées à Claude
     pub surveilles: HashMap<String, Vec<String>>,
     pub imports: (f64, HashSet<String>),
+    pub imports_lus: bool, // la date de leur fichier est vérifiée une fois par relevé
     pub veille: (i64, i64), // dernière mise en veille du PC : elle ne compte pas comme un silence
     pub enquete: Detective,
     pub partis: HashMap<String, (i64, String)>, // conversation fermée qui en a lancé une autre -> quand, projet
@@ -122,7 +123,7 @@ pub struct Moteur {
     pub trouves: HashMap<String, String>, // conversations déjà montrées par la recherche -> lien, les seules que la page peut ouvrir
 }
 static MOTEUR: LazyLock<Mutex<Moteur>> = LazyLock::new(|| Mutex::new(Moteur {
-    processus: None, en_releve: 0, fermees: HashSet::new(), journaux: Journaux::default(), chemins: HashMap::new(), boites: Default::default(), demandes: Default::default(), finis: HashMap::new(), resumes: HashMap::new(), budget: 0, base: None, gardes: vec![], surveilles: HashMap::new(), imports: (0., HashSet::new()),
+    processus: None, en_releve: 0, fermees: HashSet::new(), journaux: Journaux::default(), chemins: HashMap::new(), boites: Default::default(), demandes: Default::default(), finis: HashMap::new(), resumes: HashMap::new(), budget: 0, base: None, gardes: vec![], surveilles: HashMap::new(), imports: (0., HashSet::new()), imports_lus: false,
     veille: (0, 0), enquete: detective(lieux::projet_cite), partis: HashMap::new(), lancees: HashMap::new(), suivi: None, couleurs: None, disparus: HashMap::new(), connus: HashMap::new(), a_suivre: String::new(), a_ouvrir: String::new(), absent: false, annonceur: Annonceur::default(), dernier: Dernier::default(), trouves: HashMap::new(),
 }));
 pub fn moteur() -> MutexGuard<'static, Moteur> { MOTEUR.lock().unwrap_or_else(|e| e.into_inner()) }
@@ -196,7 +197,7 @@ impl Moteur {
     /// Codex recopie les conversations de Claude. Tant qu'il n'y a pas travaillé lui-même, la copie ferait double emploi.
     pub fn importe(&mut self, id: &str) -> bool {
         let f = CODEX.join("external_agent_session_imports.json");
-        if let Ok(m) = std::fs::metadata(&f) {
+        if !std::mem::replace(&mut self.imports_lus, true) && let Ok(m) = std::fs::metadata(&f) {
             let t = js::modifie(&m);
             if t != self.imports.0 && let Some(j) = lire_json(&f) { self.imports = (t, j["records"].l().iter().map(|r| format!("codex:{}", r["imported_thread_id"].texte())).collect()); }
         }
