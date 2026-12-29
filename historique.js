@@ -15,7 +15,9 @@ function etapesVersion(ligne, niveau, ton, nombre=4, direct=false) {
 const fichesProjets = (() => {
   let nom = '', page = 0, fils, depots, projets, attente, prochain, numero = 0, lectureGit = 0;
   let depot = 0, rubrique = 'commits', panne = false, erreurGit = false, revision = 0;
-  // La période : tout l’historique, ou une semaine. `decalage` vaut 0 pour celle en cours, -1 pour la précédente.
+  // Le sous-onglet choisi reste le même d’un projet à l’autre. Sans dépôt Git, « Versions » laisse la place aux conversations.
+  let sousOnglet = 'versions';
+  // La période des conversations : tout l’historique, ou une semaine. `decalage` vaut 0 pour celle en cours, -1 pour la précédente.
   let semaine = false, decalage = 0, journal = null, tousCommits = false, seulesReprises = false;
   const actif = () => !parId('avancement').hidden && !document.hidden;
   // En cas d’échec de la première lecture, le suivi Git reste accessible.
@@ -85,8 +87,6 @@ const fichesProjets = (() => {
   function choisirPeriode(parSemaine, pas=0) {
     const suivant = Math.min(0, decalage + pas);
     if (semaine === parSemaine && suivant === decalage) return;
-    const fiche = parId('a-fiche'), etat = [parId('a-bureau'), parId('a-versions')];
-    if (semaine !== parSemaine) parSemaine ? fiche.append(...etat) : fiche.prepend(...etat); // l’activité de la semaine passe avant l’état des versions
     semaine = parSemaine;
     decalage = suivant;
     journal = null;
@@ -114,11 +114,12 @@ const fichesProjets = (() => {
     choix.dataset.fiche = 'motif-' + c.id;
     return choix;
   }
-  function montrerSemaine() {
+  function montrerSemaine(visible) {
     const zone = parId('a-semaine'), l = actifs(), enCours = !!journal?.etat?.enCours;
     for (const b of parId('a-periode').querySelectorAll('[data-periode]')) b.setAttribute('aria-pressed', (b.dataset.periode === 'semaine') === semaine);
-    parId('a-semaines').hidden = zone.hidden = !semaine;
-    memoiresProjets.montrer(!semaine); // elle ne dépend pas de la période
+    parId('a-periode').hidden = !visible;
+    parId('a-semaines').hidden = !semaine;
+    zone.hidden = !semaine || !visible;
     if (!semaine) return zone.replaceChildren();
     parId('a-dates').textContent = semaineProjets.dates(decalage);
     parId('a-apres').disabled = !decalage;
@@ -254,20 +255,29 @@ const fichesProjets = (() => {
     const liste = suiviProjets.get(nom) || [];
     // Le moteur n’affiche ce module qu’après vérification du dépôt « Open Space ».
     const special = nom === 'Open Space' && !parId('versions').hidden;
-    const cle = JSON.stringify([revision,nom,special,nom ? liste : [...suiviProjets],gitVu]);
+    const cle = JSON.stringify([revision,nom,special,suiviLu,nom ? liste : [...suiviProjets],gitVu]);
     if (cle === dernier) return;
     if (document.activeElement?.matches('#a-historique .motif-reprise')) return; // une liste ouverte ne se referme pas toute seule
     dernier = cle;
     const focus = document.activeElement?.dataset.fiche;
     const avant = parId('a-fiche').querySelector('.a-journal'), position = avant?.scrollTop;
-    bureau.hidden = !special;
+    const resumes = nom ? [] : bilan(), lectureSuivi = !nom && !resumes.length && !(suiviLu && (projets || panne));
+    const avecVersions = special || !!liste.length || !!resumes.length || lectureSuivi;
+    const vu = sousOnglet === 'versions' && !avecVersions ? 'conversations' : sousOnglet;
+    for (const b of parId('a-sous-onglets').children) {
+      b.setAttribute('aria-pressed', b.dataset.sousOnglet === vu);
+      if (b.dataset.sousOnglet === 'versions') b.hidden = !avecVersions;
+    }
+    bureau.hidden = !special || vu !== 'versions';
+    historique.hidden = vu !== 'conversations';
+    memoiresProjets.montrer(vu === 'memoire');
     if (special && !window.versionsBureau?.initialise) window.versionsBureau?.ouvrir();
-    montrerSemaine();
+    montrerSemaine(vu === 'conversations');
     historique.replaceChildren(listeFils());
     versions.replaceChildren();
     parId('vs-dossier')?.replaceChildren();
     parId('vs-branche')?.replaceChildren();
-    if (!nom) versions.append(...bilan());
+    if (!nom) versions.append(...(lectureSuivi ? [elt('p','a-indication','Lecture…')] : resumes));
     else if (liste.length) {
       const d = liste[depot] || liste[0], v = d.publication;
       const cadre = special ? parId('vs-dossier') : versions;
@@ -293,7 +303,7 @@ const fichesProjets = (() => {
       }
       if (details) cadre.append(depotGit());
     }
-    versions.hidden = !versions.childElementCount;
+    versions.hidden = vu !== 'versions' || !versions.childElementCount;
     const apres = parId('a-fiche').querySelector('.a-journal');
     if (position && apres?.dataset.journal === avant.dataset.journal) apres.scrollTop = position;
     if (focus) parId('a-fiche').querySelector('[data-fiche="' + CSS.escape(focus) + '"]')?.focus({preventScroll:true});
@@ -324,6 +334,13 @@ const fichesProjets = (() => {
     } else { rubrique = action; redessiner(); }
   });
   document.addEventListener('visibilitychange', () => { if (actif()) ouvrir(nom); });
+  parId('a-sous-onglets').addEventListener('click', e => {
+    const choisi = e.target.closest('button')?.dataset.sousOnglet;
+    if (!choisi) return;
+    sousOnglet = choisi;
+    redessiner();
+    if (!parId('a-bureau').hidden) window.versionsBureau?.ouvrir();
+  });
   parId('a-periode').addEventListener('click', async e => {
     const b = e.target.closest('button');
     if (!b) return;

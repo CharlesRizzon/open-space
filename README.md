@@ -99,7 +99,7 @@ Un agent qui attend la fin d'un travail n'a pas terminé : il reste à son burea
 Dès la fin, la ligne résume les contrôles repérés. Clique sur la tâche ou ouvre la fenêtre de l’agent pour lire le bilan. Tu y retrouves ton critère, la compilation, les tests, les fichiers changés et ce que l’agent te laisse à essayer. Clique sur les fichiers pour les voir, puis sur l’un d’eux pour lire les changements.
 
 - **Travail rendu** indique que l’agent a fini. **Valider après essai** enregistre ton propre avis pour cette réponse seulement. Tu peux l’annuler. Ni une lecture, ni un classement, ni la réussite des tests ne valent validation. Une attente de relecture reste visible. Une panne, un blocage ou une question à traiter restent prioritaires.
-- **Demander une correction** te laisse marquer la reprise, avec ou sans motif, puis ouvrir la conversation dans son app pour y écrire. Le motif reste dans Open Space. Tu peux le modifier ou retirer la reprise ici ou dans « Projets », par semaine.
+- **Demander une correction** te laisse marquer la reprise, avec ou sans motif, puis ouvrir la conversation dans son app pour y écrire. Le motif reste dans Open Space. Tu peux le modifier ou retirer la reprise ici ou dans « Projets », sous-onglet « Conversations », par semaine.
 - Les contrôles en échec, inconnus ou à relancer passent en tête. Si le journal montre du code modifié sans trace de tests, la fiche le signale même si la compilation a réussi. Le journal peut être incomplet.
 
 - Quand le journal le permet, le bilan indique combien de tests ont réussi, échoué, été ignorés ou annulés. Il reconnaît les récapitulatifs courants de Node, Cargo, Jest, Vitest, Playwright et pytest, même affichés par un script du projet, dans une boucle ou en arrière-plan. Une sortie que Claude a rangée dans un fichier est relue tant que ce fichier existe. Une commande réussie sans décompte ne dit pas combien de tests ont tourné. Zéro test exécuté ne vaut pas réussite.
@@ -177,7 +177,9 @@ Fenêtre affichée, Open Space demande à chaque dépôt distant ce qu'il a de n
 
 ## La semaine d'un projet
 
-Dans « Projets », « Par semaine » ne montre que la semaine choisie, du lundi au dimanche. Les flèches changent de semaine, « Tout l’historique » revient à la vue complète.
+« Projets » a trois sous-onglets, pour un projet comme pour « Tous les projets » : « Versions », « Conversations » et « Mémoire ». Celui que tu choisis reste ouvert quand tu changes de projet. Un projet sans dépôt Git n’a pas « Versions ».
+
+Dans « Conversations », « Par semaine » ne montre que la semaine choisie, du lundi au dimanche. Les flèches changent de semaine, « Tout l’historique » revient à la vue complète.
 
 - **Tous les projets** : l'activité de chacun, du plus sollicité au moins sollicité, avec ses demandes, ses conversations, tes commits, tes reprises et ses pannes. La barre compare le nombre de demandes. Clique sur un projet pour ouvrir sa semaine.
 - **Un projet** : ses commits et ses reprises, puis ses conversations de la semaine.
@@ -189,13 +191,12 @@ Dans « Projets », « Par semaine » ne montre que la semaine choisie, du lundi
 
 ## Mémoire
 
-En bas de « Projets », « Mémoire » montre ce que Claude et Codex relisent d'une conversation à l'autre : leurs consignes, leurs mémoires et les documents du projet. « Afficher » ouvre l'arbre des fiches du projet choisi. Clique sur une fiche pour la lire à droite, puis « Ouvrir le fichier » pour la modifier dans ton logiciel. Dans « Tous les projets », la liste réunit toutes les mémoires, avec « Commun à tous », « Hors projet » et celles des projets dont le dossier a disparu.
+Dans « Projets », le sous-onglet « Mémoire » montre ce que Claude et Codex relisent d'une conversation à l'autre : leurs consignes, leurs mémoires et les documents du projet. L'arbre réunit les fiches du projet choisi. Clique sur une fiche pour la lire à droite, puis « Ouvrir le fichier » pour la modifier dans ton logiciel. Dans « Tous les projets », la liste réunit toutes les mémoires, avec « Commun à tous », « Hors projet » et celles des projets dont le dossier a disparu.
 
 - En tête de chaque projet, le poids approximatif, en tokens, de ce que Claude et Codex lisent à chaque démarrage.
 - « Hors index » signale une fiche que rien ne relie à l'index `MEMORY.md` : l'agent risque de ne pas la retrouver. « Lien mort » signale une fiche citée par l'index, mais absente.
 - La recherche lit le titre, la description et le texte des fiches, sans tenir compte des accents : celles du projet choisi, ou toutes dans « Tous les projets ».
 - « Dossier introuvable » signale un projet dont aucun dossier connu n'existe plus. « Ancien emplacement » signale la mémoire d'un dossier disparu, quand le projet existe encore ailleurs.
-- La section est cachée dans « Par semaine » : elle ne dépend pas de la période.
 - Lecture seule : Open Space ne modifie aucune mémoire (`moteur/archives/src/memoire.rs`).
 
 ## Notifications
@@ -530,7 +531,7 @@ Les fichiers en `.rs` sont ceux du moteur, dans `moteur/`. Les autres sont ceux 
 - `moteur/socle/src/annonces.rs` : ce que dit un message, et quand le notifier.
 - `moteur/socle/src/cartes.rs`, `moteur/src/boites.rs` : les cartes à boutons de Claude et de Codex ; `moteur/socle/src/questions.rs` : leurs choix.
 - `moteur/archives/src/recherche.rs`, `recherche.js` : l'index des conversations et la recherche.
-- `moteur/archives/src/memoire.rs`, `memoire.js` : la section « Mémoire » de « Projets ». Lecture seule.
+- `moteur/archives/src/memoire.rs`, `memoire.js` : le sous-onglet « Mémoire » de « Projets ». Lecture seule.
 - `index.html`, `bureau.js`, `dessin.js` : la page et ses dessins.
 - `chats.js` : les chats de Geek, Station, Usine, Labo et Planque, au choix dans les réglages. Le roux dort toujours ; les autres prennent les poses de `vieChat`. En ajouter un : une robe dans `CHATS`, et son nom dans `CHATS` de `moteur/src/suivi.rs`.
 - `papier.js`, `moteur/src/paroles.rs` : les boules de papier, et qui parle à qui.

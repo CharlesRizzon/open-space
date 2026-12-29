@@ -211,6 +211,7 @@ dialog{top:var(--haut);width:min(560px,calc(100vw - 32px));max-height:calc(100vh
 <div id="avancement" role="tabpanel" aria-labelledby="ouvrir-avancement" hidden>
 <div id="a-page"><header><h1 id="a-titre">Projets</h1><input id="a-filtre" type="search" placeholder="Filtrer les projets" aria-label="Filtrer les projets" autocomplete="off"></header>
 <nav id="a-projets" aria-label="Choisir le projet"></nav>
+<div id="a-sous-onglets" class="a-choix" role="group" aria-label="Rubrique"><button type="button" data-sous-onglet="versions" aria-pressed="true">Versions</button><button type="button" data-sous-onglet="conversations" aria-pressed="false">Conversations</button><button type="button" data-sous-onglet="memoire" aria-pressed="false">Mémoire</button></div>
 <div id="a-periode" class="a-choix" role="group" aria-label="Période"><button type="button" data-periode="tout" aria-pressed="true">Tout l’historique</button><button type="button" data-periode="semaine" aria-pressed="false">Par semaine</button>
 <div id="a-semaines" class="a-pages" hidden><button type="button" id="a-avant" title="Semaine précédente" aria-label="Semaine précédente">‹</button><span id="a-dates" aria-live="polite"></span><button type="button" id="a-apres" title="Semaine suivante" aria-label="Semaine suivante">›</button><button type="button" id="a-copier" title="Copier un court résumé de la semaine">Copier</button></div></div>
 <div id="a-fiche">
@@ -219,7 +220,7 @@ dialog{top:var(--haut);width:min(560px,calc(100vw - 32px));max-height:calc(100vh
 <section id="a-semaine" aria-label="Activité de la semaine" hidden></section>
 <section id="a-historique" aria-label="Conversations"></section>
 </div>
-<section id="a-memoire" aria-labelledby="m-nom"><div class="a-entete"><h3 id="m-nom">Mémoire<small id="m-total"></small></h3><button type="button" id="m-deplier" aria-expanded="false" aria-controls="m-corps" hidden>Afficher ↓</button></div>
+<section id="a-memoire" aria-labelledby="m-nom" hidden><div class="a-entete"><h3 id="m-nom">Mémoire<small id="m-total"></small></h3></div>
 <p id="m-resume" class="a-indication"></p>
 <div id="m-corps" hidden><input id="m-cherche" type="search" autocomplete="off"><div id="m-arbre"></div></div></section>
 </div><article id="m-fiche" aria-label="Fiche" hidden></article></div>

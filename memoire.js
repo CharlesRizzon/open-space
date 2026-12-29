@@ -1,7 +1,7 @@
 'use strict';
-// La mémoire des agents, en bas de « Projets » : l'arbre du projet choisi, ou toutes les mémoires du PC. La fiche ouverte se lit à droite.
+// La mémoire des agents, dans le sous-onglet « Mémoire » de « Projets » : l'arbre du projet choisi, ou toutes les mémoires du PC. La fiche ouverte se lit à droite.
 const memoiresProjets = (() => {
-  const vue = parId('a-memoire'), corps = parId('m-corps'), arbre = parId('m-arbre'), lecteur = parId('m-fiche'), cherche = parId('m-cherche'), deplier = parId('m-deplier');
+  const vue = parId('a-memoire'), corps = parId('m-corps'), arbre = parId('m-arbre'), lecteur = parId('m-fiche'), cherche = parId('m-cherche');
   const e = (n, k, ...c) => { const x = document.createElement(n); if (k) x.className = k; x.append(...c.filter(v => v !== null && v !== undefined && v !== '' && v !== false)); return x; };
   const bouton = (k, action, valeur, ...c) => { const b = e('button', k, ...c); b.type = 'button'; b.dataset[action] = valeur; return b; };
   const nb = n => n < 1000 ? String(n) : `${(n / 1000).toFixed(n < 10000 ? 1 : 0).replace('.', ',')} k`, age = t => { const a = passe(Date.now() - t); return a === "à l'instant" ? a : `il y a ${a}`; };
@@ -21,7 +21,7 @@ const memoiresProjets = (() => {
 
   const alertes = p => [p.introuvable && e('span', 'm-alerte', 'Dossier introuvable'), p.alertes > 0 && e('span', 'm-alerte', `${p.alertes} à revoir`)];
   function dessiner() {
-    const p = projets?.find(p => p.nom === (projet || choisie)), focus = arbre.contains(document.activeElement) && { ...document.activeElement.dataset }, ouvert = deplier.getAttribute('aria-expanded') === 'true';
+    const p = projets?.find(p => p.nom === (projet || choisie)), focus = arbre.contains(document.activeElement) && { ...document.activeElement.dataset };
     vue.style.setProperty('--projet', p ? couleur(p) : 'var(--doux)');
     parId('m-total').textContent = projet ? p ? nbFiches(p.total) : '' : projets?.length ? nbFiches(projets.reduce((s, p) => s + p.total, 0)) : '';
     const resume = parId('m-resume'); resume.title = '';
@@ -31,8 +31,8 @@ const memoiresProjets = (() => {
     else if (!projets.length) resume.replaceChildren('Aucune mémoire trouvée pour Claude ou Codex sur ce PC.');
     else if (projet) { resume.replaceChildren(...poids(p), ...alertes(p).filter(Boolean)); resume.title = AIDE; }
     else resume.replaceChildren('Ce que Claude et Codex relisent d’une conversation à l’autre.');
-    deplier.hidden = !projets?.length || !!projet && !p; corps.hidden = deplier.hidden || !ouvert; deplier.textContent = ouvert ? 'Réduire ↑' : 'Afficher ↓';
-    if (corps.hidden) return;
+    corps.hidden = !projets?.length || !!projet && !p;
+    if (corps.hidden || vue.hidden) return;
     cherche.placeholder = projet || choisie ? 'Chercher dans cette mémoire' : 'Chercher dans toutes les mémoires'; cherche.setAttribute('aria-label', cherche.placeholder);
     const q = cherche.value.trim();
     if (q && !trouvees) return;
@@ -99,11 +99,10 @@ const memoiresProjets = (() => {
     } return r;
   }
 
-  deplier.addEventListener('click', () => { const ouvert = deplier.getAttribute('aria-expanded') !== 'true'; deplier.setAttribute('aria-expanded', ouvert); if (!ouvert) fermerFiche(); dessiner(); if (ouvert) vue.scrollIntoView({ block: 'start' }); });
   arbre.addEventListener('click', ev => {
     const d = ev.target.closest('button')?.dataset; if (!d) return;
     if (d.fiche) lireFiche(d.fiche);
-    else if (d.memoire || d.retour) { const avant = choisie; choisie = d.memoire || ''; fermerFiche(); dessiner(); arbre.querySelector(d.retour ? `[data-memoire="${CSS.escape(avant)}"]` : '[data-retour]')?.focus({ preventScroll: true }); vue.scrollIntoView({ block: 'start' }); }
+    else if (d.memoire || d.retour) { const avant = choisie; choisie = d.memoire || ''; fermerFiche(); dessiner(); arbre.querySelector(d.retour ? `[data-memoire="${CSS.escape(avant)}"]` : '[data-retour]')?.focus({ preventScroll: true }); parId('a-page').scrollTop = 0; }
     else if (d.pli && !trouvees) { plies.set(d.pli, ev.target.closest('button').getAttribute('aria-expanded') === 'true'); dessiner(); }
   });
   lecteur.addEventListener('click', async ev => {
@@ -113,8 +112,8 @@ const memoiresProjets = (() => {
     else if (d.fiche) { await lireFiche(d.fiche); arbre.querySelector(`[data-fiche="${d.fiche}"]`)?.scrollIntoView({ block: 'nearest' }); }
   });
   cherche.addEventListener('input', () => { clearTimeout(delai); if (cherche.value.trim()) delai = setTimeout(chercher, 150); else chercher(); });
-  addEventListener('keydown', ev => { if (parId('avancement').hidden || ev.key !== 'Escape' || !cherche.value && !ouverte || document.querySelector('dialog:modal')) return; ev.stopImmediatePropagation(); if (ouverte) fermerFiche(); else { cherche.value = ''; chercher(); } }, true); // sinon, Échap ramène au bureau (onglets.js)
-  return { ouvrir, montrer: oui => { if (!oui && !vue.hidden) fermerFiche(); vue.hidden = !oui; } };
+  addEventListener('keydown', ev => { if (parId('avancement').hidden || vue.hidden || ev.key !== 'Escape' || !cherche.value && !ouverte || document.querySelector('dialog:modal')) return; ev.stopImmediatePropagation(); if (ouverte) fermerFiche(); else { cherche.value = ''; chercher(); } }, true); // sinon, Échap ramène au bureau (onglets.js)
+  return { ouvrir, montrer: oui => { if (vue.hidden !== oui) return; if (!oui) fermerFiche(); vue.hidden = !oui; if (oui) dessiner(); } };
 
   // La démonstration ne lit aucune mémoire du PC.
   function demoMemoires() {
