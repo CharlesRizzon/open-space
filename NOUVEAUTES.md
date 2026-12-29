@@ -2,7 +2,10 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
-- **Projets** ne montre plus les projets dont le dossier a été supprimé. Le bouton **Tâches** et sa vue ont été retirés de cet onglet. Le panneau des tâches reste disponible sur le bureau.
+## 1.16.2 · 29 décembre 2026
+
+- Dans **Projets**, les projets dont tu as supprimé le dossier disparaissent à la prochaine actualisation. Si tu rétablis le dossier, tu retrouves ses conversations.
+- Le bouton **Tâches** et sa vue ont été retirés de l’onglet **Projets**. Tu peux toujours suivre tes agents et lancer une tâche depuis le bureau.
 
 ## 1.16.1 · 29 décembre 2026
 
