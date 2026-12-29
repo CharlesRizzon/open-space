@@ -7,7 +7,7 @@ const motsGit = g => [g.commits && `${g.commits} à envoyer`, g.retard && `${g.r
 function veiller(d) { gitVu = d.git || []; }
 
 // Suivi commun à « Projets » et Réglages > Projets, y compris les dossiers à jour.
-let suiviProjets = new Map(), lectureProjetsEnCours = false;
+let suiviProjets = new Map(), lectureProjetsEnCours = false, suiviLu = false;
 function etatsProjet(depots, git, detail = false) {
   if (!depots) return [];
   if (!depots.length) return [];
@@ -61,7 +61,7 @@ async function suivreProjets(actualiser) {
       d.etat = 'inconnu';
       d.publication = {...d.publication, perimee:true};
     }
-  } finally { lectureProjetsEnCours = false; }
+  } finally { lectureProjetsEnCours = false; suiviLu = true; }
   montrerSuiviReglages();
   window.suivreAvancement?.();
 }

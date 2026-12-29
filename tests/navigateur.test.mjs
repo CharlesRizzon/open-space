@@ -101,9 +101,9 @@ test('chaque thème affiche ses agents, ouvre ses vues et ses fenêtres', { time
   for (const [taille, width, height] of [['', 1500, 820], [' en petit', 744, 512]]) for (const theme of THEMES) await t.test(theme + taille, async () => { // la plus petite fenêtre permise par l'app (MinimumSize, dans Programme.cs)
     await p.envoyer('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }); await visiter(theme);
     await p.cliquer('#ouvrir-avancement'); await p.voir("!document.getElementById('avancement').hidden && document.getElementById('avancement').innerText.trim().length > 20", `${theme} : Projets`); await bien(`${theme} : Projets`);
-    await p.voir("!parId('m-deplier').hidden", `${theme} : la mémoire`); await p.cliquer('#m-deplier'); await p.cliquer('[data-memoire="Projet A"]'); await p.cliquer('[data-fiche=m1]'); await p.voir("!parId('m-fiche').hidden && parId('m-fiche').innerText.includes('Ouvrir le fichier')", `${theme} : une fiche de mémoire`);
+    await p.cliquer('[data-sous-onglet=memoire]'); await p.voir("!parId('m-corps').hidden", `${theme} : la mémoire`); await p.cliquer('[data-memoire="Projet A"]'); await p.cliquer('[data-fiche=m1]'); await p.voir("!parId('m-fiche').hidden && parId('m-fiche').innerText.includes('Ouvrir le fichier')", `${theme} : une fiche de mémoire`);
     assert.equal(await p.evaluer("document.getElementById('a-page').scrollWidth - document.getElementById('a-page').clientWidth"), 0, `${theme} : la mémoire tient en largeur`); await bien(`${theme} : la mémoire`); await p.cliquer('#m-fiche [data-fermer]');
-    await p.cliquer('#ouvrir-avancement'); await p.cliquer('[data-periode=semaine]'); await p.voir("document.querySelectorAll('.a-activite button').length === 2", `${theme} : la semaine`); await p.cliquer('[data-semaine="Projet A"]'); await p.voir("document.querySelectorAll('.a-marquable select').length === 5", `${theme} : la semaine d'un projet`);
+    await p.cliquer('[data-sous-onglet=conversations]'); await p.cliquer('[data-periode=semaine]'); await p.voir("document.querySelectorAll('.a-activite button').length === 2", `${theme} : la semaine`); await p.cliquer('[data-semaine="Projet A"]'); await p.voir("document.querySelectorAll('.a-marquable select').length === 5", `${theme} : la semaine d'un projet`);
     assert.equal(await p.evaluer("document.getElementById('a-page').scrollWidth - document.getElementById('a-page').clientWidth"), 0, `${theme} : la semaine tient en largeur`); await bien(`${theme} : la semaine`);
     await p.cliquer('#ouvrir-bureau');
     await p.cliquer('#nouvelle'); await p.voir(ouverte('lanceur'), 'Nouvelle tâche'); await p.cliquer('#l-fermer'); await p.voir(fermee('lanceur'), 'Nouvelle tâche se ferme');
@@ -382,7 +382,8 @@ test('versions : Git et la publication restent distincts par projet et par dép�
   await p.evaluer("document.querySelector('.a-depots').selectedIndex=1;document.querySelector('.a-depots').dispatchEvent(new Event('change'))");
   assert.match(await p.evaluer("parId('a-versions').innerText"),/4 à récupérer/);
   await p.cliquer('[data-projet="Projet B"]');
-  await p.voir("document.querySelector('#a-historique .a-conversation')", 'historique même sans Git');
+  await p.voir("document.querySelector('#a-historique .a-conversation')?.checkVisibility()", 'historique même sans Git');
+  assert.ok(await p.evaluer("document.querySelector('[data-sous-onglet=versions]').hidden && document.querySelector('[data-sous-onglet=conversations]').ariaPressed === 'true'"));
   assert.doesNotMatch(await p.evaluer("parId('a-fiche').innerText"), /Git|commiter|récupérer|envoyer|publier|publication/i);
   assert.equal(await p.evaluer("document.querySelectorAll('#a-fiche :is(.a-git,.a-depot,.suivi-depot)').length"),0);
   assert.ok(await p.evaluer("parId('a-page').scrollWidth <= parId('a-page').clientWidth"));
@@ -406,10 +407,12 @@ test('Projets : filtrer, parcourir les conversations et distinguer commits, fich
   await p.voir("document.querySelector('.a-conversation') && document.querySelector('.a-envoye')", 'conversations et historique du dépôt');
   const texte = sel => p.evaluer(`document.querySelector('${sel}').textContent`);
   assert.equal(await p.evaluer("document.querySelectorAll('.a-conversation').length"), 8);
+  await p.cliquer('[data-sous-onglet=conversations]');
   await p.cliquer('[data-fiche=apres]');
   assert.match(await texte('#a-historique'), /Plan de la première mission/);
   await p.cliquer('[data-fiche=avant]');
   assert.doesNotMatch(await texte('#a-historique'), /Plan de la première mission/);
+  await p.cliquer('[data-sous-onglet=versions]');
   await p.cliquer('[data-fiche=entrants]');
   assert.equal(await p.evaluer("document.querySelectorAll('.a-entrant').length"), 2);
   await choisir('C');
@@ -434,10 +437,13 @@ test('Projets : depuis la démo des versions, changer de projet, réunir les con
   await p.aller(`http://localhost:${port}/?demo=calme&theme=geek&replie&versions`);
   await p.voir("document.querySelector('#versions .vs-preparer')?.checkVisibility()", 'fiche Open Space');
   const texte = () => p.evaluer("parId('a-fiche').innerText");
-  assert.match(await texte(), /2 PR à publier[\s\S]*Filtres du journal[\s\S]*Suivi des versions par projet/);
+  assert.match(await texte(), /2 PR à publier[\s\S]*Filtres du journal/);
+  await p.cliquer('[data-sous-onglet=conversations]');
+  assert.match(await texte(), /Suivi des versions par projet/);
+  await p.cliquer('[data-sous-onglet=versions]');
   assert.equal(await p.evaluer("document.querySelectorAll('#versions .vs-rang').length"),4);
   await p.cliquer('[data-projet="ÉCHO"]');
-  assert.match(await texte(), /1 PR à publier[\s\S]*grappin[\s\S]*Éclairage/);
+  assert.match(await texte(), /1 PR à publier[\s\S]*grappin/);
   assert.doesNotMatch(await texte(), /Préparer la version|Installé|Filtres du journal/);
   await p.cliquer('[data-projet="Shuren"]');
   assert.match(await texte(), /tag local v0.4.0/);
@@ -445,8 +451,10 @@ test('Projets : depuis la démo des versions, changer de projet, réunir les con
   assert.match(await texte(), /Relecture des notes/);
   assert.doesNotMatch(await texte(), /Versions|Git|publi|PR |grappin/i);
   await p.cliquer('[data-projet=""]');
-  assert.match(await texte(), /Versions des projets[\s\S]*Conversations/);
+  assert.match(await texte(), /Versions des projets/);
+  await p.cliquer('[data-sous-onglet=conversations]');
   assert.deepEqual(await p.evaluer("[...document.querySelectorAll('.a-nom-fil small')].map(e=>e.textContent)"),['Open Space','ÉCHO','Shuren']);
+  await p.cliquer('[data-sous-onglet=versions]');
   await p.cliquer('[data-projet="Open Space"]');
   assert.match(await texte(), /Préparer la version/);
   await bien('sélecteur de projets');
@@ -455,8 +463,8 @@ test('Projets : depuis la démo des versions, changer de projet, réunir les con
 test('Mémoire dans Projets : liste complète, projet sans dossier, recherche, liens et Échap', async () => {
   await p.aller(`http://localhost:${port}/?demo`); const texte = s => p.evaluer(`document.querySelector('${s}').innerText`);
   assert.equal(await p.evaluer("!!document.querySelector('#ouvrir-memoire, #memoire')"), false);
-  await p.cliquer('#ouvrir-avancement'); await p.voir("parId('m-total').textContent === '5 fiches' && parId('m-corps').hidden", 'le résumé, replié');
-  await p.cliquer('#m-deplier'); assert.match(await texte('#m-arbre'), /Commun à tous[\s\S]*Projet A[\s\S]*1 à revoir[\s\S]*Projet rangé[\s\S]*Dossier introuvable/);
+  await p.cliquer('#ouvrir-avancement'); await p.cliquer('[data-sous-onglet=memoire]'); await p.voir("parId('m-total').textContent === '5 fiches' && !parId('m-corps').hidden", 'toutes les mémoires');
+  assert.match(await texte('#m-arbre'), /Commun à tous[\s\S]*Projet A[\s\S]*1 à revoir[\s\S]*Projet rangé[\s\S]*Dossier introuvable/);
   await p.cliquer('[data-memoire="Projet rangé"]'); assert.match(await texte('#m-arbre'), /Toutes les mémoires[\s\S]*Le combat/); await p.cliquer('[data-retour]');
   assert.equal(await p.evaluer('document.activeElement.dataset.memoire'), 'Projet rangé', 'le clavier revient à la ligne');
   await p.cliquer('#m-cherche'); await p.envoyer('Input.insertText', { text: 'combat' }); await p.voir("document.querySelectorAll('.m-feuille').length === 1", 'la recherche couvre tous les projets');
@@ -465,9 +473,31 @@ test('Mémoire dans Projets : liste complète, projet sans dossier, recherche, l
   await echap(); assert.ok(await p.evaluer("parId('m-fiche').hidden && parId('m-cherche').value === 'combat'")); await echap(); await p.voir("document.querySelectorAll('.m-projet').length === 3", 'Échap vide la recherche'); assert.equal(await p.evaluer('ongletActif'), 'avancement');
   await p.cliquer('#a-projets [data-projet="Projet A"]'); await p.voir("parId('m-total').textContent === '3 fiches' && parId('m-arbre').innerText.includes('Hors index')", 'la mémoire suit le projet choisi');
   await p.cliquer('[data-fiche=m1]'); await p.cliquer('#m-fiche .m-lien'); await p.voir("parId('m-fiche').querySelector('h2').textContent === 'Le volume des salles'", 'un lien ouvre une autre fiche');
-  await p.cliquer('#m-fiche [data-ouvrir]'); await p.voir("info.textContent === 'Fichier simulé'", 'le fichier s’ouvre'); await p.cliquer('#a-projets [data-projet="Projet B"]'); await p.voir("parId('m-fiche').hidden && parId('m-deplier').hidden && parId('m-resume').innerText.includes('rien retenu')", 'un projet sans mémoire');
-  await p.cliquer('[data-periode=semaine]'); assert.ok(await p.evaluer("parId('a-memoire').hidden")); await p.cliquer('[data-periode=tout]'); assert.ok(await p.evaluer("!parId('a-memoire').hidden"));
+  await p.cliquer('#m-fiche [data-ouvrir]'); await p.voir("info.textContent === 'Fichier simulé'", 'le fichier s’ouvre'); await p.cliquer('#a-projets [data-projet="Projet B"]'); await p.voir("parId('m-fiche').hidden && parId('m-corps').hidden && parId('m-resume').innerText.includes('rien retenu')", 'un projet sans mémoire');
+  // Une recherche laissée dans la mémoire ne retient pas Échap ailleurs.
+  await p.cliquer('#a-projets [data-projet="Projet A"]'); await p.cliquer('#m-cherche'); await p.envoyer('Input.insertText', { text: 'plan' }); await p.voir("document.querySelectorAll('.m-feuille').length === 1", 'la recherche du projet'); await p.cliquer('[data-fiche=m3]'); await p.voir("!parId('m-fiche').hidden", 'une fiche ouverte');
+  await p.cliquer('[data-sous-onglet=conversations]'); assert.ok(await p.evaluer("parId('a-memoire').hidden && parId('m-fiche').hidden")); await echap(); assert.equal(await p.evaluer('ongletActif'), 'bureau');
   await p.sain('Mémoire dans Projets');
+});
+
+test('Projets : Versions, Conversations et Mémoire sont des sous-onglets, gardés d’un projet à l’autre', async () => {
+  await visiter('geek');
+  await p.cliquer('#ouvrir-avancement');
+  const vues = () => p.evaluer(`[['versions','#a-versions,#a-bureau'],['periode','#a-periode'],['conversations','#a-historique'],['memoire','#a-memoire']].filter(([, s]) => [...document.querySelectorAll(s)].some(e => e.checkVisibility())).map(([n]) => n)`);
+  const actif = () => p.evaluer("[...document.querySelectorAll('[data-sous-onglet][aria-pressed=true]')].map(b => b.textContent)");
+  for (const projet of ['', 'Projet A', 'Open Space']) {
+    await p.cliquer(`#a-projets [data-projet="${projet}"]`);
+    for (const [nom, titre, attendu] of [['versions', 'Versions', ['versions']], ['conversations', 'Conversations', ['periode', 'conversations']], ['memoire', 'Mémoire', ['memoire']]]) {
+      await p.cliquer(`[data-sous-onglet=${nom}]`);
+      assert.deepEqual([await actif(), await vues()], [[titre], attendu], `${projet || 'Tous les projets'} : ${titre}`);
+    }
+  }
+  // Un projet sans Git montre ses conversations. Le choix revient avec le projet suivant.
+  await p.cliquer('[data-sous-onglet=versions]'); await p.cliquer('#a-projets [data-projet="Projet K"]');
+  assert.deepEqual([await actif(), await vues()], [['Conversations'], ['periode', 'conversations']]);
+  await p.cliquer('#a-projets [data-projet="Projet A"]');
+  assert.deepEqual([await actif(), await vues()], [['Versions'], ['versions']]);
+  await bien('sous-onglets de Projets');
 });
 
 test('Projets par semaine : activité, commits, reprises, copie et retour à tout l’historique', async () => {
@@ -475,12 +505,12 @@ test('Projets par semaine : activité, commits, reprises, copie et retour à tou
   assert.equal(await p.evaluer("!!document.querySelector('#ouvrir-semaine, #semaine')"), false);
   await p.cliquer('#ouvrir-avancement');
   assert.ok(await p.evaluer("parId('a-semaine').hidden && parId('a-semaines').hidden && !document.querySelector('.motif-reprise:not(#listes *)')"));
-  await p.cliquer('[data-periode=semaine]');
+  await p.cliquer('[data-sous-onglet=conversations]'); await p.cliquer('[data-periode=semaine]');
   const texte = sel => p.evaluer(`document.querySelector(${JSON.stringify(sel)}).innerText`), nombre = sel => p.evaluer(`document.querySelectorAll(${JSON.stringify(sel)}).length`);
   await p.voir("document.querySelector('.a-activite button')", 'activité par projet');
   assert.match(await texte('#a-semaine'), /31 demandes · 6 conversations · 6 commits · 1 panne[\s\S]*Projet A[\s\S]*3 reprises[\s\S]*Projet B/);
   assert.equal(await nombre('#a-historique .a-conversation'), 6);
-  assert.equal(await p.evaluer("parId('a-fiche').firstElementChild.id"), 'a-semaine');
+  assert.equal(await p.evaluer("[...parId('a-fiche').children].find(e => e.checkVisibility()).id"), 'a-semaine');
   await p.cliquer('[data-semaine="Projet A"]');
   assert.equal(await nombre('.s-commits li'), 4);
   await p.cliquer('[data-fiche=commits-semaine]');
@@ -510,7 +540,8 @@ test('Projets par semaine : activité, commits, reprises, copie et retour à tou
   await p.voir("parId('a-semaine').innerText.includes('Aucune activité')", 'projet sans activité');
   assert.ok(await p.evaluer("parId('a-copier').disabled"));
   await p.cliquer('#a-projets [data-projet="Open Space"]'); await p.cliquer('[data-periode=tout]');
-  assert.ok(await p.evaluer("parId('a-semaine').hidden && parId('a-fiche').lastElementChild.id === 'a-historique' && !parId('a-bureau').hidden"));
+  assert.ok(await p.evaluer("parId('a-semaine').hidden && !parId('a-historique').hidden"));
+  await p.cliquer('[data-sous-onglet=versions]'); assert.ok(await p.evaluer("!parId('a-bureau').hidden"));
   await bien('Projets par semaine');
 });
 
@@ -528,7 +559,7 @@ test('Projets par semaine : une lecture partielle se complète, un dossier suppr
       return Response.json({ de: 1, a: 2, couleurs: [], etat: { total: 9, fait: essai.complet ? 9 : 1, enCours: !essai.complet }, projets: [projet('Atelier', essai.complet ? 9 : 1), projet('Disparu', 3)] });
     };
   }`);
-  await p.cliquer('#ouvrir-avancement'); await p.cliquer('[data-periode=semaine]');
+  await p.cliquer('#ouvrir-avancement'); await p.cliquer('[data-sous-onglet=conversations]'); await p.cliquer('[data-periode=semaine]');
   await p.voir("parId('a-semaine').innerText.includes('1 sur 9')", 'chiffres provisoires');
   assert.ok(await p.evaluer("parId('a-copier').disabled && !parId('a-fiche').innerText.includes('Disparu')"));
   await p.evaluer('essai.complet = true');
