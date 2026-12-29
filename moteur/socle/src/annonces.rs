@@ -21,6 +21,8 @@ const ATTENTE: &str = r"\bj['’]attend(?:s|rai)\b|\battend(?:ent)? (?:(?:toujou
 const ACCORD: &str = r"^sans (?:ton|ta) |^(?!.*\bai\b).*(?:\bje n(?:e |['’]).*\bsans|\b(?:avec|sur)) (?:ton|ta) (?:avis|accord|feu vert|réponse|décision|choix|validation|signal|go|oui)\b";
 const TOI: &str = r"\b(?:j['’]attend(?:s|rai)|attend(?:ent)?|(?:en )?attente) (?:(?:toujours|encore|maintenant|donc|plus que|juste|seulement|que|de|d['’]avoir|sur) )*(?:ton|ta|tes|toi|tu)\b|\b(?:dis|préviens)(?:-le)?[- ]moi\b|(?<!\p{L})à toi de\b|\bil reste (?:donc )?(?:ton|ta)\b|\b(?:avant|donnes?|jusqu['’]à|besoin de|il me faut|il me manque|donne-moi|donner|demande) (?:ton|ta) (?:« ?)?(?:avis|accord|feu vert|réponse|décision|choix|validation|signal|retour|verdict|ressenti|connexion|reconnexion|go|oui|ok)\b|\b(?:ton|ta) (?:avis|accord|feu vert|réponse|décision|choix|validation)\b[^.]*\b(?:reste|manque|attend)|\bj['’]ai besoin (?:de toi|que tu)|\b(?:reste|restent) à (?:valider|confirmer|choisir) (?:avec|par) toi|^(?:choisis|confirme|valide|réponds)\b|\blet me know\b|\bwaiting (?:for|on) (?:you|your)\b|\bneeds? your (?:approval|decision|input|review)";
 const PLUS_TARD: &str = r"\b(?:dis|préviens)(?:-le)?[- ]moi à ce moment"; // il attend d'abord autre chose
+// Le statut d'une étape ultérieure ne demande rien à lui seul. La phrase entière doit être un rappel.
+const RAPPEL_ETAPE: &str = r"^(?:la suite|(?:la |l['’])?(?:(?:prochaine|deuxième|seconde) (?:phase|étape)|(?:phase|étape) (?:suivante|prochaine|\d+|[ivx]+)))\s*(?:[:–—-]\s*)?(?:attend|(?:(?:reste|est) )?en attente de) (?:ton (?:feu vert|accord|go|ok)|ta (?:validation|confirmation|autorisation))[.!…]?$";
 const FACULTATIF: &str = r"^(?:si|s['’]ils?|quand|dès que|lorsque|if|when)\b|\bs(?:i |['’]ils? )[^.;]*, (?:dis|préviens)(?:-le)?[- ]moi\b|^pour (?:reprendre|continuer|relancer|revenir|annuler)\b.*\b(?:dis|préviens)(?:-le)?[- ]moi\b|\b(?:aucune?|rien|plus|sans)\b.*\ben attente\b"; // « Si ça te plaît, dis-le-moi » n'oblige à rien
 const SUITE: &str = r"^(?:quand|dès que|lorsque|une fois)\b.*\b(?:dis|préviens)(?:-le)?[- ]moi\b.*\bje\b.*\p{L}rai\b"; // « Quand elle aura fini, dis-le-moi et je fusionnerai » : il lui reste du travail
 // Il attend qu'un autre agent ait fini : « mieux vaut attendre que l'autre agent ait commité », « une fois ces sessions terminées », « je reprends dès que la session a fini ».
@@ -68,7 +70,10 @@ fn question_finale(paragraphes: &[String]) -> Option<String> {
     let s = net(phrases(paragraphes.last()?).last()?).to_string();
     (sans_citation(&s).trim_end_matches([')', ' ']).ends_with('?') && !relecture(&s)).then_some(s)
 }
-fn dernieres(paragraphes: &[String]) -> impl Iterator<Item = &str> { paragraphes.iter().rev().take(2).flat_map(|p| phrases(p)) }
+fn dernieres(paragraphes: &[String]) -> impl Iterator<Item = &str> {
+    paragraphes.iter().rev().take(2).flat_map(|p| phrases(p))
+        .filter(|s| !motif!(RAPPEL_ETAPE, "iu").test(net(s)))
+}
 fn d_un_autre(nu: &str) -> bool { motif!(AUTRE, "iu").test(nu) && !motif!(PASSE, "iu").test(nu) && !motif!(CONSEIL, "iu").test(nu) }
 /// Sans finir par une question, il s'arrête sur ce qu'il attend de toi : « J'attends ton retour avant d'aller plus loin », « Dis-moi quand c'est fait ».
 fn demande(paragraphes: &[String]) -> Option<String> {

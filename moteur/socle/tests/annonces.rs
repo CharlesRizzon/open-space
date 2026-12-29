@@ -39,6 +39,24 @@ fn ce_qui_depend_de_toi_est_une_question_meme_sans_point_d_interrogation() {
     for x in ["Réglé hier, avec ton accord, c'est déjà fait.", "Pour reprendre, dis-moi « reporte la fiche ».", "Je n'y touche pas : si le jeu saccade, dis-le-moi.", "L'autre session attend ton accord.", "Elle attend ton choix chez elle.", "Quand elle aura fini, dis-le-moi et je ferai la fusion.", "Dis-le-moi à ce moment-là : je réglerai les conflits.", "J'attends ta review.", "J'attends la fin des essais avant de te redemander."] { assert!(!extrait(&format!("C'est prêt.\n\n{x}"), false, None).question, "{x}"); }
 }
 #[test]
+fn un_rappel_sur_la_suite_ne_reclame_pas_de_reponse() {
+    let bilan = "✅ **La version est officiellement validée.**\n\nLe suivi est à jour.\n\nTa sauvegarde est préservée.";
+    for rappel in ["La phase 2 reste en attente de ton feu vert.", "**Étape suivante** : en attente de ta validation.", "La prochaine phase attend ton accord.", "La suite attend ton feu vert."] {
+        let e = extrait(&format!("{bilan} {rappel}"), false, None);
+        assert_eq!(e, Extrait { texte: "✅ La version est officiellement validée.".into(), ..Default::default() }, "{rappel}");
+    }
+
+    let rappel = "La phase 2 reste en attente de ton feu vert.";
+    for demande in ["Je lance la phase 2 ?", "J’attends ton accord pour démarrer la phase 2.", "La fusion attend ton feu vert.", "La phase 2 reste en attente de ton feu vert, confirme ton choix."] {
+        assert_eq!(extrait(&format!("{bilan} {demande}\n\n{rappel}"), false, None).texte, demande);
+        assert!(extrait(&format!("{bilan} {rappel} {demande}"), false, None).question, "{demande}");
+    }
+    let message = format!("{bilan} {rappel}");
+    assert!(extrait(&message, false, Some("Confirmer")).question);
+    assert!(extrait(&message, true, None).panne);
+    assert_eq!(extrait(&format!("{message}\n\nJ’attends ta relecture."), false, None).attente.as_deref(), Some("J’attends ta relecture."));
+}
+#[test]
 fn il_peut_attendre_autre_chose_que_toi() {
     let a = |x: &str| extrait(x, false, None).attente;
     for (x, phrase) in [

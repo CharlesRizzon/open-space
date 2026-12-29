@@ -68,6 +68,7 @@ test('le moteur distingue fin, interruption, erreur et arrêt brutal', { timeout
   const logs = path.join(local, 'Packages', 'OpenAI.Codex_x', 'LocalCache', 'Local', 'Codex', 'Logs', '2026', '12', '28'), app = p => path.join(logs, `codex-desktop-cb8d9005-eea3-4ea8-9b44-22ac7fa9ba8b-${p}-0.log`); fs.mkdirSync(logs, { recursive: true });
   fs.writeFileSync(app('1-t0-i1-000029'), `${h(2290)} info [electron-message-handler] [windows-review-request] reveal requested conversationId=cx-accord hostId=local method=mcpServer/elicitation/request requestId=26 wasMinimized=true\n`);
   cx('cx-fini', [debut(60), message(50), [40, { type: 'task_complete' }]]);
+  cx('cx-suite', [debut(60), [50, { type: 'message', role: 'assistant', content: [{ text: 'Version validée.\n\nLe suivi est à jour. La phase 2 reste en attente de ton feu vert.' }] }], [40, { type: 'task_complete' }]]);
   // une carte de Codex n'arrête pas son travail : elle compte jusqu'à ta réponse, même une fois le tour fini
   const carte = (s, n) => [[s, { type: 'function_call', name: 'request_user_input_async', call_id: n, arguments: JSON.stringify({ questions: [{ title: `Carte ${n} ?`, options: ['A', 'B'] }] }) }], [s, { type: 'function_call_output', call_id: n, output: '{"accepted":true}' }]], reponse = (s, n) => [s, { type: 'message', role: 'user', content: [{ text: `<send_user_message_question_reply>\n[{"questionItemId":"${n}"}]\n</send_user_message_question_reply>` }] }];
   cx('cx-carte', [debut(60), ...carte(50, 'c1'), message(5)]); cx('cx-carte-fin', [debut(60), ...carte(50, 'c1'), message(45), [40, { type: 'task_complete' }]]);
@@ -125,6 +126,7 @@ test('le moteur distingue fin, interruption, erreur et arrêt brutal', { timeout
   assert.equal(T('equipe-cours'), undefined, 'son équipe travaille encore'); assert.equal(T('equipe-rendue')?.type, 'fini', 'son équipe a rendu son résultat');
   // il attend autre chose que toi : « En attente », pas « C'est fait ». L'ouvrir ne le retire pas ; sa réponse suivante met le statut à jour
   assert.deepEqual([T('en-attente').attente, T('cx-fini').attente], ["J'attends la réponse de l'autre session.", undefined]);
+  assert.deepEqual([T('cx-suite').type, T('cx-suite').attente, T('cx-suite').texte], ['fini', undefined, 'Version validée.']);
   // bloqué sur autre chose qu'une relecture, il reste à son poste ; fini, ou en attente de relecture, il va en zone AFK
   assert.deepEqual(['en-attente', 'relecture', 'fini-vieux', 'question'].map(n => [T(n).poste, T(n).reste]), [[true, true], [undefined, true], [undefined, true], [undefined, undefined]]);
   await geste('claude:en-attente', 'ouvrir'); assert.ok((await tache('en-attente'))?.attente, 'ouvert, il attend toujours');
