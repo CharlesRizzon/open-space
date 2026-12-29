@@ -10,7 +10,7 @@ App Windows qui montre les agents Claude, Codex et Antigravity au travail. Un mo
 ## Essayer
 
 - Moteur : `cargo test --workspace`, dans `moteur/`.
-- Page et vrai moteur : `cargo build --release` dans `moteur/`, puis `node --test tests/` à la racine, environ deux minutes. Pour un seul fichier : `node --test tests/page.test.mjs`. Sans nouveau build, ces essais visent l'ancien moteur.
+- Page et vrai moteur : `cargo build --release` dans `moteur/`, puis `node --test tests/` à la racine, environ six minutes. Pour un seul fichier : `node --test tests/page.test.mjs`. Sans nouveau build, ces essais visent l'ancien moteur.
 - Pour voir la page sans vrais agents : `?demo`.
 
 ## Pièges
@@ -39,7 +39,7 @@ Arrête-toi et explique si un essai échoue, si un conflit demande un choix, ou 
 Une mise à jour s'installe toute seule chez tout le monde. Elle n'a pas le droit de faire bugger une fonction ni de la rendre inaccessible.
 
 - Ne retire, ne cache et ne déplace aucune fonction sans l'accord explicite de Charles. Note le retrait dans `NOUVEAUTES.md`.
-- Une nouvelle fonction arrive avec un essai qui échoue si elle casse. Une nouvelle vue, fenêtre, rubrique ou un nouveau thème s'ajoute à `tests/navigateur.test.mjs`. Une correction arrive avec l'essai du bug.
+- Une nouvelle fonction arrive avec un essai qui échoue si elle casse. Une nouvelle vue, fenêtre, rubrique ou un nouveau thème s'ajoute à `tests/navigateur.test.mjs`. `tests/boutons.test.mjs` trouve seul les nouveaux boutons. Une correction arrive avec l'essai du bug.
 - Les réglages et tâches écrits par les versions d'avant se lisent toujours. Un nouveau champ a une valeur par défaut.
 - N'affaiblis et ne retire pas un essai pour faire passer un changement. S'il gêne, dis-le à Charles.
 - On ne publie que par `app/publier.mjs`, sans contourner un échec. Une mauvaise version se retire tout de suite : voir « Publier une version ».

@@ -19,7 +19,7 @@ Télécharger `Open-Space.zip` sur la [page des versions](https://github.com/Cha
 
 L'app regarde la dernière version publiée sur GitHub 30 secondes après son ouverture, puis toutes les quatre heures. Une nouvelle version est téléchargée en silence et vérifiée avec l'empreinte donnée par GitHub (`moteur/reseau/src/maj.rs`). « Mettre à jour » apparaît alors dans la barre du haut : il montre les nouveautés et redémarre l'app. Sinon, la version se pose à la prochaine ouverture. Ensuite, une fenêtre dit ce qui a changé. Tout se retrouve dans Réglages, « Aide ».
 
-- La nouvelle version se pose elle-même (`MiseAJour`, dans `app/Programme.cs`). Si un fichier refuse, ou si la nouvelle s'arrête avant d'avoir affiché sa page ou ne l'affiche pas en une minute, l'ancienne revient entière, seule, et l'app ne réessaie que sur un clic.
+- La nouvelle version se pose elle-même (`MiseAJour`, dans `app/Programme.cs`). Si un fichier refuse, si la nouvelle s'arrête trop tôt, se fige, ou si sa page n'a pas répondu dix secondes de suite en 90 secondes, l'ancienne revient entière, seule, et l'app ne réessaie que sur un clic.
 - Les réglages et les autres fichiers du dossier ne sont pas touchés. Un nouveau dessin d'icône n'arrive sur le raccourci du Bureau qu'avec `installer.ps1`.
 - Rien n'est envoyé, à part la demande à GitHub. Pour tes projets, voir « État de Git ». Une copie d'essai (`BUREAU_DONNEES`) ne se met pas à jour, sauf avec un faux GitHub dans `BUREAU_MAJ`.
 
@@ -29,7 +29,7 @@ L'app regarde la dernière version publiée sur GitHub 30 secondes après son ou
 2. Commiter sur `main` et envoyer.
 3. `node app/publier.mjs` lance les essais, fabrique l'app depuis ce commit, vérifie qu'elle démarre, puis essaie la vraie mise à jour, sans rien envoyer. Compter cinq à dix minutes. Au premier échec, rien ne part. Avec `--publier`, il l'envoie ensuite sur GitHub, avec les notes. Il faut `gh` connecté.
 
-L'essai de la mise à jour (`app/passage.mjs`) part de la dernière version publiée. Elle télécharge la nouvelle, la pose sur un clic, et la nouvelle doit s'ouvrir avec les mêmes réglages et les mêmes tâches gardées. Il recommence avec une version en panne : l'ancienne doit revenir. Des fenêtres d'essai s'ouvrent, sans toucher à ton app ni à tes réglages.
+L'essai de la mise à jour (`app/passage.mjs`) part de la dernière version publiée. Elle télécharge la nouvelle, la pose sur un clic, et la nouvelle doit s'ouvrir avec les mêmes réglages et les mêmes tâches gardées. Il recommence avec une version en panne, puis avec une version qui se fige : l'ancienne doit revenir. Il provoque ensuite quatre pannes dans la nouvelle, qui doit se débloquer seule (« Si l'app se bloque »). Des fenêtres d'essai s'ouvrent, sans toucher à ton app ni à tes réglages.
 
 Une version publiée pose problème : `gh release edit v1.8.0 --prerelease`. GitHub redonne alors la précédente. Ceux qui n'ont pas encore la mauvaise ne la reçoivent plus, et une app ouverte qui l'avait seulement téléchargée l'oublie à sa prochaine vérification. Ceux qui l'ont déjà la gardent jusqu'à la suivante : publie vite une correction, avec un numéro plus haut.
 
@@ -171,7 +171,11 @@ Les règles : `cargo test --workspace`, dans `moteur/`.
 
 Le vrai moteur et la page : `cargo build --release` dans `moteur/`, puis `node --test tests/` à la racine. Le moteur tourne sur de faux journaux, dans un dossier jetable, premier lancement et projets ajoutés compris. Compter deux minutes.
 
-`tests/navigateur.test.mjs` ouvre la vraie page dans Edge, sans fenêtre : chaque thème s'affiche, et chaque vue, rubrique et fenêtre principale s'ouvre à la souris. Une erreur dans la page, un fichier absent ou un bouton recouvert le fait échouer.
+Trois essais ouvrent la vraie page dans Edge, sans fenêtre. Une erreur dans la page, une page figée, un fichier absent ou un bouton recouvert les fait échouer.
+
+- `tests/navigateur.test.mjs` : chaque thème s'affiche, en grand et dans la plus petite fenêtre, même avec des textes très longs ou vides. Chaque vue, rubrique et fenêtre principale s'ouvre à la souris.
+- `tests/boutons.test.mjs` clique sur tous les boutons, en Fun, en Sérieux, en Jeu et dans la Vallée, puis sur ceux que chaque clic fait apparaître. Un bouton de `index.html` que rien n'atteint le fait échouer. Environ trois minutes.
+- `tests/vrai.test.mjs` montre de fausses conversations lues par le vrai moteur, dans chaque thème, avec leurs changements, leurs images, la mémoire, la recherche et la semaine.
 ## Ouvrir une conversation
 
 Dans la pièce, un double-clic sur un personnage ouvre sa conversation. Un clic montre sa tâche, le met en haut de la liste, avec ses boutons, et ouvre la barre si elle est cachée (`actions.js`). Un clic à côté le remet à sa place. Un sous-agent mène à la conversation de son chef.
@@ -359,6 +363,19 @@ Les seuils sont en haut de `moteur/machine/src/quota.rs`.
 
 La barre de titre de Windows est remplacée par celle de l'app : quatre blocs (« Open Space », l'app elle-même, puis « Où on en est », « Semaine » et « Mémoire »), puis « Chercher » et « Réglages ». On la saisit pour déplacer la fenêtre, un double clic l'agrandit. Les blocs sont les mêmes dans tous les modes, le bloc ouvert est teinté. Au clavier : les flèches passent de l'un à l'autre, Échap ramène à « Open Space ». Un nouveau bloc s'ajoute dans `#onglets` et déclare dans `VUES_ONGLETS` ce qu'il fait à l'arrivée et au départ (`onglets.js`). En mode Sérieux, sur le bureau, « Chercher » est un champ à droite du titre. Elle est dessinée par la page (`#barre` dans `index.html`) ; `Programme.cs` retire le cadre du haut, garde une bande de 4 px pour redimensionner et dessine les trois boutons. Un nouveau thème doit donner à `--barre` la couleur de fond de `Habiller`, et `--haut` (36 px dans l'app) va avec `Page`.
 
+## Si l'app se bloque
+
+Elle se débloque seule (`app/Secours.cs`). La fenêtre demande deux fois par seconde à la page si elle va bien.
+
+- **Page figée** : sans réponse pendant 20 secondes, 8 dans la première minute, elle est rechargée. Si ça recommence, l'app passe sur un thème sobre, Light le plus souvent, cherche une mise à jour et dit pourquoi.
+- **App fermée pendant le blocage** : après deux ouvertures ratées, la suivante part directement sur le thème sobre.
+- **Page plantée** : elle revient, avec le même thème.
+- **Moteur arrêté ou bloqué** : il est relancé.
+- **Juste après une mise à jour** : l'ancienne version revient.
+- **Une mise à jour est déjà prête** : elle est posée, elle corrige peut-être la panne.
+
+Les réglages et les tâches ne changent pas, sauf le thème.
+
 ## Chercher
 
 « Chercher », ou `Ctrl + K`, cherche dans toutes les conversations de Claude, de Codex et d'Antigravity. L'index, `recherche.sqlite`, reste sur le PC avec les réglages. Il ne garde que les messages, pas les outils, et oublie les conversations supprimées. On peut l'effacer : il se refait tout seul.
@@ -457,6 +474,7 @@ Les fichiers en `.rs` sont ceux du moteur, dans `moteur/`. Les autres sont ceux 
 - `moteur/reseau/src/maj.rs`, `maj.js`, `maj.css` : la mise à jour et la fenêtre « Nouveautés ».
 - `NOUVEAUTES.md` : le numéro de version et les notes.
 - `moteur/CONVENTIONS.md` : comment écrire, compiler et essayer le moteur.
+- `app/Secours.cs` : débloque l'app toute seule.
 - `app/moteur.mjs` : fabrique le moteur pour l'app, et rassemble ses licences.
 - `app/publier.mjs` : fabrique et publie une version.
 - `sons/` : les sons de notification, fabriqués par calcul pour l'app. `sons/fabriquer.mjs` refait les six modernes : Bulle, Verre, Pulse, Néon, Orbite, Déclic.

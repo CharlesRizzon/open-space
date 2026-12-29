@@ -32,9 +32,9 @@ async function visiter(theme) {
 }
 
 test('chaque thème affiche ses agents, ouvre ses vues et ses fenêtres', { timeout: 240_000 }, async t => {
-  assert.ok(THEMES.length >= 10, THEMES.join());
-  for (const theme of THEMES) await t.test(theme, async () => {
-    await visiter(theme);
+  assert.ok(THEMES.length >= 10, THEMES.join()); t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride'));
+  for (const [taille, width, height] of [['', 1500, 820], [' en petit', 744, 512]]) for (const theme of THEMES) await t.test(theme + taille, async () => { // la plus petite fenêtre permise par l'app (MinimumSize, dans Programme.cs)
+    await p.envoyer('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }); await visiter(theme);
     for (const v of ['avancement', 'semaine', 'memoire']) { await p.cliquer('#ouvrir-' + v); await p.voir(`!document.getElementById('${v}').hidden && document.getElementById('${v}').innerText.trim().length > 20`, `${theme} : ${v}`); await bien(`${theme} : ${v}`); }
     await p.cliquer('#ouvrir-bureau');
     await p.cliquer('#nouvelle'); await p.voir(ouverte('lanceur'), 'Nouvelle tâche'); await p.cliquer('#l-fermer'); await p.voir(fermee('lanceur'), 'Nouvelle tâche se ferme');
