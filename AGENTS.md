@@ -31,17 +31,17 @@ Une cible correspond à un fichier `tests/<cible>.test.mjs`. Tu peux en donner p
 
 Tout passe par une branche et une PR, même un petit changement. Jamais de `git push` direct sur `main`.
 
-Charles autorise en permanence ce qui suit : fais-le sans demander, sauf s'il dit le contraire. Publier une version n'en fait pas partie.
+Prépare une version à essayer et indique brièvement comment la tester sans l’ouvrir. Sauf demande explicite contraire, attends l’accord de Charles après son essai avant tout commit ou push. Respecte la portée de son accord pour la PR et la fusion. Une publication exige toujours une demande distincte.
 
 1. Avant de modifier un fichier, crée ta branche dans son dossier, depuis `main` : `git worktree add -b ma-tache .claude/worktrees/ma-tache main`. Ne modifie rien dans le dossier principal : il reste sur `main` et sert à fusionner et à publier.
-2. Quand le travail est fini, commite seulement tes fichiers.
+2. Après validation, commite seulement tes fichiers.
 3. Fais `git fetch origin`, fusionne `origin/main` dans ta branche, puis applique le niveau « Avant fusion » ci-dessus. Un changement de texte seul n'en demande pas.
 4. Envoie ta branche, `git push -u origin ma-tache`, puis crée la PR vers `main` avec `gh pr create`. Elle dit ce qui change pour l'utilisateur et ce que tu as essayé.
 5. Fusionne la PR : `gh pr merge ma-tache --merge`. Si `main` a bougé entre-temps, reprends à l'étape 3. Puis, depuis le dossier principal : `git pull --ff-only origin main`.
 6. Arrête ce que tu as lancé depuis ton dossier, puis supprime-le avec ta branche : `git worktree remove .claude/worktrees/ma-tache`, `git branch -d ma-tache`, puis `git push origin --delete ma-tache`. Si Git refuse, ne force pas.
 7. Dis à Charles, en une ligne, ce qui est envoyé, avec le lien de la PR.
 
-Arrête-toi et explique si un essai échoue, si un conflit demande un choix, ou si des changements non commités du dossier principal bloquent la fusion. Ils sont à un autre agent : ne les commite pas, ne les range pas, ne les efface pas. Jamais de `push --force` sur `main`.
+Si un essai échoue, suspends la fusion, cherche la cause, corrige ce qui relève de ta tâche et rejoue les contrôles affectés. Signale tout échec restant, conflit demandant un choix ou changement non commité du dossier principal qui bloque la fusion. Préserve les changements des autres agents sans les commiter, les ranger ni les effacer. Jamais de `push --force` sur `main`.
 
 ## Ne rien casser chez l'utilisateur
 
