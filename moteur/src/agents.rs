@@ -1,4 +1,5 @@
 //! Les agents au travail, relus dans les traces que Claude, Codex et Antigravity laissent sur le disque.
+use crate::arrivees;
 use crate::journaux::{FinClaude, arrondi, plan_codex};
 use crate::lieux::{HORS, net, projet};
 use crate::moteur::*;
@@ -87,7 +88,10 @@ impl Moteur {
             let attend = attend.filter(|_| carte.is_none() && !panne && !question());
             if attend.is_some() || bientot { etat = "travail"; }
             self.garder(fin.map_or(0, |f| f.refus), vec![format!("claude:{id}")], now);
+            // Ouverte par l'app dès que tu tapes, elle n'a encore rien reçu.
+            let arrive = etat == "pause" && !s["promptedAt"].vrai() && fin.is_none_or(|f| f.demande == 0 && f.dit.is_none());
             let action = match (etat, attend) {
+                ("pause", _) if arrive => arrivees::action(s["startedAt"].n(), now).into(),
                 ("pause", _) => "En pause".into(),
                 ("travail", Some(a)) => attente(a),
                 ("attend", _) => match fin { Some(f) if genre_vu == "attend" => f.action.1.clone(), Some(f) if f.attendu() == "accord" => "Attend ton accord".into(), _ => "Attend ta réponse".into() },
@@ -97,7 +101,7 @@ impl Moteur {
             let dossier = net(s["cwd"].s());
             let contexte = fin.map(|f| contexte(f.ctx, SEUIL_CLAUDE, self.compter(journal.as_deref().unwrap_or(""), r#""subtype":"compact_boundary""#))).unwrap_or(Value::Null);
             agents.push(Agent {
-                id: format!("claude:{id}"), pid: Some(s["pid"].n() as u32), equipe: "claude".into(), nom: if s["name"].vrai() { s["name"].texte() } else { "Session Claude".into() }, etat,
+                id: format!("claude:{id}"), pid: Some(s["pid"].n() as u32), equipe: "claude".into(), nom: if s["name"].vrai() { s["name"].texte() } else if arrive { "Nouvelle conversation".into() } else { "Session Claude".into() }, etat, arrive,
                 genre: if etat != "travail" { etat } else if attend.is_some() { "cafe" } else if genre_vu.is_empty() { "pense" } else { genre_vu },
                 demande: fin.filter(|_| etat == "attend").map(FinClaude::attendu),
                 action, projet: projet(&dossier), modele: fin.map_or(String::new(), |f| f.modele.clone()), origine: origine(entree).into(),
@@ -183,8 +187,12 @@ impl Moteur {
                 contexte: Some(if sous { Value::Null } else { let n = self.compter(&journal, r#""type":"compacted""#); contexte(fin.ctx, fin.limite, n) }), debut: fin.debut,
                 avancement: Some(if actif && !sous { plan.clone() } else { Value::Null }), plan,
                 chef: Some(&src["subagent"]["thread_spawn"]).filter(|t| t.vrai()).map(|t| format!("codex:{}", t["parent_thread_id"].texte())),
-                id: cle, journal: Some(journal), adresses: vec![if chemin.is_empty() { "/root".into() } else { chemin }], mots: fin.mots.clone(), ..Default::default()
+                avant: self.arrivees.avant(&cle), id: cle, journal: Some(journal), adresses: vec![if chemin.is_empty() { "/root".into() } else { chemin }], mots: fin.mots.clone(), ..Default::default()
             });
+        }
+        self.arrivees.relever(&CODEX.join(".codex-global-state.sqlite"), now);
+        for x in self.arrivees.presentes(now, |id| agents.iter().any(|a| a.id == id)) {
+            agents.push(Agent { id: x.id, equipe: "codex".into(), nom: "Nouvelle conversation".into(), etat: "pause", genre: "pause", action: arrivees::action(x.debut, now).into(), projet: projet(&x.dossier), origine: "Codex".into(), depuis: x.vu, lance: x.debut, dossier: net(&x.dossier), contexte: Some(Value::Null), avancement: Some(Value::Null), arrive: true, ..Default::default() });
         }
         Ok(agents)
     }
