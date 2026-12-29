@@ -32,6 +32,18 @@ L'app regarde la dernière version publiée sur GitHub 30 secondes après son ou
 - Les réglages et les autres fichiers du dossier ne sont pas touchés. Un nouveau dessin d'icône n'arrive sur le raccourci du Bureau qu'avec `installer.ps1`.
 - Rien n'est envoyé, à part la demande à GitHub. Pour tes projets, voir « État de Git ». Une copie d'essai (`BUREAU_DONNEES`) ne se met pas à jour, sauf avec un faux GitHub dans `BUREAU_MAJ`.
 
+### Suivre les versions et préparer la prochaine
+
+Dans l’app Windows, le bouton **Versions** ouvre le détail dans **Où on en est**. Il apparaît quand le projet « Open Space » est connu de l’app et que son dépôt `origin` est `CharlesRizzon/open-space` sur GitHub. Si besoin, ajoute le dossier dans Réglages. Ce suivi utilise GitHub CLI (`gh auth login`). Il interroge GitHub à l’ouverture, puis toutes les cinq minutes quand la fenêtre est visible, et sur **Actualiser**. Il ne concerne pas les autres projets. La mise à jour automatique de l’app reste indépendante.
+
+Le nombre additionne les branches distantes sans PR vers main, les PR ouvertes vers main et les changements de main absents de la dernière publication. Une PR fusionnée de façon classique compte une fois, même si sa branche contenait plusieurs commits. Les envois directs sur main apparaissent aussi. Le détail donne la version installée, la version publiée et ses notes. En cas d’erreur, le dernier relevé reste visible, marqué à vérifier. Au-delà de 100 branches, 100 PR ouvertes ou 1 000 commits à comparer, le suivi signale une liste incomplète.
+
+- **Publication prévue** enregistre une date facultative sur ce PC. Seule une date dépassée donne un retard. La publication suivante rend cette date caduque.
+- **Fusionner** propose les PR prêtes, individuellement ou par groupe de 20 au plus. Relis les numéros et les branches avant de confirmer. L’app vérifie à nouveau les droits, la révision, les contrôles et les conflits avant chaque fusion sur GitHub. Une PR de texte seul peut être prête sans essai GitHub. Un refus arrête le groupe et laisse les fusions déjà faites en place. Le dossier principal ne change pas de branche.
+- **Préparer la version** reprend les titres déjà dans main. Choisis une nouveauté ou des corrections seules, relis les notes et valide la création. L’app vérifie à nouveau main et la dernière publication, récupère main si nécessaire et crée la branche locale `version-X.Y.Z` dans `.claude/worktrees/version-X.Y.Z` avec son fichier `NOUVEAUTES.md`. Une préparation existante est conservée. Aucun commit ni envoi automatique. Pour publier, continue à l’étape 2 ci-dessous.
+
+Pour essayer sans GitHub, lance `"Open Space.exe" --demo-versions`. Le profil et les agents sont isolés, les fusions et la création de fichiers sont simulées.
+
 ### Publier une version
 
 1. Ajouter la version en haut de `NOUVEAUTES.md` : `## 1.1.0 · 3 janvier 2027`, puis ce qui change, écrit pour ceux qui s'en servent. C'est le seul endroit où le numéro s'écrit : l'app et la page GitHub le lisent là.
@@ -489,6 +501,7 @@ Les fichiers en `.rs` sont ceux du moteur, dans `moteur/`. Les autres sont ceux 
 - `moteur/fiche/src/relance.rs` : relancer un essai.
 - `moteur/fiche/src/lire.rs`, `lire.js` : le dernier message entier d'un agent.
 - `moteur/archives/src/git.rs`, `veille.js` : l'état de Git.
+- `moteur/src/versions.rs`, `livraison.rs`, `preparation.rs`, `versions.js` et `versions.css` suivent les PR et préparent les notes de la prochaine version.
 - `onglets.js` : les blocs du haut.
 - `avancement.js`, `avancement.css` : « Où on en est », et l'allure des étapes. Les tâches finies sont gardées par `retenir_faites`, dans `moteur/src/suivi.rs`.
 - `moteur/archives/src/semaine.rs`, `semaine.js` : le journal de la semaine.
