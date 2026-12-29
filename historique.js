@@ -80,6 +80,7 @@ const fichesProjets = (() => {
     }
     conversations();
     revisions();
+    memoiresProjets.ouvrir(nom);
   }
   function choisirPeriode(parSemaine, pas=0) {
     const suivant = Math.min(0, decalage + pas);
@@ -117,6 +118,7 @@ const fichesProjets = (() => {
     const zone = parId('a-semaine'), l = actifs(), enCours = !!journal?.etat?.enCours;
     for (const b of parId('a-periode').querySelectorAll('[data-periode]')) b.setAttribute('aria-pressed', (b.dataset.periode === 'semaine') === semaine);
     parId('a-semaines').hidden = zone.hidden = !semaine;
+    memoiresProjets.montrer(!semaine); // elle ne dépend pas de la période
     if (!semaine) return zone.replaceChildren();
     parId('a-dates').textContent = semaineProjets.dates(decalage);
     parId('a-apres').disabled = !decalage;

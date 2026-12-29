@@ -189,10 +189,13 @@ Dans « Projets », « Par semaine » ne montre que la semaine choisie, du lundi
 
 ## Mémoire
 
-L'onglet « Mémoire » montre ce que Claude et Codex relisent d'une conversation à l'autre : leurs consignes, leurs mémoires et les documents du projet. Les projets sont à gauche, leurs fiches au centre. Clique sur une fiche pour la lire à droite. « Chercher une fiche » filtre celles du projet choisi.
+En bas de « Projets », « Mémoire » montre ce que Claude et Codex relisent d'une conversation à l'autre : leurs consignes, leurs mémoires et les documents du projet. « Afficher » ouvre l'arbre des fiches du projet choisi. Clique sur une fiche pour la lire à droite, puis « Ouvrir le fichier » pour la modifier dans ton logiciel. Dans « Tous les projets », la liste réunit toutes les mémoires, avec « Commun à tous », « Hors projet » et celles des projets dont le dossier a disparu.
 
 - En tête de chaque projet, le poids approximatif, en tokens, de ce que Claude et Codex lisent à chaque démarrage.
 - « Hors index » signale une fiche que rien ne relie à l'index `MEMORY.md` : l'agent risque de ne pas la retrouver. « Lien mort » signale une fiche citée par l'index, mais absente.
+- La recherche lit le titre, la description et le texte des fiches, sans tenir compte des accents : celles du projet choisi, ou toutes dans « Tous les projets ».
+- « Dossier introuvable » signale un projet dont aucun dossier connu n'existe plus. « Ancien emplacement » signale la mémoire d'un dossier disparu, quand le projet existe encore ailleurs.
+- La section est cachée dans « Par semaine » : elle ne dépend pas de la période.
 - Lecture seule : Open Space ne modifie aucune mémoire (`moteur/archives/src/memoire.rs`).
 
 ## Notifications
@@ -435,7 +438,7 @@ Les seuils sont en haut de `moteur/machine/src/quota.rs`.
 
 ## Barre du haut
 
-La barre de titre de Windows est remplacée par celle de l'app : trois blocs (« Open Space », l'app elle-même, puis « Projets » et « Mémoire »), puis « Chercher » et « Réglages ». On la saisit pour déplacer la fenêtre, un double clic l'agrandit. Les blocs sont les mêmes dans tous les modes, le bloc ouvert est teinté. Au clavier : les flèches passent de l'un à l'autre, Échap ramène à « Open Space ». Un nouveau bloc s'ajoute dans `#onglets` et déclare dans `VUES_ONGLETS` ce qu'il fait à l'arrivée et au départ (`onglets.js`). En mode Sérieux, sur le bureau, « Chercher » est un champ à droite du titre. Elle est dessinée par la page (`#barre` dans `index.html`) ; `Programme.cs` retire le cadre du haut, garde une bande de 4 px pour redimensionner et dessine les trois boutons. Un nouveau thème doit donner à `--barre` la couleur de fond de `Habiller`, et `--haut` (36 px dans l'app) va avec `Page`.
+La barre de titre de Windows est remplacée par celle de l'app : deux blocs (« Open Space », l'app elle-même, puis « Projets »), puis « Chercher » et « Réglages ». On la saisit pour déplacer la fenêtre, un double clic l'agrandit. Les blocs sont les mêmes dans tous les modes, le bloc ouvert est teinté. Au clavier : les flèches passent de l'un à l'autre, Échap ramène à « Open Space ». Un nouveau bloc s'ajoute dans `#onglets` et déclare dans `VUES_ONGLETS` ce qu'il fait à l'arrivée et au départ (`onglets.js`). En mode Sérieux, sur le bureau, « Chercher » est un champ à droite du titre. Elle est dessinée par la page (`#barre` dans `index.html`) ; `Programme.cs` retire le cadre du haut, garde une bande de 4 px pour redimensionner et dessine les trois boutons. Un nouveau thème doit donner à `--barre` la couleur de fond de `Habiller`, et `--haut` (36 px dans l'app) va avec `Page`.
 
 ## Si l'app se bloque
 
@@ -527,7 +530,7 @@ Les fichiers en `.rs` sont ceux du moteur, dans `moteur/`. Les autres sont ceux 
 - `moteur/socle/src/annonces.rs` : ce que dit un message, et quand le notifier.
 - `moteur/socle/src/cartes.rs`, `moteur/src/boites.rs` : les cartes à boutons de Claude et de Codex ; `moteur/socle/src/questions.rs` : leurs choix.
 - `moteur/archives/src/recherche.rs`, `recherche.js` : l'index des conversations et la recherche.
-- `moteur/archives/src/memoire.rs`, `memoire.js` : la vue mémoire, par projet. Lecture seule.
+- `moteur/archives/src/memoire.rs`, `memoire.js` : la section « Mémoire » de « Projets ». Lecture seule.
 - `index.html`, `bureau.js`, `dessin.js` : la page et ses dessins.
 - `chats.js` : les chats de Geek, Station, Usine, Labo et Planque, au choix dans les réglages. Le roux dort toujours ; les autres prennent les poses de `vieChat`. En ajouter un : une robe dans `CHATS`, et son nom dans `CHATS` de `moteur/src/suivi.rs`.
 - `papier.js`, `moteur/src/paroles.rs` : les boules de papier, et qui parle à qui.

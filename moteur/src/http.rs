@@ -90,6 +90,7 @@ pub fn repondre(mut q: Request) {
             rendre_ou_rien(q, &r)
         }
         "/api/memoire" => rendre_ou_rien(q, &memoire::fiche(&id).unwrap_or_default()),
+        "/api/memoire-cherche" => rendre_json(q, &json!(memoire::chercher(&parametre(&entier, "q").unwrap_or_default()))),
         "/api/medias" => rendre_json(q, &fiches::medias_de(&id)),
         "/api/media" => {
             let plage = lire_entete(&q, "Range");

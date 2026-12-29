@@ -51,10 +51,13 @@
 #a-projets button:hover,.a-bilan button:hover,.a-resume-git:hover{background:var(--survol)}
 #a-projets button[aria-pressed=true]{background:color-mix(in srgb,var(--inter-on) 32%,var(--verre));color:var(--texte);font-weight:600}
 #a-projets button:not(:first-child)[aria-pressed=true]::before{content:"";border-radius:50%;width:10px;height:10px;background:var(--fini);flex:none}
-#a-historique,.a-depot{padding:10px 16px}
+#a-historique,#a-memoire,.a-depot{padding:10px 16px}
+#a-memoire{margin-top:18px;min-width:0;border:1px solid var(--trait);border-radius:12px;background:var(--verre);scroll-margin-top:12px}
+#m-resume{display:flex;flex-wrap:wrap;gap:4px 14px;margin:0 0 6px;font-size:13px}
+#m-deplier{padding:6px 10px;border-radius:8px;color:var(--texte2)}#m-deplier:hover{background:var(--survol)}
 #a-fiche ul{list-style:none;padding:0;margin:0}
-#a-historique h3{font-size:21px;gap:14px}
-#a-historique h3 small{font-size:14px;line-height:24px;padding:0 9px}
+:is(#a-historique,#a-memoire) h3{font-size:21px;gap:14px}
+:is(#a-historique,#a-memoire) h3 small{font-size:14px;line-height:24px;padding:0 9px}
 #a-historique .a-entete{margin-bottom:9px}
 .a-pages button{width:34px;height:30px;font-size:23px;border:1px solid var(--trait);line-height:1}
 .a-pages button:disabled{opacity:.45}
