@@ -272,6 +272,31 @@ test('Jeu : le coup final rapporte des spores, l’Atelier les dépense, et rien
   await visiter('geek'); assert.deepEqual(await p.evaluer("[document.getElementById('ouvrir-atelier').checkVisibility(), document.querySelectorAll('.fiole, .combat, li.or').length, document.getElementById('nom-nouvelle').textContent]"), [false, 0, 'Nouvelle tâche']);
 });
 
+test('qui travaille ou attend son équipe se voit toujours dans la liste', { timeout: 90_000 }, async t => {
+  t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride')); await p.envoyer('Emulation.setDeviceMetricsOverride', { width: 1500, height: 1400, deviceScaleFactor: 1, mobile: false });
+  // Les noms visibles d'une liste, avec ce que dit chaque sous-ligne.
+  const noms = titre => p.evaluer(`[...document.querySelectorAll('#listes section')].filter(s => s.dataset.liste === '${titre}').flatMap(s => [...s.querySelectorAll('li > .corps .nom, .sousconv')]).filter(x => x.checkVisibility()).map(x => x.innerText.replace(/\\s+/g, ' ').trim()).sort()`);
+  for (const theme of ['geek', 'jeu', 'dark', 'brume']) {
+    const cours = theme === 'jeu' ? 'Combats en cours' : 'En cours'; await p.aller('about:blank'); await visiter(theme);
+    await p.evaluer(`{ const d = demo(), m = d.agents.find(a => a.etat === 'travail'), a = (id, nom, x) => ({ ...m, id, nom, projet: 'Essai', contexte: null, relais: undefined, avancement: null, conso: null, logiciels: null, action: 'Lance les tests', ...x }), pause = { etat: 'pause', genre: 'pause', action: 'En pause' }, q = (id, nom, x) => ({ id, nom, projet: 'Essai', equipe: 'claude', lien: 'demo', t: Date.now() - 60000, texte: 'Fait.', geste: '', type: 'fini', ...x });
+      d.vigile = null; d.agents = [a('c1', 'Chef qui attend', pause), a('s1', 'Suite au travail', { parent: 'c1', parentNom: 'Chef qui attend' }), a('s2', 'Suite avec équipe', { ...pause, parent: 'c1', parentNom: 'Chef qui attend' }), a('s6', 'Suite qui patiente', { parent: 'c1', parentNom: 'Chef qui attend', attente: true, action: 'Attend : les captures' }), a('x1', 'Aide', { chef: 's2', origine: 'Sous-agent' }),
+        a('c2', 'Chef et question', pause), a('s3', 'Suite qui demande', { etat: 'attend', genre: 'attend', parent: 'c2', parentNom: 'Chef et question' }),
+        a('c3', 'Chef déjà traité', pause), a('s4', 'Suite du traité', { parent: 'c3', parentNom: 'Chef déjà traité' }),
+        a('c5', 'Chef en attente', pause), a('s5', 'Suite arrêtée sur une question', { ...pause, parent: 'c5', parentNom: 'Chef en attente' })];
+      d.taches = [q('c1', 'Chef qui attend', { enCours: true }), q('c2', 'Chef et question', { enCours: true }), q('s3', 'Suite qui demande', { type: 'question', texte: 'A ou B ?', parent: 'c2', parentNom: 'Chef et question' }),
+        q('c5', 'Chef en attente', { attente: "J'attends l'essai.", poste: true, reste: true }), q('s5', 'Suite arrêtée sur une question', { type: 'question', texte: 'Je commite ?', parent: 'c5', parentNom: 'Chef en attente' })]; demo = () => d; relever(); }`);
+    await p.voir("lesTaches.length === 5 && !!document.querySelector('#listes [data-id=c1]')", theme);
+    assert.deepEqual(await noms(cours), ['Chef déjà traité', 'Chef et question', 'Chef qui attend', 'Suite au travail Lance les tests', 'Suite avec équipe Attend son équipe', 'Suite qui patiente Attend : les captures', 'Suite du traité Lance les tests'].sort(), theme + ' : en cours');
+    assert.deepEqual(await noms('À traiter'), ['Suite arrêtée sur une question', 'Suite qui demande'], theme + ' : une seule demande par groupe');
+    if (theme === 'brume') await p.cliquer('#x-vues [data-vue="En attente"]'); assert.deepEqual(await noms('En attente'), ['Chef en attente'], theme + ' : la principale garde sa ligne, même si une autre du groupe te demande quelque chose'); if (theme === 'brume') await p.cliquer('#x-vues [data-vue="En cours"]'); assert.deepEqual(await noms('En pause'), [], theme);
+    assert.match(await p.evaluer("document.querySelector('#listes li:has(>.corps[data-id=c3]) .act').textContent"), /Attend son équipe/, theme + ' : traité, mais son équipe travaille');
+    // une sous-ligne se choisit, et tout le monde reste visible
+    await p.cliquer('#listes .sousconv[data-id=s2]'); await p.voir("lecture.open && filDe === 's2'", theme + ' : sa fiche'); await p.evaluer("montrer('c1')"); await p.voir("lecture.open && filDe === 'c1' && !!filVu", theme); assert.match(await p.evaluer("detailTete.innerText + detailVif.innerText"), /En cours[\s\S]*Attend son équipe/, theme + ' : sa fiche ne le dit pas terminé');
+    await p.evaluer("montrer('c5')"); await p.voir("lecture.open && filDe === 'c5'", theme); assert.equal(await p.evaluer("document.querySelectorAll('#listes [data-liste=\"À traiter\"] .corps:is([data-id=s3], [data-id=s5])').length"), 2, theme + ' : choisir la principale laisse la question dans « À traiter »');
+    await p.evaluer('fermerLecture()'); if (theme === 'brume') await p.cliquer('#x-vues [data-vue="En cours"]'); assert.equal((await noms(cours)).length, 7, theme); await bien(theme + ' : les équipes');
+  }
+});
+
 test('en Fun et en Jeu, la liste résume et la fiche dit tout, avec les mêmes boutons', { timeout: 90_000 }, async t => {
   t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride')); await p.envoyer('Emulation.setDeviceMetricsOverride', { width: 1500, height: 820, deviceScaleFactor: 1, mobile: false });
   const boutons = () => p.evaluer("[...lectureGestes.querySelectorAll(':scope > button')].map(b => b.dataset.geste).join()"), sur = async id => { await p.evaluer(`montrer('${id}')`); await p.voir(`lecture.open && !!filVu && filDe === '${id}'`, id); };

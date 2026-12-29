@@ -21,7 +21,7 @@
   .bref{display:flex;flex-wrap:wrap;gap:1px 10px;margin:-3px 0 0;padding:0 14px 9px;color:var(--doux);font-size:12.5px;line-height:1.5}.bref>span:empty,.bref .essais[hidden]{display:none}.bref:not(:has(>span:not(:empty),>.essais:not([hidden]))){display:none}.bref .essais{display:contents}
   .bref .echoue{color:var(--texte-n2);font-weight:600}.bref .inconnu{color:var(--texte-n1)}.bref .reussi{color:var(--fini)}
   #listes .x-longue::before{content:"● ";font-size:9px;vertical-align:1px}
-  #listes .sous:not(:has(>.question)){display:none}#listes .sous>:not(.question){display:none}
+  #listes .sous:not(:has(>.vue)),#listes .sous>:not(.vue){display:none}
   #listes .corps>.x-mesure{display:flex;grid-area:2/3;justify-self:end}#listes .corps>.x-mesure:empty,#listes .x-charge{display:none}#listes .corps:has(>.x-mesure:not(:empty))>.act{grid-column:2}
   .x-avance{gap:6px;color:var(--doux);font-size:12px}#listes .x-avance i{flex:none;width:44px}.x-avance i{height:5px;border-radius:3px;background:linear-gradient(var(--fini),var(--fini)) 0/var(--part) 100% no-repeat var(--rail);-webkit-mask:none}
 }
