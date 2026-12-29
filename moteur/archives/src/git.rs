@@ -1,6 +1,5 @@
 //! Où en est Git, par projet : à envoyer, à récupérer, pas encore commité. Sans jamais bloquer un agent qui s'en sert.
-//! Le suivi récupère les nouveautés et peut avancer la branche ouverte sur un clic.
-//! La préparation locale des versions réutilise le lanceur Git silencieux.
+//! Le suivi demande les nouveautés au dépôt distant (`git fetch`), sans jamais toucher aux fichiers ni aux branches locales.
 use chrono::{DateTime, SecondsFormat};
 use serde_json::{Value, json};
 use socle::js;
@@ -63,8 +62,7 @@ pub fn retard(d: &str) -> Option<Value> {
     let courant = courant?;
     if courant["revision"] == cible { return None; }
     let manque = lire(&["rev-list", "--count", &format!("HEAD..{cible}")])?.trim().parse::<usize>().ok()?;
-    let avancer = lire(&["rev-parse", "--symbolic-full-name", "@{upstream}"]).is_some_and(|u| u.trim() == nom) && lire(&["rev-list", "--count", &format!("{cible}..HEAD")]).is_some_and(|n| n.trim() == "0");
-    (manque > 0).then(|| json!({ "reference": reference, "manque": manque, "avancer": avancer, "courant": courant, "copies": copies }))
+    (manque > 0).then(|| json!({ "reference": reference, "manque": manque, "courant": courant, "copies": copies }))
 }
 /// Un projet peut réunir plusieurs dépôts, rangés côte à côte dans son dossier. Une copie de travail (`.git` est un fichier) appartient à un dépôt déjà compté.
 pub fn depots_de(dossier: &str) -> Vec<String> {
@@ -195,29 +193,6 @@ pub fn recuperer(projets: &[Projet], now: i64) {
         l.push(Demande { dossier: p.dossier.clone(), prochaine: now + if muet { 15 } else { 5 } * MIN, muet, verifies });
     }
 }
-/// Avance la branche ouverte de chaque dépôt en retard jusqu'à ce que le dépôt distant a déjà donné. Jamais de fusion ni d'écrasement : Git refuse si un fichier modifié ici change aussi là-bas. Pas de délai : l'interrompre laisserait des fichiers à moitié posés.
-pub fn avancer(dossier: &str) -> Result<(), String> {
-    static UN_SEUL: Mutex<()> = Mutex::new(());
-    let _garde = UN_SEUL.lock().unwrap_or_else(|e| e.into_inner());
-    for d in &depots_de(dossier) {
-        if compter(d, &["HEAD..@{upstream}"]).unwrap_or(0) == 0 { continue; }
-        let nom = js::nom_de(d);
-        if compter(d, &["@{upstream}..HEAD"]) != Some(0) { return Err(format!("{nom} a aussi des commits à envoyer : il faut fusionner. Demande-le à un agent.")); }
-        let fait = Command::new("git").args(["-C", d, "merge", "--ff-only", "--quiet", "@{upstream}"]).env("GIT_TERMINAL_PROMPT", "0").env("GCM_INTERACTIVE", "never").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).creation_flags(SANS_FENETRE).status();
-        if fait.is_ok_and(|s| s.success()) { continue; }
-        let noms = |args: &[&str]| -> Vec<String> { git(d, args).unwrap_or_default().split('\0').filter(|f| !f.is_empty()).map(String::from).collect() };
-        let arrivent = noms(&["diff", "--name-only", "--no-renames", "-z", "HEAD", "@{upstream}"]);
-        let mut genes = noms(&["diff", "--name-only", "--no-renames", "-z", "HEAD"]);
-        genes.extend(noms(&["ls-files", "--others", "--exclude-standard", "-z"]));
-        genes.retain(|f| arrivent.contains(f));
-        return Err(match genes.len() {
-            0 => format!("Git n'a pas pu mettre {nom} à jour. Un fichier est peut-être ouvert, ou un agent se sert de Git. Réessaie."),
-            n => format!("Rien n'a changé dans {nom} : {}{} ici sans commit, et la mise à jour y touche aussi. Fais commiter ce travail d'abord.", genes[0], if n > 1 { format!(" et {} autre{} sont modifiés", n - 1, if n > 2 { "s" } else { "" }) } else { " est modifié".into() }),
-        });
-    }
-    Ok(())
-}
-
 /// Ce qu'un commit, un envoi, une récupération ou un changement de branche modifie dans `.git`. Quelques dates de fichiers, sans lancer Git : assez léger pour chaque relevé.
 fn empreinte(d: &str) -> u64 {
     let lire = |f: PathBuf| std::fs::read_to_string(f).ok();
@@ -588,18 +563,16 @@ mod essais {
         assert_eq!(fiche(), json!({"nom":"mien","branche":"main","suivi":"origin/main",
             "retard":1,"avance":0,"modifs":0,"etat":"retard"}));
         assert_eq!(std::fs::read_to_string(base.join("mien/a.txt")).unwrap(), "1"); // les fichiers n'ont pas bougé
-        assert_eq!(retard(&mien).unwrap()["avancer"], true);
+        assert_eq!(retard(&mien).unwrap()["manque"], 1);
         let lien = ici("lien"); // le même projet, ouvert par une jonction
         assert!(Command::new("cmd").args(["/d", "/c", "mklink", "/J", &lien, &mien]).stdout(Stdio::null()).status().unwrap().success());
-        assert_eq!(retard(&lien).expect("un projet ouvert par un autre chemin")["avancer"], true);
+        assert_eq!(retard(&lien).expect("un projet ouvert par un autre chemin")["manque"], 1);
         std::fs::remove_dir(&lien).unwrap();
         ecrire("mien", "a.txt", "à moi");
         assert_eq!(etat(), (Some(0), 1, 1));
-        assert!(avancer(&mien).unwrap_err().contains("a.txt est modifié ici"));
-        assert_eq!(std::fs::read_to_string(base.join("mien/a.txt")).unwrap(), "à moi");
         git(&mien, &["checkout", "a.txt"]);
         ecrire("mien", "b.txt", "à moi");
-        avancer(&mien).unwrap(); // un fichier modifié que la mise à jour ne touche pas ne gêne pas
+        git(&mien, &["merge", "-q", "--ff-only", "@{upstream}"]); // récupéré hors de l'app
         assert_eq!(etat(), (Some(0), 0, 1));
         assert_eq!(fiche()["etat"], "a_jour"); // les modifications restent indiquées à part
         assert_eq!(fiche()["modifs"], 1);
@@ -613,8 +586,6 @@ mod essais {
         recuperer(&p, T + 5 * MIN);
         assert_eq!(etat(), (Some(1), 1, 0));
         assert_eq!(fiche()["etat"], "diverge");
-        assert_eq!(retard(&mien).unwrap()["avancer"], false);
-        assert!(avancer(&mien).unwrap_err().contains("fusionner"));
         // Le fetch réussit mais n'annonce plus main. L'ancienne référence locale ne suffit pas.
         git(&ici("distant.git"), &["branch", "-m", "main", "renommee"]);
         recuperer(&p, T + 10 * MIN);

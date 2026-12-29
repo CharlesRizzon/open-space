@@ -12,7 +12,6 @@ mod lieux;
 mod modes;
 mod moteur;
 mod paroles;
-mod preparation;
 mod publications;
 mod livraison;
 mod versions;

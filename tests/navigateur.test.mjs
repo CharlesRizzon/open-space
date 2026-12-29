@@ -56,7 +56,7 @@ test('Nouvelle tâche adapte les IA au projet et écarte un choix mémorisé ind
   await p.cliquer('#l-fermer'); await bien('Nouvelle tâche');
 });
 
-test('versions : état des PR, sélection, confirmation et préparation isolée', { timeout: 60000 }, async t => {
+test('versions : état des PR en lecture seule, et la demande à envoyer à un agent', { timeout: 60000 }, async t => {
   t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride'));
   for (const [theme, width, height] of [['geek',1500,860],['light',744,512]]) {
     await p.envoyer('Emulation.setDeviceMetricsOverride',{width,height,mobile:false,deviceScaleFactor:1});
@@ -71,25 +71,25 @@ test('versions : état des PR, sélection, confirmation et préparation isolée'
     await p.evaluer("(()=>{const d=document.querySelector('#versions input[type=date]');d.value='';d.dispatchEvent(new Event('change'))})()");
     await p.cliquer('.vs-actualiser');
     assert.doesNotMatch(await lire('#versions'),/j de retard/);
-    assert.equal(await p.evaluer("document.querySelectorAll('.vs-rang input').length"),2);
+    assert.equal(await p.evaluer("document.querySelectorAll('.vs-rang input').length"),0);
+    assert.doesNotMatch(await p.evaluer("[...document.querySelectorAll('button')].map(b => b.textContent + ' ' + b.title).join('\\n')"), /Fusionner|Pousser|Récupérer les commits|Mettre le projet à jour/);
+    assert.equal(await p.evaluer("document.getElementById('git')"), null);
     assert.ok(await p.evaluer("document.querySelector('#regler').getBoundingClientRect().right <= innerWidth - 145 && document.getElementById('a-page').scrollWidth <= document.getElementById('a-page').clientWidth"));
-    await p.cliquer('.vs-rang:has(input) .vs-grille');
-    await p.cliquer('.vs-seul'); await p.cliquer('.vs-annuler');
-    assert.equal(await p.evaluer("document.querySelectorAll('.vs-rang input').length"),2);
-    await p.cliquer('.vs-rang input'); await p.cliquer('.vs-rang input:not(:checked)');
-    assert.ok(await p.evaluer("document.querySelector('.vs-preparer').disabled"));
-    await p.cliquer('.vs-fusion');
-    assert.match(await lire('#vrs-dialogue'), /#42[\s\S]*#44/);
-    assert.doesNotMatch(await lire('#vrs-dialogue'), /#43/);
-    await p.cliquer('.vs-confirmer');
-    await p.voir("document.querySelector('.vs-message').textContent.includes('#42, #44')",'fusions');
-    assert.equal(await lire('#vrs-repere b'), '4');
+    await p.cliquer('.vs-rang:has(.vs-jaune) .vs-grille');
+    assert.match(await lire('.vs-detail'), /Copier le lien/);
+    // Le bouton n'agit sur rien : il ouvre « Nouvelle tâche » avec la demande, que l'IA choisie reçoit sans l'envoyer.
     await p.cliquer('.vs-preparer');
-    const notes = await p.evaluer("document.querySelector('#vrs-dialogue textarea').value");
-    assert.match(notes,/Dictée vocale[\s\S]*Rappels personnalisés[\s\S]*Recherche par projet/);
-    assert.doesNotMatch(notes,/Tri des tâches|Filtres du journal/);
-    await p.cliquer('.vs-confirmer');
-    assert.match(await lire('.vs-message'), /version-1.2.0\/NOUVEAUTES.md/);
+    await p.voir("lanceur.open && projetChoisi() === 'Open Space' && !parId('l-lancer').disabled", 'la demande prête');
+    assert.equal(await lire('#l-titre'), 'Nouvelle tâche');
+    assert.match(await lire('#l-aide'), /déjà écrit/);
+    await p.evaluer("window.demandes = []; window.envoyerAvant ??= envoyer; envoyer = async (g, id, v) => { demandes.push([g, v]); return true; }");
+    await p.cliquer('#l-lancer');
+    await p.voir("!lanceur.open", 'conversation ouverte');
+    const [[geste, { projet, texte: demande }]] = await p.evaluer('demandes');
+    await p.evaluer("envoyer = envoyerAvant");
+    assert.deepEqual([geste, projet], ['lancer', 'Open Space']);
+    assert.match(demande, /après la 1\.1\.0[\s\S]*2 dans main à publier, 3 PR ouvertes \(#42, #43, #44\), 1 branche sans PR[\s\S]*poussé et fusionné[\s\S]*attends mon accord/);
+    assert.doesNotMatch(demande, /Dictée|dictee|Filtres/, 'aucun titre ni nom de branche venu de GitHub');
     assert.equal(await p.evaluer("performance.getEntriesByType('resource').some(r => r.name.endsWith('/api/versions'))"),false);
     await bien('versions ' + theme);
   }
@@ -435,7 +435,7 @@ test('Projets : depuis Versions, changer de projet, réunir les conversations et
   assert.equal(await p.evaluer("document.querySelectorAll('#versions .vs-rang').length"),4);
   await p.cliquer('[data-projet="ÉCHO"]');
   assert.match(await texte(), /1 PR à publier[\s\S]*grappin[\s\S]*Éclairage/);
-  assert.doesNotMatch(await texte(), /Fusionner la sélection|Préparer la version|Installé|Filtres du journal/);
+  assert.doesNotMatch(await texte(), /Préparer la version|Installé|Filtres du journal/);
   await p.cliquer('[data-projet="Shuren"]');
   assert.match(await texte(), /tag local v0.4.0/);
   await p.cliquer('[data-projet="Notes"]');
@@ -445,7 +445,7 @@ test('Projets : depuis Versions, changer de projet, réunir les conversations et
   assert.match(await texte(), /Versions des projets[\s\S]*Conversations/);
   assert.deepEqual(await p.evaluer("[...document.querySelectorAll('.a-nom-fil small')].map(e=>e.textContent)"),['Open Space','ÉCHO','Shuren']);
   await p.cliquer('#vrs-repere');
-  assert.match(await texte(), /Fusionner la sélection/);
+  assert.match(await texte(), /Préparer la version/);
   await bien('sélecteur de projets');
 });
 
@@ -551,7 +551,7 @@ test('versions : le compteur suit uniquement les PR fusionnées, même avec le f
       suivi.lectures++;
       return Response.json(suivi.panne ? {erreur:'GitHub indisponible'} : {
         lecture:suivi.lectures, heure:Date.now(), installee:'1.0.0', publiee:'1.1.0',
-        ecriture:true, main:'123', changements:suivi.changements
+        main:'123', changements:suivi.changements
       });
     };
     window.setInterval = (f, ms, ...args) => {
@@ -572,27 +572,18 @@ test('versions : le compteur suit uniquement les PR fusionnées, même avec le f
   await p.voir(`${compteur} === '1'`, 'relecture dès l’ouverture');
   await p.voir("document.querySelector('#a-historique h3 small')", 'historique chargé');
   assert.equal(await p.evaluer("document.querySelector('#a-projets [aria-pressed=true]')?.dataset.projet"), 'Open Space');
-  await p.cliquer('.vs-rang input');
+  await p.cliquer('.vs-rang button');
   await p.evaluer("suivi.changements.push({type:'fusion',numero:6,sha:'789',titre:'Autre fusion'}); suivi.minute()");
   await p.voir(`${compteur} === '2'`, 'compteur mis à jour avec le focus');
-  assert.ok(await p.evaluer("document.activeElement.matches('.vs-rang input:checked')"));
+  assert.ok(await p.evaluer("document.activeElement.matches('.vs-rang button[aria-pressed=true]')"));
   await p.evaluer("suivi.panne = true; suivi.minute()");
   await p.voir("document.querySelector('.vs-message').innerText.includes('indisponible')", 'panne signalée');
   assert.equal(await p.evaluer(compteur),'2');
-  assert.ok(await p.evaluer("document.querySelector('.vs-fusion').disabled"));
   await p.evaluer("suivi.panne = false; suivi.changements.splice(3); suivi.minute()");
   await p.voir(`${compteur} === '0'`, 'publication et retour de GitHub');
-  await p.cliquer('.vs-fusion');
-  await p.evaluer("suivi.changements[0].sha = 'nouveau'");
-  await p.cliquer('.vs-confirmer');
-  await p.voir("!document.querySelector('#vrs-dialogue').open && document.querySelector('.vs-message').textContent.includes('changé')", 'révision obsolète refusée');
+  await p.evaluer("suivi.changements.push({type:'fusion',numero:7,sha:'321',titre:'Autre'}); suivi.minute()");
+  await p.voir(`${compteur} === '1'`, 'nouvelle fusion');
   assert.equal(await p.evaluer('suivi.ecritures'),0);
-  await p.cliquer('.vs-preparer');
-  await p.evaluer(`document.querySelector('#vrs-dialogue textarea').value = 'Notes en cours';
-    suivi.changements.push({type:'fusion',numero:7,sha:'321',titre:'Pendant la rédaction'}); suivi.minute()`);
-  await p.voir(`${compteur} === '1'`, 'compteur pendant la rédaction');
-  assert.equal(await p.evaluer("document.querySelector('#vrs-dialogue textarea').value"),'Notes en cours');
-  await p.cliquer('.vs-annuler');
   await p.cliquer('.vs-titre');
   await p.evaluer("suivi.changements.pop(); suivi.minute()");
   await p.voir(`${compteur} === '0'`, 'compteur même panneau fermé');
