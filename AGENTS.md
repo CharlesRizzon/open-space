@@ -23,14 +23,17 @@ App Windows qui montre les agents Claude, Codex et Antigravity au travail. Un mo
 
 ## Commiter, fusionner, envoyer
 
+Tout passe par une branche et une PR, même un petit changement. Jamais de `git push` direct sur `main`.
+
 Charles autorise en permanence ce qui suit : fais-le sans demander, sauf s'il dit le contraire. Publier une version n'en fait pas partie.
 
 1. Avant de modifier un fichier, crée ta branche dans son dossier, depuis `main` : `git worktree add -b ma-tache .claude/worktrees/ma-tache main`. Ne modifie rien dans le dossier principal : il reste sur `main` et sert à fusionner et à publier.
 2. Quand le travail est fini, commite seulement tes fichiers.
-3. Fusionne `main` dans ta branche, puis lance les essais qui couvrent ton changement. Un changement de texte seul n'en demande pas.
-4. Depuis le dossier principal : `git merge --ff-only ma-tache`, puis `git push origin main`. Si `main` a bougé entre-temps, reprends à l'étape 3.
-5. Arrête ce que tu as lancé depuis ton dossier, puis supprime-le avec ta branche : `git worktree remove .claude/worktrees/ma-tache`, puis `git branch -d ma-tache`. Si Git refuse, ne force pas.
-6. Dis à Charles, en une ligne, ce qui est envoyé.
+3. Fais `git fetch origin`, fusionne `origin/main` dans ta branche, puis lance les essais qui couvrent ton changement. Un changement de texte seul n'en demande pas.
+4. Envoie ta branche, `git push -u origin ma-tache`, puis crée la PR vers `main` avec `gh pr create`. Elle dit ce qui change pour l'utilisateur et ce que tu as essayé.
+5. Fusionne la PR : `gh pr merge ma-tache --merge`. Si `main` a bougé entre-temps, reprends à l'étape 3. Puis, depuis le dossier principal : `git pull --ff-only origin main`.
+6. Arrête ce que tu as lancé depuis ton dossier, puis supprime-le avec ta branche : `git worktree remove .claude/worktrees/ma-tache`, `git branch -d ma-tache`, puis `git push origin --delete ma-tache`. Si Git refuse, ne force pas.
+7. Dis à Charles, en une ligne, ce qui est envoyé, avec le lien de la PR.
 
 Arrête-toi et explique si un essai échoue, si un conflit demande un choix, ou si des changements non commités du dossier principal bloquent la fusion. Ils sont à un autre agent : ne les commite pas, ne les range pas, ne les efface pas. Jamais de `push --force` sur `main`.
 
@@ -49,4 +52,4 @@ Une mise à jour s'installe toute seule chez tout le monde. Elle n'a pas le droi
 - Noms, commentaires et textes en français. Ce que lit l'utilisateur reste court, sans jargon.
 - Mets à jour la section du `README.md` qui décrit ce que tu changes.
 - `NOUVEAUTES.md` retient aussi ce qui a été retiré exprès : regarde-le avant de proposer une fonction. Son premier titre donne le numéro de version, donc n'y ajoute une version que pour publier.
-- Publier : seulement quand Charles le demande (« publie »). Suis « Publier une version », dans le `README.md`. Les notes regroupent tout ce qui a changé depuis la dernière version. Des corrections seules : 1.4.5 devient 1.4.6. Au moins une nouveauté : 1.5.0.
+- Publier : seulement quand Charles le demande (« publie »). Suis « Publier une version », dans le `README.md`. Les notes regroupent tout ce qui a changé depuis la dernière version. Des corrections seules : 1.4.5 devient 1.4.6. Au moins une nouveauté : 1.5.0. Une seule publication à la fois, tous agents confondus : si `app/publier.mjs` tourne déjà, attends qu'il ait fini.
