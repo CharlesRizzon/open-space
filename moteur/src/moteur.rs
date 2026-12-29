@@ -46,8 +46,6 @@ pub struct Agent {
     pub relais: Option<&'static str>,
     pub arretable: bool,
     pub provisoire: bool, // Codex n'a pas encore donné le numéro de la conversation
-    pub arrive: bool, // tu écris encore ton premier message
-    pub avant: Option<String>, // son numéro quand il attendait ce message
     pub conso: Option<Value>,
     pub logiciels: Option<Value>,
     pub adresses: Vec<String>, // les noms sous lesquels ses collègues lui écrivent
@@ -79,8 +77,6 @@ impl Agent {
         if self.arretable { poser("arretable", true.into()); }
         if crate::lieux::jetable(&self.dossier) { poser("essai", true.into()); }
         if self.provisoire { poser("provisoire", true.into()); }
-        if self.arrive { poser("arrive", true.into()); }
-        if let Some(a) = &self.avant { poser("avant", a.as_str().into()); }
         if let Some(d) = self.demande { poser("demande", d.into()); }
         if let Some(r) = self.relais { poser("relais", r.into()); }
         poser("ouvrable", (!self.lien.is_empty()).into());
@@ -103,7 +99,6 @@ pub struct Moteur {
     chemins: HashMap<String, String>,
     pub boites: crate::boites::Boites,
     pub demandes: crate::demandes::Demandes,
-    pub arrivees: crate::arrivees::Arrivees,
     pub finis: HashMap<PathBuf, i64>, // journal de sous-agent terminé ou muet -> moment où le revérifier
     pub resumes: HashMap<String, (u64, i64)>, // journal -> lu, résumés comptés ; un gros journal est compté en plusieurs relevés
     pub budget: u64,
@@ -127,7 +122,7 @@ pub struct Moteur {
     pub trouves: HashMap<String, String>, // conversations déjà montrées par la recherche -> lien, les seules que la page peut ouvrir
 }
 static MOTEUR: LazyLock<Mutex<Moteur>> = LazyLock::new(|| Mutex::new(Moteur {
-    processus: None, en_releve: 0, fermees: HashSet::new(), journaux: Journaux::default(), chemins: HashMap::new(), boites: Default::default(), demandes: Default::default(), arrivees: Default::default(), finis: HashMap::new(), resumes: HashMap::new(), budget: 0, base: None, gardes: vec![], surveilles: HashMap::new(), imports: (0., HashSet::new()),
+    processus: None, en_releve: 0, fermees: HashSet::new(), journaux: Journaux::default(), chemins: HashMap::new(), boites: Default::default(), demandes: Default::default(), finis: HashMap::new(), resumes: HashMap::new(), budget: 0, base: None, gardes: vec![], surveilles: HashMap::new(), imports: (0., HashSet::new()),
     veille: (0, 0), enquete: detective(lieux::projet_cite), partis: HashMap::new(), lancees: HashMap::new(), suivi: None, couleurs: None, disparus: HashMap::new(), connus: HashMap::new(), a_suivre: String::new(), a_ouvrir: String::new(), absent: false, annonceur: Annonceur::default(), dernier: Dernier::default(), trouves: HashMap::new(),
 }));
 pub fn moteur() -> MutexGuard<'static, Moteur> { MOTEUR.lock().unwrap_or_else(|e| e.into_inner()) }
