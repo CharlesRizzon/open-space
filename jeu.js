@@ -34,7 +34,7 @@ const JOUR = {
   '#a86a5c': '#d9a46f', '#5a3350': '#a8744a', '#4a2a44': '#8d5e3a', '#7a4a52': '#a8744a', '#17123f': '#565a72', '#4a3f8c': '#8088a8', '#1d1845': '#555b7a',
   '#2fa58a': '#66bd6c', '#17595e': '#3c8a55', '#3f8fb8': '#86cb6a', '#1f4a78': '#559f4c', '#38b896': '#4fae80', '#1a6a63': '#2f7f62', // les sapins
 }, CHAIR = { '#d9cdfb': '#fff5e2', '#7565b5': '#dcbd98', '#a48fe0': '#f0d6b2', '#5b4aa6': '#c39a72' }; // le pied des champignons
-const peint = (carte, f) => { if (!CLAIR) return f(); const t = TON; TON = k => carte[k] || k; try { return f(); } finally { TON = t; } };
+const peint = (carte, f) => CLAIR ? repeint(carte, f) : f(), repeint = (carte, f) => { if (!carte) return f(); const t = TON; TON = k => carte[k] || k; try { return f(); } finally { TON = t; } };
 
 // ---------- Outils ----------
 const dans = (x, y, f) => { g.save(); g.translate(x, y); f(); g.restore(); };
@@ -92,7 +92,7 @@ function hero(h) {
   if (h.objet) dans(bx, by, () => { g.scale(1.25, 1.25); OBJETS[h.objet](); }); main(bx, by, l, 13); g.restore();
 }
 // D'où part son sort, en pixels depuis ses pieds.
-const pointe = (l, miroir) => { const [x, y, a] = MAINS.vise, n = l.metier === 'guerrier' ? [0, 80, 112, 134][l.na] : [0, 88, 128, 150][l.na], an = l.metier === 'guerrier' ? a : a * .6; return [(miroir ? -1 : 1) * GRANDEUR * (x + Math.sin(an) * n), GRANDEUR * (y - Math.cos(an) * n)]; };
+const pointe = (l, miroir, geste = 'vise') => { const [x, y, a] = MAINS[geste], n = l.metier === 'guerrier' ? [0, 80, 112, 134][l.na] : [0, 88, 128, 150][l.na], an = l.metier === 'guerrier' ? a : a * .6; return [(miroir ? -1 : 1) * GRANDEUR * (x + Math.sin(an) * n), GRANDEUR * (y - Math.cos(an) * n)]; };
 const imageHero = (l, h) => image(['hero', l.id, h.geste, +!!h.dos, h.mine, h.k, h.objet, h.pas, +!!h.dort, +!!h.miroir].join('|'), 470, 520, 255, 482, () => { ombre(0, 2, 58, 19, .9); hero({ l, ...h }); });
 const imageKo = (l, signal) => image(['ko', l.id, signal].join('|'), 520, 300, 260, 220, () => { ombre(0, 6, 130, 30, .8); g.translate(110, -34); g.rotate(-1.35); hero({ l, geste: 'repos', nu: true, k: l.accent, mine: signal === 'coupe' ? 'eteint' : 'croix' }); });
 
@@ -117,27 +117,13 @@ function champi_(e, m, o = {}) { // pied en 0,0 ; 180 de large environ
 const grosseur = (c, place) => !c ? .8 : Math.round(Math.min(place, .95 + Math.min(c.total, 18) * .085) * 20) / 20; // place : ce que laisse le cercle de ses agents
 const imageChampi = (p, c, mine, z, f) => { const o = { fendu: c && !c.ko ? c.pv <= c.total / 3 ? 2 : c.pv <= c.total * .7 ? 1 : 0 : c ? 1 : 0, roi: c?.roi, petits: c?.total >= 8, etoiles: c?.ko }; return image(['champi', especeDe(p), mine, z, f, o.fendu, +!!o.roi, +!!o.petits, +!!o.etoiles].join('|'), 320 * z, 290 * z, 160 * z, 235 * z, () => { g.scale(z * (1 + f * .012), z * (1 - f * .016) * (c?.ko ? .8 : 1)); champi(especeDe(p), mine, o); }); };
 
-// ---------- Les sorts ----------
-const ELAN = 1500, TEMPS = 170, COUPS = 5, reprise = id => 2500 + hash(id) % 1200; // il prend son élan, puis le sort part en cinq images
-function sort(genre, u, v, f) { // de 0,0, la pointe de l'arme, au champignon en u,v
-  const k = LUEURS[genre], L = Math.hypot(u, v) || 1, an = Math.atan2(v, u), pt = (t, e = 0) => [u * t - v / L * e, v * t + u / L * e], fin = Math.min(1, [.34, .68, 1, 1, 1][f]), al = (n, m) => hash([genre, f, n].join()) % m, trait = l => 'M' + l.map(z => z.join(' ')).join(' L');
-  if (f < 4) {
-    if (genre === 'foudre') for (const [s, w, a] of [[1, 7, 1], [2, 3.5, .7]]) { const n = Math.max(5, Math.round(L / 34)), l = [[0, 0]]; for (let i = 1; i < n; i++) l.push(pt(i / n, (al('z' + s + i, 100) / 50 - 1) * 24 * s)); vif(trait([...l, [u, v]]), k, w, a); }
-    if (genre === 'feu' && f < 3) { const [m, n] = pt(fin, -14 * Math.sin(fin * 3)), r = Math.min(40, L * .14 + 14); g.save(); if (!CLAIR) g.globalCompositeOperation = 'lighter'; for (let i = 14; i > 0; i--) { const t = fin * (1 - i / 15); plein(rond(...pt(t, -14 * Math.sin(t * 3)), r * (1 - i / 16)), i % 2 ? '#ff5a28' : '#ff9d3a', .16); } g.restore(); eclaire(m, n, r * 2.8, k, .9); forme(rond(m, n, r, r * .9, an), '#ffd98a', '#ff6a2a', Math.cos(an) * r * .4, Math.sin(an) * r * .4); plein(rond(m + Math.cos(an) * r * .3, n + Math.sin(an) * r * .3, r * .42), '#fff7dd'); for (let i = 0; i < 9; i++) plein(rond(...pt(fin * al('t' + i, 100) / 100, al('e' + i, 60) - 30), 2 + i % 3 * 1.6), i % 2 ? '#ffd98a' : '#ff9d3a'); }
-    if (genre === 'givre') for (const [d, e, s] of [[-.4, -26, .7], [-.22, 20, .85], [0, -8, 1.1], [-.12, -30, .7]]) { const t = fin + d; if (t < 0) continue; const [p, q] = pt(t, e * (1.1 - t)); eclaire(p, q, 40 * s, k, .7); ligne(`M${pt(Math.max(0, t - .16), e).join(' ')} L${p} ${q}`, 3, '#cfe6ff'); dans(p, q, () => { g.rotate(an); g.scale(s, s); plein('M34 0 L-4 -11 L-30 0 L-4 11Z', '#eaf6ff'); plein('M34 0 L-4 11 L-30 0Z', '#7fb0ff'); }); }
-    if (genre === 'rune') for (const [s, c] of [[1, k], [-1, ROSE]]) vif(trait(Array.from({ length: 27 }, (_, i) => { const t = i / 26 * fin; return pt(t, s * Math.sin(t * 13 - f * 1.3) * 20 * Math.sin(t * 3.14)); })), c, 4.5, .9);
-    if (genre === 'seve') { const l = Array.from({ length: 25 }, (_, i) => { const t = i / 24 * fin; return pt(t, Math.sin(t * 9) * 26 * (1 - t * .4)); }); vif(trait(l), k, 6, .9); for (const i of [4, 9, 14, 19]) { const [a, b] = l[i]; plein(rond(a + 8, b - 10, 11, 5.5, -.7), '#8dffb9'); plein(rond(a - 8, b + 8, 11, 5.5, -.7), '#3fc98a'); } }
-    if (genre === 'lame' && f < 3) dans(...pt(fin), () => { g.rotate(an); vif('M-14 -62 Q46 0 -14 62', '#ffffff', 8, 1); vif('M-46 -40 Q0 0 -46 40', '#cfe0ff', 4, .7); });
-  }
-  if (f > 1) { const n = f - 2; eclaire(u, v, [90, 105, 70][n], k, [.9, .7, .35][n]); for (let i = 0; i < 9; i++) { const a = i * .698 + .2, r = 14 + n * 16, R = 26 + n * 18 + i % 3 * 12; ligne(`M${u + Math.cos(a) * r} ${v + Math.sin(a) * r} L${u + Math.cos(a) * R} ${v + Math.sin(a) * R}`, 4 - n, i % 2 ? '#fff' : k); } }
-}
-const imageSort = (genre, u, v, f) => { const m = 120, x = Math.min(0, u) - m, y = Math.min(0, v) - m; return image(['vifsort', genre, u, v, f].join('|'), Math.abs(u) + m * 2, Math.abs(v) + m * 2, -x, -y, () => sort(genre, u, v, f)); };
+// ---------- Les sorts : voir sorts.js ----------
 const cercle = (r, k) => image(['halocercle', r, k].join('|'), r * 330, r * 200, r * 165, r * 100, () => { const u = r * U * .9; plan('SOL', 0, 0, 0, () => { g.globalAlpha = .85; vif(rond(0, 0, u), k, 4.5, .9); for (const d of [rond(0, 0, u * .84), etoile(0, 0, u * .82, 3, .5), etoile(0, 0, -u * .82, 3, .5)]) ligne(d, 2.4, k); for (let i = 0; i < 8; i++) { const q = i * .785; plein(rond(Math.cos(q) * u * .92, Math.sin(q) * u * .92, 5), '#fff'); } }); });
 
 // ---------- Le mobilier ----------
 const eclat = (x, y, h, w, k) => { forme(`M${x - w} ${y - h * .3} L${x - w * .25} ${y - h} L${x + w} ${y - h * .42} L${x + w * .5} ${y} L${x - w * .6} ${y}Z`, melange(k, '#ffffff', .4), melange(k, '#2a1a60', .35), -w * .55, 0); vif(`M${x - w * .25} ${y - h} L${x + w * .05} ${y - h * .3}`, k, 2.4, .8); };
 const cristaux = k => () => { ombre(0, 4, 56, 20, .7); eclaire(0, -30, 105, k, .5); for (const [x, y, h, w] of [[-18, 0, 96, 18], [16, 4, 66, 15], [36, 6, 36, 10]]) eclat(x, y, h, w, k); };
-const sapin = i => { const [c, o] = [['#2fa58a', '#17595e'], ['#3f8fb8', '#1f4a78'], ['#38b896', '#1a6a63']][i % 3]; g.scale(1.5, 1.5); ombre(3, 3, 46, 17, .6); ligne('M0 2 V-34', 15, '#3a2a63'); for (const [y, w, h] of [[-24, 62, 84], [-74, 50, 76], [-122, 37, 74]]) forme(`M${-w} ${y} Q0 ${y + 19} ${w} ${y} L5 ${y - h} Q0 ${y - h - 6} -5 ${y - h}Z`, c, o, -w * .32, -4); };
+const sapin = i => { if (saison) return SAISONS[saison].arbre(i); const [c, o] = [['#2fa58a', '#17595e'], ['#3f8fb8', '#1f4a78'], ['#38b896', '#1a6a63']][i % 3]; g.scale(1.5, 1.5); ombre(3, 3, 46, 17, .6); ligne('M0 2 V-34', 15, '#3a2a63'); for (const [y, w, h] of [[-24, 62, 84], [-74, 50, 76], [-122, 37, 74]]) forme(`M${-w} ${y} Q0 ${y + 19} ${w} ${y} L5 ${y - h} Q0 ${y - h - 6} -5 ${y - h}Z`, c, o, -w * .32, -4); };
 const flacon = (x, y, h, k) => { eclaire(x, y - 16, 30, k, .6); forme(`M${x - 5} ${y - h} H${x + 5} V${y - h * .6} C${x + 16} ${y - 14} ${x + 14} ${y} ${x} ${y} C${x - 14} ${y} ${x - 16} ${y - 14} ${x - 5} ${y - h * .6}Z`, melange(k, '#ffffff', .35), melange(k, '#2a1a60', .3), -4, -3); };
 const MOBILIER_ = {
   camp: [560, 560, 280, 400, f => { ombre(0, 6, 90, 34, .7); for (let i = 0; i < 9; i++) { const a = i * .698; dans(Math.cos(a) * 66, Math.sin(a) * 26 + 4, () => forme(rond(0, 0, 17, 12), '#6d5cbb', '#332868', -4, -4)); } for (const a of [-.5, .5, 1.6]) dans(0, 0, () => { g.scale(1, .5); g.rotate(a); ligne('M-46 0 H46', 16, '#5a3350'); ligne('M-46 -4 H46', 7, '#a86a5c'); }); eclaire(0, -40, 230 + f % 3 * 5, '#ff7a30', .7); for (const [x, w, h, i] of [[-24, 30, 74, 0], [22, 32, 82, 1], [0, 46, 128, 2]]) flamme(x, 0, w, h, f, i); }, [110, 8]],
@@ -147,7 +133,7 @@ const MOBILIER_ = {
   souche: [220, 200, 110, 130, () => { ombre(0, 8, 74, 26); boite(-.42, .42, -.42, .42, 0, .42, '#a86a5c', '#5a3350', '#4a2a44', 16); plan('SOL', 0, 0, .425, () => { for (const r of [34, 22, 10]) ligne(rond(0, 0, r), 2.4, '#7a4a52'); }); }],
   ...Object.fromEntries([CYAN, ROSE, VIOLET].map((k, i) => ['cristaux' + i, [240, 220, 120, 150, cristaux(k)]])),
   ...Object.fromEntries([0, 1, 2].map(i => ['sapin' + i, [220, 350, 110, 320, () => sapin(i)]])),
-}, MOBILIER = Object.fromEntries(Object.entries(MOBILIER_).map(([n, [w, h, x, y, f, ...suite]]) => [n, [w, h, x, y, i => peint(JOUR, () => f(i)), ...suite]]));
+}, MOBILIER = Object.fromEntries(Object.entries(MOBILIER_).map(([n, [w, h, x, y, f, ...suite]]) => [n, [w, h, x, y, i => repeint(teintes(), () => f(i)), ...suite]]));
 
 // ---------- Le plan ----------
 // Les ronds et le feu de camp sont rangés sur des étagères, du fond vers l'avant. Entre deux étagères passe un chemin : c'est par là que tout le monde marche.
@@ -195,7 +181,7 @@ function arche(nom, x, y, mi) {
 }
 // De jour, le nom est peint sur une planche.
 function pancarte(nom, h, l, k) { forme(rr(-l - h * .4, -h * .72, l * 2 + h * .8, h * 1.44, 12), '#fffaf0', '#d8bd94', -3, -4); g.save(); g.font = `700 ${h}px "Cascadia Mono","Cascadia Code",Consolas,monospace`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = melange(k, '#1c1440', .38); g.fillText(nom, 0, 2); g.restore(); }
-const decorClairiere = () => peint(JOUR, dessinerClairiere);
+const decorClairiere = () => repeint(teintes(), dessinerClairiere); // les couleurs du jour et de la saison
 function dessinerClairiere() {
   const p = (x0, x1, y0, y1) => [[x0, y0, 0], [x1, y0, 0], [x1, y1, 0], [x0, y1, 0]], X = NX + .15, Y = NY + .15, a = -.3, al = (s, i) => hash(s + i) % 1000 / 1000, sur = (s, i) => P(al(s + 'a', i) * NX, al(s + 'b', i) * NY), aire = NX * NY;
   boite(1.4, NX - 1.4, 1.4, NY - 1.4, -1.5, -.8, '#1b1436', '#1f1845', '#151035', 20); boite(a, X, a, Y, -.7, 0, '#1d4a4c', '#3a2a63', '#2a1f4d', 26);
@@ -207,8 +193,8 @@ function dessinerClairiere() {
   for (const r of forme_.ronds) { const k = teinte(r.nom), R = (r.r + .32) * U; plan('SOL', r.x, r.cy, 0, () => { plein(rond(0, 0, R + 15), melange(k, ...(CLAIR ? ['#ffffff', .5] : ['#1b3a4c', .74]))); plein(rond(0, 0, R - 15), melange(k, ...(CLAIR ? ['#fffdf2', .74] : ['#1b2f4c', .66]))); g.globalAlpha = .85; neon(rond(0, 0, R), k, 4.5, .6); }); if (!CLAIR) flaque('SOL', r.x, r.cy, 0, R * 1.35, k, .24, sol); }
   { const { x, y, fond } = forme_.camp, r = (fond + .25) * U; plan('SOL', x, y, 0, () => { plein(rond(0, 0, r), '#3a2a63'); plein(rond(0, 0, r - 24), '#4a3576'); }); if (!CLAIR) flaque('SOL', x, y, 0, r * 1.5, '#c9743a', .5, sol); }
   for (let i = 0; i < aire / 2; i++) { const [x, y] = sur('f', i); if (i % 3) ligne(`M${x} ${y} l-5 -14 M${x} ${y} l1 -17 M${x} ${y} l7 -12`, 3, '#2f8f78'); else { ligne(`M${x} ${y} v-12`, 2.5, '#2f8f78'); plein(rond(x, y - 14, 4.5), [ROSE, CYAN, JAUNE][i % 9 / 3 | 0]); } }
-  if (LUM.jour && !CLAIR) voiler('#8fb8ff', .1 * LUM.jour); g.restore(); const bord = trace([[a + .1, Y, -.03], [X, Y, -.03], [X, a + .1, -.03]]); CLAIR ? ligne(bord, 5, '#d3f2b4') : neon(bord, '#3fd0a8', 4.5, .7);
-  for (let i = 0; .75 + i * 1.06 < NX; i++) dans(...P(.75 + i * 1.06, i % 2 * .14), () => sapin(i)); for (let i = 0; .9 + i * 1.08 < NY; i++) if (Math.abs(.9 + i * 1.08 - COULOIR) > 1.4) dans(...P(i % 2 * .14, .9 + i * 1.08), () => sapin(i + 1));
+  if (LUM.jour && !CLAIR) voiler('#8fb8ff', .1 * LUM.jour); g.restore(); const bord = trace([[a + .1, Y, -.03], [X, Y, -.03], [X, a + .1, -.03]]); CLAIR ? ligne(bord, 5, bordIle()) : neon(bord, bordIle(), 4.5, .7);
+  planterArbre(); for (let i = 1; .75 + i * 1.06 < NX; i++) dans(...P(.75 + i * 1.06, i % 2 * .14), () => sapin(i)); for (let i = 1; .9 + i * 1.08 < NY; i++) if (Math.abs(.9 + i * 1.08 - COULOIR) > 1.4) dans(...P(i % 2 * .14, .9 + i * 1.08), () => sapin(i + 1));
   for (const u of [-1.08, 1.08]) boite(-.02, .28, COULOIR + u - .14, COULOIR + u + .14, 0, 3.25, '#8574d6', '#5b4aa6', '#40337d', 5); boite(-.02, .26, COULOIR - 1.3, COULOIR + 1.3, 3.1, 3.34, '#6d5cbb', '#493b8c', '#332868', 5);
   for (const r of forme_.ronds) if (r.arche) r.arche === 'X' ? arche(r.nom, r.x, .5) : arche(r.nom, .32, r.cy, true);
 }
@@ -216,6 +202,7 @@ function dessinerClairiere() {
 // ---------- Chaque image ----------
 const versLui = b => { const m = meubles.find(m => m.projet === b.equipe && m.n.startsWith('champi|')); return m && [m, champis.get(b.equipe)]; };
 const phase = (p, t) => { const s = sortDe(p.d); if (!s || p.d.etat === 'attend' || p.d.genre === 'cafe') return null; if (CALME) return { s, u: ELAN, f: 1 }; const u = (t + hash(p.id) % 4000) % reprise(p.id), f = Math.floor((u - ELAN) / TEMPS); return { s, u, f: u >= ELAN && f < COUPS ? f : -1 }; };
+const enElan = ph => ph.f < 0 && ph.u > ELAN - 500 && ph.u < ELAN;
 const auPoste = () => bureaux.map(b => [b, b.qui && persos.get(b.qui)]).filter(([, p]) => p?.auBureau && p.d.etat !== 'pause');
 function gesteHero(p, b, l, t) { // ce qu'il fait à cette image
   const d = p.d, att = d.etat === 'attend', jet = gesteDe(p.id), dec = hash(p.id) % 4000, bat = i => CALME ? 0 : Math.floor((t + dec) / i) % 2;
@@ -224,10 +211,10 @@ function gesteHero(p, b, l, t) { // ce qu'il fait à cette image
   if (d.genre === 'fini') return { geste: bat(600) ? 'leve' : 'vise', mine: 'content', k: DORE };
   if (d.genre === 'cafe') { const c = pauseCafe(t + dec); return { geste: 'boit', mine: c.boit ? 'content' : 'ouverts', k: l.accent }; }
   const ph = phase(p, t), mine = !CALME && Math.floor(t / 200 + dec) % 23 === 0 ? 'clin' : 'ouverts'; if (!ph) return { geste: 'repos', mine, k: l.accent, dos: b.dos };
-  const k = LUEURS[ph.s] === '#ffffff' ? l.accent : LUEURS[ph.s], elan = ph.u > ELAN - 450 && ph.u < ELAN; return { geste: elan ? 'leve' : ph.s === 'lame' && l.metier === 'guerrier' && ph.f > 0 ? 'frappe' : 'vise', mine, k, dos: b.dos };
+  const k = LUEURS[ph.s] === '#ffffff' ? l.accent : LUEURS[ph.s]; return { geste: enElan(ph) ? gesteSort(l.metier, -1) : ph.f >= 0 ? gesteSort(l.metier, ph.f) : 'vise', mine, k, dos: b.dos };
 }
 function objetsClairiere(o, t, sous_) {
-  const touches = new Map(), sorts = [];
+  const touches = new Map(), sorts = []; o.push({ b: [-9, -8.9, -9, -8.9], f: () => objetMaitre(t) }); // le maître, derrière tout le monde
   for (const p of spectres) if (p.auBureau) { const b = p.but, l = look(p.d); if (b) o.push({ b: [b.x - .3, b.x + .3, b.y - .3, b.y + .3], devant: 1, f: () => sous_(1 - p.t / FONDU, () => pose(imageHero(l, { geste: 'repos', k: l.accent, dos: b.dos }), ...pos(b.x, b.y), b.mi)) }); }
   for (const [b, p] of auPoste()) {
     const l = look(p.d), q = pos(b.x, b.y), ici = [b.x - .3, b.x + .3, b.y - .3, b.y + .3];
@@ -235,12 +222,12 @@ function objetsClairiere(o, t, sous_) {
     const att = p.d.etat === 'attend', h = gesteHero(p, b, l, t), n = patience(p.d, heure()), dec = hash(p.id) % 900, saut = p.d.genre === 'fini' && !CALME ? -Math.abs(Math.sin((t + dec) / 300)) * 14 : 0, tangue = (att && n < 2 && !CALME ? Math.sin(t / (n ? 110 : 180)) * 3 : 0) + secousse(p.id), feux_ = feuDe(p, t);
     const brule = devant => { for (const [c, a] of feux_) sous_(a * presence(p), () => pose(feuDeHero(c, devant, CALME ? 0 : (Math.floor(t / 100) + b.n * 3) % 8), ...q)); };
     o.push({ b: ici, devant: 1, f: () => { brule(false); sous_(presence(p), () => pose(imageHero(l, h), q[0] + tangue, q[1], b.mi, saut || (CALME ? 0 : Math.sin((t + dec) / 700) * 1.5))); brule(true); } });
-    const ph = !att && !tr && phase(p, t), la = ph && ph.f >= 0 && versLui(b); if (!la || !la[1] || la[1].ko || gesteDe(p.id)) continue;
-    const [m, c] = la, z = grosseur(c, m.place), [u, v] = pos(m.x, m.y), [x, y] = pointe(l, b.mi), but = [u + Math.sign(q[0] - u) * z * (b.dos ? 26 : 46), v - z * (b.dos ? 74 : 92)], devant = b.x + b.y > m.x + m.y ? b : m;
-    if (ph.f > 1) touches.set(b.equipe, ph.f); sorts.push({ b: [devant.x + .8, devant.x + .85, devant.y + .8, devant.y + .85], f: () => sous_(presence(p), () => pose(imageSort(ph.s, Math.round(but[0] - q[0] - x), Math.round(but[1] - q[1] - y), ph.f), q[0] + x, q[1] + y)) });
+    const ph = !att && !tr && phase(p, t), f = ph && (enElan(ph) ? -1 : ph.f >= 0 ? ph.f : null), la = ph && f !== null && versLui(b); if (!la || !la[1] || la[1].ko || gesteDe(p.id)) continue;
+    const [m, c] = la, z = grosseur(c, m.place), [u, v] = pos(m.x, m.y), [x, y] = departSort(l, b.mi, f), but = [u + Math.sign(q[0] - u) * z * (b.dos ? 26 : 46), v - z * (b.dos ? 74 : 92)], devant = b.x + b.y > m.x + m.y ? b : m;
+    if (f > 1) touches.set(b.equipe, f); sorts.push({ b: [devant.x + .8, devant.x + .85, devant.y + .8, devant.y + .85], f: () => sous_(presence(p), () => pose(imageSort(ph.s, Math.round(but[0] - q[0] - x), Math.round(but[1] - q[1] - y), f, { classe: l.metier, n: l.na, sol: [Math.round(u - q[0] - x), Math.round(v - q[1] - y), z] }), q[0] + x, q[1] + y)) });
   }
   for (const m of tr ? [...meubles, ...tr.partis.meubles] : meubles) if (m.n.startsWith('champi|')) o.push({ b: m.b, f: () => sous_(m.voile ?? 1, () => dessinerChampi(m, t, touches.get(m.projet))) });
-  o.push(...sorts);
+  o.push(...sorts); if (saison) o.push({ b: [NX + 9, NX + 9.1, NY + 9, NY + 9.1], f: () => fairePasser(t) }); // devant tout le monde, sous les étiquettes
 }
 function dessinerChampi(m, t, touche) {
   const c = champis.get(m.projet), adieu = adieux.get(m.projet), [x, y] = pos(m.x, m.y), tic = CALME ? 0 : [0, 1, 2, 1][Math.floor(t / 420 + hash(m.n)) % 4];
@@ -255,9 +242,10 @@ function auSolClairiere(t) { for (const [b, p] of auPoste()) { const l = look(p.
 // ---------- Les étiquettes ----------
 // La vie du champignon, à son pied : une case par étape. Le nom du projet est toujours là, même quand son arche est loin.
 const OR_LISIBLE = () => CLAIR ? '#8a5a00' : JAUNE;
-function vieChampi(m, t) {
-  const c = champis.get(m.projet); if (!c || !m.projet) return; const T = Math.round(taille()), k = c.ko ? OR_LISIBLE() : lisere(teinte(m.projet)), [u, v] = pos(m.x, m.y), z = grosseur(c, m.place), [sx, sy] = ecranDe(u, v + 26 * z), droit = c.ko ? 'K.-O.' : `${c.pv}/${c.total}`, petit = K < .2;
-  const nom = mesurerLigne(m.projet, 700, T, T * 9), val = mesurerLigne(droit, 700, Math.round(T * .92)), w = petit ? T * 5 : Math.ceil(Math.max(T * 8.5, nom.largeur + val.largeur + T * 2.4)), h = Math.round(petit ? T * .9 : T * 2.35), marge_ = Math.ceil(T * .8), cle = ['vie', nom.texte, droit, k, w, h, T].join('|'); let im = bulles.get(cle);
+function vieChampi(m) { const c = champis.get(m.projet), [u, v] = pos(m.x, m.y); if (c && m.projet) afficherVie(m.projet, c, c.ko ? OR_LISIBLE() : lisere(teinte(m.projet)), u, v + 26 * grosseur(c, m.place)); }
+function afficherVie(qui, c, k, x_, y_) {
+  const T = Math.round(taille()), [sx, sy] = ecranDe(x_, y_), droit = c.ko ? 'K.-O.' : `${nombre(c.pv)}/${nombre(c.total)}`, petit = K < .2;
+  const nom = mesurerLigne(qui, 700, T, T * 11), val = mesurerLigne(droit, 700, Math.round(T * .92)), w = petit ? T * 5 : Math.ceil(Math.max(T * 8.5, nom.largeur + val.largeur + T * 2.4)), h = Math.round(petit ? T * .9 : T * 2.35), marge_ = Math.ceil(T * .8), cle = ['vie', nom.texte, droit, k, w, h, T].join('|'); let im = bulles.get(cle);
   if (!im) {
     im = document.createElement('canvas'); im.width = w + marge_ * 2; im.height = h + marge_ * 2; const x = im.getContext('2d'); x.translate(marge_, marge_); x.save(); x.shadowColor = verre().ombre; x.shadowBlur = T * .7; x.fillStyle = verre().fond; x.beginPath(); x.roundRect(0, 0, w, h, T * .6); x.fill(); x.restore(); x.strokeStyle = k; x.lineWidth = 1.5 * DPR; x.stroke();
     if (!petit) { x.textBaseline = 'middle'; x.font = `700 ${T}px ${POLICE}`; x.fillStyle = verre().texte; x.fillText(nom.texte, T * .7, T * .92); x.textAlign = 'right'; x.font = `700 ${Math.round(T * .92)}px ${POLICE}`; x.fillStyle = c.ko ? k : verre().doux; x.fillText(droit, w - T * .7, T * .92); }
@@ -267,7 +255,7 @@ function vieChampi(m, t) {
   const X = Math.round(dedans(sx - w / 2, droite() - w)), Y = Math.round(sy), [a, b] = caser({ route: [] }, [[X, Y, X + w, Y + h]]); poserImage(im, cle, X + a - marge_, Y + b - marge_);
 }
 function flotte(texte, x, y, e, k) { const T = Math.round(taille() * 1.7), cle = ['flotte', texte, k, T].join('|'), w = Math.ceil(mesurerLigne(texte, 800, T).largeur) + T; let im = bulles.get(cle); if (!im) { im = document.createElement('canvas'); im.width = w; im.height = T * 2; const c = im.getContext('2d'); c.font = `800 ${T}px ${POLICE}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.lineWidth = T * .28; c.strokeStyle = '#0b0820'; c.strokeText(texte, w / 2, T); c.fillStyle = k; c.fillText(texte, w / 2, T); bulles.set(cle, im); } const [sx, sy] = ecranDe(x, y - e * 90), v = voile; voile = 1 - Math.max(0, e - .6) / .4; poserImage(im, cle, Math.round(sx - w / 2), Math.round(sy - T)); voile = v; }
-function texteClairiere() { const t = vrai; // les points de vie perdus et les spores gagnées s'envolent
+function texteClairiere() { const t = vrai; annoncerArbre(); texteMaitre(); // les points de vie perdus et les spores gagnées s'envolent
   for (const m of meubles) if (m.n.startsWith('champi|')) {
     const [x, y] = pos(m.x, m.y), haut = y - 170 * grosseur(champis.get(m.projet) || adieux.get(m.projet)?.c, m.place), d = degats.get(m.projet), a = adieux.get(m.projet);
     if (d) { d.t ??= t; const e = (t - d.t) / 1600; e < 1 ? flotte('−' + d.n, x, haut, e, '#ff8fa8') : degats.delete(m.projet); }
@@ -280,20 +268,21 @@ const auPied = p => p.auBureau && p.but.bas && !enPanne(p.d); // devant le champ
 const sommetClairiere = p => { if (p === vigile || p.but?.assis && !p.auBureau && !bouge(p)) return null; const [x, y] = pos(p.x, p.y, p.saut?.h || 0); return p.auBureau && enPanne(p.d) ? [x, y - 150] : [x, y - 190 - look(p.d).haut]; };
 
 HABITS.jeu = {
-  horloge: HABITS.geek.horloge, placeHorloge: () => ({ mur: 'YR', e: .95, x: .16, y: COULOIR + .93, z: 3.02 }), presse: () => adieux.size > 0 || degats.size > 0, // l'horloge est sur le portique de l'entrée
+  horloge: HABITS.geek.horloge, placeHorloge: () => ({ mur: 'YR', e: .95, x: .16, y: COULOIR + .93, z: 3.02 }), presse: () => adieux.size > 0 || degats.size > 0 || !!croissance || !!coupMaitre, // l'horloge est sur le portique de l'entrée
   ombre: ['#0a0720', 1], nuit: ['#cfdcff', 0], jour: ['#cfdcff', 0], ciel: [['#17123a', '#3f2a63', '#33448c'], ['#06050f', '#170f2c', '#151e44']], fumee: '#8d84bd', vapeur: 'rgba(255,255,255,.62)', absent: 'Au camp', claire: true,
-  coiffes: ['mage', 'mage', 'mage', 'capuche', 'heaume', 'mage', 'heaume', 'capuche', 'mage'], portrait: [.4, 140, 184], portee: 400,
+  coiffes: ['mage', 'heaume', 'capuche'], portrait: [.4, 140, 184], portee: 400,
   tenue: (k, n, coiffe, a) => { const e = equipementDe(a.projet).porte; return { id: [a.id, teinte(a.projet), ...e].join('|'), ...habitDe(coiffe, e) }; },
   autour(w, h) { for (let i = 0; i < w * h / 9000; i++) plein(rond(hash('ex' + i) % w, hash('ey' + i) % h, .5 + i % 3 * .35), '#cfc8ff', .45 * (1 - LUM.jour * .8)); },
   calculer: calculerClairiere, amenager: amenagerClairiere, decor: decorClairiere, meubles: MOBILIER, objets: objetsClairiere, auSol: auSolClairiere, textes: texteClairiere, sommet: sommetClairiere, auPied, reserves: enseignesGardees,
-  etiquettes: t => { for (const m of meubles) if (m.n.startsWith('champi|') && !tr) vieChampi(m, t); },
+  etiquettes: t => { for (const m of meubles) if (m.n.startsWith('champi|') && !tr) vieChampi(m, t); if (!tr) vieMaitre(); },
   debout: (l, dos, pose_, f) => l.garde ? null : imageHero(l, { dos, k: l.accent, mine: f && pose_ === 'boit' ? 'content' : 'ouverts', geste: pose_ === 'boit' ? 'boit' : 'repos', pas: pose_ === 'marche' ? f : undefined }),
   poste(b) { const s = b.mi ? -1 : 1, x = b.x + s * .62, y = b.y - s * .62; return { garde: b.qui, pose: 'garde', miroir: b.mi, t: trajet([[x, y], ...b.t.slice(1).map(q => [q.x, q.y])]) }; }, // en retrait, derrière l'agent
   // Celui qui a rendu son travail reste près du champignon K.-O. jusqu'à ton coup final.
   agents(l, taches) { const ids = new Set(recents(taches).map(q => q.id)), r = l.map(a => a.etat === 'pause' && ids.has(a.id) ? { ...a, etat: 'travail', genre: 'fini', action: 'À toi : le coup final' } : a); suivreChampis(r.filter(a => a.genre !== 'fini'), taches); return r; },
   // Ce qui doit rester à droite du tableau des quotas : l'horloge et tous ceux qui sont au fond.
   bordGauche: () => Math.min(...[...bureaux, ...meubles.filter(m => m.projet !== undefined)].map(b => pos(b.x, b.y)).filter(q => q[1] < NY * AY + 90).map(q => q[0] - 95), pos(.16, COULOIR + .93)[0]),
-  lieu(x, y) { const m = meubles.find(m => m.n === 'etabli'); if (!m) return null; const [u, v] = pos(m.x, m.y); return Math.abs(x - u) > 120 || y < v - 140 || y > v + 60 ? null : ouvrirAtelier; },
+  depasse: () => depasse(), auDessus: () => placeArbre(), // l'arbre monte plus haut que la pièce
+  lieu(x, y) { const m = meubles.find(m => m.n === 'etabli'), [u, v] = m ? pos(m.x, m.y) : []; return m && Math.abs(x - u) <= 120 && y >= v - 140 && y <= v + 60 ? ouvrirAtelier : surMaitre(x, y) ? ouvrirMaitre : surArbre(x, y) ? ouvrirClairiere : null; },
 };
 // Light : la même clairière en plein jour, à toute heure, comme Light en mode Sérieux.
 HABITS['jeu-clair'] = { ...HABITS.jeu, page: 'claire', ombre: ['#24452a', .55], jour: ['#ffffff', 0], ciel: [['#e4f5ff', '#e4f5ff', '#e4f5ff'], ['#a9d8f3', '#a9d8f3', '#a9d8f3']], fumee: '#8f938a', vapeur: 'rgba(255,255,255,.8)',

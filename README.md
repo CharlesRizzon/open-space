@@ -498,7 +498,8 @@ Le mode Jeu montre une clairière : en plein jour avec le thème « Light », la
 
 - **La taille du champignon** suit le nombre d'étapes des tâches en cours du projet : petit, costaud dès 4, gros dès 8, roi avec sa couronne dès 12. Un agent sans liste d'étapes compte pour une.
 - **Sa vie** est ce qu'il reste à faire. Chaque étape finie lui en enlève. Tant qu'un agent y travaille, il lui reste au moins un point de vie.
-- **Le sort** dit ce que fait l'agent : feu pour écrire du code, foudre pour une commande, givre pour lire, runes pour réfléchir, sève pour chercher en ligne, lame pour tester.
+- **La couleur du sort** dit ce que fait l'agent : feu pour écrire du code, foudre pour une commande, givre pour lire, runes pour réfléchir, sève pour chercher en ligne, lame pour tester.
+- **La forme du sort** dit sa classe. Le mage tire un projectile, le guerrier lance des lames, le savant fait surgir l'élément sous sa cible. Les agents se partagent les trois classes à parts égales.
 - **Le camp** accueille autour du feu les agents en pause.
 
 Tout ce que montre et permet la pièce du mode Fun marche aussi ici : c'est le même moteur, dans `bureau.js`. Le mode Jeu est un habit comme les autres (dans `jeu.js` : `HABITS.jeu` pour Dark, `HABITS['jeu-clair']` pour Light), avec sa propre disposition et ses propres dessins. Light reprend tout de Dark : `JOUR` y remplace chaque couleur de la nuit, et les couleurs de la page sont au début de `jeu.css`. Une nouvelle couleur sombre du décor ou d'un meuble s'ajoute donc aussi à `JOUR`. Une nouveauté de la pièce y arrive donc toute seule. Les étiquettes ne couvrent jamais l'enseigne d'une équipe quand une autre place existe.
@@ -511,7 +512,9 @@ La fiche estime l'ampleur du travail. Un résultat rapporte 20 spores, 40 à par
 
 ### L'Atelier
 
-Ouvre-le avec le bouton « Atelier », à gauche de « Nouvelle quête », ou en cliquant sur l'établi près du feu. Choisis une équipe, puis améliore son arme, sa coiffe et sa tenue, sur trois niveaux. Toute l'équipe porte ce que tu choisis, et tu peux remettre une pièce déjà acquise. « Mage », « Guerrier » et « Savant » changent seulement l'aperçu. L'équipement change l'allure et la taille des sorts, jamais le travail des agents.
+Ouvre-le avec le bouton « Atelier », à gauche de « Nouvelle quête », ou en cliquant sur l'établi près du feu. Choisis une équipe, puis améliore son arme, sa coiffe et sa tenue, sur trois niveaux. Toute l'équipe porte ce que tu choisis, et tu peux remettre une pièce déjà acquise. « Mage », « Guerrier » et « Savant » changent seulement l'aperçu : il joue le sort choisi en bas, avec l'équipement porté. L'arme agrandit les sorts, la coiffe et la tenue changent l'allure. Chaque pièce achetée ajoute 1 à la force de l'équipe, même si tu ne la portes pas. Rien de tout cela ne change le travail des agents.
+
+Les dix-huit sorts sont dans `sorts.js` : `CLASSES` donne leurs noms, `SORTS_CLASSE` leur dessin.
 
 | | Niveau 2 | Niveau 3 |
 | --- | --- | --- |
@@ -519,7 +522,43 @@ Ouvre-le avec le bouton « Atelier », à gauche de « Nouvelle quête », ou en
 | Coiffe | 100 | 220 |
 | Tenue | 140 | 320 |
 
-Les spores sont communes à tous les projets et se recalculent à partir des validations (`exploits`). Seul l'équipement est enregistré, par projet, dans `taches.json` (clé `jeu.atelier`, geste `jeu`, `lire_jeu` dans `moteur/src/suivi.rs`). Les pierres et les villages de l'ancienne Vallée y restent gardés, sans être affichés.
+### Les maîtres
+
+Un champignon géant flotte au-dessus de la clairière. Chaque coup final, dans n'importe quel projet, lui enlève les spores du résultat multipliées par la force de l'équipe, de 1 à 7. C'est à cela que sert l'équipement : une équipe complète frappe sept fois plus fort. Clique sur lui, ou ouvre l'onglet « Maître » de l'Atelier, pour voir sa vie et la force de chaque équipe.
+
+| Maître | Points de vie | Butin en spores |
+| --- | --- | --- |
+| Truffe ancestrale | 300 | 60 |
+| Bolet de braise | 900 | 120 |
+| Morille des glaces | 2 400 | 240 |
+| Reine amanite | 6 000 | 500 |
+
+Ils reviennent ensuite, trois fois plus solides et avec un butin doublé. Rien ne presse : un maître ne se soigne pas et ne punit personne. La force est retenue au moment de la validation, donc un achat ne change pas les coups déjà donnés. Les validations d'avant comptent avec une force de 1. Annuler une validation rend sa vie au maître et reprend le butin qu'elle avait donné.
+
+La liste est dans `MAITRES` (`maitres.js`). Leur vie se recalcule à partir des dégâts (`degats` dans `exploits`, `moteur/src/suivi.rs`).
+
+### L'Arbre-cœur et les saisons
+
+Au fond de la clairière pousse un arbre, le même pour tous les projets. Il grandit avec toutes les spores gagnées depuis le début, butin des maîtres compris, même dépensées à l'Atelier. Les validations d'avant comptent. Clique dessus, ou ouvre l'onglet « Clairière » de l'Atelier, pour voir la prochaine étape et choisir le décor.
+
+| Spores gagnées | Ce qui arrive |
+| --- | --- |
+| 200 | Le jeune arbre, et l'automne |
+| 500 | Des lampions |
+| 1 000 | Le refuge, et l'hiver |
+| 1 800 | Un hamac |
+| 3 000 | L'Arbre-cœur, et les cerisiers |
+| 4 500 | Une balançoire |
+| 6 000 | Une guirlande |
+| 8 000 | Le grand ancien, et Les Profondeurs |
+
+Une saison change le sol, les arbres et ce qui vole dans l'air, en Light comme en Dark. La forêt d'origine reste toujours disponible. Annuler une validation peut faire redescendre l'arbre d'une étape, mais le décor choisi reste en place.
+
+Les étapes (`PALIERS`) et les décors (`SAISONS`) sont dans `clairiere.js`. La taille de l'arbre se recalcule, seul le décor choisi est enregistré (`jeu.saison`, absent pour la forêt). Une nouvelle saison s'ajoute aussi dans `SAISONS` de `moteur/src/suivi.rs`.
+
+### Ce qui est enregistré
+
+Les spores sont communes à tous les projets et se recalculent à partir des validations (`exploits`). L'équipement est enregistré par projet, dans `taches.json` (clé `jeu.atelier`, geste `jeu`, `lire_jeu` dans `moteur/src/suivi.rs`). Les pierres et les villages de l'ancienne Vallée y restent gardés, sans être affichés.
 
 Pour l'essayer sans rien enregistrer, ouvre `?demo=clairiere&theme=jeu`, ou `theme=jeu-clair`. Dans la fenêtre Windows, après fabrication, lance `"Open Space.exe" --demo-jeu`. Ajoute `--essai-jetable` pour partir d'un profil neuf.
 
@@ -562,7 +601,7 @@ Les fichiers en `.rs` sont ceux du moteur, dans `moteur/`. Les autres sont ceux 
 - `neons.js`, `neons.css` : le style de Geek dans les huit autres thèmes Fun.
 - `gens.js` : ce qui sert à dessiner les visages et les établis.
 - `taverne.js`, `station.js`, `jardin.js`, `ile.js`, `usine.js`, `labo.js`, `planque.js` : les dessins de chacun.
-- `jeu.js` : la clairière du mode Jeu, ses champignons, ses héros et leurs sorts. `atelier.js` : les spores, l’Atelier et les panneaux de ce mode. `jeu.css` : leur style.
+- `jeu.js` : la clairière du mode Jeu, ses champignons et ses héros. `sorts.js` : leurs sorts. `maitres.js` : les maîtres et la force des équipes. `atelier.js` : les spores, l’Atelier et les panneaux de ce mode. `clairiere.js` : l'Arbre-cœur et les saisons. `jeu.css` : leur style.
 - `signaux.js` : les poses, les visages et les écrans de ceux qui t'attendent ou sont en panne, dans tous les thèmes.
 - `actions.js` : le clic et le double-clic sur un agent de la pièce.
 - `reglages.js`, `reglages.css` : la fenêtre des réglages.

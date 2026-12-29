@@ -17,7 +17,8 @@ pub const THEMES: [&str; 13] = ["geek", "office", "taverne", "station", "jardin"
 pub fn mode_de(theme: &str) -> &'static str { match theme { "light" | "dark" => "serieux", "jeu" | "jeu-clair" => "jeu", _ => "fun" } }
 pub fn habit(t: &str) -> String { match (mode_de(t), t) { ("serieux", _) | (_, "jeu-clair") => format!("data-theme=\"{}\" data-ton=\"{t}\"", mode_de(t)), _ => format!("data-theme=\"{t}\"") } }
 fn lire_theme(t: &str) -> &str { match t { "pro" => "office", "serieux" => "dark", t if THEMES.contains(&t) => t, _ => "geek" } } // « pro » et « serieux » : les noms d'avant les modes
-/// La partie du mode Jeu : { atelier : projet -> { acquis, porte }, l'arme, la coiffe et la tenue, de 1 à 3 }. pierres et pris datent de la Vallée : on les garde. Le reste est ignoré.
+/// La partie du mode Jeu : { atelier : projet -> { acquis, porte }, l'arme, la coiffe et la tenue, de 1 à 3 ; saison : le décor choisi, absent pour la forêt }. pierres et pris datent de la Vallée : on les garde. Le reste est ignoré.
+pub const SAISONS: [&str; 4] = ["automne", "hiver", "cerisiers", "profondeurs"]; // comme dans clairiere.js
 pub fn lire_jeu(v: &Value) -> Value {
     let nombres = |v: &Value| v.as_object().map(|m| m.iter().filter(|(k, n)| k.len() <= 200 && n.as_u64().is_some_and(|n| n < 1_000_000)).take(500).map(|(k, n)| (k.clone(), n.clone())).collect::<Map<String, Value>>()).unwrap_or_default();
     let niveaux = |v: &Value| v.as_array().filter(|l| l.len() == 3).and_then(|l| l.iter().map(|n| n.as_u64().filter(|n| (1..=3).contains(n))).collect::<Option<Vec<u64>>>());
@@ -27,7 +28,9 @@ pub fn lire_jeu(v: &Value) -> Value {
     };
     let cle = |k: &str| k.len() <= 200 && !matches!(k, "" | "__proto__" | "prototype" | "constructor");
     let atelier = v["atelier"].as_object().map(|m| m.iter().filter(|(k, _)| cle(k)).filter_map(|(k, e)| Some((k.clone(), equipement(e)?))).take(500).collect::<Map<String, Value>>()).unwrap_or_default();
-    json!({ "pierres": nombres(&v["pierres"]), "pris": nombres(&v["pris"]), "atelier": atelier })
+    let mut jeu = json!({ "pierres": nombres(&v["pierres"]), "pris": nombres(&v["pris"]), "atelier": atelier });
+    if SAISONS.contains(&v["saison"].s()) { jeu["saison"] = v["saison"].clone(); }
+    jeu
 }
 /// La place choisie pour la fenêtre d'un agent : { cote, x, y }, x depuis ce côté de la page. Rien, ou une place abîmée : collée à la liste.
 pub fn lire_fenetre(v: &Value) -> Value {
@@ -67,6 +70,12 @@ fn jour_local(t: i64) -> String {
 pub fn prime_resultat(r: &Value) -> i64 {
     r["prime"].as_i64().filter(|n| (1..=3).contains(n)).unwrap_or(1)
 }
+/// La force de l'équipe quand son résultat a été validé, de 1 à 7. Sans force enregistrée, comme avant les maîtres, elle vaut 1.
+fn force_resultat(r: &Value) -> i64 { r["force"].as_i64().filter(|n| (1..=7).contains(n)).unwrap_or(1) }
+/// Une force de base, plus une par pièce achetée à l'Atelier : comme forceDe, dans maitres.js.
+fn force_de(jeu: &Value, projet: &str) -> i64 {
+    1 + lire_jeu(jeu)["atelier"][projet]["acquis"].l().iter().map(|n| n.n() - 1).sum::<i64>()
+}
 /// Le registre démarre à la première utilisation. Une ancienne validation, même annulée
 /// puis rétablie, ne donne pas de coffre rétroactif. Seule sa clé est conservée.
 fn lire_registre(j: &Value) -> Value {
@@ -87,11 +96,12 @@ pub fn exploits(v: &Value, now: i64) -> Value {
         for r in registre.values() {
             let (Some(projet), Some(valide), Some(date)) = (r["projet"].as_str(), r["valide"].as_bool(), r["date"].as_str()) else { continue };
             let prime = prime_resultat(r);
-            let p = projets.entry(projet).or_insert_with(|| json!({"valides":0, "aujourdhui":0, "coffres":0, "points":0}));
+            let p = projets.entry(projet).or_insert_with(|| json!({"valides":0, "aujourdhui":0, "coffres":0, "points":0, "degats":0}));
             p["coffres"] = (p["coffres"].n() + prime).into();
             if valide {
                 p["valides"] = (p["valides"].n() + 1).into();
                 p["points"] = (p["points"].n() + prime).into();
+                p["degats"] = (p["degats"].n() + prime * force_resultat(r)).into();
                 if date == jour { p["aujourdhui"] = (p["aujourdhui"].n() + 1).into(); }
             }
         }
@@ -170,12 +180,13 @@ impl Suivi {
     /// ne change que le statut de ce rendu, sans toucher aux autres réponses de l'agent.
     pub fn noter_exploit(&mut self, id: &str, t: i64, accord: Option<(&str, i64)>, now: i64) {
         let cle = format!("{id}|{t}");
+        let force = accord.map_or(1, |(nom, _)| force_de(&self.v["jeu"], nom));
         let registre = self.table("registreValidations");
         if let Some(r) = registre.get_mut(&cle) {
             if r.is_object() { r["valide"] = accord.is_some().into(); }
         } else if let Some((nom, prime)) = accord {
             let nom = if nom.is_empty() { HORS } else { nom };
-            registre.insert(cle, json!({"projet":nom, "date":jour_local(now), "valide":true, "prime":prime}));
+            registre.insert(cle, json!({"projet":nom, "date":jour_local(now), "valide":true, "prime":prime, "force":force}));
         }
     }
     /// La page envoie seulement les villages qui changent. Refuser tout le geste si une entrée serait perdue.
@@ -485,6 +496,8 @@ mod essais {
         let bon = json!({"acquis":[3,1,2],"porte":[2,1,2]});
         let recu = json!({"atelier":{"A":bon,"trop":{"acquis":[4,1,1],"porte":[1,1,1]},"triche":{"acquis":[1,1,1],"porte":[2,1,1]},"court":{"acquis":[1,1],"porte":[1,1]},"":bon,"__proto__":bon,"rien":null}});
         assert_eq!(lire_jeu(&recu)["atelier"], json!({"A":bon}));
+        for s in SAISONS { assert_eq!(lire_jeu(&json!({"saison":s}))["saison"], s); }
+        for s in [json!("ete"), json!(""), json!(2), Value::Null] { assert!(lire_jeu(&json!({"saison":s})).get("saison").is_none(), "une saison inconnue rend la forêt"); }
     }
     #[test]
     fn exploits_du_jour_local_et_prime_figee() {
@@ -492,14 +505,29 @@ mod essais {
         let hier = js::date("2026-03-15T23:59:59");
         let ce_jour = js::date("2026-03-16T00:00:01");
         s.noter_exploit("codex:a", 1, Some(("A", 2)), hier);
-        assert_eq!(exploits(&s.v, hier)["A"], json!({"valides":1,"aujourdhui":1,"coffres":2,"points":2}));
+        assert_eq!(exploits(&s.v, hier)["A"], json!({"valides":1,"aujourdhui":1,"coffres":2,"points":2,"degats":2}));
         s.noter_exploit("codex:a", 1, Some(("B", 3)), ce_jour);
-        assert_eq!(exploits(&s.v, ce_jour), json!({"A":{"valides":1,"aujourdhui":0,"coffres":2,"points":2}}));
+        assert_eq!(exploits(&s.v, ce_jour), json!({"A":{"valides":1,"aujourdhui":0,"coffres":2,"points":2,"degats":2}}));
         s.noter_exploit("codex:a", 1, None, ce_jour);
-        assert_eq!(exploits(&s.v, ce_jour)["A"], json!({"valides":0,"aujourdhui":0,"coffres":2,"points":0}));
+        assert_eq!(exploits(&s.v, ce_jour)["A"], json!({"valides":0,"aujourdhui":0,"coffres":2,"points":0,"degats":0}));
         s.noter_exploit("codex:a", 1, Some(("A", 1)), ce_jour);
         s.noter_exploit("codex:a", 2, Some(("A", 3)), ce_jour);
-        assert_eq!(exploits(&s.v, ce_jour)["A"], json!({"valides":2,"aujourdhui":1,"coffres":5,"points":5}));
+        assert_eq!(exploits(&s.v, ce_jour)["A"], json!({"valides":2,"aujourdhui":1,"coffres":5,"points":5,"degats":5}));
+    }
+    #[test]
+    fn force_figee_a_la_validation() {
+        let mut s = Suivi { v: json!({"jeu":{"atelier":{"A":{"acquis":[3,2,1],"porte":[1,1,1]}}}}), departs: vec![], ecrit: String::new() };
+        s.noter_exploit("codex:a", 1, Some(("A", 3)), 0); // force 4 : ce qui est acheté compte, même sans le porter
+        s.noter_exploit("codex:b", 1, Some(("B", 2)), 0);
+        assert_eq!((exploits(&s.v, 0)["A"]["degats"].n(), exploits(&s.v, 0)["B"]["degats"].n()), (12, 2));
+        s.v["jeu"]["atelier"]["A"]["acquis"] = json!([3,3,3]);
+        s.noter_exploit("codex:a", 1, None, 0);
+        assert_eq!(exploits(&s.v, 0)["A"]["degats"], 0);
+        s.noter_exploit("codex:a", 1, Some(("A", 3)), 0);
+        assert_eq!(exploits(&s.v, 0)["A"]["degats"], 12, "un achat ne change pas les coups déjà donnés");
+        s.noter_exploit("codex:c", 1, Some(("A", 1)), 0);
+        assert_eq!(exploits(&s.v, 0)["A"]["degats"], 19);
+        for force in [Value::Null, json!(0), json!(8), json!("3")] { assert_eq!(force_resultat(&json!({"force":force})), 1); }
     }
     #[test]
     fn anciennes_primes_et_primes_invalides() {

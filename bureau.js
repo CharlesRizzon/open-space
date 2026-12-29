@@ -379,14 +379,14 @@ const pos = (x, y, z = 0) => [(x - y) * AX, (x + y) * AY - z * U]; // pixels de 
 // La pièce est dessinée nette pour une vue (K, CX, CY). La caméra peut s'en écarter : l'image nette est alors étirée et déplacée, par-dessus un
 // aperçu de la pièce entière, puis redessinée nette dès que la caméra s'arrête. m : largeur prise par le panneau de droite.
 const cam = { z: 1, x: 0, y: 0, m: 0 }, cible = { z: 1, x: null, y: null }; let ancre = null, touche = -1e9, apercu = null, vue = null, replie = false;
-const envergure = () => [(NX + NY) * AX + 60, (NX + NY) * AY + (HM + .5) * U + 40], marge = () => replie && !lecture.open || innerWidth < 900 ? 0 : 420;
+const envergure = () => [(NX + NY) * AX + 60, (NX + NY) * AY + (HM + .5) * U + 40 + auDessus()], auDessus = () => HABIT.auDessus?.() || 0, marge = () => replie && !lecture.open || innerWidth < 900 ? 0 : 420;
 // Le tableau du PC et des quotas occupe le coin en haut à gauche. La pièce s'écarte à droite et vers le bas, et rétrécit un peu s'il le faut, pour que l'horloge reste visible.
 const TABLEAU = 326, horlogeX = () => { if (!forme_) return 0; const q = placeHorloge(); return (HABIT.bordGauche?.() ?? pos(q.x, q.y)[0]) + (NY - NX) * AX / 2; }; // depuis le milieu de la pièce
 const ajuste = m => { const [bw, bh] = envergure(), l = scene.clientWidth - m, k = Math.max(.15, Math.min(1.15, l / bw, scene.clientHeight / bh)), d = (l - TABLEAU) / (bw / 2 - horlogeX()); return d < k && d > k * (HABIT.bordGauche ? .6 : .8) ? d : k; };
 const ecart = () => { const l = scene.clientWidth - cam.m, k = ajuste(cam.m); return Math.max(0, Math.min(TABLEAU - l / 2 - horlogeX() * k, (l - envergure()[0] * k) / 2)); };
 const zMax = () => Math.max(1.2, 1.7 / DPR / ajuste(marge()));
 const descente = () => Math.max(0, Math.min(44, (scene.clientHeight - envergure()[1] * ajuste(cam.m)) / 2 - 16));
-function cadre() { const k = ajuste(cam.m) * cam.z; return { K: k, CX: ((scene.clientWidth - cam.m) / 2 + ecart()) / k + (NY - NX) * AX / 2 + cam.x, CY: (scene.clientHeight / 2 + descente()) / k - envergure()[1] / 2 + HM * U + 30 + cam.y }; }
+function cadre() { const k = ajuste(cam.m) * cam.z; return { K: k, CX: ((scene.clientWidth - cam.m) / 2 + ecart()) / k + (NY - NX) * AX / 2 + cam.x, CY: (scene.clientHeight / 2 + descente()) / k - envergure()[1] / 2 + HM * U + 30 + auDessus() + cam.y }; }
 function camera(dt) { // rend vrai tant que la caméra n'est pas arrivée
   const e = CALME ? 1 : 1 - Math.exp(-Math.min(50, dt) / 85), vers = (a, b, p) => Math.abs(b - a) < p ? b : a + (b - a) * e, m = marge(), [bw, bh] = envergure(), z = cam.z;
   cam.m = vers(cam.m, m, .5); cam.z = Math.abs(Math.log(cible.z / cam.z)) < .002 ? cible.z : cam.z * (cible.z / cam.z) ** e;
@@ -688,7 +688,7 @@ function fondre(a, e, v) { // image de transition : a est l'ancienne vue, v la v
   ctx = c; for (const o of liste_) o.f(); ctx = toile; toile.setTransform(1, 0, 0, 1, 0, 0); toile.fillStyle = ciel; toile.fillRect(0, 0, w, h); toile.drawImage(tampon, 0, 0);
 }
 function filer(v) { // la caméra bouge : l'aperçu dessous, l'image nette dessus, puis tout ce qui vit
-  if (!apercu) { const [bw, bh] = envergure(), z = Math.min(.8, 1800 / bw); apercu = { K: z / DPR, CX: NY * AX + 30, CY: HM * U + 30, c: peindreDecor(Math.ceil(bw * z), Math.ceil(bh * z), z, NY * AX + 30, HM * U + 30) }; }
+  const plus = HABIT.depasse?.() || 0; if (apercu?.plus !== plus) { const [bw, bh] = envergure(), z = Math.min(.8, 1800 / bw), CY = HM * U + 30 + plus; apercu = { plus, K: z / DPR, CX: NY * AX + 30, CY, c: peindreDecor(Math.ceil(bw * z), Math.ceil((bh + plus) * z), z, NY * AX + 30, CY) }; }
   const k = v.K * DPR, cadrer = n => { const q = v.K / n.K; toile.setTransform(q, 0, 0, q, (v.CX - n.CX) * k, (v.CY - n.CY) * k); };
   toile.setTransform(1, 0, 0, 1, 0, 0); toile.fillStyle = ciel; toile.fillRect(0, 0, cv.width, cv.height); cadrer(apercu); toile.drawImage(apercu.c, 0, 0); cadrer({ K, CX, CY }); toile.drawImage(fond, 0, 0); for (const o of liste_) o.f(); toile.setTransform(1, 0, 0, 1, 0, 0);
 }

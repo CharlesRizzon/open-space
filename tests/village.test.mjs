@@ -66,12 +66,14 @@ test('les villages restent distincts après relance du moteur', { timeout: 30_00
   assert.equal((await lire()).fenetre, null);
   assert.deepEqual((await sauver('fenetre', fenetre)).fenetre, fenetre);
   await sauver('fenetre', { ...fenetre, cote: 'haut' }, 400);
+  assert.deepEqual((await sauver('jeu', { ...jeu, saison: 'ete' })).jeu, { ...jeu, atelier: {} }, 'une saison inconnue est ignorée');
+  await sauver('jeu', { ...jeu, saison: 'hiver' });
   await arreter();
   assert.deepEqual(JSON.parse(fs.readFileSync(fichier, 'utf8')).villages, { Acme, Écho });
   await demarrer();
   const retour = await lire();
   assert.deepEqual(retour.villages, { Acme, Écho });
-  assert.deepEqual(retour.jeu, { ...jeu, atelier: {} });
+  assert.deepEqual(retour.jeu, { ...jeu, atelier: {}, saison: 'hiver' });
   assert.deepEqual(retour.fenetre, fenetre);
   assert.equal((await sauver('fenetre', null)).fenetre, null);
   // Le retour à la récolte automatique retire la réserve.

@@ -4,12 +4,12 @@
 // Elles se dépensent à l'Atelier. L'équipement est gardé par projet dans taches.json (jeu.atelier) ; il change l'allure et les sorts, jamais le travail.
 const SPORES = 20, PRIX = [[0, 80, 180], [0, 100, 220], [0, 140, 320]], NEUF = [1, 1, 1];
 const RAYONS_ATELIER = [
-  ['Arme', 'Des sorts plus grands', ['Une étincelle', 'Un vrai rayon', 'Le sort éclaire la clairière']],
+  ['Arme', 'La taille des sorts', ['Un petit sort', 'Un sort plus grand', 'Un sort immense']],
   ['Coiffe', 'Visible de loin', ['Pour débuter', 'Un liseré qui brille', 'L’étoile des plus grands']],
   ['Tenue', 'Un cercle au sol', ['Simple et sobre', 'Un cercle à chaque sort', 'Un grand cercle, et de l’or']],
 ];
 const VESTIAIRE = { mage: ['Mage', 'mage', [['Branche', 'Cristal', 'Bâton ailé'], ['Feutre', 'Étoilé', 'Archimage'], ['Toile', 'Runes', 'Constellation']]], heaume: ['Guerrier', 'guerrier', [['Fer', 'Acier clair', 'Lame d’étoile'], ['Casque', 'Heaume', 'Cimier d’or'], ['Tunique', 'Plastron', 'Armure royale']]], capuche: ['Savant', 'savant', [['Branche', 'Cristal', 'Bâton ailé'], ['Capuche', 'Brodée', 'Étoilée'], ['Toile', 'Runes', 'Constellation']]] };
-const LEGENDE = [['feu', 'Feu', 'Il écrit du code'], ['foudre', 'Foudre', 'Il lance une commande'], ['givre', 'Givre', 'Il lit'], ['rune', 'Runes', 'Il réfléchit'], ['seve', 'Sève', 'Il cherche en ligne'], ['lame', 'Lame', 'Il teste et vérifie']];
+const LEGENDE = [['feu', 'Il écrit du code'], ['foudre', 'Il lance une commande'], ['givre', 'Il lit'], ['rune', 'Il réfléchit'], ['seve', 'Il cherche en ligne'], ['lame', 'Il teste et vérifie']];
 
 let bourse = 0, jeuVu = {}, ateliers = new Map(), equipementVu = ''; // projet -> { acquis, porte } : [arme, coiffe, tenue], de 1 à 3
 const equipementDe = p => ateliers.get(p) || { acquis: NEUF, porte: NEUF };
@@ -17,13 +17,14 @@ const coutDe = acquis => acquis.reduce((t, n, i) => t + PRIX[i].slice(0, n).redu
 const sporesDe = q => (q.prime || 1) * SPORES, coupDe = q => q.estimationEnCours ? 'Coup final' : `Coup final · +${sporesDe(q)} spores`;
 function suivreBourse(d) {
   jeuVu = d.jeu || {}; ateliers = new Map(Object.entries(jeuVu.atelier || {}));
-  bourse = Math.max(0, Object.values(d.exploits || {}).reduce((t, x) => t + (x.points ?? x.valides ?? 0), 0) * SPORES - [...ateliers.values()].reduce((t, e) => t + coutDe(e.acquis), 0));
+  const somme = f => Object.values(d.exploits || {}).reduce((t, x) => t + (f(x) || 0), 0) * SPORES, gain = somme(x => x.points ?? x.valides) + suivreMaitre(somme(x => x.degats)).gagne; suivreArbre(gain, jeuVu.saison); // l'arbre compte tout, même ce qui est dépensé
+  bourse = Math.max(0, gain - [...ateliers.values()].reduce((t, e) => t + coutDe(e.acquis), 0));
   const cle = JSON.stringify([...ateliers].sort()); if (cle !== equipementVu) { equipementVu = cle; looks.clear(); portraits.clear(); panneauVu = ''; }
   for (const z of document.querySelectorAll('.bourse')) if (z.textContent !== String(bourse)) z.textContent = bourse;
   if (parId('atelier').open) dessinerAtelier();
 }
 function vetirJeu(on, avant) { // à l'entrée et à la sortie du mode Jeu, et quand il passe de Light à Dark
-  parId('nom-nouvelle').textContent = on ? 'Nouvelle quête' : 'Nouvelle tâche'; travailDessine = atelierVu = ''; dessins.clear(); if (!on || !avant) { champis.clear(); adieux.clear(); degats.clear(); }
+  parId('nom-nouvelle').textContent = on ? 'Nouvelle quête' : 'Nouvelle tâche'; travailDessine = atelierVu = ''; croissance = coupMaitre = null; dessins.clear(); if (!on || !avant) { champis.clear(); adieux.clear(); degats.clear(); }
   if (on) for (const z of document.querySelectorAll('.spore')) z.src = imageDe('spore', 40, 40, () => { g.translate(20, 20); grain(20); });
   else if (parId('atelier').open) parId('atelier').close();
 }
@@ -37,7 +38,7 @@ const grain = r => { eclaire(0, 0, r, DORE, .7); plein(rond(0, 0, r * .56), '#ff
 // Prépare l'adieu du champignon avant que la validation ne le retire de la clairière.
 function preparerAdieu(id) {
   const q = enJeu() && lesTaches.find(q => q.id === id), c = q && champis.get(q.projet), m = q && meubles.find(m => m.projet === q.projet); if (!c || !m) return () => {};
-  return () => { adieux.set(q.projet, { c: { ...c, ko: true, pv: 0 }, z: grosseur(c, m.place), spores: sporesDe(q) }); reveiller(); };
+  const de = pos(m.x, m.y); return () => { departCoup = [de[0], de[1] - 90]; adieux.set(q.projet, { c: { ...c, ko: true, pv: 0 }, z: grosseur(c, m.place), spores: sporesDe(q) }); reveiller(); };
 }
 async function coupFinal(id) { const q = lesTaches.find(q => q.id === id); if (q && !q.valide) { await noterMission('validerResultat', id, { t: q.t, oui: true }); rafraichirBilans(id); } }
 
@@ -64,10 +65,12 @@ function mana(l, lignes, alertes) {
 }
 
 // ---------- L'Atelier ----------
-let equipe = null, metier = 'mage';
+let equipe = null, metier = 'mage', element = 'feu', ongletAtelier = 'equipement';
+const ONGLETS_ATELIER = { equipement: ['Équipement', 'Valide un travail fini pour gagner des spores. L’équipement grandit les sorts et donne de la force contre les maîtres.'], maitre: ['Maître', 'Chaque coup final le blesse. Plus une équipe est équipée, plus elle frappe fort.'], clairiere: ['Clairière', 'L’arbre grandit avec toutes les spores gagnées, même dépensées. Chaque étape ouvre un ornement ou un décor.'] };
 const poupee = (p, coiffe, n) => ({ ...look({ id: 'atelier', projet: p }), id: ['atelier', p, coiffe, ...n].join(), ...habitDe(coiffe, n) });
 const equipes = () => [...new Set([...champis.keys(), ...derniers.map(a => a.projet), ...ateliers.keys()])].filter(Boolean).sort();
-function ouvrirAtelier() { const l = equipes(); if (!l.includes(equipe)) equipe = l.includes(derniers.find(a => a.id === choisi)?.projet) ? derniers.find(a => a.id === choisi).projet : l[0] || null; if (!parId('atelier').open) parId('atelier').showModal(); atelierVu = ''; dessinerAtelier(); }
+function ouvrirAtelier() { ouvrirSur('equipement'); }
+function ouvrirSur(onglet) { ongletAtelier = onglet; const l = equipes(); if (!l.includes(equipe)) equipe = l.includes(derniers.find(a => a.id === choisi)?.projet) ? derniers.find(a => a.id === choisi).projet : l[0] || null; if (!parId('atelier').open) parId('atelier').showModal(); atelierVu = ''; dessinerAtelier(); if (!CALME && !tourSort) tourSort = setInterval(animerSort, TEMPS); }
 let atelierVu = '';
 function apercuDe(rayon, n, p) { // la pièce seule, sur fond de sa carte
   const [, m] = VESTIAIRE[metier], N = [1, 1, 1]; N[rayon] = n; const l = poupee(p, metier, N), k = teinte(p), sortK = LUEURS.feu;
@@ -77,36 +80,55 @@ function apercuDe(rayon, n, p) { // la pièce seule, sur fond de sa carte
     else { g.translate(w / 2, h - 34); g.beginPath(); g.rect(-w, -132, w * 2, 200); g.clip(); hero({ l, geste: 'repos', nu: true, k: sortK }); }
   }, .31);
 }
+// L'aperçu : ton équipe lance le sort choisi sur un champignon, en boucle.
+const SCENE = [null, null, -1, -1, 0, 1, 2, 3, 4, null, null]; let tourSort = 0, pasSort = 0;
+function sceneSort(f) {
+  const { porte } = equipementDe(equipe), l = poupee(equipe, metier, porte), geste = f === null ? 'vise' : gesteSort(l.metier, f);
+  return imageDe(['scene', equipe, teinte(equipe), metier, element, ...porte, f].join(), 280, 236, (w, h) => {
+    const X = w - 150, Y = h - 74, mx = 168, my = h - 58, z = .92, k = LUEURS[element] === '#ffffff' ? l.accent : LUEURS[element], [a, b] = departSort(l, false, f ?? 0), x = X + a, y = Y + b;
+    if (porte[2] > 1) dans(X, Y, () => { const u = porte[2] > 2 ? 116 : 92; g.scale(1, .5); vif(rond(0, 0, u), k, 4, .9); for (const s of [1, -1]) ligne(etoile(0, 0, s * u * .84, 3, .5), 2.4, k); });
+    dans(mx, my, () => { g.scale(z, z); champi(especeDe(equipe), f > 1 ? 'touche' : 'colere', { nu: true }); }); dans(X, Y, () => { ombre(0, 2, 58, 19, .9); hero({ l, geste, k, mine: f === null ? 'ouverts' : 'content' }); });
+    if (f !== null) dans(x, y, () => sort(element, mx + 34 - x, my - 80 - y, f, { classe: l.metier, n: porte[0], sol: [mx - x, my - y, z] }));
+  }, .42);
+}
+function animerSort() { const x = parId('at-scene'); if (!parId('atelier').open) { clearInterval(tourSort); tourSort = 0; return; } if (x && equipe) x.src = sceneSort(SCENE[++pasSort % SCENE.length]); }
 function dessinerAtelier() {
-  const zone = parId('at-corps'), l = equipes(), p = equipe, vu = JSON.stringify([l, p, metier, bourse, equipementDe(p), p && teinte(p)]); if (vu === atelierVu) return; atelierVu = vu;
+  const zone = parId('at-corps'), l = equipes(), p = equipe, vu = JSON.stringify([ongletAtelier, gagnees, saison, degatsVus, element, l, p, metier, bourse, l.map(forceDe), equipementDe(p), p && teinte(p)]); if (vu === atelierVu) return; atelierVu = vu;
   const foyer = zone.contains(document.activeElement) && document.activeElement.dataset.at;
-  if (!p) { zone.replaceChildren(elt('p', 'at-vide', 'Lance une première quête : son équipe pourra s’équiper ici.')); return; }
-  const bouton_ = (cle, k, ...c) => { const b = elt('button', k, ...c); b.dataset.at = cle; return b; }, { acquis, porte } = equipementDe(p), n = derniers.filter(a => a.projet === p).length, [, , noms] = VESTIAIRE[metier];
+  const bouton_ = (cle, k, ...c) => { const b = elt('button', k, ...c); b.dataset.at = cle; return b; }, poser = (...c) => { zone.replaceChildren(onglets, ...c); if (foyer) zone.querySelector(`[data-at="${CSS.escape(foyer)}"]`)?.focus({ preventScroll: true }); };
+  const onglets = elt('div', 'at-onglets', ...Object.entries(ONGLETS_ATELIER).map(([k, [nom]]) => { const b = bouton_('onglet|' + k, '', nom); b.setAttribute('aria-pressed', k === ongletAtelier); return b; })); onglets.setAttribute('role', 'group'); onglets.setAttribute('aria-label', 'Atelier'); parId('at-aide').textContent = ONGLETS_ATELIER[ongletAtelier][1];
+  if (ongletAtelier === 'clairiere') return poser(dessinerClairiereAtelier(bouton_));
+  if (ongletAtelier === 'maitre') return poser(dessinerMaitres(bouton_, l));
+  if (!p) return poser(elt('p', 'at-vide', 'Lance une première quête : son équipe pourra s’équiper ici.'));
+  const { acquis, porte } = equipementDe(p), [, classe, noms] = VESTIAIRE[metier], [, style, nomsSorts] = CLASSES[classe], parClasse = Object.entries(CLASSES).map(([c, [nom]]) => [nom.toLowerCase(), derniers.filter(a => a.projet === p && look(a).metier === c).length]).filter(([, n]) => n).map(([nom, n]) => pluriel(n, nom)), force = forceDe(p), but = maitreLa || etatMaitre(0);
   const choix = elt('div', 'at-equipes', ...l.map(x => { const b = bouton_('equipe|' + x, '', x); b.style.setProperty('--projet', nuance(teinte(x))); b.setAttribute('aria-pressed', x === p); return b; })); choix.setAttribute('role', 'group'); choix.setAttribute('aria-label', 'Équipe');
-  const heros = elt('div', 'at-heros', elt('b', '', `Équipe ${p}`), elt('p', '', n ? `${n} agent${n > 1 ? 's' : ''} · toute l’équipe porte la tenue` : 'Toute l’équipe porte la tenue'), img('', imageDe(['heros', p, teinte(p), metier, ...porte].join(), 250, 300, (w, h) => { g.translate(w / 2 + 22, h - 56); if (porte[2] > 1) { const u = porte[2] > 2 ? 120 : 96; g.save(); g.scale(1, .56); vif(rond(0, 0, u), LUEURS.feu, 4, .9); ligne(etoile(0, 0, u * .84, 3, .5), 2.4, LUEURS.feu); ligne(etoile(0, 0, -u * .84, 3, .5), 2.4, LUEURS.feu); g.restore(); } ombre(0, 2, 58, 19, .9); hero({ l: poupee(p, metier, porte), geste: 'vise', k: LUEURS.feu }); }, .72), 250, 300));
-  const metiers = elt('div', 'at-metiers', ...Object.entries(VESTIAIRE).map(([k, [nom]]) => { const b = bouton_('metier|' + k, '', nom); b.setAttribute('aria-pressed', k === metier); return b; })); metiers.setAttribute('role', 'group'); metiers.setAttribute('aria-label', 'Aperçu par métier'); heros.append(metiers);
+  const metiers = elt('div', 'at-metiers', ...Object.entries(VESTIAIRE).map(([k, [nom]]) => { const b = bouton_('metier|' + k, '', nom); b.setAttribute('aria-pressed', k === metier); return b; })); metiers.setAttribute('role', 'group'); metiers.setAttribute('aria-label', 'Classe à regarder');
+  const scene_ = img('', sceneSort(CALME ? 2 : null), 280, 236); scene_.id = 'at-scene'; const heros = elt('div', 'at-heros', metiers, elt('p', 'at-style', style), scene_, elt('b', '', nomsSorts[element]), elt('p', '', LEGENDE.find(([k]) => k === element)[1]), elt('p', 'at-membres', parClasse.length ? `Dans l’équipe : ${parClasse.join(', ')}` : 'Chaque agent a sa classe, l’équipe partage l’équipement.'));
   const rayons = elt('div', 'at-rayons', ...RAYONS_ATELIER.map(([nom, aide, effets], i) => elt('section', '', elt('h3', '', nom, elt('small', '', aide)), ...[1, 2, 3].map(v => {
-    const prix = PRIX[i][v - 1], a = acquis[i] >= v, sur = porte[i] === v, suite = acquis[i] === v - 1, b = bouton_(['piece', i, v].join('|'), sur ? 'porte' : a ? 'acquis' : suite && bourse >= prix ? 'achetable' : 'cher', img('', apercuDe(i, v, p), 76, 96), elt('span', '', elt('b', '', noms[i][v - 1]), elt('small', '', effets[v - 1]), sur ? elt('em', '', '✓ Porté') : a ? elt('em', '', 'Porter') : elt('em', 'prix', sporeImg(16), suite ? String(prix) : `Après ${noms[i][v - 2]}`)));
+    const prix = PRIX[i][v - 1], a = acquis[i] >= v, sur = porte[i] === v, suite = acquis[i] === v - 1, b = bouton_(['piece', i, v].join('|'), sur ? 'porte' : a ? 'acquis' : suite && bourse >= prix ? 'achetable' : 'cher', img('', apercuDe(i, v, p), 76, 96), elt('span', '', elt('b', '', noms[i][v - 1]), elt('small', '', effets[v - 1]), v > 1 && !a && elt('small', 'at-plus', '+1 force'), sur ? elt('em', '', '✓ Porté') : a ? elt('em', '', 'Porter') : elt('em', 'prix', sporeImg(16), suite ? String(prix) : `Après ${noms[i][v - 2]}`)));
     b.setAttribute('aria-pressed', sur); b.disabled = !a && (!suite || bourse < prix); if (!a) b.title = !suite ? `Prends d’abord « ${noms[i][v - 2]} »` : bourse < prix ? `Il te manque ${prix - bourse} spores` : `Acheter pour ${prix} spores`; return b;
   }))));
-  const sorts = elt('ul', 'at-sorts', ...LEGENDE.map(([k, nom, quoi]) => elt('li', '', img('', imageDe('sort' + k, 42, 42, (w, h) => { g.translate(k === 'lame' ? w * .1 : 22, h - 30); g.scale(.8, .8); sort(k, w * .85, -h * .6, k === 'feu' || k === 'lame' ? 1 : 3); }, .26), 42, 42), elt('span', '', elt('b', '', nom), quoi))));
-  zone.replaceChildren(choix, elt('div', 'at-deux', heros, rayons), sorts); if (foyer) zone.querySelector(`[data-at="${CSS.escape(foyer)}"]`)?.focus({ preventScroll: true });
+  const vers = bouton_('onglet|maitre', 'at-but', img('', portraitMaitre(but.cle, 64, 60, .125, 'mini'), 64, 60), elt('span', '', elt('b', '', `Force ${force} contre ${but.nom}`), elt('small', '', `Un résultat moyen lui enlève ${40 * force} points. Il lui en reste ${nombre(but.reste)}.`)), barreForce(force));
+  const sorts = elt('section', 'at-legende', elt('h3', '', `Les sorts du ${CLASSES[classe][0].toLowerCase()}`, elt('small', '', 'La couleur dit ce que fait l’agent. Clique pour voir le sort.')), elt('div', 'at-sorts', ...LEGENDE.map(([k, quoi]) => { const b = bouton_('sort|' + k, '', img('', imageDe(['sort', classe, k].join(), 46, 46, (w, h) => { if (classe === 'savant') { g.translate(w / 2, h - 34); g.scale(.62, .62); sort(k, 0, -80, 2, { classe, sol: [0, 0, 1] }); } else { g.translate(24, h - 30); g.scale(.8, .8); sort(k, w * .85, -h * .6, k === 'feu' || k === 'lame' || classe === 'guerrier' ? 1 : 3, { classe }); } }, .26), 46, 46), elt('span', '', elt('b', '', nomsSorts[k]), quoi)); b.setAttribute('aria-pressed', k === element); return b; })));
+  poser(choix, elt('div', 'at-deux', heros, elt('div', 'at-colonne', vers, rayons)), sorts);
 }
+// Enregistre un choix du jeu sans toucher au reste.
+const garderPartie = choix => { const valeur = { pierres: jeuVu.pierres || {}, pris: jeuVu.pris || {}, atelier: jeuVu.atelier || {}, saison: jeuVu.saison, ...choix }; if (DEMO) jeuDemo = valeur; return envoyer('jeu', '', valeur); };
 async function equiper(rayon, v) {
   const { acquis, porte } = equipementDe(equipe), A = [...acquis], O = [...porte], achat = v > A[rayon]; if (achat && (v !== A[rayon] + 1 || bourse < PRIX[rayon][v - 1])) return;
-  A[rayon] = Math.max(A[rayon], v); O[rayon] = v; const valeur = { pierres: jeuVu.pierres || {}, pris: jeuVu.pris || {}, atelier: { ...jeuVu.atelier, [equipe]: { acquis: A, porte: O } } }; if (DEMO) jeuDemo = valeur;
-  if (!await envoyer('jeu', '', valeur)) signaler('Impossible d’enregistrer l’équipement. Réessaie.');
+  A[rayon] = Math.max(A[rayon], v); O[rayon] = v;
+  if (!await garderPartie({ atelier: { ...jeuVu.atelier, [equipe]: { acquis: A, porte: O } } })) signaler('Impossible d’enregistrer l’équipement. Réessaie.');
 }
 parId('atelier').addEventListener('click', e => {
   if (e.target === e.currentTarget || e.target.closest('#at-fermer')) return parId('atelier').close(); const b = e.target.closest('[data-at]'); if (!b) return; const [g_, a, v] = b.dataset.at.split('|');
-  if (g_ === 'piece') return equiper(+a, +v); if (g_ === 'equipe') equipe = b.dataset.at.slice(7); else metier = a; dessinerAtelier();
+  if (g_ === 'piece') return equiper(+a, +v); if (g_ === 'saison') return choisirSaison(a); if (g_ === 'onglet') ongletAtelier = a; else if (g_ === 'sort') { element = a; pasSort = 2; } else if (g_ === 'equiper') { equipe = b.dataset.at.slice(8); ongletAtelier = 'equipement'; } else if (g_ === 'equipe') equipe = b.dataset.at.slice(7); else metier = a; dessinerAtelier();
 });
 parId('ouvrir-atelier').addEventListener('click', ouvrirAtelier);
 
 // ---------- La démo : ?demo=clairiere&theme=jeu ----------
-let jeuDemo = { pierres: {}, pris: {}, atelier: { Atlas: { acquis: [2, 2, 2], porte: [2, 2, 2] }, 'Boréal': { acquis: [2, 1, 1], porte: [2, 1, 1] } } };
+let jeuDemo = { pierres: {}, pris: {}, atelier: { Atlas: { acquis: [2, 2, 2], porte: [2, 2, 2] }, 'Boréal': { acquis: [2, 1, 1], porte: [2, 1, 1] }, Delta: { acquis: [2, 2, 1], porte: [2, 2, 1] } } };
 const COMBATS = [['Écran des réglages', 'code', ['Lire l’écran actuel', 'Écrire le formulaire', 'Brancher la sauvegarde', 'Ajuster les couleurs', 'Relire']], ['Démarrage plus rapide', 'terminal', ['Mesurer le démarrage', 'Compiler', 'Lancer la version allégée', 'Comparer']], ['Notes de version', 'lit', ['Lire les changements', 'Trier', 'Rédiger']], ['Plan de la recherche', 'pense', ['Définir les cas', 'Choisir la méthode', 'Découper le travail']], ['Bibliothèques d’icônes', 'web', ['Chercher les licences', 'Comparer les styles', 'Garder trois pistes']], ['Menu de pause', 'code', ['Écrire le menu', 'Gérer la manette', 'Garder la musique', 'Ranger']], ['Essais de la sauvegarde', 'terminal', ['Lancer les tests courts', 'Tester une panne', 'Vérifier les anciens fichiers']], ['Choisir l’icône', '', []], ['Carte des sentiers', 'code', ['Écrire le tracé', 'Relier les villages', 'Ajouter les noms', 'Vérifier les distances']]];
-const ESSAIS = { demo9: { prime: 3, etapesFaites: 6, nom: 'Ranger les réglages', texte: 'Les réglages tiennent sur trois rubriques.', essai: 'Ouvre les réglages et retrouve le choix du son.' }, demo10: { prime: 1, etapesFaites: 2, nom: 'Boussole', texte: 'La boussole suit le nord de la carte.', essai: 'Fais tourner la carte.' } };
+const ESSAIS = { demo9: { projet: 'Delta', prime: 3, etapesFaites: 6, nom: 'Ranger les réglages', texte: 'Les réglages tiennent sur trois rubriques.', essai: 'Ouvre les réglages et retrouve le choix du son.' }, demo10: { projet: 'Comète', prime: 1, etapesFaites: 2, nom: 'Boussole', texte: 'La boussole suit le nord de la carte.', essai: 'Fais tourner la carte.' } };
 const essaiDeQuete = id => DEMO && new URLSearchParams(location.search).get('demo') === 'clairiere' && Object.hasOwn(ESSAIS, id) ? ESSAIS[id] : null;
 function simulerCombats(agents) { // chacun avance d'une étape toutes les six secondes, à son tour
   const tour = simulerCombats.tour ?? Math.floor(performance.now() / 6000);
@@ -115,4 +137,4 @@ function simulerCombats(agents) { // chacun avance d'une étape toutes les six s
     const [, genre, l] = COMBATS[i], fait = (Math.floor((tour + i) / 3) + i) % l.length; Object.assign(a, { genre, action: l[fait], avancement: { fait, total: l.length, pct: Math.round(fait / l.length * 100), etapes: l.map((titre, j) => ({ titre, etat: j < fait ? 'fait' : j === fait ? 'cours' : 'reste' })) } });
   });
 }
-const exploitsDemo = () => { let points = 32; for (const [id, m] of missionsDemo) if (m.valide) points += ESSAIS[id]?.prime || 1; return { Atlas: { valides: 14, aujourdhui: 1, coffres: 32, points } }; };
+const exploitsDemo = () => { let points = 44, degats = 50; for (const [id, m] of missionsDemo) if (m.valide) { const e = ESSAIS[id], prime = e?.prime || 1; m.force ??= forceDe(e?.projet); points += prime; degats += prime * m.force; } return { Atlas: { valides: 14, aujourdhui: 1, coffres: 44, points, degats } }; };
