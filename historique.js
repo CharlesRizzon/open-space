@@ -10,6 +10,30 @@ function etapesVersion(ligne, niveau, ton, nombre=4, direct=false) {
     ligne.append(point);
   }
 }
+const deProjet = nom => (/^[aeiouyéèê]/i.test(nom) ? 'd’' : 'de ') + nom;
+// L’état vu dans l’app, en nombres et numéros seulement : le titre d’une PR peut venir de n’importe qui.
+function vuVersion(l, branche, comparee=true) {
+  const prs = l.filter(x => x.type === 'pr'), sans = l.filter(x => x.type === 'branche').length;
+  return [comparee && l.filter(x => x.type === 'fusion' || x.type === 'commit').length + ' dans ' + branche + ' à publier',
+    prs.length && prs.length + (prs.length === 1 ? ' PR ouverte (' : ' PR ouvertes (') + prs.slice(0, 20).map(x => '#' + x.numero).join(', ') + (prs.length > 20 ? '…' : '') + ')',
+    sans && sans + (sans === 1 ? ' branche sans PR' : ' branches sans PR')].filter(Boolean).join(', ');
+}
+// La demande de « Préparer la version » pour tout projet. Elle ne suppose ni fichier ni méthode : l’agent les cherche dans le projet.
+// Celle d’Open Space, plus précise, est dans versions.js.
+function demandeProjet(nom, depot, v) {
+  const net = s => /^[\w./-]{1,60}$/.test(s || '') ? s : '';
+  const branche = net(v.branche) || 'la branche principale', version = net(v.version);
+  const vu = vuVersion(v.changements || [], branche, Number.isInteger(v.pr));
+  return `Prépare la prochaine version ${deProjet(nom)}${depot ? ' (dépôt ' + depot + ')' : ''}${version ? ', après la ' + version : ''}.
+
+${v.aucune ? 'GitHub n’a encore aucune version publiée. ' : ''}${vu ? 'Vu dans l’app : ' + vu + (v.incomplet ? ', relevé partiel' : '') + '. ' : ''}Vérifie l’état réel, il a pu changer.
+
+1. Cherche comment ce projet se publie : consignes pour les agents, README, notes de version, scripts et publications passées. Si rien ne le dit, propose-moi une méthode et attends ma réponse.
+2. Vérifie que le travail terminé est commité, poussé et fusionné dans ${branche}, copies de travail comprises. Termine ce qui manque en suivant les consignes du projet. Laisse de côté ce qui est en cours, demande un choix ou vient de quelqu’un d’autre, et dis-le-moi.
+3. Propose le numéro, écris les notes là où le projet les garde et lance ses vérifications, sans publier.
+4. Montre-moi le numéro, les notes et ce qui reste de côté, puis attends mon accord.
+5. Après mon accord, publie avec la méthode du projet et vérifie que la version est en ligne.`;
+}
 // Deux lectures indépendantes. Un dépôt lent ne retarde pas les conversations.
 // Les réponses d’un projet refermé ne doivent jamais apparaître dans le suivant.
 const fichesProjets = (() => {
@@ -281,7 +305,7 @@ const fichesProjets = (() => {
     else if (liste.length) {
       const d = liste[depot] || liste[0], v = d.publication;
       const cadre = special ? parId('vs-dossier') : versions;
-      if (!special) cadre.append(entete('Versions ' + (/^[aeiouyéèê]/i.test(nom) ? 'd’' : 'de ') + nom, v));
+      if (!special) cadre.append(entete('Versions ' + deProjet(nom), v));
       if (liste.length > 1) {
         const choix = elt('select','a-depots');
         choix.setAttribute('aria-label','Dépôt du projet');
@@ -300,6 +324,10 @@ const fichesProjets = (() => {
       if (!special) {
         const table = tableau(d);
         if (table) cadre.append(table);
+        // Réservé aux dépôts GitHub où le compte connecté peut écrire.
+        if (v?.ecriture) cadre.append(elt('div','vs-bas',
+          elt('small','','Ouvre une conversation avec la demande déjà écrite. Un agent suit la méthode du projet, puis attend ton accord pour publier.'),
+          bouton('Préparer la version','vs-fort vs-preparer','preparer')));
       }
       if (details) cadre.append(depotGit());
     }
@@ -327,6 +355,9 @@ const fichesProjets = (() => {
     } else if (action === 'relire') {
       await suivreProjets(true);
       revisions();
+    } else if (action === 'preparer') {
+      const l = suiviProjets.get(nom) || [], d = l[depot] || l[0];
+      if (d?.publication) ouvrirLanceur({projet:nom, texte:demandeProjet(nom, l.length > 1 && d.nom, d.publication)});
     } else if (action === 'detail') {
       details = !details;
       revisions();

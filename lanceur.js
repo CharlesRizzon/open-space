@@ -111,7 +111,7 @@ async function ouvrirLanceur(note = null) {
   if (!await chargerProjets(note ? note.projet : null)) return;
   choixProjet.querySelector('input:checked')?.focus(); // les flèches changent de projet, Entrée ouvre
 }
-const lireProjets = async () => DEMO ? { dernier: 'Projet A', ia: iaDemo, projets: [...new Set([...derniers.map(a => a.projet), 'Open Space'])].filter(p => p !== 'Hors projet').map((nom, i) => ({ nom, equipe: '', claude: true, codex: true, antigravity: !(i % 2) })) } : (await fetch('/api/projets', { signal: AbortSignal.timeout(8000) })).json();
+const lireProjets = async () => DEMO ? { dernier: 'Projet A', ia: iaDemo, projets: [...new Set([...derniers.map(a => a.projet), 'Open Space', ...suiviProjets.keys()])].filter(p => p !== 'Hors projet').map((nom, i) => ({ nom, equipe: '', claude: true, codex: true, antigravity: !(i % 2) })) } : (await fetch('/api/projets', { signal: AbortSignal.timeout(8000) })).json();
 function projetInitial(voulu, vise, d, noms) {
   if (voulu !== null) return noms.includes(voulu) ? voulu : '';
   if (vise === 'Hors projet' || vise === '' || (d.dernier === '' && d.iaSansProjet)) return '';
