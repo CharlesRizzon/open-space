@@ -2,6 +2,11 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
+## 1.24.0 · 29 décembre 2026
+
+- **Projets affiche aussi les versions des dépôts hors de GitHub.** Pour un projet sur Forgejo, Gitea, GitLab ou un autre serveur Git, tu vois la dernière version étiquetée sur le serveur, même si c’est quelqu’un d’autre qui l’a posée. Avant, l’app indiquait seulement « Non vérifiée ».
+- **Tu vois ce qui a changé depuis cette version.** Le tableau liste les changements déjà envoyés sur la branche principale et leur nombre à publier. Les PR ouvertes et « Préparer la version » restent réservées à GitHub.
+
 ## 1.23.0 · 29 décembre 2026
 
 - **Le mode Sérieux a un nouveau thème, Brume.** Il range tes agents en trois blocs : ce qui attend ta réponse, ce qui avance sans toi, par projet, et ce qui reste à vérifier. Choisis-le dans **Réglages**, « Apparence ». Light et Dark ne changent pas.
