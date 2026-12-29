@@ -89,6 +89,15 @@ pub fn repondre(mut q: Request) {
         }
         "/api/fil" => rendre_ou_rien(q, &fiches::fil_de(&id)),
         "/api/nouveautes" => rendre_json(q, &maj().notes()),
+        "/api/versions" if post => {
+            if !chez_nous || !lire_entete(&q, "Content-Type").starts_with("application/json") || CLE.is_none() || *ESSAI {
+                return rendre(q, 403, JSON, "null");
+            }
+            let Some(b) = corps(&mut q, 80_000) else { return rendre(q, 413, JSON, "null") };
+            let d = serde_json::from_slice::<Value>(&b).unwrap_or_default();
+            let r = crate::livraison::traiter(&d).unwrap_or_else(|e| json!({"erreur":e}));
+            rendre_json(q, &r)
+        }
         // Ramener la branche ouverte d'un projet à ce que son dépôt distant a déjà. Le moteur n'attend pas : Git peut prendre son temps.
         "/api/avancer" if post => {
             if !chez_nous || !lire_entete(&q, "Content-Type").starts_with("application/json") { return rendre(q, 403, "", ""); }
@@ -134,8 +143,9 @@ pub fn repondre(mut q: Request) {
             let sorte = format!("{sorte}; charset=utf-8");
             if url != "/" { return rendre(q, 200, &sorte, d); }
             let nonce = uuid::Uuid::new_v4().simple().to_string();
+            let versions = if CLE.is_some() && !*ESSAI { "data-versions " } else { "" };
             // le thème est dans la page dès l'ouverture, sans éclair sombre
-            let d = String::from_utf8_lossy(&d).replacen("<html ", &format!("<html {} ", habit(moteur().s().v["theme"].s())), 1).replace("<script>", &format!("<script nonce=\"{nonce}\">"));
+            let d = String::from_utf8_lossy(&d).replacen("<html ", &format!("<html {versions}{} ", habit(moteur().s().v["theme"].s())), 1).replace("<script>", &format!("<script nonce=\"{nonce}\">"));
             rendre_avec(q, 200, &sorte, d, vec![entete("Content-Security-Policy", &regles(&nonce))])
         }
     }
@@ -144,6 +154,8 @@ pub fn repondre(mut q: Request) {
 fn fichier(url: &str) -> Option<(String, &'static str)> {
     let nom = url.strip_prefix('/')?;
     if nom.is_empty() { return Some(("index.html".into(), "text/html")); }
+    if nom == "versions.js" { return Some((nom.into(), "text/javascript")); }
+    if nom == "versions.css" { return Some((nom.into(), "text/css")); }
     if let Some(t) = nom.strip_prefix("apercus/").and_then(|n| n.strip_suffix(".png")) { return THEMES.contains(&t).then(|| (nom.into(), "image/png")); }
     let scripts = ["bureau", "dessin", "chats", "papier", "office", "habits", "gens", "taverne", "station", "jardin", "ile", "usine", "labo", "planque", "village-batiments", "village-figurines", "village-metiers", "village-quartier", "village", "village-gestion", "village-jeu", "jeu", "signaux", "actions", "memoire", "lanceur", "accueil", "repondre", "recherche", "medias", "bilan", "changements", "lire", "fil", "veille", "maj", "semaine", "avancement", "onglets", "serieux", "reglages"];
     if nom.strip_suffix(".js").is_some_and(|n| scripts.contains(&n)) { return Some((nom.into(), "text/javascript")); }

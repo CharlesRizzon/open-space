@@ -31,6 +31,41 @@ async function visiter(theme) {
   await bien(theme);
 }
 
+test('versions : état des PR, sélection, confirmation et préparation isolée', { timeout: 60000 }, async t => {
+  t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride'));
+  for (const [theme, width, height] of [['geek',1500,860],['light',744,512]]) {
+    await p.envoyer('Emulation.setDeviceMetricsOverride',{width,height,mobile:false,deviceScaleFactor:1});
+    await visiter(theme);
+    await p.evaluer("document.documentElement.classList.add('app'); document.getElementById('maj').hidden = false");
+    await p.cliquer('#vrs-repere');
+    const lire = sel => p.evaluer(`document.querySelector(${JSON.stringify(sel)}).innerText`);
+    const texte = await lire('#versions');
+    for (const s of ['1 j de retard','Sans PR','Conflit','À publier','À installer']) assert.ok(texte.includes(s),s);
+    await p.evaluer("(()=>{const d=document.querySelector('#versions input[type=date]');d.value='';d.dispatchEvent(new Event('change'))})()");
+    await p.cliquer('.vs-actualiser');
+    assert.doesNotMatch(await lire('#versions'),/j de retard/);
+    assert.equal(await p.evaluer("document.querySelectorAll('.vs-rang input').length"),2);
+    assert.ok(await p.evaluer("document.querySelector('#regler').getBoundingClientRect().right <= innerWidth - 145 && document.getElementById('a-page').scrollWidth <= document.getElementById('a-page').clientWidth"));
+    await p.cliquer('.vs-seul'); await p.cliquer('.vs-annuler');
+    assert.equal(await p.evaluer("document.querySelectorAll('.vs-rang input').length"),2);
+    await p.cliquer('.vs-rang input'); await p.cliquer('.vs-rang input:not(:checked)');
+    assert.ok(await p.evaluer("document.querySelector('.vs-preparer').disabled"));
+    await p.cliquer('.vs-fusion');
+    assert.match(await lire('#vrs-dialogue'), /#42[\s\S]*#44/);
+    assert.doesNotMatch(await lire('#vrs-dialogue'), /#43/);
+    await p.cliquer('.vs-confirmer');
+    await p.voir("document.querySelector('.vs-message').textContent.includes('#42, #44')",'fusions');
+    await p.cliquer('.vs-preparer');
+    const notes = await p.evaluer("document.querySelector('#vrs-dialogue textarea').value");
+    assert.match(notes,/Dictée vocale[\s\S]*Rappels personnalisés[\s\S]*Recherche par projet/);
+    assert.doesNotMatch(notes,/Tri des tâches|Filtres du journal/);
+    await p.cliquer('.vs-confirmer');
+    assert.match(await lire('.vs-message'), /version-1.2.0\/NOUVEAUTES.md/);
+    assert.equal(await p.evaluer("performance.getEntriesByType('resource').some(r => r.name.endsWith('/api/versions'))"),false);
+    await bien('versions ' + theme);
+  }
+});
+
 test('chaque thème affiche ses agents, ouvre ses vues et ses fenêtres', { timeout: 240_000 }, async t => {
   assert.ok(THEMES.length >= 12, THEMES.join()); t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride'));
   for (const [taille, width, height] of [['', 1500, 820], [' en petit', 744, 512]]) for (const theme of THEMES) await t.test(theme + taille, async () => { // la plus petite fenêtre permise par l'app (MinimumSize, dans Programme.cs)
