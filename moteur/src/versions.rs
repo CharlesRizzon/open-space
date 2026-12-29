@@ -184,8 +184,31 @@ fn changement(c: &Value) -> Value {
         v["numero"] = json!(numero);
         v["branche"] = json!(origine.split_once('/').map_or(origine, |(_, b)| b));
         v["titre"] = json!(lignes.find(|s| !s.trim().is_empty()).unwrap_or(titre));
+    } else if let Some((nom, reste)) = titre.strip_prefix("Merge pull request '").and_then(|s| s.rsplit_once("' (#")) // Forgejo et Gitea
+        && let Some((n, origine)) = reste.split_once(") from ")
+        && let Ok(numero) = n.parse::<u64>() {
+        let origine = origine.split_once(" into ").map_or(origine, |(o, _)| o);
+        v["type"] = json!("fusion");
+        v["numero"] = json!(numero);
+        v["branche"] = json!(origine.split_once('/').map_or(origine, |(_, b)| b));
+        v["titre"] = json!(nom);
     }
     v
+}
+
+/// Les changements entre deux révisions déjà présentes dans le dossier, sans contacter de serveur.
+/// Rien si une révision manque, si la version n'est pas dans la branche ou au-delà de 1 000 changements.
+pub fn depuis(d: &str, base: &str, tete: &str) -> Option<Vec<Value>> {
+    if !revision(base) || !revision(tete) { return None; }
+    let git = |args: &[&str]| archives::git::commande_git(d, &[&["--no-replace-objects"][..], args].concat(), 5);
+    git(&["merge-base", "--is-ancestor", base, tete])?;
+    let l = git(&["log", "--first-parent", "--max-count=1001", "--no-show-signature", "--format=%H%x1f%cI%x1f%B%x1e", &format!("{base}..{tete}")])?;
+    let liste: Vec<_> = l.split('\u{1e}').filter_map(|c| {
+        let mut champs = c.trim_start().splitn(3, '\u{1f}');
+        let (sha, date, message) = (champs.next()?, champs.next()?, champs.next()?);
+        Some(changement(&json!({"sha":sha, "commit":{"message":message, "committer":{"date":date}}})))
+    }).collect();
+    (liste.len() <= 1000).then_some(liste)
 }
 
 fn a_publier(api: &mut impl FnMut(&[&str]) -> Reponse, chemin_depot: &str, base: &str, main: &str) -> Result<Vec<Value>, String> {

@@ -10,9 +10,9 @@ if (fs.existsSync(programme)) try { fs.closeSync(fs.openSync(programme, 'r+')); 
 const faire = (p, ...a) => { try { execFileSync(p, a, { cwd: import.meta.dirname, windowsHide: true, stdio: 'inherit' }); } catch { arreter('la fabrication a échoué, voir au-dessus.'); } };
 faire(process.execPath, 'moteur.mjs'); faire('dotnet', 'publish', 'OpenSpace.csproj', '-c', 'Release', '-o', copie);
 
-// Ses réglages sont à part, sans accueil ni notifications. BUREAU_DISCRET est vidé : c'est la seule copie d'essai qui se montre, quand on la lance.
+// Ses réglages sont à part, sans accueil ni notifications. BUREAU_SUIVI lui laisse lire les versions des projets, sans pouvoir agir dessus. BUREAU_DISCRET est vidé : c'est la seule copie d'essai qui se montre, quand on la lance.
 fs.mkdirSync(reglages, { recursive: true }); const f = path.join(reglages, 'taches.json');
 if (!fs.existsSync(f)) fs.writeFileSync(f, JSON.stringify({ accueilVu: true, notif: false, theme: 'geek' }));
 for (const x of fs.readdirSync(copie)) if (/^Essayer .*\.cmd$/.test(x)) fs.rmSync(path.join(copie, x));
-const lanceur = path.join(copie, `Essayer ${sujet}.cmd`); fs.writeFileSync(lanceur, ['@echo off', 'set "BUREAU_DISCRET="', 'set "BUREAU_DONNEES=%~dp0essai-reglages"', 'start "" "%~dp0Open Space.exe"', ''].join('\r\n'));
+const lanceur = path.join(copie, `Essayer ${sujet}.cmd`); fs.writeFileSync(lanceur, ['@echo off', 'set "BUREAU_DISCRET="', 'set "BUREAU_DONNEES=%~dp0essai-reglages"', 'set "BUREAU_SUIVI=1"', 'start "" "%~dp0Open Space.exe"', ''].join('\r\n'));
 console.log(`\nLa copie est prête. À donner telle quelle :\n\n& "${lanceur}"\n`);

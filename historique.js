@@ -232,7 +232,7 @@ const fichesProjets = (() => {
     if (d['plus' + rubrique[0].toUpperCase() + rubrique.slice(1)]) cadre.append(elt('p', 'a-indication', 'Liste limitée aux ' + d[rubrique].length + ' premiers éléments.'));
     return cadre;
   }
-  // Le tableau GitHub est en lecture seule. La version installée n'est connue que pour Open Space.
+  // Le tableau est en lecture seule. La version installée n'est connue que pour Open Space.
   function tableau(d) {
     const v = d.publication || {};
     const l = [...(v.changements || [])];
@@ -244,7 +244,7 @@ const fichesProjets = (() => {
       const pub = x.type === 'publication', fusion = x.type === 'fusion' || x.type === 'commit';
       const etat = pub ? 'Publiée' : fusion ? 'À publier' : x.type === 'branche' ? 'Sans PR' : etatsPR[x.etat] || 'À vérifier';
       const ton = pub ? 'vs-vert' : fusion ? 'vs-violet' : ['echec','conflit'].includes(x.etat) ? 'vs-rouge' : 'vs-jaune';
-      const ref = pub ? 'Dernière publication' : [x.numero ? 'PR #' + x.numero : x.branche || x.sha?.slice(0,8),
+      const ref = pub ? v.serveur ? 'Dernière étiquette du serveur' : 'Dernière publication' : [x.numero ? 'PR #' + x.numero : x.branche || x.sha?.slice(0,8),
         x.date && date(Date.parse(x.date))].filter(Boolean).join(' · ');
       const ligne = elt('div','vs-grille',elt('span','vs-nom',elt('b','',x.titre),elt('small','',ref)));
       ligne.title = [x.titre,ref,x.raison].filter(Boolean).join(' · ');
@@ -258,7 +258,8 @@ const fichesProjets = (() => {
     const actualiser = bouton('↻', 'vs-actualiser','relire');
     actualiser.title = 'Actualiser';
     actualiser.setAttribute('aria-label',actualiser.title);
-    const compteur = Number.isInteger(v?.pr) ? elt('span','vs-puce vs-violet', v.pr + ' PR à publier') : null;
+    const compteur = Number.isInteger(v?.pr) ? elt('span','vs-puce vs-violet', v.pr + ' PR à publier') :
+      v?.directs ? elt('span','vs-puce vs-violet', pluriel(v.directs, 'commit') + ' à publier') : null;
     return elt('div','vs-ligne vs-haut',elt('h2','vs-ligne',titre,compteur),
       elt('div','vs-ligne', v?.perimee ? 'À vérifier' : v?.heure ? 'Vérifié ' + majAge(v.heure) : '', actualiser));
   }
@@ -327,7 +328,7 @@ const fichesProjets = (() => {
       resume.append(special ? etat.querySelector('.suivi-git') : etat, elt('span','',texte));
       resume.setAttribute('aria-expanded',details);
       (special ? parId('vs-branche') : cadre).append(resume);
-      if (!special && v?.incomplet) cadre.append(elt('p','a-indication','Relevé GitHub partiel.'));
+      if (!special && v?.incomplet) cadre.append(elt('p','a-indication',v.serveur ? 'Liste des changements indisponible pour le moment.' : 'Relevé GitHub partiel.'));
       if (!special) {
         const table = tableau(d);
         if (table) cadre.append(table);

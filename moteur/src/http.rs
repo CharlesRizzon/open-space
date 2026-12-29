@@ -63,7 +63,7 @@ pub fn repondre(mut q: Request) {
         }
         "/api/projets" => { let r = moteur().projets_json(); rendre_json(q, &r) }
         "/api/suivi-projets" => {
-            let r = crate::publications::suivi(CLE.is_some() && !*ESSAI, parametre(&entier, "actualiser").as_deref() == Some("1"));
+            let r = crate::publications::suivi(*SUIVI, parametre(&entier, "actualiser").as_deref() == Some("1"));
             rendre_json(q, &r)
         }
         "/api/historique-git" => {

@@ -27,6 +27,8 @@ pub static CLAUDE: LazyLock<PathBuf> = LazyLock::new(|| env("CLAUDE_CONFIG_DIR")
 pub static CODEX: LazyLock<PathBuf> = LazyLock::new(|| env("CODEX_HOME").map_or_else(|| Path::new(&js::chez_moi()).join(".codex"), PathBuf::from));
 /// Une copie d'essai ne se met à jour que si on lui donne un faux GitHub.
 pub static FAUX_GITHUB: LazyLock<Option<String>> = LazyLock::new(|| env("BUREAU_MAJ").filter(|_| *ESSAI));
+/// Lire les versions des projets, sans pouvoir agir. Une copie d'essai ne contacte aucun serveur pour ça, sauf celle qu'on donne à essayer (BUREAU_SUIVI).
+pub static SUIVI: LazyLock<bool> = LazyLock::new(|| CLE.is_some() && (!*ESSAI || env("BUREAU_SUIVI").is_some()));
 
 pub const MIN: i64 = 60_000;
 /// Fini, et rien ne te demande de t'en occuper (sous-conversation, « Plus tard ») : il part plus tôt.

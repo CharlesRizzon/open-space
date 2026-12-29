@@ -542,14 +542,16 @@ test('versions : Git et la publication restent distincts par projet et par dép�
       {nom:'Serveur', branche:'dev', suivi:'origin/dev', etat:'a_jour', publication:{version:'v2.1',etat:'incluse',pr:3}},
       {nom:'Client', branche:'main', etat:'retard', retard:4, publication:{version:'v1.0',etat:'exacte',pr:0}},
       {nom:'Outils', branche:'test', etat:'inconnu', publication:{version:'v3.0',perimee:true}},
-      {nom:'Docs', etat:'local', publication:{locale:true,tag:'v0.9'}}
+      {nom:'Docs', etat:'local', publication:{locale:true,tag:'v0.9'}},
+      {nom:'Forgejo', branche:'main', etat:'a_jour', publication:{serveur:true,version:'v0.0.4',etat:'incluse',branche:'main',directs:2,changements:[
+        {type:'commit',sha:'a'.repeat(40),titre:'Expliquer les verrous',date:'2026-12-29T20:00:00+01:00'},{type:'commit',sha:'b'.repeat(40),titre:'Découper le joueur',date:'2026-12-29T19:00:00+01:00'}]}}
     ];
     suiviDemo = () => [{projet:'Projet A',depots},{projet:'Projet B',depots:[]},{projet:'Sans activité',depots:[{nom:'Test',etat:'sans_suivi',publication:{aucune:true}}]}];
     suivreProjets();
   }`);
   const lignes = sel => p.evaluer(`[...document.querySelectorAll('${sel} .suivi-depot')].map(e => [e.querySelector('.suivi-git')?.textContent,e.querySelector('.suivi-version')?.textContent])`);
   const attendu = await lignes('[data-bilan="Projet A"]');
-  assert.equal(attendu.length,4);
+  assert.equal(attendu.length,5);
   assert.match(attendu[0][0],/À jour/);
   assert.match(attendu[0][1],/v2.1.*incluse.*3 PR à publier/);
   assert.match(attendu[1][0],/4 à récupérer/);
@@ -557,14 +559,20 @@ test('versions : Git et la publication restent distincts par projet et par dép�
   assert.match(attendu[2][0],/À vérifier/);
   assert.match(attendu[2][1],/v3.0.*à vérifier/);
   assert.match(attendu[3][1],/tag local v0.9/);
+  assert.match(attendu[4][1],/Publiée.*v0.0.4.*incluse.*2 commits à publier/);
+  assert.doesNotMatch(attendu[4][1],/PR|autres|Non vérifiée/);
   assert.match((await lignes('[data-bilan="Sans activité"]'))[0][1],/Aucune sur GitHub/);
   await p.cliquer('[data-bilan="Projet A"]');
   const choixDepots = () => p.evaluer("[...document.querySelectorAll('.a-depots button')].map(b => [b.firstChild.textContent, b.querySelector('small')?.textContent || '', b.ariaPressed])");
-  assert.deepEqual(await choixDepots(), [['Serveur','','true'],['Client','4 à récupérer','false'],['Outils','','false'],['Docs','','false']]);
+  assert.deepEqual(await choixDepots(), [['Serveur','','true'],['Client','4 à récupérer','false'],['Outils','','false'],['Docs','','false'],['Forgejo','','false']]);
   await p.cliquer('[data-fiche="depot-Client"]');
-  assert.deepEqual((await choixDepots()).map(l => l[2]), ['false','true','false','false']);
+  assert.deepEqual((await choixDepots()).map(l => l[2]), ['false','true','false','false','false']);
   assert.match(await p.evaluer("document.querySelector('.a-resume-git').innerText"),/4 à récupérer[\s\S]*v1\.0[\s\S]*main/);
   assert.equal(await p.evaluer("document.activeElement.dataset.fiche"),'depot-Client','le clavier reste sur le dépôt choisi');
+  await p.cliquer('[data-fiche="depot-Forgejo"]');
+  assert.match(await p.evaluer("parId('a-versions').innerText"),/2 commits à publier[\s\S]*Expliquer les verrous[\s\S]*Découper le joueur[\s\S]*Version v0\.0\.4[\s\S]*Dernière étiquette du serveur/);
+  assert.equal(await p.evaluer("document.querySelectorAll('#a-versions .vs-rang').length"),3);
+  await p.cliquer('[data-fiche="depot-Client"]');
   await p.evaluer("{ const l = structuredClone(suiviDemo()); window.suiviAvant = suiviDemo; suiviDemo = () => l; Object.assign(l[0].depots[2], {etat:'avance',avance:2}); gitVu = [{projet:'Projet A',depots:[{nom:'Outils',commits:2,retard:0,modifs:1}]}]; suivreProjets(); }");
   await p.voir("document.querySelector('[data-fiche=\"depot-Outils\"] small')?.textContent === '2 à envoyer'", 'ce qui reste à envoyer');
   assert.equal((await choixDepots())[1][2], 'true', 'le dépôt choisi le reste après un relevé');
