@@ -2,6 +2,12 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
+## 1.20.0 · 29 décembre 2026
+
+- **Le suivi s’ouvre avec un bouton.** Un clic sur un agent le choisit et met sa carte en haut de la liste, sans ouvrir sa fenêtre. Pour la voir, clique sur **Suivi**, à côté d’« Ouvrir ». En mode Sérieux, ce bouton remplace « Suivre » et apparaît aussi pour les tâches à traiter ou finies.
+- **La fenêtre de suivi reste ouverte.** Choisis un autre agent : elle montre le sien, sans changer de place ni de taille. Si tu as commencé à y écrire, elle reste sur le même agent. Un clic dans le vide ne la ferme plus : utilise la croix ou Échap.
+- **« Préparer la version » arrive sur tes autres projets.** Dans **Projets**, le bouton apparaît pour chaque dépôt GitHub où ton compte peut écrire. L’agent cherche comment le projet se publie, ou te propose une méthode, puis attend ton accord avant de publier.
+
 ## 1.19.1 · 29 décembre 2026
 
 - **Une conversation finie ne t’attend plus.** Quand un agent te propose seulement d’archiver sa conversation, sa tâche passe dans **Terminé** au lieu de **À traiter**. S’il te demande autre chose en même temps, comme publier, elle reste dans **À traiter**.
