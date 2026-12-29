@@ -228,6 +228,8 @@ Depuis la racine, choisis les essais qui couvrent le changement. Pour du texte s
 
 Remplace la cible par un ou plusieurs noms de fichiers sans `tests/` ni `.test.mjs`, par exemple `dev page ressources`. Les raccourcis `interface` (réglages, recherche, fiche), `jeu` (la clairière et l’Atelier) et `notifications` (fin et question) ne lancent que les scénarios correspondants. `app` compile la fenêtre Windows, `rust` exécute les tests Rust. `fusion` sans cible lance les essentiels seuls.
 
+**Faire essayer un changement.** Depuis le dossier de la branche, `node app/essayer.mjs mon-sujet` fabrique une copie de l'app dans `Open Space\` et affiche la commande qui l'ouvre. Elle tourne à côté de l'app installée, montre les vrais agents, et garde ses réglages dans `Open Space\essai-reglages`. Ferme-la avant de relancer le script. Elle disparaît avec le dossier de la branche.
+
 Le lanceur compile le moteur de la branche quand un essai en a besoin. La première compilation peut allonger ces durées. Le moteur lit de faux journaux dans un dossier jetable. Pour tester la suite complète à la main, lance `cargo test --workspace` et `cargo build --release` dans `moteur/`, puis `node --test tests/` à la racine.
 
 Quatre essais ouvrent la vraie page dans Edge, sans fenêtre ni son. Une erreur dans la page, une page figée, un fichier absent ou un bouton recouvert les fait échouer.
@@ -551,6 +553,7 @@ Les fichiers en `.rs` sont ceux du moteur, dans `moteur/`. Les autres sont ceux 
 - `moteur/CONVENTIONS.md` : comment écrire, compiler et essayer le moteur.
 - `app/Secours.cs` : débloque l'app toute seule.
 - `app/moteur.mjs` : fabrique le moteur pour l'app, et rassemble ses licences.
+- `app/essayer.mjs` : fabrique une copie de l'app depuis une branche, à essayer à côté de l'app installée.
 - `app/publier.mjs` : fabrique et publie une version.
 - `sons/` : les sons de notification, fabriqués par calcul pour l'app. `sons/fabriquer.mjs` refait les six modernes : Bulle, Verre, Pulse, Néon, Orbite, Déclic.
 - `tests/` : les essais.
