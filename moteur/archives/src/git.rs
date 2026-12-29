@@ -1,5 +1,6 @@
 //! Où en est Git, par projet : à envoyer, à récupérer, pas encore commité. Sans jamais bloquer un agent qui s'en sert.
-//! Deux écritures seulement : `recuperer` demande les nouveautés au dépôt distant, sans toucher aux fichiers ; `avancer`, sur un clic, avance la branche ouverte.
+//! Le suivi récupère les nouveautés et peut avancer la branche ouverte sur un clic.
+//! La préparation locale des versions réutilise le lanceur Git silencieux.
 use chrono::{DateTime, SecondsFormat};
 use serde_json::{Value, json};
 use socle::js;
@@ -20,7 +21,7 @@ const SANS_FENETRE: u32 = 0x0800_0000; // CREATE_NO_WINDOW
 fn git(dossier: &str, args: &[&str]) -> Option<String> {
     commande_git(dossier, args, 30)
 }
-fn commande_git(dossier: &str, args: &[&str], secondes: u64) -> Option<String> {
+pub fn commande_git(dossier: &str, args: &[&str], secondes: u64) -> Option<String> {
     let mut p = Command::new("git").args(["--no-optional-locks", "-C", dossier]).args(args).env("GIT_OPTIONAL_LOCKS", "0").env("GIT_TERMINAL_PROMPT", "0").env("GIT_NO_LAZY_FETCH", "1").env("GCM_INTERACTIVE", "never").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).creation_flags(SANS_FENETRE).spawn().ok()?;
     let (sortie, (dire, rendu)) = (p.stdout.take()?, mpsc::channel());
     std::thread::spawn(move || { let mut b = vec![]; let r = sortie.take(SORTIE_MAX as u64 + 1).read_to_end(&mut b); let _ = dire.send(r.map(|_| b)); });

@@ -11,6 +11,7 @@ static class Programme
 {
     internal static bool DemoQuartier { get; private set; }
     internal static bool DemoVillage { get; private set; }
+    internal static bool DemoVersions { get; private set; }
 
     [STAThread]
     static void Main(string[] args)
@@ -19,10 +20,11 @@ static class Programme
         if (args is ["--rouvrir", var avant] && int.TryParse(avant, out int a)) try { using var p = Process.GetProcessById(a); p.WaitForExit(30_000); } catch (ArgumentException) { /* déjà fermée */ }
         DemoQuartier = args.Contains("--demo-quartier");
         DemoVillage = DemoQuartier || args.Contains("--demo-village");
-        if (DemoVillage)
+        DemoVersions = !DemoVillage && args.Contains("--demo-versions");
+        if (DemoVillage || DemoVersions)
         {
             // Les essais ont une sauvegarde indépendante et aucun journal d'agent réel.
-            var profil = Path.Combine(Path.GetTempPath(), "OpenSpace-Village-" + (args.Contains("--essai-jetable") ? Guid.NewGuid().ToString("N") : DemoQuartier ? "demo-quartier" : "demo-auto"));
+            var profil = Path.Combine(Path.GetTempPath(), DemoVersions ? "OpenSpace-Versions-" + Guid.NewGuid().ToString("N") : "OpenSpace-Village-" + (args.Contains("--essai-jetable") ? Guid.NewGuid().ToString("N") : DemoQuartier ? "demo-quartier" : "demo-auto"));
             Environment.SetEnvironmentVariable("BUREAU_DONNEES", profil);
             Environment.SetEnvironmentVariable("CODEX_HOME", Path.Combine(profil, "codex"));
             Environment.SetEnvironmentVariable("CLAUDE_CONFIG_DIR", Path.Combine(profil, "claude"));
@@ -33,7 +35,7 @@ static class Programme
         using var reveil = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\LeBureau.Reveil" + (Environment.GetEnvironmentVariable("BUREAU_DONNEES") is { } essai ? "." + essai.Replace('\\', '_') : ""), out bool premier); // une copie d'essai peut tourner à côté de la vraie
         if (!premier) { reveil.Set(); return; }
         var temoin = args is ["--apres-maj", var nom] ? nom : null; // première ouverture d'une version qui vient de se poser
-        if (temoin == null && !DemoVillage && !args.Contains("--sans-maj") && MiseAJour.Lancer()) return; // une version attend : elle se pose, puis rouvre l'app
+        if (temoin == null && !DemoVillage && !DemoVersions && !args.Contains("--sans-maj") && MiseAJour.Lancer()) return; // une version attend : elle se pose, puis rouvre l'app
         Identite.Declarer();
         ApplicationConfiguration.Initialize(); if (temoin != null) Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException); // une panne arrête l'app au lieu d'ouvrir une fenêtre d'erreur : l'ancienne version revient
         using var f = new Fenetre(temoin);
@@ -231,7 +233,7 @@ sealed partial class Fenetre : Form
             if (d == "REDEMARRER") { SurFenetre(() => { if (!FermerQuandMeme("Mettre à jour")) return; entendu = MiseAJour.Lancer(); if (entendu) Close(); }); return; } // demandé avant de lancer la mise à jour, qui attend la fermeture
             if (d.StartsWith("VIVANTS ")) { if (int.TryParse(d[8..], out var n)) SurFenetre(() => vivants = n); return; }
             var m = Regex.Match(d, @"^PORT (\d+)$");
-            if (m.Success) SurFenetre(async () => { absent = false; origine = $"http://localhost:{m.Groups[1].Value}/"; DonnerCle(vue.CoreWebView2.CookieManager); if (mauvaises > 1 && !saine && temoin == null) { mauvaises = 0; await Sobre(); } vue.CoreWebView2.Navigate(origine + (Programme.DemoVillage ? "?demo=village&theme=jeu&heure=17" + (Programme.DemoQuartier ? "&replie" : "") : "")); });
+            if (m.Success) SurFenetre(async () => { absent = false; origine = $"http://localhost:{m.Groups[1].Value}/"; DonnerCle(vue.CoreWebView2.CookieManager); if (mauvaises > 1 && !saine && temoin == null) { mauvaises = 0; await Sobre(); } vue.CoreWebView2.Navigate(origine + (Programme.DemoVersions ? "?demo=calme&theme=geek&replie&versions" : Programme.DemoVillage ? "?demo=village&theme=jeu&heure=17" + (Programme.DemoQuartier ? "&replie" : "") : "")); });
         };
         p.Exited += (_, _) => SurFenetre(async () =>
         {

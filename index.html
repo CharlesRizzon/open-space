@@ -185,6 +185,7 @@ dialog{top:var(--haut);width:min(560px,calc(100vw - 32px));max-height:calc(100vh
 <link rel="stylesheet" href="/maj.css">
 <link rel="stylesheet" href="/fil.css">
 <link rel="stylesheet" href="/avancement.css">
+<link rel="stylesheet" href="/versions.css">
 </head>
 <body>
 <script>if (window.chrome?.webview) document.documentElement.classList.add('app')</script>
@@ -221,6 +222,7 @@ dialog{top:var(--haut);width:min(560px,calc(100vw - 32px));max-height:calc(100vh
 <button id="nouvelle" type="button"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span id="nom-nouvelle">Nouvelle tâche</span><kbd hidden></kbd></button>
 <div id="avancement" role="tabpanel" aria-labelledby="ouvrir-avancement" hidden>
 <div id="a-page"><header><h1 id="a-titre">Où on en est</h1><button type="button" id="a-nouvelle">Nouvelle tâche</button></header>
+<section id="versions" aria-label="Versions d’Open Space" hidden></section>
 <p class="d-aide" id="a-note" role="status"></p><div id="a-corps"></div>
 <p id="a-cle" aria-hidden="true"><span class="a-traits"><i class="fini"></i>Fini</span><span class="a-traits"><i class="cours"></i>En cours</span><span class="a-traits"><i class="question"></i>À toi</span><span class="a-traits"><i class="panne"></i>En panne</span><span class="a-traits"><i class="attente"></i>En attente</span></p></div>
 </div>
@@ -349,5 +351,6 @@ dialog{top:var(--haut);width:min(560px,calc(100vw - 32px));max-height:calc(100vh
 <script src="/recherche.js"></script>
 <script src="/semaine.js"></script>
 <script src="/avancement.js"></script>
+<script src="/versions.js"></script>
 </body>
 </html>
