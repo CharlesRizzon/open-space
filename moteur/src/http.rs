@@ -62,6 +62,24 @@ pub fn repondre(mut q: Request) {
             rendre(q, 200, JSON, r)
         }
         "/api/projets" => { let r = moteur().projets_json(); rendre_json(q, &r) }
+        "/api/suivi-projets" => {
+            let r = crate::publications::suivi(CLE.is_some() && !*ESSAI, parametre(&entier, "actualiser").as_deref() == Some("1"));
+            rendre_json(q, &r)
+        }
+        "/api/historique-git" => {
+            let nom = parametre(&entier, "projet").unwrap_or_default();
+            let dossier = moteur().dossier_de(&nom);
+            let r = dossier.map_or_else(|| json!([]), |d| git::historique_git(&d));
+            rendre_json(q, &r)
+        }
+        "/api/conversations-projet" => {
+            let nom = parametre(&entier, "projet").unwrap_or_default();
+            let page = parametre(&entier, "page").and_then(|s| s.parse().ok()).unwrap_or(0);
+            match conversations_projet(&nom, page) {
+                Ok(r) => rendre_json(q, &r),
+                Err(_) => rendre(q, 500, JSON, "null"),
+            }
+        }
         "/api/base" => { let d = moteur().dossier_de(&parametre(&entier, "projet").unwrap_or_default()); rendre_json(q, &d.and_then(|d| git::retard(&d)).unwrap_or_default()) }
         "/api/faites" => { let r = moteur().faites_json(); rendre_json(q, &r) }
         "/api/recherche" => { let r = chercher(&parametre(&entier, "q").unwrap_or_default()); rendre_json(q, &r) }
@@ -72,6 +90,7 @@ pub fn repondre(mut q: Request) {
             rendre_ou_rien(q, &r)
         }
         "/api/memoire" => rendre_ou_rien(q, &memoire::fiche(&id).unwrap_or_default()),
+        "/api/memoire-cherche" => rendre_json(q, &json!(memoire::chercher(&parametre(&entier, "q").unwrap_or_default()))),
         "/api/medias" => rendre_json(q, &fiches::medias_de(&id)),
         "/api/media" => {
             let plage = lire_entete(&q, "Range");
@@ -89,19 +108,14 @@ pub fn repondre(mut q: Request) {
         }
         "/api/fil" => rendre_ou_rien(q, &fiches::fil_de(&id)),
         "/api/nouveautes" => rendre_json(q, &maj().notes()),
-        // Ramener la branche ouverte d'un projet à ce que son dépôt distant a déjà. Le moteur n'attend pas : Git peut prendre son temps.
-        "/api/avancer" if post => {
-            if !chez_nous || !lire_entete(&q, "Content-Type").starts_with("application/json") { return rendre(q, 403, "", ""); }
-            let Some(b) = corps(&mut q, 10_000) else { return rendre(q, 413, "", "") };
-            let projet = serde_json::from_slice::<Value>(&b).unwrap_or_default()["projet"].texte();
-            let dossier = moteur().dossier_de(&projet);
-            let r = match dossier {
-                None => Err("Ce projet est introuvable.".into()),
-                Some(_) if machine::travail::machine(None).iter().any(|t| t["projet"] == projet.as_str()) => Err(format!("Unreal travaille sur {projet}. Attends qu'il ait fini.")),
-                Some(d) => git::avancer(&d),
-            };
-            mesurer();
-            rendre_json(q, &match r { Ok(()) => json!({ "ok": true }), Err(e) => json!({ "ok": false, "erreur": e }) });
+        "/api/versions" if post => {
+            if !chez_nous || !lire_entete(&q, "Content-Type").starts_with("application/json") || CLE.is_none() || *ESSAI {
+                return rendre(q, 403, JSON, "null");
+            }
+            let Some(b) = corps(&mut q, 80_000) else { return rendre(q, 413, JSON, "null") };
+            let d = serde_json::from_slice::<Value>(&b).unwrap_or_default();
+            let r = crate::livraison::traiter(&d).unwrap_or_else(|e| json!({"erreur":e}));
+            rendre_json(q, &r)
         }
         "/api/tache" if post => {
             if !chez_nous || !lire_entete(&q, "Content-Type").starts_with("application/json") { return rendre(q, 403, "", ""); }
@@ -134,8 +148,9 @@ pub fn repondre(mut q: Request) {
             let sorte = format!("{sorte}; charset=utf-8");
             if url != "/" { return rendre(q, 200, &sorte, d); }
             let nonce = uuid::Uuid::new_v4().simple().to_string();
+            let versions = if CLE.is_some() && !*ESSAI { "data-versions " } else { "" };
             // le thème est dans la page dès l'ouverture, sans éclair sombre
-            let d = String::from_utf8_lossy(&d).replacen("<html ", &format!("<html {} ", habit(moteur().s().v["theme"].s())), 1).replace("<script>", &format!("<script nonce=\"{nonce}\">"));
+            let d = String::from_utf8_lossy(&d).replacen("<html ", &format!("<html {versions}{} ", habit(moteur().s().v["theme"].s())), 1).replace("<script>", &format!("<script nonce=\"{nonce}\">"));
             rendre_avec(q, 200, &sorte, d, vec![entete("Content-Security-Policy", &regles(&nonce))])
         }
     }
@@ -144,10 +159,12 @@ pub fn repondre(mut q: Request) {
 fn fichier(url: &str) -> Option<(String, &'static str)> {
     let nom = url.strip_prefix('/')?;
     if nom.is_empty() { return Some(("index.html".into(), "text/html")); }
+    if nom == "versions.js" { return Some((nom.into(), "text/javascript")); }
+    if nom == "versions.css" { return Some((nom.into(), "text/css")); }
     if let Some(t) = nom.strip_prefix("apercus/").and_then(|n| n.strip_suffix(".png")) { return THEMES.contains(&t).then(|| (nom.into(), "image/png")); }
-    let scripts = ["bureau", "dessin", "chats", "papier", "office", "habits", "gens", "taverne", "station", "jardin", "ile", "usine", "labo", "planque", "village-batiments", "village-figurines", "village-metiers", "village-quartier", "village", "village-gestion", "village-jeu", "jeu", "signaux", "actions", "memoire", "lanceur", "accueil", "repondre", "recherche", "medias", "bilan", "changements", "lire", "fil", "veille", "maj", "semaine", "avancement", "onglets", "serieux", "reglages"];
+    let scripts = ["bureau", "dessin", "chats", "papier", "office", "habits", "neons", "gens", "taverne", "station", "jardin", "ile", "usine", "labo", "planque", "jeu", "atelier", "signaux", "actions", "memoire", "lanceur", "accueil", "repondre", "recherche", "medias", "bilan", "changements", "lire", "fil", "veille", "maj", "semaine", "historique", "avancement", "onglets", "serieux", "reglages"];
     if nom.strip_suffix(".js").is_some_and(|n| scripts.contains(&n)) { return Some((nom.into(), "text/javascript")); }
-    matches!(nom, "maj.css" | "fil.css" | "avancement.css" | "habits.css" | "jeu.css" | "serieux.css" | "reglages.css").then(|| (nom.into(), "text/css"))
+    matches!(nom, "maj.css" | "fil.css" | "avancement.css" | "habits.css" | "neons.css" | "jeu.css" | "serieux.css" | "reglages.css").then(|| (nom.into(), "text/css"))
 }
 /// La page est affichée : c'est le moment de mesurer, sans la faire attendre longtemps.
 fn mesurer() {
@@ -173,13 +190,14 @@ fn a_colorer(vus: impl Iterator<Item = String>, suite: impl Iterator<Item = Stri
 impl Moteur {
     fn a_l_ecran(&self) -> Vec<String> { self.dernier.agents.iter().map(|a| a.projet.clone()).chain(self.dernier.taches.iter().map(|q| q["projet"].texte())).collect() }
     fn projets_json(&mut self) -> Value {
+        machine::travail::oublier_projets(); // un dossier a pu être ajouté ou retiré dans l'une des apps
         let (l, vus) = (self.liste_projets(), self.a_l_ecran());
         let notes: Vec<String> = self.s().v["file"].l().iter().map(|n| n["projet"].texte()).collect();
         let couleurs = a_colorer(vus.into_iter().chain(notes), l.iter().map(|p| p.nom.clone()));
         let couleurs = self.colorer(couleurs.iter().map(|p| p.as_str()), js::maintenant());
         let ia: Vec<Value> = self.les_ia().into_iter().map(|(id, la, active)| json!({ "id": id, "la": la, "active": active })).collect();
         let (agy, ajouts, v) = (antigravity::projets(), crate::lieux::ajouts(), &self.s().v);
-        let projets: Vec<Value> = l.iter().map(|p| json!({ "nom": p.nom, "dossier": p.dossier, "equipe": v["choix"][&p.nom].s(), "antigravity": numero_antigravity(p, &agy).is_some(), "ajoute": ajouts.iter().any(|a| a.nom == p.nom) })).collect();
+        let projets: Vec<Value> = l.iter().map(|p| json!({ "nom": p.nom, "dossier": p.dossier, "equipe": v["choix"][&p.nom].s(), "claude": p.claude, "codex": p.codex, "antigravity": numero_antigravity(p, &agy).is_some(), "ajoute": ajouts.iter().any(|a| a.nom == p.nom && a.dossier == p.dossier) })).collect();
         let modes = json!({ "codex": crate::modes::codex(&std::fs::read_to_string(CODEX.join("config.toml")).unwrap_or_default()) }); // celui avec lequel Codex partirait d'ici
         json!({ "dernier": v["dernierProjet"], "iaSansProjet": v["choix"][""], "couleurs": couleurs, "ia": ia, "modes": modes, "projets": projets })
     }
@@ -207,6 +225,47 @@ fn chercher(q: &str) -> Value {
     let r = chercheur().chercher(js::debut(q, 300));
     moteur().retenir(r.resultats.iter().map(|x| (&x.id, &x.lien)));
     r.json(&projet)
+}
+/// L'index de recherche dépasse les sept jours du bilan. Seule la page dépliée
+/// reçoit des identifiants ouvrables, jamais les liens ni les chemins des journaux.
+fn conversations_projet(nom: &str, page: usize) -> Result<Value, String> {
+    const TAILLE: usize = 8;
+    let connus = moteur().liste_projets();
+    let mut r = chercheur().historique()?;
+    let mut resumes = std::collections::BTreeMap::new();
+    // La liste des projets est en cache. Revérifier chaque racine une fois par lecture,
+    // même si la conversation vient d'un sous-dossier ou d'une copie de travail disparue.
+    let mut dossiers = std::collections::HashMap::new();
+    let mut present = |d: &str| *dossiers.entry(d.to_lowercase()).or_insert_with(|| std::path::Path::new(d).is_dir());
+    for p in connus.iter() {
+        if present(&p.dossier) { resumes.insert(p.nom.clone(), (0usize, 0i64)); }
+    }
+    let mut noms = std::collections::HashMap::new();
+    r.conversations.retain_mut(|c| {
+        let p = noms.entry(c.cwd.clone()).or_insert_with(|| {
+            if jetable(&c.cwd) { return None; }
+            // « Hors projet » n'a pas de dossier à vérifier.
+            if racine(&c.cwd).is_some_and(|d| !present(&d)) { return None; }
+            Some(projet(&c.cwd))
+        });
+        let Some(p) = p else { return false };
+        let bilan = resumes.entry(p.clone()).or_default();
+        bilan.0 += 1;
+        bilan.1 = bilan.1.max(c.t);
+        if !nom.is_empty() && p != nom { return false; }
+        c.projet.clone_from(p);
+        true
+    });
+    let l = &mut r.conversations;
+
+    let page = page.min(l.len().saturating_sub(1) / TAILLE);
+    let ici = &l[page * TAILLE..l.len().min((page + 1) * TAILLE)];
+    moteur().retenir(ici.iter().map(|c| (&c.id, &c.lien)));
+    let conversations: Vec<_> = ici.iter().map(|c| json!({"id":c.id,"nom":c.nom,"equipe":c.equipe,
+        "projet":c.projet,"t":c.t,"ouvrable":!c.lien.is_empty()})).collect();
+    let projets: Vec<_> = resumes.into_iter().map(|(nom,(nombre,t))| json!({"nom":nom,"nombre":nombre,"t":t})).collect();
+    Ok(json!({"projets":projets,"conversations":conversations,"page":page,"total":l.len(),
+        "suite":(page+1)*TAILLE < l.len(),"etat":r.etat.json()}))
 }
 fn semaine_de(decalage: i64) -> Result<Value, String> {
     let b = semaine::bornes(decalage, js::maintenant());

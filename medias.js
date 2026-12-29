@@ -1,6 +1,6 @@
 'use strict';
 // Photos et vidéos d'un agent : quelques vignettes sous sa ligne, et une fenêtre pour les voir en grand.
-// Chargé avant bureau.js, qui appelle poserMedias à chaque dessin de la liste. Seules les lignes choisies ou à traiter en montrent.
+// Chargé avant bureau.js, qui appelle poserMedias à chaque dessin de la liste. Seules les lignes choisies ou à traiter en montrent, et la fenêtre d'un agent (fil.js).
 const VIGNETTES = 4, bandes = new Map(); // id -> { t, vu, medias, total, bande }
 const adresse = m => m.url || `/api/media?cle=${m.cle}&v=${m.v}`;
 const combien = l => { const v = l.filter(m => m.type === 'video').length, p = l.length - v, mot = (n, x) => n && `${n} ${x}${n > 1 ? 's' : ''}`; return [mot(p, 'photo'), mot(v, 'vidéo')].filter(Boolean).join(' et '); };
@@ -22,10 +22,14 @@ async function chargerMedias(id, d) {
   try { r = DEMO ? mediasDemo(id) : await (await fetch('/api/medias?id=' + encodeURIComponent(id), { signal: AbortSignal.timeout(20000) })).json(); } catch { return; } // au prochain passage
   const vu = JSON.stringify(r); if (!r?.medias || vu === d.vu) return; Object.assign(d, r, { vu }); dessinerBande(d);
 }
+function nouvelleBande() {
+  const d = { t: 0, vu: '', medias: [], total: 0, bande: elt('div', 'medias') }; d.bande.hidden = true; d.bande.setAttribute('role', 'group');
+  d.bande.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; e.stopPropagation(); voir(d.medias, +b.dataset.media, d.total); }); return d;
+}
 function poserMedias(zone) {
   for (const li of zone.querySelectorAll('li.vise, li.tache')) {
     const id = li.querySelector(':scope > .corps')?.dataset.id; if (!id) continue; let d = bandes.get(id);
-    if (!d) { if (bandes.size > 60) bandes.clear(); d = { t: 0, vu: '', medias: [], total: 0, bande: elt('div', 'medias') }; d.bande.hidden = true; d.bande.setAttribute('role', 'group'); d.bande.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; e.stopPropagation(); voir(d.medias, +b.dataset.media, d.total); }); bandes.set(id, d); }
+    if (!d) { if (bandes.size > 60) bandes.clear(); d = nouvelleBande(); bandes.set(id, d); }
     const hote = hoteDe(li); if (d.bande.parentNode !== hote) hote.insertBefore(d.bande, hote.querySelector(':scope > :is(.relais, .gestes, .sous)'));
     chargerMedias(id, d);
   }
@@ -76,7 +80,7 @@ visionneuse.addEventListener('keydown', e => { if (e.target.tagName === 'VIDEO')
 
 // ---------- Démo ----------
 function mediasDemo(id) {
-  if (new URLSearchParams(location.search).get('demo')==='village') return {medias:[],total:0};
+  if (new URLSearchParams(location.search).get('demo')==='clairiere') return {medias:[],total:0};
   const n = +id.replace(/\D/g, '') % 7, l = Array.from({ length: n }, (_, i) => ({ cle: '', nom: `Vue-${i + 1}.png`, dossier: 'D:\\Démo', type: 'image', ext: 'png', visible: i !== 2, v: 0, url: `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900"><rect width="1600" height="900" fill="hsl(${(n * 50 + i * 40) % 360} 50% 45%)"/><circle cx="${300 + i * 200}" cy="420" r="220" fill="hsl(${(n * 50 + i * 40 + 60) % 360} 70% 70%)"/></svg>`)}` }));
   return { medias: l, total: l.length };
 }

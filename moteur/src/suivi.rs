@@ -17,10 +17,22 @@ pub const THEMES: [&str; 12] = ["geek", "office", "taverne", "station", "jardin"
 pub fn mode_de(theme: &str) -> &'static str { match theme { "light" | "dark" => "serieux", "jeu" => "jeu", _ => "fun" } }
 pub fn habit(t: &str) -> String { if mode_de(t) == "serieux" { format!("data-theme=\"serieux\" data-ton=\"{t}\"") } else { format!("data-theme=\"{t}\"") } }
 fn lire_theme(t: &str) -> &str { match t { "pro" => "office", "serieux" => "dark", t if THEMES.contains(&t) => t, _ => "geek" } } // « pro » et « serieux » : les noms d'avant les modes
-/// La partie du mode Jeu : { pierres : projet -> nombre, pris : id d'agent -> étapes déjà ramassées }. Le reste est ignoré.
+/// La partie du mode Jeu : { atelier : projet -> { acquis, porte }, l'arme, la coiffe et la tenue, de 1 à 3 }. pierres et pris datent de la Vallée : on les garde. Le reste est ignoré.
 pub fn lire_jeu(v: &Value) -> Value {
     let nombres = |v: &Value| v.as_object().map(|m| m.iter().filter(|(k, n)| k.len() <= 200 && n.as_u64().is_some_and(|n| n < 1_000_000)).take(500).map(|(k, n)| (k.clone(), n.clone())).collect::<Map<String, Value>>()).unwrap_or_default();
-    json!({ "pierres": nombres(&v["pierres"]), "pris": nombres(&v["pris"]) })
+    let niveaux = |v: &Value| v.as_array().filter(|l| l.len() == 3).and_then(|l| l.iter().map(|n| n.as_u64().filter(|n| (1..=3).contains(n))).collect::<Option<Vec<u64>>>());
+    let equipement = |e: &Value| {
+        let (acquis, porte) = (niveaux(&e["acquis"])?, niveaux(&e["porte"])?);
+        porte.iter().zip(&acquis).all(|(p, a)| p <= a).then(|| json!({ "acquis": acquis, "porte": porte })) // on ne porte que ce qu'on a
+    };
+    let cle = |k: &str| k.len() <= 200 && !matches!(k, "" | "__proto__" | "prototype" | "constructor");
+    let atelier = v["atelier"].as_object().map(|m| m.iter().filter(|(k, _)| cle(k)).filter_map(|(k, e)| Some((k.clone(), equipement(e)?))).take(500).collect::<Map<String, Value>>()).unwrap_or_default();
+    json!({ "pierres": nombres(&v["pierres"]), "pris": nombres(&v["pris"]), "atelier": atelier })
+}
+/// La place choisie pour la fenêtre d'un agent : { cote, x, y }, x depuis ce côté de la page. Rien, ou une place abîmée : collée à la liste.
+pub fn lire_fenetre(v: &Value) -> Value {
+    let pixels = |n: &Value| n.as_i64().filter(|n| n.abs() <= 20_000);
+    match (v["cote"].s(), pixels(&v["x"]), pixels(&v["y"])) { (c @ ("gauche" | "droite"), Some(x), Some(y)) => json!({ "cote": c, "x": x, "y": y }), _ => Value::Null }
 }
 const MAX_VILLAGES: usize = 100;
 /// Chaque projet garde ses récoltes à part. Une entrée abîmée sur disque ne fait pas perdre les autres projets.
@@ -109,7 +121,7 @@ fn avec_etapes(mut q: Value, plan: &Value, milieu: bool) -> Value {
     q
 }
 /// `v` : { file : notes à lancer, absence, quota : celui de Codex, quotaClaude, choix : projet -> équipe, ia : celles choisies ou écartées, accueilVu, versionVue : celle dont tu connais les nouveautés,
-/// debut, notif, gestes : id -> { t, geste }, gardees : id -> tâche, actifs : agents vus au travail, relais : id -> { t, equipe, dossier, direct, resume }, messages : id -> { t, texte, rate }, à envoyer quand il aura fini, faites : id -> tâche finie, sept jours, jeu : la partie du mode Jeu, villages : projet -> { stock, niveaux, pris } }. Les projets ajoutés à la main sont dans `lieux`.
+/// debut, notif, gestes : id -> { t, geste }, gardees : id -> tâche, actifs : agents vus au travail, relais : id -> { t, equipe, dossier, direct, resume }, messages : id -> { t, texte, rate }, à envoyer quand il aura fini, faites : id -> tâche finie, sept jours, jeu : la partie du mode Jeu, villages : projet -> { stock, niveaux, pris }, fenetre : la place de la fenêtre d'un agent }. Les projets ajoutés à la main sont dans `lieux`.
 pub struct Suivi {
     pub v: Value,
     pub departs: Vec<depart::Lien>, // agents démarrés d'ici ou à qui on a répondu d'ici
@@ -132,9 +144,10 @@ impl Suivi {
             "choix": objet(&j["choix"]), "dernierProjet": j["dernierProjet"].texte(), "ia": objet(&j["ia"]), "ajoutes": [], "departs": [],
             "accueilVu": !ecrit.is_empty() && j["accueilVu"] != false, "versionVue": if motif!(r"^\d+\.\d+\.\d+$").test(j["versionVue"].s()) { j["versionVue"].s() } else { version }, "debut": if debut != 0 { debut } else { now - 24 * 60 * MIN },
             "notif": j["notif"] != false, "panneau": j["panneau"] != false, "theme": lire_theme(j["theme"].s()), "themes": themes, "son": if SONS.contains(&j["son"].s()) { j["son"].s() } else { "windows" }, "nomSon": j["nomSon"].s(), "chat": if CHATS.contains(&j["chat"].s()) { j["chat"].s() } else { CHATS[0] },
-            "gestes": objet(&j["gestes"]), "gardees": objet(&j["gardees"]), "actifs": objet(&j["actifs"]), "relais": relais, "messages": messages, "faites": objet(&j["faites"]), "jeu": lire_jeu(&j["jeu"]),
+            "gestes": objet(&j["gestes"]), "gardees": objet(&j["gardees"]), "actifs": objet(&j["actifs"]), "relais": relais, "messages": messages, "faites": objet(&j["faites"]), "jeu": lire_jeu(&j["jeu"]), "fenetre": lire_fenetre(&j["fenetre"]),
             "criteres": objet(&j["criteres"]), "validations": objet(&j["validations"]), "reprises": objet(&j["reprises"]), "villages": lire_villages(&j["villages"]),
             "registreValidations": lire_registre(&j),
+            "echeanceVersion": objet(&j["echeanceVersion"]),
         });
         Suivi { v, departs: j["departs"].l().iter().filter_map(depart::Depart::lire).filter(|d| d.equipe == "codex").map(|d| depart::Lien::new(d.into())).collect(), ecrit }
     }
@@ -440,6 +453,18 @@ pub fn avec(mut a: Value, b: Value) -> Value { if let (Value::Object(a), Value::
 mod essais {
     use super::*;
     use machine::mesure::{EPOQUE, Programme};
+    #[test]
+    fn place_de_la_fenetre() {
+        for v in [json!({"cote":"droite","x":396,"y":16}), json!({"cote":"gauche","x":-120,"y":0})] { assert_eq!(lire_fenetre(&v), v); }
+        for v in [Value::Null, json!("droite"), json!({"cote":"haut","x":1,"y":1}), json!({"cote":"gauche","x":1}), json!({"cote":"gauche","x":1.5,"y":1}), json!({"cote":"gauche","x":1,"y":i64::MIN + 1})] { assert_eq!(lire_fenetre(&v), Value::Null); }
+    }
+    #[test]
+    fn partie_d_avant_l_atelier_et_equipements_impossibles() {
+        assert_eq!(lire_jeu(&json!({"pierres":{"A":4},"pris":{"x":2}})), json!({"pierres":{"A":4},"pris":{"x":2},"atelier":{}}));
+        let bon = json!({"acquis":[3,1,2],"porte":[2,1,2]});
+        let recu = json!({"atelier":{"A":bon,"trop":{"acquis":[4,1,1],"porte":[1,1,1]},"triche":{"acquis":[1,1,1],"porte":[2,1,1]},"court":{"acquis":[1,1],"porte":[1,1]},"":bon,"__proto__":bon,"rien":null}});
+        assert_eq!(lire_jeu(&recu)["atelier"], json!({"A":bon}));
+    }
     #[test]
     fn exploits_du_jour_local_et_prime_figee() {
         let mut s = Suivi { v: json!({}), departs: vec![], ecrit: String::new() };

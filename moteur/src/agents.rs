@@ -69,10 +69,11 @@ impl Moteur {
             if id.is_empty() || vus.contains(&id) || !self.pid_vivant(&s) || quota::est_releve(s["pid"].n() as u32) { continue; }
             vus.insert(id.clone());
             let (journal, statut) = (self.journal_claude(&id), s["status"].s());
-            if journal.is_none() && statut == "idle" { continue; } // session préchauffée par l'app, jamais utilisée
             let fin = journal.as_ref().and_then(|j| self.journaux.claude.lire_fin(j));
             let fin: Option<&FinClaude> = fin.as_deref();
             let mut etat = if statut.is_empty() || statut == "idle" { "pause" } else if motif!("wait|perm|input|block", "i").test(statut) { "attend" } else { "travail" };
+            // Claude peut ouvrir la session dès la frappe, avant la première demande.
+            if etat == "pause" && !s["promptedAt"].vrai() && fin.is_none() { continue; }
             let genre_vu = fin.map_or("", |f| f.action.0);
             if etat == "travail" && genre_vu == "attend" { etat = "attend"; }
             // Il a rendu la main, mais un travail lancé en arrière-plan tourne encore et le fera reprendre : il n'a pas fini. Une carte, une question ou une panne passe avant.

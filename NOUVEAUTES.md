@@ -2,6 +2,76 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
+## 1.19.0 · 29 décembre 2026
+
+- **Projets a trois sous-onglets : Versions, Conversations et Mémoire.** Tu vas droit à ce que tu cherches, pour un projet comme pour « Tous les projets ». Le sous-onglet choisi reste ouvert quand tu changes de projet. Un projet sans dépôt Git n’a pas **Versions**.
+- **La semaine est dans Conversations.** Tu y retrouves « Tout l’historique », « Par semaine » et « Copier ».
+- **La mémoire s’affiche directement.** Elle n’est plus en bas de page, et le bouton « Afficher / Réduire » est retiré.
+- Une recherche laissée dans **Mémoire** ne retient plus la touche Échap dans les autres sous-onglets.
+
+## 1.18.0 · 29 décembre 2026
+
+- **La semaine de tes projets est dans Projets.** Choisis « Par semaine » pour voir l’activité, les commits, les reprises et les conversations de tous tes projets ou d’un seul. « Copier » donne un résumé de dix lignes au plus.
+- **La mémoire de tes agents aussi, en bas de page.** Choisis un projet pour voir ses fiches, ou « Tous les projets » pour les réunir toutes. La recherche lit maintenant leur texte, « Ouvrir le fichier » les ouvre dans ton logiciel, et les projets dont le dossier a disparu sont signalés.
+- **Les onglets Semaine et Mémoire sont retirés.** Tes reprises déjà marquées et toutes tes fiches restent accessibles dans **Projets**. Le graphique par jour et le total d’heures de la semaine disparaissent.
+
+## 1.17.1 · 29 décembre 2026
+
+- **Open Space travaille moins en arrière-plan.** L’état de Git de tes projets demande moins de calcul, surtout si tes agents travaillent dans plusieurs copies d’un même projet. Le suivi des agents est plus léger aussi. Rien ne change à l’écran.
+
+## 1.17.0 · 29 décembre 2026
+
+- **Le résultat des tests, en clair.** Quand un travail est rendu, le bilan compte les tests réussis, échoués et ignorés, fichier par fichier. Il les retrouve plus souvent, et si le résultat reste inconnu, il dit pourquoi.
+- **Open Space montre l’état de Git, sans agir dessus.** La partie Git en haut à gauche, « Mettre à jour » pour un projet et la fusion des PR sont retirées. Retrouve ce qui reste à envoyer, à récupérer ou à commiter dans **Projets**. « Nouvelle tâche » signale toujours un projet en retard.
+- **« Préparer la version » passe par un agent.** Sur la fiche d’Open Space, le bouton ouvre « Nouvelle tâche » avec la demande déjà écrite. L’agent vérifie et écrit les notes, puis attend ton accord avant de publier.
+- **Le bouton Versions est retiré de la barre du haut.** Le suivi de la prochaine version reste dans **Projets**, sur la fiche d’Open Space.
+- Dans une petite fenêtre, **Réglages** ne passe plus sous les boutons de la fenêtre quand une mise à jour est prête.
+
+## 1.16.2 · 29 décembre 2026
+
+- **Alertes des agents.** Les questions et les fins de tâche gardent leur bannière et le son choisi, même si Open Space est au premier plan ou si d’autres agents travaillent.
+- **Fin d’Unreal.** La notification « Machine libre » est retirée. Les tâches lourdes passent toujours à « PC libre » dans la file.
+- Dans **Projets**, les projets dont tu as supprimé le dossier disparaissent à la prochaine actualisation. Si tu rétablis le dossier, tu retrouves ses conversations.
+- Le bouton **Tâches** et sa vue ont été retirés de l’onglet **Projets**. Tu peux toujours suivre tes agents et lancer une tâche depuis le bureau.
+
+## 1.16.1 · 29 décembre 2026
+
+- **Mode Jeu** — Le bouton « Atelier » et ton compteur de spores restent visibles à gauche de « Nouvelle quête », même quand le raccourci Ctrl + Alt + N s’affiche.
+
+## 1.16.0 · 29 décembre 2026
+
+- **Projets** remplace « Où on en est ». Retrouve les conversations de tous tes projets ou sélectionne un seul projet pour consulter son historique. Le suivi des agents reste accessible dans **Tâches**.
+- **Pour tes projets Git**, vois si ton dossier est à jour et s’il contient la dernière version publiée sur GitHub. Ouvre **Détail** pour voir les fichiers modifiés, les commits et les changements à récupérer.
+- **Le compteur Versions** indique combien de PR d’Open Space ont été fusionnées depuis la dernière publication. Clique dessus pour voir ce qui attend la prochaine version.
+
+## 1.15.0 · 29 décembre 2026
+
+- **Le mode Jeu devient une clairière magique.** Tous tes agents sont sur une seule carte, dans le style de Geek. Chaque projet combat son champignon, plus gros quand le travail a plus d’étapes. Le sort lancé dit ce que fait l’agent : feu pour le code, givre pour la lecture, foudre pour une commande.
+- **Donne le coup final et gagne des spores.** Quand un travail est fini, essaie-le puis clique sur « Coup final ». Tu gagnes 20, 40 ou 60 spores selon son ampleur. Tes validations d’avant comptent aussi.
+- **Équipe tes équipes à l’Atelier.** Bâtons, chapeaux et robes ont trois niveaux, qui changent l’allure et les sorts de toute l’équipe.
+- **La Vallée est retirée.** Les châteaux, les villages, les ressources, les pierres et la récolte ne s’affichent plus. Leur progression reste enregistrée.
+- **Tous les thèmes Fun ont le style de Geek.** Office, Taverne, Station, Jardin japonais, Île, Usine, Labo et Planque gardent leur univers et leurs métiers, avec des robots à visage-écran, une pièce sombre et des néons à leurs couleurs. Les personnages humains et les versions claires de ces thèmes sont retirés.
+- **« Nouvelle tâche » propose les bonnes IA.** Claude et Codex apparaissent selon le projet choisi. Si aucun ne convient, le formulaire t'explique comment le rendre disponible.
+- **L'agent arrive après l'envoi.** Dans Claude et Codex, écrire ou effacer ton premier message ne fait plus venir d'agent au bureau ni dans la liste « En attente ».
+- **Plus de carré dans la chambre.** Avec le style Geek, déplacer la chambre ne fait plus apparaître un bout de carré à gauche du mur.
+
+## 1.14.0 · 29 décembre 2026
+
+- **Où en est la prochaine version ?** Si tu travailles sur le dépôt d’Open Space avec GitHub CLI, le bouton « Versions » indique combien de changements attendent. Fixe une date de publication pour voir aussi les jours de retard.
+- **Du premier envoi à l’installation.** Dans « Où on en est », repère les branches sans demande de fusion, les conflits et les changements déjà fusionnés qui restent à publier. Compare la version publiée à celle de ton PC.
+- **Fusionne les PR depuis Open Space.** Sélectionne une ou plusieurs demandes prêtes et confirme la fusion. L’app les revérifie une par une et s’arrête au premier refus.
+- **Prépare la prochaine version.** Choisis le numéro proposé et relis les notes tirées des changements déjà fusionnés. Open Space les garde dans une copie de travail dédiée. La publication reste une étape séparée.
+
+## 1.13.0 · 29 décembre 2026
+
+- **L'agent arrive dès que tu commences à écrire.** Une nouvelle conversation dans l'app de Codex fait venir un agent au bureau, comme avec Claude. Il pose son sac et t'attend avec une boisson, puis se met au travail à l'envoi. Si tu effaces ton message, il repart. Dans le terminal, Codex n'arrive toujours qu'à l'envoi.
+- **La fenêtre d'un agent se range mieux.** Elle s'ouvre collée à la liste et la suit quand tu la replies. Si tu la déplaces, elle garde sa place pour tous les agents, même après un redémarrage. Ramène-la près de la liste pour l'y recoller.
+- **Un clic dans le vide la ferme.** Un message que tu as commencé la retient. En mode Sérieux, le détail à droite reste ouvert.
+- **Les images d'un agent dans sa fenêtre.** Ses photos et vidéos sont en bas, et s'ouvrent en grand.
+- **Correction.** L'app ne reste plus figée à l'ouverture, ce qui arrivait surtout sur un PC peu puissant.
+- **Correction.** « Nouvelle tâche » montre aussi le retard d'un projet ouvert par un raccourci de dossier de Windows.
+- **Sécurité.** Deux failles corrigées dans un composant de l'app.
+
 ## 1.12.0 · 29 décembre 2026
 
 - **Des notifications plus rapides.** Quand un agent finit ou te pose une question, tu es prévenu deux à trois secondes après, même si d'autres agents travaillent. Une fin pouvait attendre deux minutes. Elle arrive sans son tant que d'autres travaillent, et celles qui se suivent de près restent groupées.

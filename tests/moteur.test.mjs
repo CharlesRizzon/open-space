@@ -30,6 +30,7 @@ const annonce = nom => notifs.flatMap(n => n.taches).find(t => t.titre.endsWith(
 test.after(async () => { for (const p of procs) p.kill(); await dormir(500); fs.rmSync(D, { recursive: true, force: true, maxRetries: 5 }); });
 
 test('une fin et une question sont annoncées en quelques secondes, même si un autre agent travaille', { timeout: 60000 }, async () => {
+  fs.writeFileSync(path.join(donnees, 'taches.json'), JSON.stringify({ notif: true, son: 'bulle' }));
   const l = ['vite-fini', 'vite-question', 'vite-occupe'].map(id => { const p = vivant(); ecrire(journal(id), [moi('Vas-y', 60), outil(5)]); session(id, p, 'busy'); return [id, p]; });
   await demarrer(); await dormir(6000); assert.deepEqual(notifs, []);
   const arreter = async (i, texte) => {
@@ -37,8 +38,8 @@ test('une fin et une question sont annoncées en quelques secondes, même si un 
     while (!annonce(id) && Date.now() - t < 30000) await dormir(50);
     const s = (Date.now() - t) / 1000; console.log(id, 'annoncé en', s, 's'); assert.ok(s < 6, id + ' : ' + s + ' s');
   };
-  await arreter(0, 'Tout est fait.'); assert.equal(notifs.at(-1).son, 'aucun', 'un autre travaille encore');
-  await arreter(1, 'Je publie ?'); assert.notEqual(notifs.at(-1).son, 'aucun');
+  await arreter(0, 'Tout est fait.'); assert.equal(notifs.at(-1).son, 'bulle', 'une fin garde le son choisi même si un autre travaille');
+  await arreter(1, 'Je publie ?'); assert.equal(notifs.at(-1).son, 'bulle');
   moteur.kill(); for (const [id, p] of l) { p.kill(); fs.rmSync(journal(id)); fs.rmSync(path.join(claude, 'sessions', p.pid + '.json')); } await dormir(500); fs.rmSync(path.join(donnees, 'taches.json'), { force: true });
 });
 
@@ -125,6 +126,7 @@ test('le moteur distingue fin, interruption, erreur et arrêt brutal', { timeout
   for (const [id, l] of Object.entries(attentes)) { const p = patients[id] = vivant(); l.at(-1).uuid = id; ecrire(journal(id), l); session(id, p, 'idle'); const s = path.join(claude, 'sessions', p.pid + '.json'); fs.writeFileSync(s, JSON.stringify({ ...JSON.parse(fs.readFileSync(s)), startedAt: Date.now() - 120_000 })); }
   // après un redémarrage du PC, un autre programme a repris le numéro de cette session : elle n'est pas là
   const repris = vivant(); session('repris', repris, 'busy'); { const s = path.join(claude, 'sessions', repris.pid + '.json'); fs.writeFileSync(s, JSON.stringify({ ...JSON.parse(fs.readFileSync(s)), procStart: String((Date.now() - 3600_000 + 11_644_473_600_000) * 1e4) })); }
+  fs.copyFileSync(process.execPath, path.join(D, 'codex.exe')); procs.push(spawn(path.join(D, 'codex.exe'), ['-e', 'setInterval(()=>{},1e9)'], { stdio: 'ignore' })); // ses conversations ne se lisent que si Codex est ouvert
   await demarrer(); let r = await releve(); const codexVu = r.agents.some(x => x.equipe === 'codex') || r.taches.some(x => x.equipe === 'codex');
   assert.deepEqual(r.vigile.surveille.map(s => [s.id, s.verifie, s.refus]), [['claude:refuse', true, true], ['claude:refuse-arrete', false, true], ['claude:second', false, true]]);
   assert.deepEqual(r.paroles.map(p => [p.de, p.a]), [['claude:parle', 'claude:ecoute']]); assert.ok(!JSON.stringify(r).includes('Un secret'));

@@ -5,7 +5,7 @@ use crate::reglages::*;
 use crate::suivi::*;
 use crate::{fiches, maj, modes};
 use archives::memoire::travail_de;
-use machine::travail::{self, Lieu, Neuf, Note, Projet};
+use machine::travail::{self, Lieu, Neuf, Note, Projet, Source};
 use machine::{depart, repondre};
 use serde_json::{Value, json};
 use socle::annonces::court;
@@ -21,16 +21,43 @@ impl Moteur {
         self.s(); // les projets ajoutés à la main sont lus avec les réglages
         travail::projets(|| {
             let (mut l, dir) = (vec![], CLAUDE.join("projects"));
-            let mut mettre = |cwd: &str, t: f64, ajoute| l.push(Lieu { cwd: net(cwd), t, ajoute });
-            for d in noms(&dir).into_iter().map(|n| dir.join(n)) { if let (Some(cwd), Ok(m)) = (travail_de(&chaine(&d)).filter(|c| !c.is_empty()), std::fs::metadata(&d)) { mettre(&cwd, js::modifie(&m), false); } }
-            if let Ok(Some(b)) = self.ouvrir_codex() && let Ok(mut q) = b.prepare_cached("SELECT cwd, MAX(updated_at) AS t FROM threads GROUP BY cwd") && let Ok(r) = q.query_map([], |l| Ok((l.get::<_, Option<String>>(0)?.unwrap_or_default(), l.get::<_, Option<i64>>(1)?.unwrap_or(0)))) { for (cwd, t) in r.flatten() { mettre(&cwd, t as f64 * 1000., false); } }
-            for p in antigravity::projets() { mettre(&p.dossier, 0., false); }
-            for c in antigravity::conversations().unwrap_or_default().iter().filter(|c| !c.cwd.is_empty()) { mettre(&c.cwd, c.maj as f64, false); }
-            for a in lieux::ajouts() { mettre(&a.dossier, a.t as f64, true); }
+            let mut mettre = |cwd: &str, t: f64, source| l.push(Lieu { cwd: net(cwd), t, source });
+            for d in noms(&dir).into_iter().map(|n| dir.join(n)) { if let (Some(cwd), Ok(m)) = (travail_de(&chaine(&d)).filter(|c| !c.is_empty()), std::fs::metadata(&d)) { mettre(&cwd, js::modifie(&m), Source::Claude); } }
+            if let Ok(Some(b)) = self.ouvrir_codex() {
+                // Codex conserve les conversations même après le retrait du projet.
+                // Seules les anciennes bases, sans registre, utilisent leur historique comme preuve.
+                let ancien = matches!(b.query_row("SELECT NOT EXISTS(SELECT 1 FROM sqlite_master WHERE name='project_roots')", [], |r| r.get::<_, bool>(0)), Ok(true));
+                if let Ok(mut q) = b.prepare_cached("SELECT cwd, MAX(updated_at) FROM threads GROUP BY cwd")
+                    && let Ok(r) = q.query_map([], |l| Ok((l.get::<_, String>(0)?, l.get::<_, Option<i64>>(1)?.unwrap_or(0)))) {
+                    for (cwd, t) in r.flatten() { mettre(&cwd, t as f64 * 1000., if ancien { Source::Codex } else { Source::Autre }); }
+                }
+                if !ancien && let Ok(mut q) = b.prepare_cached("SELECT path FROM project_roots")
+                    && let Ok(r) = q.query_map([], |l| l.get::<_, String>(0)) {
+                    for d in r.flatten() {
+                        if racine(&d).is_some_and(|p| p.to_lowercase() == net(&d).to_lowercase()) { mettre(&d, 0., Source::Codex); }
+                    }
+                }
+            }
+            for p in antigravity::projets() { mettre(&p.dossier, 0., Source::Autre); }
+            for c in antigravity::conversations().unwrap_or_default().iter().filter(|c| !c.cwd.is_empty()) { mettre(&c.cwd, c.maj as f64, Source::Autre); }
+            for a in lieux::ajouts() { mettre(&a.dossier, a.t as f64, Source::Ajout); }
             l
         }, projet, racine)
     }
     fn projet_nomme(&mut self, nom: &str) -> Option<Projet> { self.liste_projets().iter().find(|p| p.nom == nom).cloned() }
+    // Le dossier affiché sert uniquement à détecter un changement. La destination vient toujours du moteur.
+    fn projet_disponible(&mut self, v: &Value) -> bool {
+        let (nom, equipe) = (v["projet"].s(), travail::equipe_de(v["equipe"].s()));
+        if nom.is_empty() || !matches!(equipe, "claude" | "codex") { return true; }
+        travail::oublier_projets();
+        let Some(p) = self.projet_nomme(nom) else { return false };
+        if let Some(d) = v["dossier"].as_str() {
+            if p.dossier.to_lowercase() != net(d).to_lowercase() { return false; }
+        } else if (v["texte"].vrai() || !p.claude && !p.codex) && lieux::ajouts().iter().any(|a| a.dossier == p.dossier) {
+            return true; // ancien format de lancement manuel, avec texte ou avant la première conversation
+        }
+        if equipe == "claude" { p.claude } else { p.codex }
+    }
     /// La page a choisi une des copies que Git vient de confirmer dans http.rs.
     fn destination(&mut self, nom: &str, v: &Value) -> Option<Projet> {
         let mut p = self.projet_nomme(nom)?;
@@ -51,7 +78,13 @@ impl Moteur {
         travail::oublier_projets();
         let suivre = |nom: &str| avant.iter().find(|p| p.nom == nom).map(|p| projet(&p.dossier)).filter(|n| n != HORS).unwrap_or_else(|| nom.to_string());
         let s = self.s();
-        for n in s.v["file"].as_array_mut().into_iter().flatten() { n["projet"] = suivre(n["projet"].s()).into(); }
+        for n in s.v["file"].as_array_mut().into_iter().flatten() {
+            let nom = suivre(n["projet"].s());
+            // Une note qui rejoint le projet parent suit aussi son nouveau dossier.
+            if n["projet"] != nom && let Some(d) = n["dossier"].as_str()
+                && projet(d) == nom && let Some(r) = racine(d) { n["dossier"] = r.into(); }
+            n["projet"] = nom.into();
+        }
         for q in s.table("faites").values_mut() { q["projet"] = suivre(q["projet"].s()).into(); }
         s.v["dernierProjet"] = suivre(s.v["dernierProjet"].s()).into();
     }
@@ -112,6 +145,7 @@ impl Moteur {
     // ---------- Lancer ----------
     fn lancer(&mut self, v: &Value) -> bool {
         let Some(n) = travail::propre(v) else { return false };
+        if !self.projet_disponible(v) { return false; }
         let p = self.destination(&n.projet, v);
         if !n.projet.is_empty() && !p.as_ref().is_some_and(|p| Path::new(&p.dossier).is_dir()) { return false; } // projet disparu : on ne lance pas ailleurs sans le dire
         self.choisir(&n);
@@ -124,6 +158,7 @@ impl Moteur {
     pub fn demarrable(&self, n: &Value) -> bool { n["projet"].vrai() && n["texte"].vrai() && n["equipe"] == "codex" && !depart::codex(&CODEX).is_empty() }
     fn demarrer(&mut self, v: &Value) -> bool { // sans ouvrir d'app, avec le mode choisi dans la sienne. Un projet est obligatoire : c'est là qu'il travaille
         let Some(n) = travail::propre(v).filter(|n| n.equipe == "codex" && !n.texte.is_empty()) else { return false };
+        if v["dossier"].is_string() && !self.projet_disponible(v) { return false; }
         let Some(p) = self.destination(&n.projet, v) else { return false };
         if !Path::new(&p.dossier).exists() { return false; }
         let (id, config) = (repondre::id_neuf(), std::fs::read_to_string(CODEX.join("config.toml")).unwrap_or_default());
@@ -211,6 +246,7 @@ impl Moteur {
         let ok = match geste {
             "lancer" | "demarrer" => { let ok = if geste == "lancer" { self.lancer(v) } else { self.demarrer(v) }; if ok && v["id"].vrai() { travail::retirer(&mut self.s().v, &v["id"].texte()); } ok }
             "noter" => {
+                if !self.projet_disponible(v) { return false; }
                 let ok = travail::noter(&mut self.s().v, v, now);
                 if ok { let s = self.s(); s.v["dernierProjet"] = v["projet"].texte().into(); s.table("choix").insert(v["projet"].texte(), travail::equipe_de(v["equipe"].s()).into()); }
                 ok
@@ -255,6 +291,12 @@ impl Moteur {
                 garder(self, true)
             }
             "jeu" => { if !valeur.is_object() { return false; } self.s().v["jeu"] = lire_jeu(valeur); garder(self, true) }
+            "fenetre" => {
+                let place = lire_fenetre(valeur);
+                if place.is_null() && !valeur.is_null() { return false; }
+                self.s().v["fenetre"] = place;
+                garder(self, true)
+            }
             "villages" => {
                 let ok = self.s().garder_villages(valeur);
                 garder(self, ok)
@@ -325,6 +367,7 @@ impl Moteur {
                 garder(self, true)
             }
             "montrerMedia" => fiches::montrer_media(id),
+            "ouvrirFiche" => !app && fiches::ouvrir_fiche(id),
             "repondre" => !app && self.repondre(id, valeur),
             "reprendreMessage" => { let ok = !app && self.s().retirer("messages", id); garder(self, ok) }
             "choisir" => !app && repondre::choisir(id, &valeur["cle"], &valeur["reponses"]),

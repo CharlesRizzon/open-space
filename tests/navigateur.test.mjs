@@ -8,7 +8,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { setTimeout as dormir } from 'node:timers/promises';
 import { MOTEUR } from './lancer.mjs';
-import { attendre, ouvrirEdge } from './navigateur.mjs';
+import { ANIMEE, attendre, ouvrirEdge } from './navigateur.mjs';
 
 const D = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'open-space-navigateur-'))), ici = path.join(import.meta.dirname, '..'), html = fs.readFileSync(path.join(ici, 'index.html'), 'utf8');
 const THEMES = [...new Set([...html.matchAll(/data-theme-choix="?([a-z]+)/g)].map(m => m[1]))].concat('jeu');
@@ -27,20 +27,100 @@ const bien = async ou => { p.sain(ou); assert.equal(await p.evaluer(`document.ge
 async function visiter(theme) {
   await p.aller(`http://localhost:${port}/?demo&theme=${theme}`);
   await p.voir(`${habille(theme)} && !!document.querySelector('#listes li')`, `${theme} : la liste des agents`);
-  if (!/^(light|dark)$/.test(theme)) await p.voir(`(() => { const c = document.getElementById('${theme === 'jeu' ? 'j-carte' : 'jeu'}'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, vues = new Set(); for (let i = 0; i < d.length; i += 4 * 997) vues.add(d[i] << 16 | d[i + 1] << 8 | d[i + 2]); return vues.size > 20; })()`, `${theme} : la pièce est dessinée`);
+  if (!/^(light|dark)$/.test(theme)) await p.voir(`(() => { const c = document.getElementById('jeu'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, vues = new Set(); for (let i = 0; i < d.length; i += 4 * 997) vues.add(d[i] << 16 | d[i + 1] << 8 | d[i + 2]); return vues.size > 20; })()`, `${theme} : la pièce est dessinée`);
   await bien(theme);
 }
+
+test('Nouvelle tâche adapte les IA au projet et écarte un choix mémorisé indisponible', async () => {
+  await visiter('geek');
+  await p.evaluer("iaDemo.forEach(x => x.active = ['claude', 'codex'].includes(x.id))");
+  await p.cliquer('#nouvelle'); await p.voir("projetsLanceur.size >= 3", 'deux projets de démonstration');
+  await p.evaluer(`{
+    const [a, b] = [...projetsLanceur.values()];
+    Object.assign(a, { claude: true, codex: false, equipe: 'codex' });
+    Object.assign(b, { claude: false, codex: true, equipe: 'claude' });
+  }`);
+  const choisir = i => p.cliquer(`#l-projet label:nth-child(${i})`);
+  const etat = () => p.evaluer("[equipeChoisie() || '', parId('l-avec').hidden, parId('l-lancer').textContent, parId('l-lancer').disabled, parId('l-garder').disabled]");
+  await choisir(2); assert.deepEqual(await etat(), ['codex', true, 'Ouvrir dans Codex', false, false]);
+  await choisir(1); assert.deepEqual(await etat(), ['claude', true, 'Ouvrir dans Claude', false, false]);
+  await p.evaluer("iaActives = ['claude']");
+  await choisir(2); assert.deepEqual(await etat(), ['', true, 'Ouvrir', true, true]);
+  const avant = await p.evaluer('fileDemo');
+  await p.evaluer("parId('l-form').requestSubmit(); parId('l-form').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true }))");
+  assert.ok(await p.evaluer("lanceur.open && parId('l-aide').textContent.includes('Aucune IA')"));
+  assert.deepEqual(await p.evaluer('fileDemo'), avant);
+  await p.evaluer("iaActives = ['claude', 'codex']");
+  await p.cliquer('#l-projet label:has(input[value=""])'); await p.cliquer('[data-equipe=codex]');
+  assert.deepEqual(await etat(), ['codex', false, 'Ouvrir dans Codex', false, false]);
+  await p.cliquer('#l-fermer'); await bien('Nouvelle tâche');
+});
+
+test('versions : état des PR en lecture seule, et la demande à envoyer à un agent', { timeout: 60000 }, async t => {
+  t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride'));
+  for (const [theme, width, height] of [['geek',1500,860],['light',744,512]]) {
+    await p.envoyer('Emulation.setDeviceMetricsOverride',{width,height,mobile:false,deviceScaleFactor:1});
+    await visiter(theme);
+    await p.evaluer("document.documentElement.classList.add('app'); document.getElementById('maj').hidden = document.getElementById('muet').hidden = false");
+    assert.doesNotMatch(await p.evaluer("document.getElementById('barre').textContent"), /Versions/, 'le suivi reste dans Projets');
+    await p.cliquer('#ouvrir-avancement'); await p.cliquer('[data-projet="Open Space"]');
+    assert.match(await p.evaluer("document.querySelector('#versions .vs-titre').innerText"), /2 PR à publier/);
+    assert.equal(await p.evaluer("document.querySelector('#a-projets [aria-pressed=true]')?.dataset.projet"), 'Open Space');
+    const lire = sel => p.evaluer(`document.querySelector(${JSON.stringify(sel)}).innerText`);
+    const texte = await lire('#versions');
+    for (const s of ['1 j de retard','Sans PR','Conflit','À publier','À installer']) assert.ok(texte.includes(s),s);
+    await p.evaluer("(()=>{const d=document.querySelector('#versions input[type=date]');d.value='';d.dispatchEvent(new Event('change'))})()");
+    await p.cliquer('.vs-actualiser');
+    assert.doesNotMatch(await lire('#versions'),/j de retard/);
+    assert.equal(await p.evaluer("document.querySelectorAll('.vs-rang input').length"),0);
+    assert.doesNotMatch(await p.evaluer("[...document.querySelectorAll('button')].map(b => b.textContent + ' ' + b.title).join('\\n')"), /Fusionner|Pousser|Récupérer les commits|Mettre le projet à jour/);
+    assert.equal(await p.evaluer("document.getElementById('git')"), null);
+    assert.ok(await p.evaluer("document.querySelector('#regler').getBoundingClientRect().right <= innerWidth - 145 && document.getElementById('a-page').scrollWidth <= document.getElementById('a-page').clientWidth"));
+    await p.cliquer('.vs-rang:has(.vs-jaune) .vs-grille');
+    assert.match(await lire('.vs-detail'), /Copier le lien/);
+    // Le bouton n'agit sur rien : il ouvre « Nouvelle tâche » avec la demande, que l'IA choisie reçoit sans l'envoyer.
+    await p.cliquer('.vs-preparer');
+    await p.voir("lanceur.open && projetChoisi() === 'Open Space' && !parId('l-lancer').disabled", 'la demande prête');
+    assert.equal(await lire('#l-titre'), 'Nouvelle tâche');
+    assert.match(await lire('#l-aide'), /déjà écrit/);
+    await p.evaluer("window.demandes = []; window.envoyerAvant ??= envoyer; envoyer = async (g, id, v) => { demandes.push([g, v]); return true; }");
+    await p.cliquer('#l-lancer');
+    await p.voir("!lanceur.open", 'conversation ouverte');
+    const [[geste, { projet, texte: demande }]] = await p.evaluer('demandes');
+    await p.evaluer("envoyer = envoyerAvant");
+    assert.deepEqual([geste, projet], ['lancer', 'Open Space']);
+    assert.match(demande, /après la 1\.1\.0[\s\S]*2 dans main à publier, 3 PR ouvertes \(#42, #43, #44\), 1 branche sans PR[\s\S]*poussé et fusionné[\s\S]*attends mon accord/);
+    assert.doesNotMatch(demande, /Dictée|dictee|Filtres/, 'aucun titre ni nom de branche venu de GitHub');
+    assert.equal(await p.evaluer("performance.getEntriesByType('resource').some(r => r.name.endsWith('/api/versions'))"),false);
+    await bien('versions ' + theme);
+  }
+});
 
 test('chaque thème affiche ses agents, ouvre ses vues et ses fenêtres', { timeout: 240_000 }, async t => {
   assert.ok(THEMES.length >= 12, THEMES.join()); t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride'));
   for (const [taille, width, height] of [['', 1500, 820], [' en petit', 744, 512]]) for (const theme of THEMES) await t.test(theme + taille, async () => { // la plus petite fenêtre permise par l'app (MinimumSize, dans Programme.cs)
     await p.envoyer('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }); await visiter(theme);
-    for (const v of ['avancement', 'semaine', 'memoire']) { await p.cliquer('#ouvrir-' + v); await p.voir(`!document.getElementById('${v}').hidden && document.getElementById('${v}').innerText.trim().length > 20`, `${theme} : ${v}`); await bien(`${theme} : ${v}`); }
+    await p.cliquer('#ouvrir-avancement'); await p.voir("!document.getElementById('avancement').hidden && document.getElementById('avancement').innerText.trim().length > 20", `${theme} : Projets`); await bien(`${theme} : Projets`);
+    await p.cliquer('[data-sous-onglet=memoire]'); await p.voir("!parId('m-corps').hidden", `${theme} : la mémoire`); await p.cliquer('[data-memoire="Projet A"]'); await p.cliquer('[data-fiche=m1]'); await p.voir("!parId('m-fiche').hidden && parId('m-fiche').innerText.includes('Ouvrir le fichier')", `${theme} : une fiche de mémoire`);
+    assert.equal(await p.evaluer("document.getElementById('a-page').scrollWidth - document.getElementById('a-page').clientWidth"), 0, `${theme} : la mémoire tient en largeur`); await bien(`${theme} : la mémoire`); await p.cliquer('#m-fiche [data-fermer]');
+    await p.cliquer('[data-sous-onglet=conversations]'); await p.cliquer('[data-periode=semaine]'); await p.voir("document.querySelectorAll('.a-activite button').length === 2", `${theme} : la semaine`); await p.cliquer('[data-semaine="Projet A"]'); await p.voir("document.querySelectorAll('.a-marquable select').length === 5", `${theme} : la semaine d'un projet`);
+    assert.equal(await p.evaluer("document.getElementById('a-page').scrollWidth - document.getElementById('a-page').clientWidth"), 0, `${theme} : la semaine tient en largeur`); await bien(`${theme} : la semaine`);
     await p.cliquer('#ouvrir-bureau');
     await p.cliquer('#nouvelle'); await p.voir(ouverte('lanceur'), 'Nouvelle tâche'); await p.cliquer('#l-fermer'); await p.voir(fermee('lanceur'), 'Nouvelle tâche se ferme');
     await p.cliquer('#regler'); await p.voir(ouverte('reglages'), 'Réglages'); await p.cliquer('#g-fermer'); await p.voir(fermee('reglages'), 'Réglages se ferme');
     await dormir(200); await bien(theme + ' : fenêtres');
   });
+});
+
+test('les thèmes Fun gardent le style de Geek, de jour comme de nuit, et leurs métiers', { timeout: 120_000 }, async () => {
+  const FUN = await p.evaluer("Object.keys(HABITS).filter(t => !/^(geek|jeu)$/.test(t))"); assert.equal(FUN.length, 8);
+  for (const theme of FUN) for (const heure of [13, 22]) {
+    await p.aller('about:blank'); await p.aller(`http://localhost:${port}/?demo=groupe&replie&theme=${theme}&heure=${heure}`); await p.voir("persos.get('demo0')?.auBureau", theme);
+    const v = await p.evaluer(`(() => { const c = document.getElementById('jeu'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let s = 0, n = 0; for (let i = 0; i < d.length; i += 4 * 97, n++) s += (d[i] * .3 + d[i + 1] * .59 + d[i + 2] * .11) / 255;
+      return { clarte: s / n, robots: !HABIT.tete && !HABIT.teteDos, neons: HABIT.horloge.genre, metiers: !!HABIT.etabli, page: getComputedStyle(document.documentElement).colorScheme }; })()`);
+    assert.ok(v.clarte > .03 && v.clarte < .45, `${theme} à ${heure} h : la scène reste sombre (${v.clarte.toFixed(2)})`); assert.deepEqual([v.robots, v.neons, v.metiers, v.page], [true, 'neon', theme !== 'office', 'dark'], theme); await bien(`${theme} à ${heure} h`);
+  }
+  assert.deepEqual(await p.evaluer("[HABITS.jeu.page === 'claire', !!HABITS.jeu.tete, !!HABITS.jeu.teteDos]"), [false, false, false], 'le mode Jeu a le style de Geek, lui aussi');
 });
 
 test('chaque rubrique des réglages, les nouveautés, la recherche et la fenêtre d\'un agent', { timeout: 60_000 }, async () => {
@@ -78,86 +158,81 @@ test('les conversations ordinaires renvoient à leur application sans composer d
   await bien('ouvrir dans son app');
 });
 
-// Les vrais agents ont des noms et des actions de toutes tailles. Une étiquette trop longue a déjà figé toute l'app (Vallée, 1.6.0 à 1.8.1).
-test('« Où on en est » dit où chaque projet en est resté, sans les essais jetables', { timeout: 60_000 }, async () => {
-  await visiter('geek'); await p.cliquer('#ouvrir-avancement');
-  for (const [c, quoi] of [['a-derniere', 'la dernière tâche finie'], ['a-essayer', 'ce qu\'il reste à essayer'], ['a-git', "l'état de Git"]]) await p.voir(`[...document.querySelectorAll('#a-corps .${c}')].some(e => e.checkVisibility() && e.textContent.trim())`, quoi);
-  await p.evaluer(`{ const vraie = demo; demo = () => { const d = vraie(), q = (id, type, essai) => ({ id, nom: 'Tâche ' + id, projet: 'Projet ' + id, equipe: 'claude', type, essai, t: Date.now() - 6e5, texte: 'Je continue ?' }); d.agents = []; d.taches = [q('garde', 'fini'), q('jetable', 'fini', true), q('attendu', 'question', true)]; return d; }; } relever()`);
-  const projets = "[...document.querySelectorAll('#a-corps [data-projet]')].map(b => b.dataset.projet)"; await p.voir(`${projets}.includes('Projet garde')`, 'la tâche finie ordinaire');
-  assert.deepEqual(await p.evaluer(`${projets}.filter(n => /jetable|attendu/.test(n))`), ['Projet attendu'], "un essai jetable ne se montre que s'il attend une réponse"); await bien('où on en est');
+test('Projets : ni les tâches ni un ancien relevé Git ne rétablissent un projet supprimé', async () => {
+  await visiter('geek');
+  await p.cliquer('#ouvrir-avancement');
+  assert.equal(await p.evaluer("!!document.querySelector('#a-voir-taches, #a-taches')"), false);
+  await p.cliquer('#a-projets [data-projet="Projet C"]');
+  assert.equal(await p.evaluer("fichesProjets.nom"), 'Projet C');
+  // La démo déduit ses projets des agents. Seul l’historique a été actualisé.
+  await p.evaluer(`{
+    derniers = derniers.filter(a => a.projet !== 'Projet C');
+    lesTaches.push({id:'ancienne',nom:'Ancienne tâche',type:'fini',projet:'Projet C',t:Date.now()});
+    fichesProjets.ouvrir('Projet C');
+  }`);
+  assert.equal(await p.evaluer("suiviProjets.get('Projet C')?.length > 0"),true);
+  assert.equal(await p.evaluer("fichesProjets.nom"), '');
+  assert.equal(await p.evaluer(`document.querySelectorAll('#a-projets [data-projet="Projet C"], [data-bilan="Projet C"]').length`),0);
+  assert.ok(await p.evaluer(`document.querySelector('#a-projets [data-projet=""][aria-pressed=true]') && !!document.querySelector('.a-bilan .suivi-git')`));
+  assert.equal(await p.evaluer("!!parId('nouvelle') && !!parId('panneau')"),true);
+  await bien('Projets');
 });
 
+// Les vrais agents ont des noms et des actions de toutes tailles. Une étiquette trop longue a déjà figé toute l'app (mode Jeu, 1.6.0 à 1.8.1).
 const LONG = 'Vérifie très longuement la compatibilité des sauvegardes 🧪 & <b>corrige</b> '.repeat(6), CAS = {
   longs: a => { a.nom = LONG; a.action = LONG; }, vides: a => { a.nom = ''; a.action = ''; }, 'un seul mot': a => { a.nom = 'W'.repeat(400); a.action = 'W'.repeat(400); }, 'juste trop longs': (a, i) => { a.nom = 'Corrige le menu '.repeat(9).slice(0, 14 + i * 3); a.action = 'Lance les essais du moteur '.repeat(6).slice(0, 14 + i * 4); },
 };
 const donner = async (nom, f) => { await p.evaluer(`(() => { window.vraieDemo ||= demo; const f = ${f}, LONG = ${JSON.stringify(LONG)}; window.demo = () => { const d = vraieDemo(); d.agents.forEach(f); d.taches.forEach(f); return d; }; return relever(); })()`); await dormir(400); await p.evaluer('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(1))))'); await bien(nom); };
 test('aucun texte ne fige ni ne casse la page, dans aucun thème', { timeout: 240_000 }, async t => {
-  for (const theme of [...THEMES, 'la Vallée agrandie']) await t.test(theme, async () => {
-    await visiter(theme === 'la Vallée agrandie' ? 'jeu' : theme); if (theme === 'la Vallée agrandie') await p.cliquer('#plus');
+  for (const theme of [...THEMES, 'la clairière agrandie']) await t.test(theme, async () => {
+    await visiter(theme === 'la clairière agrandie' ? 'jeu' : theme); if (theme === 'la clairière agrandie') await p.cliquer('#plus');
     for (const [nom, f] of Object.entries(CAS)) await donner(`${theme} : textes ${nom}`, f);
     await donner(theme + ' : personne', '() => {}'); await p.evaluer("window.demo = () => ({ ...vraieDemo(), agents: [], taches: [] }); relever()"); await dormir(300); await bien(theme + ' : pièce vide');
   });
 });
 
-// Relever une image réellement dessinée, en coordonnées de la page.
-// Les pieds de chaque agent et du panneau doivent rester sur la carte visible.
-async function positionsVallee() {
-  await p.voir("document.querySelector('.j-score').offsetWidth && images.has('panneauMissions')", 'La Vallée est dessinée');
-  return p.evaluer(`(() => {
-    const toile = document.getElementById('j-carte'), r = toile.getBoundingClientRect(), c = toile.getContext('2d');
-    const dessiner = c.drawImage, objets = {};
-    c.drawImage = function (source, ...args) {
-      dessiner.call(c, source, ...args);
-      const sprite = [...images.values()].find(s => s.c === source);
-      if (!sprite) return;
-      const nom = sprite.cle === 'panneauMissions' ? 'panneau' : /^(b|d|ko)\\|/.test(sprite.cle) ? sprite.cle.split('|')[1] : '';
-      if (!nom) return;
-      const {e, f} = c.getTransform(), x = r.left + e / DPR, y = r.top + f / DPR;
-      objets[nom] = { x, y, visible: document.elementFromPoint(x, y) === toile };
-    };
-    try { imageJeu(performance.now()); } finally { c.drawImage = dessiner; }
-    return objets;
-  })()`);
-}
+// Où est la tête d'un agent dans la page, et si on peut la cliquer.
+const tete = id => p.evaluer(`(() => { const p = persos.get('${id}'); if (!p) return null; const r = cv.getBoundingClientRect(), [a, b] = sommet(p), v = vue, x = r.left + (a + v.CX) * v.K, y = r.top + (b + 90 + v.CY) * v.K; return { x, y, visible: document.elementFromPoint(x, y) === cv }; })()`);
+const clairiere = async (suite = '') => { await p.aller('about:blank'); await p.aller(`http://localhost:${port}/?demo=clairiere&theme=jeu${suite}`); await p.voir("persos.get('demo0')?.auBureau && champis.size >= 4", 'la clairière'); };
 
-test('Jeu : tous les agents restent dans la Vallée quand on change de projet ou construit', { timeout: 60_000 }, async t => {
-  // Comparer les positions au pixel près sans le balancement des combattants.
-  await p.envoyer('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
-  t.after(() => p.envoyer('Emulation.setEmulatedMedia', { features: [] }));
-  await p.aller(`http://localhost:${port}/?demo=village&theme=jeu`);
-  const ici = await positionsVallee();
-  assert.equal(await p.evaluer("document.querySelector('.v-carte')"), null);
-  for (let i=0; i<10; i++) assert.ok(ici['demo'+i]?.visible, 'agent '+i+' sur la carte');
-  const choisir = nom => p.evaluer(`(() => {
-    const choix = document.querySelector('.v-nom select');
-    choix.value = ${JSON.stringify(nom)};
-    choix.dispatchEvent(new Event('change'));
-    return choix.value;
-  })()`);
-  const xp = "document.querySelector('.v-nom small').textContent";
-  assert.equal(await choisir('Clairière'), 'Clairière');
-  assert.deepEqual(await positionsVallee(), ici);
-  await p.cliquer('.v-auto');
-  assert.equal(await choisir('Valbois'), 'Valbois');
-  assert.equal(await p.evaluer("document.querySelector('.v-auto').getAttribute('aria-checked')"), 'true');
-  await p.cliquer('.v-quete');
-  await p.cliquer('#listes [data-fiche=valider]');
-  await p.voir(xp + ".endsWith('100 XP')", 'La première quête donne 100 XP à Valbois');
-  await p.cliquer('.v-barre > .v-or');
-  await p.voir("document.querySelector('.v-construction').open && document.querySelector('.v-construction').innerText.trim().length > 20", 'Construire');
-  await p.cliquer('[data-batiment=chateau]');
-  await p.voir("[...images.keys()].some(k=>k.startsWith('chateauVallee|1'))", 'Château amélioré sur la carte');
-  await p.cliquer('.v-barre > .v-or');
-  await p.cliquer('.v-construction .v-fermer');
-  await p.voir("!document.querySelector('.v-construction').open", 'Construire se ferme');
-  await choisir('Clairière');
-  assert.equal(await p.evaluer(xp), 'Hameau · 0 XP');
-  assert.equal(await p.evaluer("document.querySelector('.v-auto').getAttribute('aria-checked')"), 'false');
-  assert.deepEqual(await positionsVallee(), ici);
-  await choisir('Valbois');
-  assert.equal(await p.evaluer(xp), 'Village · 100 XP');
-  assert.deepEqual(await positionsVallee(), ici);
-  await bien('La Vallée et ses deux projets');
+test('Jeu : tous les agents sont dans la clairière, chaque projet devant son champignon', { timeout: 60_000 }, async () => {
+  await p.envoyer('Emulation.setDeviceMetricsOverride', { width: 1500, height: 860, deviceScaleFactor: 1, mobile: false });
+  try {
+    await clairiere(); const ids = await p.evaluer('derniers.map(a => a.id)'); assert.ok(ids.length >= 10);
+    for (const id of ids) assert.ok((await tete(id))?.visible, id + ' est visible et cliquable');
+    assert.deepEqual(await p.evaluer("[...champis].map(([p, c]) => [p, c.ko]).sort()"), [['Atlas', false], ['Boréal', false], ['Comète', false], ['Delta', true]]);
+    assert.equal(await p.evaluer("grosseur(champis.get('Atlas'), 9) > grosseur(champis.get('Comète'), 9)"), true, 'le plus long travail a le plus gros champignon');
+    // Aucune étiquette sur le nom d'une équipe.
+    assert.deepEqual(await p.evaluer("(() => { const n = HABIT.reserves().map(b => b.map(Math.round)), l = placesBulles.flatMap(p => p.blocs.map(([a, b, c, d]) => [a + p.decalage[0], b + p.decalage[1], c + p.decalage[0], d + p.decalage[1]])); return [n.length > 1, l.length > 5, n.some(o => l.some(b => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]))]; })()"), [true, true, false]);
+    assert.deepEqual(await p.evaluer("[document.querySelectorAll('#quotas .fiole').length > 2, document.querySelectorAll('#listes .combat').length, document.getElementById('nom-nouvelle').textContent]"), [true, 3, 'Nouvelle quête']);
+    await bien('clairière');
+  } finally { await p.envoyer('Emulation.clearDeviceMetricsOverride'); }
+});
+
+test('Jeu : Atelier reste à gauche de Nouvelle quête avec ou sans raccourci', async () => {
+  await clairiere();
+  for (const raccourci of [false, true]) {
+    const [ecart, decalage] = await p.evaluer(`(() => {
+      const quete = parId('nouvelle');
+      Object.assign(quete.querySelector('kbd'), { textContent: 'Ctrl + Alt + N', hidden: ${!raccourci} });
+      const a = parId('ouvrir-atelier').getBoundingClientRect(), q = quete.getBoundingClientRect();
+      return [Math.round(q.left - a.right), a.top - q.top];
+    })()`);
+    assert.deepEqual([ecart, decalage], [12, 0], raccourci ? 'avec raccourci' : 'sans raccourci');
+  }
+});
+
+test('Jeu : le coup final rapporte des spores, l’Atelier les dépense, et rien ne reste en Fun', { timeout: 60_000 }, async () => {
+  await clairiere(); const spores = () => p.evaluer("+document.querySelector('#panneau .bourse').textContent"), avant = await spores();
+  await p.cliquer('#listes li.or [data-geste=coupFinal]'); await p.voir(`+document.querySelector('#panneau .bourse').textContent === ${avant + 60}`, '60 spores de plus'); await p.voir("!champis.has('Delta')", 'le champignon est parti');
+  assert.equal(await p.evaluer("lesTaches.find(q => q.id === 'demo9')?.valide ?? true"), true);
+  await p.cliquer('#ouvrir-atelier'); await p.voir(`${ouverte('atelier')} && document.querySelectorAll('#atelier [data-at^=piece]').length === 9`, "l'Atelier");
+  await p.cliquer('#atelier [data-at="equipe|Atlas"]'); await p.cliquer('#atelier [data-at="metier|heaume"]'); await p.voir("document.querySelector('#atelier [data-at=\"metier|heaume\"]').getAttribute('aria-pressed') === 'true'", 'le guerrier');
+  await p.cliquer('#atelier [data-at="piece|0|3"]'); await p.voir(`equipementDe('Atlas').porte[0] === 3 && +document.querySelector('#atelier .bourse').textContent === ${avant + 60 - 180}`, 'le bâton est acheté et porté');
+  await p.cliquer('#atelier [data-at="piece|0|1"]'); await p.voir("equipementDe('Atlas').porte[0] === 1 && equipementDe('Atlas').acquis[0] === 3", 'une pièce acquise se remet');
+  assert.equal(await p.evaluer("document.querySelector('#atelier [data-at=\"piece|2|3\"]').disabled"), true, 'trop cher');
+  await p.cliquer('#at-fermer'); await p.voir(fermee('atelier'), "l'Atelier se ferme"); await bien('Atelier');
+  await visiter('geek'); assert.deepEqual(await p.evaluer("[document.getElementById('ouvrir-atelier').checkVisibility(), document.querySelectorAll('.fiole, .combat, li.or').length, document.getElementById('nom-nouvelle').textContent]"), [false, 0, 'Nouvelle tâche']);
 });
 
 test('un agent choisi, en cours ou en pause, a la même carte qu\'une demande', { timeout: 60_000 }, async () => {
@@ -177,16 +252,34 @@ test('un agent choisi, en cours ou en pause, a la même carte qu\'une demande', 
   }
 });
 
+test('la chambre déplacée ne laisse pas de carré dans le ciel, avec ou sans agent', { timeout: 60_000 }, async t => {
+  t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride'));
+  for (const [demo, echelle] of [['zero', 1], ['zero', 1.25], ['un', 1]]) {
+    const ou = `${demo}, écran à ${echelle * 100} %`; await p.envoyer('Emulation.setDeviceMetricsOverride', { width: 1500, height: 860, mobile: false, deviceScaleFactor: echelle });
+    await p.aller('about:blank'); await p.aller(`http://localhost:${port}/?demo=${demo}&theme=geek`); await p.voir("!!fond && !tr && forme_.type === 'chambre' && !!pannes.get('guirlande0') && !!pannes.get('guirlande1')", ou + ' : la guirlande alterne');
+    // Le coin éteint de la guirlande déborde du mur : là où il n'y a pas de pièce, on doit voir le ciel, exactement.
+    const r = await p.evaluer(`(() => {
+      cam.x = 180.4 / K; cam.y = -60.3 / K; touche = performance.now(); image_(touche); const e = liste_.find(o => o.cle.startsWith('panne|guirlande')); if (!e || !decale(vue)) return null;
+      const toiles = [0, 1].map(() => { const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; return c.getContext('2d'); }), [cielSeul, piece] = toiles, k = vue.K * DPR;
+      cielSeul.fillStyle = ciel; cielSeul.fillRect(0, 0, cv.width, cv.height); for (const [n, im] of [[apercu, apercu.c], [{ K, CX, CY }, fond]]) { const q = vue.K / n.K; piece.setTransform(q, 0, 0, q, (vue.CX - n.CX) * k, (vue.CY - n.CY) * k); piece.drawImage(im, 0, 0); }
+      const [vu, attendu, mur] = [toile, ...toiles].map(c => c.getImageData(0, 0, cv.width, cv.height).data); let ciels = 0, faux = 0;
+      const X = e.x + (vue.CX - CX) * k, Y = e.y + (vue.CY - CY) * k; for (let y = Math.max(0, Math.ceil(Y)); y < Y + e.Y - e.y - 1; y++) for (let x = Math.ceil(X); x < X + 14 * DPR; x++) { const i = (y * cv.width + x) * 4; if (mur[i + 3]) continue; ciels++; if ([0, 1, 2].some(j => Math.abs(vu[i + j] - attendu[i + j]) > 1)) faux++; }
+      return { ciels, faux };
+    })()`);
+    assert.ok(r?.ciels > 1000, `${ou} : le coin éteint déborde sur le ciel ${JSON.stringify(r)}`); assert.equal(r.faux, 0, `${ou} : un carré se voit dans le ciel ${JSON.stringify(r)}`); await bien(ou);
+  }
+});
+
 test('Jeu : un agent se survole, se clique et s’ouvre comme en Fun', { timeout: 60_000 }, async () => {
   const souris = (type, x, y, n = 1) => p.envoyer('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: n }), clic = async (x, y, n) => { for (const t of ['mousePressed', 'mouseReleased']) await souris(t, x, y, n); };
   const vu = {};
   for (const theme of ['geek', 'jeu']) {
-    await p.aller('about:blank'); await p.aller(`http://localhost:${port}/?demo=un&theme=${theme}`); await p.voir(theme === 'jeu' ? "images.has('panneauMissions')" : "persos.get('demo0')?.auBureau", theme);
+    await p.aller('about:blank'); await p.aller(`http://localhost:${port}/?demo=un&theme=${theme}`); await p.voir("persos.get('demo0')?.auBureau", theme);
     await p.evaluer("window.ouverts = []; { const vrai = geste; geste = (id, g, v) => { if (g === 'ouvrir') ouverts.push(id); else return vrai(id, g, v); }; }");
-    const { x, y } = theme === 'jeu' ? await positionsVallee().then(o => ({ x: o.demo0.x, y: o.demo0.y - 60 })) : await p.evaluer("(() => { const r = cv.getBoundingClientRect(), [a, b] = sommet(persos.get('demo0')), v = vue; return { x: r.left + (a + v.CX) * v.K, y: r.top + (b + 90 + v.CY) * v.K }; })()");
+    const { x, y } = await tete('demo0');
     await souris('mouseMoved', x, y); await p.voir("survol === 'demo0'", theme + ' : survol');
     await clic(x, y); await p.voir("lecture.open && filDe === 'demo0'", theme + ' : la fenêtre de l’agent');
-    vu[theme] = await p.evaluer("[choisi, enTete, document.querySelector('#listes li.vise .corps').dataset.id, document.getElementById('i-titre').textContent, [...lectureGestes.querySelectorAll('button')].map(b => b.textContent).join(), !!document.getElementById('j-dialogue')?.checkVisibility()].join(' | ')");
+    vu[theme] = await p.evaluer("[choisi, enTete, document.querySelector('#listes li.vise .corps').dataset.id, document.getElementById('i-titre').textContent, [...lectureGestes.querySelectorAll('button')].map(b => b.textContent).join()].join(' | ')");
     await p.cliquer('#i-fermer'); await p.voir(fermee('lire'), theme + ' : elle se ferme');
     await dormir(600); await clic(x, y, 1); await clic(x, y, 2); await p.voir("ouverts.join() === 'demo0'", theme + ' : le double-clic ouvre son app'); await dormir(400); assert.equal(await p.evaluer(ouverte('lire')), false, theme);
     await dormir(200); await clic(x, y); await p.voir("choisi === 'demo0' && lecture.open", theme + ' : choisi'); await p.cliquer('#i-fermer'); await p.voir(fermee('lire'), 'fermée');
@@ -196,51 +289,55 @@ test('Jeu : un agent se survole, se clique et s’ouvre comme en Fun', { timeout
   assert.equal(vu.jeu, vu.geek, 'les mêmes cartes dans les deux modes');
 });
 
-test('Jeu : les bulles, le feu, le gardien, les liens, les boules de papier et l’horloge de Fun', { timeout: 60_000 }, async () => {
-  const image = d => `[...images.keys()].some(k => k.startsWith('${d}'))`, aller = async demo => { await p.aller('about:blank'); await p.aller(`http://localhost:${port}/?demo=${demo}&theme=jeu`); await p.voir("images.has('panneauMissions')", demo); };
-  await aller('feu'); for (const d of ['feu|', 'horloge|', 'd|gardien']) await p.voir(image(d), d);
-  await p.voir("[...bulles.keys()].some(k => /Animations.*claude|Animations.*codex/.test(k) && /CPU/.test(k) && /Unreal/.test(k))", 'la bulle dit son IA, sa charge et ses logiciels');
-  await p.evaluer("survol = 'demo0'; reveiller()"); await p.voir("[...bulles.keys()].some(k => k.includes('|true|'))", 'la bulle en entier au survol'); await bien('feu');
-  await aller('papier'); await p.voir(image('vifpapier'), 'une boule de papier', 20_000); await bien('papier');
-  await aller('groupe'); await p.evaluer("window.nbLiens = 0; { const vrai = liens; liens = (...a) => { const n = liste_.length; vrai(...a); nbLiens = Math.max(nbLiens, liste_.length - n); }; }"); await p.voir('nbLiens > 0', 'un trait relie les conversations'); await bien('groupe');
-  await p.evaluer("window.vraieDemo2 = demo; demo = () => { const d = vraieDemo2(); d.agents = d.agents.slice(0, 1); Object.assign(d.agents[0], { etat: 'pause', genre: 'pause', depuis: Date.now() - 6e5 }); d.taches = [{ id: d.agents[0].id, nom: 'Fini', projet: d.agents[0].projet, equipe: 'claude', type: 'fini', t: Date.now() - 6e5, texte: 'Fini' }]; return d; }; images.clear(); relever()");
-  await p.voir(image('tenteCamp') + ' && !' + image('chateau|'), 'plus de château quand plus personne ne travaille, mais le coffre reste'); await bien('coffre sans château');
+test('la fenêtre d’un agent se colle à la liste, garde la place choisie, montre ses images et se ferme d’un clic dans le vide', { timeout: 90_000 }, async t => {
+  t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride')); await p.envoyer('Emulation.setDeviceMetricsOverride', { width: 1500, height: 820, deviceScaleFactor: 1, mobile: false });
+  const souris = (type, x, y) => p.envoyer('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 }), clic = async (x, y) => { for (const t of ['mousePressed', 'mouseReleased']) await souris(t, x, y); };
+  const cadre = () => p.evaluer("(() => { const r = lecture.getBoundingClientRect(), l = parId('panneau').offsetLeft, h = hautPage(); return { x: r.left, y: r.top - h, droite: r.right, bas: r.bottom, ecart: l - r.right }; })()");
+  const glisser = async (dx, dy) => { const { x, y } = await p.evaluer("(() => { const r = parId('i-titre').getBoundingClientRect(); return { x: r.left + 5, y: r.top + 8 }; })()"); await souris('mousePressed', x, y); await souris('mouseMoved', x + dx / 2, y + dy / 2); await souris('mouseMoved', x + dx, y + dy); await souris('mouseReleased', x + dx, y + dy); await dormir(100); };
+  const ouvrir = async () => { await p.evaluer("void suivreAgent('demo0')"); await p.voir("lecture.open && !!filVu", 'la fenêtre'); }, vide = "(() => { const r = scene.getBoundingClientRect(); const libre = (x, y) => document.elementFromPoint(x, y)?.tagName === 'CANVAS' && !sous({ clientX: x, clientY: y }); for (let y = r.bottom - 40; y > r.top; y -= 20) for (let x = r.left + 340; x < r.left + 1000; x += 20) if (libre(x, y)) return { x, y }; })()";
+  for (const theme of ['geek', 'jeu']) {
+    await p.aller('about:blank'); await visiter(theme); await dormir(500);
+    await ouvrir(); let r = await cadre(); assert.deepEqual([Math.round(r.ecart), Math.round(r.y)], [16, 16], theme + ' : collée à la liste');
+    await p.evaluer("choisir('demo0')"); const v = await p.evaluer(vide); await clic(v.x, v.y); await p.voir(fermee('lire') + ' && choisi === null', theme + ' : un clic dans le vide la ferme et ne choisit plus personne');
+    // un clic sur un agent puis aussitôt dans le vide : elle ne s'ouvre pas après coup
+    await p.evaluer("cliquerAgent('demo0'); cliquerAgent(null)"); await dormir(500); assert.equal(await p.evaluer(ouverte('lire')), false, theme + ' : pas après coup');
+    await ouvrir(); await glisser(-300, 150); r = await cadre(); assert.ok(r.ecart > 300 && r.y > 150, theme + ' : déplacée ' + JSON.stringify(r)); assert.equal(await p.evaluer(ouverte('lire')), true, theme + ' : la déplacer ne la ferme pas');
+    await p.cliquer('#i-fermer'); await p.voir(fermee('lire'), 'fermée'); await ouvrir(); assert.deepEqual(await cadre(), r, theme + ' : elle revient à sa place');
+    await glisser(r.ecart - 16 - 10, 16 - r.y + 10); r = await cadre(); assert.deepEqual([Math.round(r.ecart), Math.round(r.y), await p.evaluer('placeGardee')], [16, 16, null], theme + ' : lâchée près de la liste, elle s’y recolle');
+    await p.evaluer('plier(true)'); r = await cadre(); assert.ok(r.ecart < 0 && r.droite < 1500, theme + ' : elle suit la liste repliée'); await p.evaluer('plier(false)'); await dormir(500);
+    // l'agrandir par son coin, et relâcher hors de la fenêtre, ne la ferme pas
+    r = await cadre(); await souris('mousePressed', r.droite - 4, r.bas - 4); await souris('mouseMoved', r.droite - 80, r.bas + 40); await souris('mouseReleased', r.droite - 120, r.bas + 60); await dormir(100); assert.equal(await p.evaluer(ouverte('lire')), true, theme + ' : agrandie');
+    await p.evaluer("montrerCritere(filDe, '', true); filCritere.querySelector('textarea').value = 'Un texte commencé'"); await clic(v.x, v.y); await dormir(100); assert.equal(await p.evaluer(ouverte('lire')), true, theme + ' : un texte commencé la retient');
+    await p.cliquer('#i-fermer'); await bien(theme + ' : fenêtre');
+  }
+  await visiter('geek'); await p.evaluer("void suivreAgent(derniers.find(a => mediasDemo(a.id).total > 4).id)"); await p.voir("lecture.open && lectureCorps.querySelectorAll('.medias:not([hidden]) .media').length === 4", 'ses images');
+  await p.cliquer('#i-corps .media'); await p.voir(ouverte('visionneuse'), 'une image en grand'); await p.cliquer('#v-fermer'); await p.voir(fermee('visionneuse') + ' && lecture.open', 'la fenêtre de suivi reste'); await p.cliquer('#i-fermer');
+  await visiter('light'); await p.evaluer("void suivreAgent('demo0')"); await p.voir('lecture.open && !!filVu', 'en Sérieux'); await p.evaluer("document.querySelector('#panneau > header').id = 'essai-vide'"); const h = await p.evaluer("(() => { const r = parId('essai-vide').getBoundingClientRect(); return { x: r.left + r.width / 3, y: r.top + 12 }; })()"); await clic(h.x, h.y); await p.voir(fermee('lire'), 'en Sérieux : un clic dans le vide');
+  await bien('fenêtre de suivi');
 });
 
-test('Jeu : glisser la Vallée, viser avec la molette et cliquer sans faire marcher de héros', { timeout: 30_000 }, async () => {
-  await p.aller(`http://localhost:${port}/?demo=un&theme=jeu`);
-  const { panneau } = await positionsVallee();
-  assert.equal(await p.evaluer("[...images.keys()].some(k => k.includes('heros'))"), false);
-  const k = await p.evaluer('K'), x = Math.round(panneau.x), y = Math.round(panneau.y - 100*k);
-  const souris = (type, x, y, button = 'left', clickCount = 1) => p.envoyer('Input.dispatchMouseEvent', { type, x, y, button, clickCount });
-  const clic = async (x, y, n = 1) => { for (const type of ['mousePressed', 'mouseReleased']) await souris(type, x, y, 'left', n); };
-  const retour = "document.getElementById('recentrer').hidden", ferme = "document.getElementById('j-dialogue').hidden";
+test('Jeu : les bulles, le feu, le gardien, les liens, les boules de papier et l’horloge de Fun', { timeout: 60_000 }, async () => {
+  const image = d => `[...images.keys()].some(k => k.startsWith('${d}'))`, aller = async demo => { await p.aller('about:blank'); await p.aller(`http://localhost:${port}/?demo=${demo}&theme=jeu`); await p.voir("champis.size > 0 && images.size > 5", demo); };
+  await aller('feu'); await p.voir("feux.size > 0 && !!vigile", 'le feu et le gardien'); await p.voir("[...pannes.keys()].some(k => k.startsWith('horloge')) || images.size > 0 && !!HABIT.placeHorloge", 'l’horloge');
+  await p.voir("[...bulles.keys()].some(k => /Animations.*claude|Animations.*codex/.test(k) && /CPU/.test(k) && /Unreal/.test(k))", 'la bulle dit son IA, sa charge et ses logiciels');
+  await p.evaluer("survol = 'demo0'; reveiller()"); await p.voir("[...bulles.keys()].some(k => k.includes('|true|'))", 'la bulle en entier au survol'); await bien('feu');
+  await aller('papier'); await p.voir('jets.length > 0', 'une boule de papier', 20_000); await bien('papier');
+  await aller('groupe'); await p.evaluer("window.nbLiens = 0; { const vrai = liens; liens = (...a) => { const n = liste_.length; vrai(...a); nbLiens = Math.max(nbLiens, liste_.length - n); }; }"); await p.voir('nbLiens > 0', 'un trait relie les conversations'); await bien('groupe');
+  await p.evaluer("window.vraieDemo2 = demo; demo = () => { const d = vraieDemo2(); d.agents = d.agents.slice(0, 1); Object.assign(d.agents[0], { etat: 'pause', genre: 'pause', depuis: Date.now() - 6e5 }); d.taches = [{ id: d.agents[0].id, nom: 'Fini', projet: d.agents[0].projet, equipe: 'claude', type: 'fini', t: Date.now() - 72e5, texte: 'Fini' }]; return d; }; relever()");
+  await p.voir('champis.size === 0 && persos.size > 0', 'plus de champignon quand plus personne ne travaille, mais l’agent reste au feu'); await bien('clairière au repos');
+});
+
+test('Jeu : glisser la clairière, viser à la molette, et ouvrir l’Atelier par son établi', { timeout: 30_000 }, async () => {
+  await clairiere('&replie'); const souris = (type, x, y, button = 'left', clickCount = 1) => p.envoyer('Input.dispatchMouseEvent', { type, x, y, button, clickCount }), clic = async (x, y, n = 1) => { for (const type of ['mousePressed', 'mouseReleased']) await souris(type, x, y, 'left', n); };
+  const retour = "document.getElementById('recentrer').hidden", k = await p.evaluer('K'), { x, y } = await p.evaluer("(() => { const r = scene.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.bottom - 30) }; })()");
   for (const bouton of ['left', 'middle']) {
-    await souris('mousePressed', x, y, bouton);
-    await souris('mouseMoved', x - 125, y + 80, bouton);
-    await souris('mouseReleased', x - 125, y + 80, bouton);
-    await p.voir('!' + retour, 'La carte a bougé');
-    assert.ok(await p.evaluer(ferme), 'Le glissement ne déclenche pas de clic');
-    await p.envoyer('Input.dispatchMouseEvent', { type: 'mouseWheel', x: x - 125, y: y + 80, deltaX: 0, deltaY: -240 });
-    await p.voir(`K > ${k * 1.46}`, 'La molette agrandit la carte');
-    await clic(x - 125, y + 80);
-    await p.voir(`!${ferme} && document.querySelector('#j-dialogue h2').textContent === 'Panneau des missions'`, 'Le panneau reste sous la souris');
-    await p.touche('Escape', 'Escape');
-    if (bouton === 'left') await p.touche('0', 'Digit0');
-    else { await clic(x, y - 180); await clic(x, y - 180, 2); }
-    await p.voir(`${retour} && K === ${k}`, 'Retour à la vue initiale');
+    await souris('mousePressed', x, y, bouton); await souris('mouseMoved', x + 60, y - 50, bouton); await souris('mouseMoved', x + 125, y - 80, bouton); await souris('mouseReleased', x + 125, y - 80, bouton); await p.voir('!' + retour, bouton + ' : la carte a bougé'); assert.equal(await p.evaluer(ouverte('atelier') + ' || lecture.open'), false, 'glisser ne clique pas');
+    await p.envoyer('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y: y - 200, deltaX: 0, deltaY: -240 }); await p.voir(`vue.K > ${k * 1.1}`, 'la molette agrandit la carte');
+    await p.cliquer('#recentrer'); await p.voir(`${retour} && Math.abs(vue.K - ${k}) < .01`, "vue d'ensemble");
   }
-  await bien('Caméra de la Vallée');
-  const initial = await p.evaluer('K');
-  await souris('mousePressed', x, y);
-  await souris('mouseMoved', x + 80, y);
-  await souris('mouseReleased', x + 80, y);
-  await p.voir('!' + retour, 'Glissement avant le zoom par bouton');
-  await p.cliquer('#plus');
-  await p.voir('K > ' + initial, 'Zoom par bouton');
-  await p.cliquer('#recentrer');
-  await p.voir(`${retour} && K === ${initial}`, 'Vue d’ensemble de la Vallée');
-  await bien('Boutons de la caméra');
+  await p.cliquer('#plus'); await p.voir('vue.K > ' + k, 'zoom par bouton'); await p.cliquer('#recentrer'); await p.voir(`${retour} && Math.abs(vue.K - ${k}) < .01`, "vue d'ensemble"); await dormir(300);
+  const etabli = await p.evaluer("(() => { const r = scene.getBoundingClientRect(); for (let y = r.bottom - 20; y > r.top + 200; y -= 8) for (let x = r.left + 330; x < r.right - 20; x += 8) if (document.elementFromPoint(x, y) === cv && HABIT.lieu((x - r.left) / vue.K - vue.CX, (y - r.top) / vue.K - vue.CY) === ouvrirAtelier) return { x: x + 4, y: y - 4 }; return null; })()"); assert.ok(etabli, "l'établi est sur la carte");
+  await clic(etabli.x, etabli.y); await p.voir(ouverte('atelier'), "un clic sur l'établi ouvre l'Atelier"); await p.touche('Escape', 'Escape'); await p.voir(fermee('atelier'), 'Échap le ferme'); await bien('caméra de la clairière');
 });
 
 test("l'accueil se suit jusqu'au bout, et les choix restent après une réouverture", { timeout: 60_000 }, async () => {
@@ -251,4 +348,331 @@ test("l'accueil se suit jusqu'au bout, et les choix restent après une réouvert
     await p.aller('about:blank'); await p.aller(url); await p.voir(habille(theme), `${theme} est gardé`); assert.equal(await p.evaluer(ouverte('accueil')), false, "l'accueil ne revient pas");
   }
   await bien('vraie page');
+});
+
+test('versions : Git et la publication restent distincts par projet et par dépôt', async t => {
+  t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride'));
+  await p.envoyer('Emulation.setDeviceMetricsOverride',{width:744,height:512,mobile:false,deviceScaleFactor:1});
+  await visiter('geek');
+  await p.cliquer('#ouvrir-avancement');
+  await p.voir("document.querySelector('.a-bilan .suivi-git')", 'état de la branche');
+  await p.evaluer(`{
+    const depots = [
+      {nom:'Serveur', branche:'dev', suivi:'origin/dev', etat:'a_jour', publication:{version:'v2.1',etat:'incluse',pr:3}},
+      {nom:'Client', branche:'main', etat:'retard', retard:4, publication:{version:'v1.0',etat:'exacte',pr:0}},
+      {nom:'Outils', branche:'test', etat:'inconnu', publication:{version:'v3.0',perimee:true}},
+      {nom:'Docs', etat:'local', publication:{locale:true,tag:'v0.9'}}
+    ];
+    suiviDemo = () => [{projet:'Projet A',depots},{projet:'Projet B',depots:[]},{projet:'Sans activité',depots:[{nom:'Test',etat:'sans_suivi',publication:{aucune:true}}]}];
+    suivreProjets();
+  }`);
+  const lignes = sel => p.evaluer(`[...document.querySelectorAll('${sel} .suivi-depot')].map(e => [e.querySelector('.suivi-git')?.textContent,e.querySelector('.suivi-version')?.textContent])`);
+  const attendu = await lignes('[data-bilan="Projet A"]');
+  assert.equal(attendu.length,4);
+  assert.match(attendu[0][0],/À jour/);
+  assert.match(attendu[0][1],/v2.1.*incluse.*3 PR à publier/);
+  assert.match(attendu[1][0],/4 à récupérer/);
+  assert.match(attendu[1][1],/v1.0.*même révision.*0 PR à publier/);
+  assert.match(attendu[2][0],/À vérifier/);
+  assert.match(attendu[2][1],/v3.0.*à vérifier/);
+  assert.match(attendu[3][1],/tag local v0.9/);
+  assert.match((await lignes('[data-bilan="Sans activité"]'))[0][1],/Aucune sur GitHub/);
+  await p.cliquer('[data-bilan="Projet A"]');
+  assert.equal(await p.evaluer("document.querySelector('.a-depots').options.length"),4);
+  await p.evaluer("document.querySelector('.a-depots').selectedIndex=1;document.querySelector('.a-depots').dispatchEvent(new Event('change'))");
+  assert.match(await p.evaluer("parId('a-versions').innerText"),/4 à récupérer/);
+  await p.cliquer('[data-projet="Projet B"]');
+  await p.voir("document.querySelector('#a-historique .a-conversation')?.checkVisibility()", 'historique même sans Git');
+  assert.ok(await p.evaluer("document.querySelector('[data-sous-onglet=versions]').hidden && document.querySelector('[data-sous-onglet=conversations]').ariaPressed === 'true'"));
+  assert.doesNotMatch(await p.evaluer("parId('a-fiche').innerText"), /Git|commiter|récupérer|envoyer|publier|publication/i);
+  assert.equal(await p.evaluer("document.querySelectorAll('#a-fiche :is(.a-git,.a-depot,.suivi-depot)').length"),0);
+  assert.ok(await p.evaluer("parId('a-page').scrollWidth <= parId('a-page').clientWidth"));
+  await p.cliquer('#regler'); await p.cliquer('#g-o-projets');
+  await p.voir("document.querySelector('#g-projets .suivi-depot')", 'états dans les réglages');
+  assert.deepEqual(await lignes('[data-suivi="Projet A"]'), attendu);
+  assert.ok(await p.evaluer("parId('g-corps').scrollWidth <= parId('g-corps').clientWidth"));
+  assert.equal(await p.evaluer("performance.getEntriesByType('resource').some(r => r.name.endsWith('/api/suivi-projets'))"),false);
+  await p.cliquer('#g-fermer');
+  await bien('versions par projet');
+});
+
+test('Projets : filtrer, parcourir les conversations et distinguer commits, fichiers et arrivées', async () => {
+  await p.aller(`http://localhost:${port}/?demo=calme&theme=geek&replie`);
+  await p.voir("gitVu.some(g => g.projet === 'Projet C' && g.modifs === 1)", 'projets de la démo Windows');
+  assert.equal(await p.evaluer("parId('ouvrir-avancement').textContent.trim()"), 'Projets');
+  await p.cliquer('#ouvrir-avancement');
+  const choisir = lettre => p.cliquer('[data-projet="Projet ' + lettre + '"]');
+  await choisir('A');
+  await p.cliquer('[data-fiche=detail]');
+  await p.voir("document.querySelector('.a-conversation') && document.querySelector('.a-envoye')", 'conversations et historique du dépôt');
+  const texte = sel => p.evaluer(`document.querySelector('${sel}').textContent`);
+  assert.equal(await p.evaluer("document.querySelectorAll('.a-conversation').length"), 8);
+  await p.cliquer('[data-sous-onglet=conversations]');
+  await p.cliquer('[data-fiche=apres]');
+  assert.match(await texte('#a-historique'), /Plan de la première mission/);
+  await p.cliquer('[data-fiche=avant]');
+  assert.doesNotMatch(await texte('#a-historique'), /Plan de la première mission/);
+  await p.cliquer('[data-sous-onglet=versions]');
+  await p.cliquer('[data-fiche=entrants]');
+  assert.equal(await p.evaluer("document.querySelectorAll('.a-entrant').length"), 2);
+  await choisir('C');
+  await p.cliquer('[data-fiche=detail]');
+  await p.cliquer('[data-fiche=modifs]');
+  assert.match(await texte('.a-journal'), /Source\/Menu.cpp/);
+  await choisir('B');
+  await p.cliquer('[data-fiche=detail]');
+  assert.equal(await p.evaluer("document.querySelectorAll('.a-journal .a-local').length"),3);
+  await p.evaluer("parId('a-filtre').value = 'projet k'; parId('a-filtre').dispatchEvent(new Event('input'))");
+  assert.equal(await p.evaluer("document.querySelectorAll('#a-projets [data-projet]:not([data-projet=\"\"])').length"),1);
+  await choisir('K');
+  assert.ok(await p.evaluer("document.querySelector('.a-conversation') && !document.querySelector('.a-depot')"));
+  await bien('Projets');
+  await p.cliquer('.a-conversation');
+  assert.match(await texte('#info'), /Conversation simulée/);
+  assert.equal(await p.evaluer("performance.getEntriesByType('resource').some(r => /api\\/(historique-git|conversations-projet)/.test(r.name))"), false);
+  p.sain('conversation simulée');
+});
+
+test('Projets : depuis la démo des versions, changer de projet, réunir les conversations et isoler les actions', async () => {
+  await p.aller(`http://localhost:${port}/?demo=calme&theme=geek&replie&versions`);
+  await p.voir("document.querySelector('#versions .vs-preparer')?.checkVisibility()", 'fiche Open Space');
+  const texte = () => p.evaluer("parId('a-fiche').innerText");
+  assert.match(await texte(), /2 PR à publier[\s\S]*Filtres du journal/);
+  await p.cliquer('[data-sous-onglet=conversations]');
+  assert.match(await texte(), /Suivi des versions par projet/);
+  await p.cliquer('[data-sous-onglet=versions]');
+  assert.equal(await p.evaluer("document.querySelectorAll('#versions .vs-rang').length"),4);
+  await p.cliquer('[data-projet="ÉCHO"]');
+  assert.match(await texte(), /1 PR à publier[\s\S]*grappin/);
+  assert.doesNotMatch(await texte(), /Préparer la version|Installé|Filtres du journal/);
+  await p.cliquer('[data-projet="Shuren"]');
+  assert.match(await texte(), /tag local v0.4.0/);
+  await p.cliquer('[data-projet="Notes"]');
+  assert.match(await texte(), /Relecture des notes/);
+  assert.doesNotMatch(await texte(), /Versions|Git|publi|PR |grappin/i);
+  await p.cliquer('[data-projet=""]');
+  assert.match(await texte(), /Versions des projets/);
+  await p.cliquer('[data-sous-onglet=conversations]');
+  assert.deepEqual(await p.evaluer("[...document.querySelectorAll('.a-nom-fil small')].map(e=>e.textContent)"),['Open Space','ÉCHO','Shuren']);
+  await p.cliquer('[data-sous-onglet=versions]');
+  await p.cliquer('[data-projet="Open Space"]');
+  assert.match(await texte(), /Préparer la version/);
+  await bien('sélecteur de projets');
+});
+
+test('Mémoire dans Projets : liste complète, projet sans dossier, recherche, liens et Échap', async () => {
+  await p.aller(`http://localhost:${port}/?demo`); const texte = s => p.evaluer(`document.querySelector('${s}').innerText`);
+  assert.equal(await p.evaluer("!!document.querySelector('#ouvrir-memoire, #memoire')"), false);
+  await p.cliquer('#ouvrir-avancement'); await p.cliquer('[data-sous-onglet=memoire]'); await p.voir("parId('m-total').textContent === '5 fiches' && !parId('m-corps').hidden", 'toutes les mémoires');
+  assert.match(await texte('#m-arbre'), /Commun à tous[\s\S]*Projet A[\s\S]*1 à revoir[\s\S]*Projet rangé[\s\S]*Dossier introuvable/);
+  await p.cliquer('[data-memoire="Projet rangé"]'); assert.match(await texte('#m-arbre'), /Toutes les mémoires[\s\S]*Le combat/); await p.cliquer('[data-retour]');
+  assert.equal(await p.evaluer('document.activeElement.dataset.memoire'), 'Projet rangé', 'le clavier revient à la ligne');
+  await p.cliquer('#m-cherche'); await p.envoyer('Input.insertText', { text: 'combat' }); await p.voir("document.querySelectorAll('.m-feuille').length === 1", 'la recherche couvre tous les projets');
+  await p.cliquer('[data-fiche=m4]'); await p.voir("!parId('m-fiche').hidden", 'la fiche trouvée');
+  const echap = () => p.evaluer("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
+  await echap(); assert.ok(await p.evaluer("parId('m-fiche').hidden && parId('m-cherche').value === 'combat'")); await echap(); await p.voir("document.querySelectorAll('.m-projet').length === 3", 'Échap vide la recherche'); assert.equal(await p.evaluer('ongletActif'), 'avancement');
+  await p.cliquer('#a-projets [data-projet="Projet A"]'); await p.voir("parId('m-total').textContent === '3 fiches' && parId('m-arbre').innerText.includes('Hors index')", 'la mémoire suit le projet choisi');
+  await p.cliquer('[data-fiche=m1]'); await p.cliquer('#m-fiche .m-lien'); await p.voir("parId('m-fiche').querySelector('h2').textContent === 'Le volume des salles'", 'un lien ouvre une autre fiche');
+  await p.cliquer('#m-fiche [data-ouvrir]'); await p.voir("info.textContent === 'Fichier simulé'", 'le fichier s’ouvre'); await p.cliquer('#a-projets [data-projet="Projet B"]'); await p.voir("parId('m-fiche').hidden && parId('m-corps').hidden && parId('m-resume').innerText.includes('rien retenu')", 'un projet sans mémoire');
+  // Une recherche laissée dans la mémoire ne retient pas Échap ailleurs.
+  await p.cliquer('#a-projets [data-projet="Projet A"]'); await p.cliquer('#m-cherche'); await p.envoyer('Input.insertText', { text: 'plan' }); await p.voir("document.querySelectorAll('.m-feuille').length === 1", 'la recherche du projet'); await p.cliquer('[data-fiche=m3]'); await p.voir("!parId('m-fiche').hidden", 'une fiche ouverte');
+  await p.cliquer('[data-sous-onglet=conversations]'); assert.ok(await p.evaluer("parId('a-memoire').hidden && parId('m-fiche').hidden")); await echap(); assert.equal(await p.evaluer('ongletActif'), 'bureau');
+  await p.sain('Mémoire dans Projets');
+});
+
+test('Projets : Versions, Conversations et Mémoire sont des sous-onglets, gardés d’un projet à l’autre', async () => {
+  await visiter('geek');
+  await p.cliquer('#ouvrir-avancement');
+  const vues = () => p.evaluer(`[['versions','#a-versions,#a-bureau'],['periode','#a-periode'],['conversations','#a-historique'],['memoire','#a-memoire']].filter(([, s]) => [...document.querySelectorAll(s)].some(e => e.checkVisibility())).map(([n]) => n)`);
+  const actif = () => p.evaluer("[...document.querySelectorAll('[data-sous-onglet][aria-pressed=true]')].map(b => b.textContent)");
+  for (const projet of ['', 'Projet A', 'Open Space']) {
+    await p.cliquer(`#a-projets [data-projet="${projet}"]`);
+    for (const [nom, titre, attendu] of [['versions', 'Versions', ['versions']], ['conversations', 'Conversations', ['periode', 'conversations']], ['memoire', 'Mémoire', ['memoire']]]) {
+      await p.cliquer(`[data-sous-onglet=${nom}]`);
+      assert.deepEqual([await actif(), await vues()], [[titre], attendu], `${projet || 'Tous les projets'} : ${titre}`);
+    }
+  }
+  // Un projet sans Git montre ses conversations. Le choix revient avec le projet suivant.
+  await p.cliquer('[data-sous-onglet=versions]'); await p.cliquer('#a-projets [data-projet="Projet K"]');
+  assert.deepEqual([await actif(), await vues()], [['Conversations'], ['periode', 'conversations']]);
+  await p.cliquer('#a-projets [data-projet="Projet A"]');
+  assert.deepEqual([await actif(), await vues()], [['Versions'], ['versions']]);
+  await bien('sous-onglets de Projets');
+});
+
+test('Projets par semaine : activité, commits, reprises, copie et retour à tout l’historique', async () => {
+  await visiter('geek');
+  assert.equal(await p.evaluer("!!document.querySelector('#ouvrir-semaine, #semaine')"), false);
+  await p.cliquer('#ouvrir-avancement');
+  assert.ok(await p.evaluer("parId('a-semaine').hidden && parId('a-semaines').hidden && !document.querySelector('.motif-reprise:not(#listes *)')"));
+  await p.cliquer('[data-sous-onglet=conversations]'); await p.cliquer('[data-periode=semaine]');
+  const texte = sel => p.evaluer(`document.querySelector(${JSON.stringify(sel)}).innerText`), nombre = sel => p.evaluer(`document.querySelectorAll(${JSON.stringify(sel)}).length`);
+  await p.voir("document.querySelector('.a-activite button')", 'activité par projet');
+  assert.match(await texte('#a-semaine'), /31 demandes · 6 conversations · 6 commits · 1 panne[\s\S]*Projet A[\s\S]*3 reprises[\s\S]*Projet B/);
+  assert.equal(await nombre('#a-historique .a-conversation'), 6);
+  assert.equal(await p.evaluer("[...parId('a-fiche').children].find(e => e.checkVisibility()).id"), 'a-semaine');
+  await p.cliquer('[data-semaine="Projet A"]');
+  assert.equal(await nombre('.s-commits li'), 4);
+  await p.cliquer('[data-fiche=commits-semaine]');
+  assert.equal(await nombre('.s-commits li'), 6);
+  assert.match(await texte('#a-semaine'), /3 tâches reprises sur 5[\s\S]*Pour la prochaine tâche/);
+  await p.cliquer('[data-fiche=reprises]');
+  assert.equal(await nombre('.a-marquable'), 3);
+  await p.cliquer('[data-fiche=reprises]');
+  // Marquer une reprise met le bilan à jour et garde le focus. Une liste en cours d'usage n'est pas redessinée.
+  await p.evaluer("{ const s = document.querySelector('[data-fiche=motif-demo2]'); s.focus(); s.value = 'regression'; s.dispatchEvent(new Event('change')); }");
+  await p.voir("document.querySelector('.s-motifs')?.innerText.includes('4 tâches reprises')", 'reprise ajoutée');
+  assert.equal(await p.evaluer("document.activeElement.dataset.fiche"), 'motif-demo2');
+  assert.equal(await p.evaluer("(async () => { const s = document.activeElement; fichesProjets.ouvrir(fichesProjets.nom); await new Promise(r => setTimeout(r, 100)); suivreAvancement(); return s.isConnected && s === document.activeElement; })()"), true);
+  await p.evaluer("navigator.clipboard.writeText = async t => { window.copie = t; }");
+  await p.cliquer('#a-copier');
+  assert.match(await p.evaluer('copie'), /^Projet A, semaine du /);
+  assert.ok((await p.evaluer('copie')).split('\n').length <= 10);
+  // La semaine d'avant a ses propres reprises, et celle-ci garde les siennes.
+  assert.ok(await p.evaluer("parId('a-apres').disabled"));
+  const dates = await texte('#a-dates');
+  await p.cliquer('#a-avant');
+  assert.notEqual(await texte('#a-dates'), dates);
+  await p.voir("document.querySelector('.a-marquable') && !document.querySelector('.s-motifs')", 'semaine précédente sans reprise');
+  await p.cliquer('#a-apres');
+  await p.voir("document.querySelector('.s-motifs')?.innerText.includes('4 tâches reprises')", 'retour à cette semaine');
+  await p.cliquer('#a-projets [data-projet="Projet C"]');
+  await p.voir("parId('a-semaine').innerText.includes('Aucune activité')", 'projet sans activité');
+  assert.ok(await p.evaluer("parId('a-copier').disabled"));
+  await p.cliquer('#a-projets [data-projet="Open Space"]'); await p.cliquer('[data-periode=tout]');
+  assert.ok(await p.evaluer("parId('a-semaine').hidden && !parId('a-historique').hidden"));
+  await p.cliquer('[data-sous-onglet=versions]'); assert.ok(await p.evaluer("!parId('a-bureau').hidden"));
+  await bien('Projets par semaine');
+});
+
+test('Projets par semaine : une lecture partielle se complète, un dossier supprimé ne revient pas', async () => {
+  await p.aller(`http://localhost:${port}/?semaine`);
+  await p.evaluer(`{
+    accueilFerme = true; if (accueil.open) accueil.close();
+    const origine = window.fetch, projet = (nom, n) => ({ nom, demandes: n, pannes: 0, commits: [], conversations: Array.from({ length: n }, (_, i) => ({ id: 'claude:' + nom + i, nom: 'Fil ' + i, equipe: 'claude', demandes: 1, pannes: 0, t: Date.now() - i, ouvrable: false })) });
+    window.essai = { lectures: 0, complet: false };
+    window.fetch = async (url, options) => {
+      if (String(url).startsWith('/api/conversations-projet?')) return Response.json({ projets: [{ nom: 'Atelier', nombre: 9, t: 1 }], conversations: [], page: 0, total: 0, suite: false, etat: { enCours: false } });
+      if (!String(url).startsWith('/api/semaine?')) return origine(url, options);
+      essai.lectures++;
+      if (essai.panne) return new Response('', { status: 500 });
+      return Response.json({ de: 1, a: 2, couleurs: [], etat: { total: 9, fait: essai.complet ? 9 : 1, enCours: !essai.complet }, projets: [projet('Atelier', essai.complet ? 9 : 1), projet('Disparu', 3)] });
+    };
+  }`);
+  await p.cliquer('#ouvrir-avancement');
+  // Sans dépôt Git, « Versions » disparaît à la fin de la lecture et décale les boutons : cliquer avant toucherait « Mémoire ».
+  await p.voir("document.querySelector('[data-sous-onglet=versions]').hidden", 'suivi des projets lu');
+  await p.cliquer('[data-sous-onglet=conversations]'); await p.cliquer('[data-periode=semaine]');
+  await p.voir("parId('a-semaine').innerText.includes('1 sur 9')", 'chiffres provisoires');
+  assert.ok(await p.evaluer("parId('a-copier').disabled && !parId('a-fiche').innerText.includes('Disparu')"));
+  await p.evaluer('essai.complet = true');
+  await p.voir("!parId('a-copier').disabled && parId('a-semaine').innerText.includes('9 conversations')", 'lecture terminée');
+  assert.doesNotMatch(await p.evaluer("parId('a-semaine').innerText"), /provisoires/);
+  assert.equal(await p.evaluer("document.querySelectorAll('.a-conversation').length"), 8);
+  await p.cliquer('[data-fiche=apres]');
+  assert.equal(await p.evaluer("document.querySelectorAll('.a-conversation').length"), 1);
+  const lectures = await p.evaluer('essai.lectures');
+  await dormir(2300);
+  assert.equal(await p.evaluer('essai.lectures'), lectures, 'plus de relecture rapprochée une fois complet');
+  await p.evaluer('essai.complet = false'); await p.cliquer('#a-avant');
+  await p.voir("parId('a-semaine').innerText.includes('1 sur 9')", 'autre semaine, de nouveau partielle');
+  await p.cliquer('#ouvrir-bureau');
+  const parti = await p.evaluer('essai.lectures');
+  await dormir(2300);
+  assert.equal(await p.evaluer('essai.lectures'), parti, 'aucune lecture une fois la vue quittée');
+  await p.sain('semaine partielle');
+});
+
+test('versions : le compteur suit uniquement les PR fusionnées, même avec le focus dans le panneau', async () => {
+  await p.aller(`http://localhost:${port}/?suivi`);
+  // Le moteur d'essai interdit /api/versions. Simuler ses réponses et les minutes dans cette page seule.
+  await p.evaluer(`{
+    accueilFerme = true; if (accueil.open) accueil.close();
+    const origine = window.fetch, intervalle = window.setInterval;
+    window.suivi = { lectures:0, ecritures:0, changements:[
+      { type:'pr', numero:5, branche:'essai', sha:'abc', titre:'Ouverte', etat:'prete' },
+      { type:'branche', branche:'autre', sha:'def', titre:'Sans PR' },
+      { type:'commit', sha:'123', titre:'Envoi direct' }
+    ] };
+    window.fetch = async (url, options) => {
+      // L’historique doit connaître le dépôt simulé, sinon son arrivée referme la fiche.
+      if (String(url).startsWith('/api/conversations-projet?')) {
+        const historique = await (await origine(url, options)).json();
+        historique.projets.push({nom:'Open Space',nombre:0,t:0});
+        return Response.json(historique);
+      }
+      if (url !== '/api/versions') return origine(url, options);
+      if (JSON.parse(options.body).geste !== 'lire') suivi.ecritures++;
+      suivi.lectures++;
+      return Response.json(suivi.panne ? {erreur:'GitHub indisponible'} : {
+        lecture:suivi.lectures, heure:Date.now(), installee:'1.0.0', publiee:'1.1.0',
+        main:'123', changements:suivi.changements
+      });
+    };
+    window.setInterval = (f, ms, ...args) => {
+      if (ms === 60000) { suivi.minute = f; return 0; }
+      return intervalle(f, ms, ...args);
+    };
+    document.documentElement.setAttribute('data-versions','');
+    const script = document.createElement('script');
+    script.src = '/versions.js';
+    script.onload = () => { window.setInterval = intervalle; };
+    document.body.append(script);
+  }`);
+  const compteur = "document.querySelector('#versions .vs-titre .vs-puce')?.textContent.match(/^(\\d+) PR à publier$/)?.[1]";
+  await p.voir("suivi.lectures === 1 && document.querySelector('#versions .vs-titre .vs-puce')?.textContent.endsWith('PR à publier')", 'premier relevé');
+  assert.equal(await p.evaluer(compteur),'0');
+  await p.evaluer("suivi.changements.push({type:'fusion',numero:4,sha:'456',titre:'Fusionnée'})");
+  await p.cliquer('#ouvrir-avancement');
+  await p.voir("document.querySelector('[data-projet=\"Open Space\"]')", 'projet Open Space');
+  await p.cliquer('[data-projet="Open Space"]');
+  await p.voir(`${compteur} === '1'`, 'relecture dès l’ouverture');
+  await p.voir("document.querySelector('#a-historique h3 small')", 'historique chargé');
+  assert.equal(await p.evaluer("document.querySelector('#a-projets [aria-pressed=true]')?.dataset.projet"), 'Open Space');
+  await p.cliquer('.vs-rang button');
+  await p.evaluer("suivi.changements.push({type:'fusion',numero:6,sha:'789',titre:'Autre fusion'}); suivi.minute()");
+  await p.voir(`${compteur} === '2'`, 'compteur mis à jour avec le focus');
+  assert.ok(await p.evaluer("document.activeElement.matches('.vs-rang button[aria-pressed=true]')"));
+  await p.evaluer("suivi.panne = true; suivi.minute()");
+  await p.voir("document.querySelector('.vs-message').innerText.includes('indisponible')", 'panne signalée');
+  assert.equal(await p.evaluer(compteur),'2');
+  await p.evaluer("suivi.panne = false; suivi.changements.splice(3); suivi.minute()");
+  await p.voir(`${compteur} === '0'`, 'publication et retour de GitHub');
+  await p.evaluer("suivi.changements.push({type:'fusion',numero:7,sha:'321',titre:'Autre'}); suivi.minute()");
+  await p.voir(`${compteur} === '1'`, 'nouvelle fusion');
+  assert.equal(await p.evaluer('suivi.ecritures'),0);
+  await p.cliquer('.vs-titre');
+  await p.evaluer("suivi.changements.pop(); suivi.minute()");
+  await p.voir(`${compteur} === '0'`, 'compteur même panneau fermé');
+  await bien('suivi automatique des versions');
+});
+
+test('bilan des tests par cible, échec en tête et commande sans décompte', async () => {
+  await visiter('geek');
+  await p.evaluer(`(() => {
+    const d = nouvelleFiche('exemple');
+    d.q = { id: 'exemple', nom: 'Menu', type: 'fini' };
+    d.bilan = { reste: [], essais: [
+      { genre: 'tests', nom: 'node --test', cle: 'a', n: 3, etat: 'echoue', details: [
+        { cible: 'menu.test.mjs', etat: 'reussi', compte: { reussis: 3 }, avant: true },
+        { cible: 'pause.test.mjs', etat: 'echoue', compte: { reussis: 54, echoues: 1, ignores: 2 } }
+      ] },
+      { genre: 'tests', nom: 'cargo test', cle: 'b', etat: 'reussi', details: [{ etat: 'reussi', code: 0 }] },
+      { genre: 'tests', nom: 'vitest', cle: 'c', etat: 'inconnu', details: [{ etat: 'inconnu', compte: { reussis: 0, echoues: 0 } }] }
+    ] };
+    dessinerFiche(d);
+    const fenetre = document.createElement('dialog');
+    fenetre.id = 'bilan-exemple'; fenetre.append(d.zone); document.body.append(fenetre); fenetre.showModal();
+  })()`);
+  const lire = () => p.evaluer("document.querySelector('#bilan-exemple').innerText");
+  const bouton = '#bilan-exemple [data-fiche=details]';
+  assert.match(await lire(), /1 lancement en échec sur 2/);
+  assert.match(await lire(), /Commande réussie · nombre de tests inconnu/);
+  assert.match(await lire(), /Aucun test exécuté/);
+  await p.cliquer(bouton);
+  assert.match(await lire(), /pause.test.mjs\s+1 échec · 54 tests réussis · 2 ignorés[\s\S]*menu.test.mjs\s+3 tests réussis · À relancer/);
+  await p.cliquer(bouton);
+  assert.doesNotMatch(await lire(), /pause.test.mjs/);
+  await p.evaluer("document.querySelector('#bilan-exemple').remove()");
+  await bien('résultats du bilan');
 });

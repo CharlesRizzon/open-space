@@ -77,6 +77,7 @@ enum Demande {
     Indexer,
     Chercher(String, Sender<Reponse>),
     Semaine(i64, i64, Sender<Result<Semaine, String>>),
+    Historique(Sender<Result<Semaine, String>>),
 }
 #[derive(Default)]
 struct Fil { envoi: Option<(Sender<Demande>, JoinHandle<()>)>, indexe: i64 }
@@ -112,6 +113,12 @@ impl Chercheur {
     pub fn semaine(&self, de: i64, a: i64) -> Result<Semaine, String> {
         let (envoi, reponse) = channel();
         self.poster(Some(Demande::Semaine(de, a, envoi)));
+        reponse.recv().unwrap_or_else(|_| Err(ARRET.into()))
+    }
+    /// Toutes les conversations indexées, du dernier échange au plus ancien, sans bilan hebdomadaire.
+    pub fn historique(&self) -> Result<Semaine, String> {
+        let (envoi, reponse) = channel();
+        self.poster(Some(Demande::Historique(envoi)));
         reponse.recv().unwrap_or_else(|_| Err(ARRET.into()))
     }
 }
@@ -166,6 +173,7 @@ impl Index {
             Demande::Indexer => while { self.indexer(); std::mem::take(&mut self.encore) } {},
             Demande::Chercher(q, r) => { let _ = r.send(Reponse { etat: Some(self.etat), ..self.chercher(&q).unwrap_or_else(|e| Reponse { erreur: Some(e.to_string()), ..Default::default() }) }); }
             Demande::Semaine(de, a, r) => { let _ = r.send(self.semaine(de, a).map(|conversations| Semaine { conversations, etat: self.etat }).map_err(|e| e.to_string())); }
+            Demande::Historique(r) => { let _ = r.send(self.historique().map(|conversations| Semaine { conversations, etat: self.etat }).map_err(|e| e.to_string())); }
         }
     }
 
@@ -296,12 +304,32 @@ impl Index {
     fn titre_et_lien(&self, id: &str) -> rusqlite::Result<(String, String, String)> { // le nom, le dossier et le lien d'une conversation
         let (nom, cwd) = self.db.prepare_cached("SELECT * FROM journaux WHERE id=?")?.query_row([id], |l| Ok((texte(l, "nom"), texte(l, "cwd")))).optional()?.unwrap_or_default();
         let k: Option<(String, String)> = match id.strip_prefix("claude:") {
-            Some(n) => self.db.prepare_cached("SELECT fichier, titre FROM liens WHERE cli=? ORDER BY mtime DESC LIMIT 1")?.query_row([n], |l| Ok((texte(l, "fichier"), texte(l, "titre")))).optional()?,
+            Some(n) => self.db.prepare_cached("SELECT fichier, titre FROM liens WHERE cli=? ORDER BY mtime DESC, rowid DESC LIMIT 1")?.query_row([n], |l| Ok((texte(l, "fichier"), texte(l, "titre")))).optional()?,
             None => None,
         };
+        let (nom, lien) = Self::nom_et_lien(id, nom, k);
+        Ok((nom, cwd, lien))
+    }
+    fn nom_et_lien(id: &str, nom: String, k: Option<(String, String)>) -> (String, String) {
         let lien = if id.starts_with("antigravity:") { LIEN.into() } else if let Some(n) = id.strip_prefix("codex:") { format!("codex://threads/{n}") } else { k.as_ref().map_or(String::new(), |(f, _)| { let n = js::nom_de(f); format!("claude://claude.ai/epitaxy/{}", n.strip_suffix(".json").unwrap_or(n)) }) };
         let nom = [k.map_or(String::new(), |k| k.1), nom].into_iter().find(|n| !n.is_empty()).unwrap_or_else(|| "Conversation sans titre".into());
-        Ok((nom, cwd, lien))
+        (nom, lien)
+    }
+    fn historique(&self) -> rusqlite::Result<Vec<Conversation>> {
+        // Une seule lecture des liens Claude. Le dernier fichier connu pour chaque conversation l'emporte.
+        let mut liens = self.db.prepare_cached("SELECT cli, fichier, titre FROM liens ORDER BY mtime, rowid")?
+            .query_map([], |l| Ok((texte(l, "cli"), (texte(l, "fichier"), texte(l, "titre")))))?
+            .collect::<Result<HashMap<_, _>, _>>()?;
+        // maj ne progresse que pour les échanges indexés. Les journaux vides ou purement techniques restent à zéro.
+        self.db.prepare_cached("SELECT id, cwd, nom, maj FROM journaux WHERE typeof(maj) IN ('integer', 'real') AND maj > 0
+            AND (id GLOB 'codex:?*' OR id GLOB 'antigravity:?*' OR (id GLOB 'claude:?*' AND id NOT GLOB 'claude:agent-*'))
+            ORDER BY maj DESC, id")?
+            .query_map([], |l| {
+                let id = texte(l, "id");
+                let k = id.strip_prefix("claude:").and_then(|n| liens.remove(n));
+                let (nom, lien) = Self::nom_et_lien(&id, texte(l, "nom"), k);
+                Ok(Conversation { equipe: equipe_de(&id).into(), id, nom, cwd: texte(l, "cwd"), lien, t: l.get::<_, f64>("maj")? as i64, ..Default::default() })
+            })?.collect()
     }
     fn chercher(&self, q: &str) -> rusqlite::Result<Reponse> {
         let q = nfc(q);
@@ -406,6 +434,30 @@ fn lire_antigravity(l: &[u8], _: &mut Suivi) -> Option<Ecrit> {
 #[cfg(test)]
 mod essais {
     use super::*;
+
+    #[test]
+    fn historique_des_conversations_sans_relire_les_messages() {
+        let db = ouvrir_base(":memory:").unwrap();
+        db.execute_batch(r"INSERT INTO journaux(id, cwd, nom, maj) VALUES
+            ('codex:ancien', 'D:\Projet', 'Ancienne session', 1700000000000),
+            ('claude:b', 'D:\Projet', 'Titre du journal', 1800000000000),
+            ('antigravity:a', '', '', 1800000000000),
+            ('claude:agent-123', '', 'Sous-agent', 1900000000000),
+            ('codex:', '', 'Sans identifiant', 1900000000000),
+            ('codex:abime', '', 'Date illisible', 'inconnue'),
+            ('claude:vide', '', 'Titre seul', 0);
+            INSERT INTO liens VALUES ('local_recent.json', 2, 'b', 'Titre choisi'), ('local_ancien.json', 1, 'b', 'Titre précédent');").unwrap();
+        let index = Index { db, claude: String::new(), codex: String::new(), demandes: channel().1, etat: Etat::default(), encore: false };
+        let h = index.historique().unwrap();
+        assert_eq!(h.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["antigravity:a", "claude:b", "codex:ancien"]);
+        for c in &h {
+            assert_eq!(index.titre_et_lien(&c.id).unwrap(), (c.nom.clone(), c.cwd.clone(), c.lien.clone()));
+            assert_eq!((c.demandes, c.temps, c.pannes), (0, 0, 0));
+        }
+        assert_eq!((h[1].nom.as_str(), h[1].lien.as_str()), ("Titre choisi", "claude://claude.ai/epitaxy/local_recent"));
+        assert_eq!((h[2].equipe.as_str(), h[2].t, h[2].lien.as_str()), ("codex", 1700000000000, "codex://threads/ancien"));
+    }
+
     // Un petit monde de Claude et de Codex, indexé, cherché, puis modifié.
     #[test]
     fn l_index_suit_les_journaux() {
@@ -430,6 +482,9 @@ mod essais {
         assert_eq!(c.chercher("?!").json(&|_| "p".into()), json!({ "mots": 0, "resultats": [], "etat": { "fait": 2, "total": 2, "enCours": false, "pret": true } }));
         let s = c.semaine(js::date("2026-12-21T00:00:00Z"), js::date("2026-12-28T00:00:00Z")).unwrap().conversations;
         assert_eq!(s.iter().map(|c| (c.id.as_str(), c.demandes, c.temps / MIN)).collect::<Vec<_>>(), [("claude:deux", 1, 0), ("claude:un", 1, 5)]);
+        let h = c.historique().unwrap();
+        assert!(h.etat.pret && !h.etat.en_cours);
+        assert_eq!(h.conversations[1].t, js::date("2026-12-21T10:05:00Z"));
         // un ajout, une suppression : un nouveau passage les voit
         let suite = std::fs::read_to_string(&un).unwrap() + &ligne("user", "2026-12-21T11:00:00Z", "Et la lampe ?");
         // reprise à part : elle recopie tout avant sa propre suite, qui seule compte
@@ -459,6 +514,7 @@ mod essais {
         std::fs::remove_file(&clair).unwrap();
         assert_eq!((passer(), trouve("bateau"), trouve("voile")), (1, x(1), x(1)));
         assert_eq!((passer(), trouve("bateau")), (0, x(1)));
+        assert_eq!(c.historique().unwrap().conversations.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["claude:trois", "claude:un", "codex:x"]);
         // reprise dans Codex : le journal redevient lisible et continue
         std::fs::write(&clair, tout + &dit(3, "Et la barque")).unwrap();
         std::fs::remove_file(&serre).unwrap();
@@ -466,6 +522,7 @@ mod essais {
         std::fs::remove_file(&clair).unwrap();
         passer();
         assert_eq!(trouve("bateau"), []);
+        assert!(!c.historique().unwrap().conversations.iter().any(|c| c.id == "codex:x"));
         drop(c);
         std::thread::sleep(std::time::Duration::from_millis(200));
         let _ = std::fs::remove_dir_all(&base);

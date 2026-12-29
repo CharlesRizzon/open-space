@@ -57,14 +57,9 @@ test('un projet en retard se lance quand même, et une copie choisie est vérifi
   assert.equal(await base(), null);
   assert.equal((await faire('lancer', { ...note, base: courant })).status, 409);
   assert.equal((await faire('lancer', note)).status, 200);
-  // « Mettre à jour » : la branche ouverte avance, et seulement depuis la page
-  git('remote', 'add', 'origin', dossier('absent.git'));
+  // Un retard se signale, mais l'app n'avance jamais la branche elle-même.
   git('reset', '-q', '--hard', 'ancienne');
-  git('branch', '-q', '--set-upstream-to=origin/main', 'main');
-  assert.equal((await base()).avancer, true);
-  const avancer = Origin => fetch('http://localhost:' + port + '/api/avancer', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin }, body: JSON.stringify({ projet: 'Mon projet' }) });
-  assert.equal((await avancer('http://ailleurs.test')).status, 403);
   assert.equal((await base()).manque, 1);
-  assert.deepEqual(await (await avancer('http://localhost:' + port)).json(), { ok: true });
-  assert.equal(await base(), null);
+  await fetch('http://localhost:' + port + '/api/avancer', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'http://localhost:' + port }, body: JSON.stringify({ projet: 'Mon projet' }) });
+  assert.equal((await base()).manque, 1);
 });

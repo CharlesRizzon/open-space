@@ -100,8 +100,7 @@ pub fn est_panne(texte: &str) -> bool {
 }
 
 // ---------- Annonces ----------
-// Tout part dès que c'est sûr. Une question ou une panne sonne. Une fin arrive sans bruit quand des agents travaillent encore ;
-// quand plus personne ne travaille, elle sonne : c'est à l'utilisateur de relancer.
+// Les fins et les questions gardent le son choisi, même si d’autres agents travaillent.
 pub const CALME: i64 = 2000; // certains agents repartent tout seuls, souvent aussitôt
 pub const RAPPEL: i64 = 30 * MIN; // un seul rappel par question, jamais pendant une absence
 pub const ECART: i64 = 15_000; // deux notifications de suite se recouvriraient : les fins suivantes attendent et se groupent ; seule une urgence passe devant
@@ -124,7 +123,7 @@ pub struct Annonceur {
 impl Annonceur {
     /// Quelque chose reste à annoncer.
     pub fn en_suspens(&self) -> bool { self.vues.as_ref().is_some_and(|v| v.values().any(|v| v.dit == 0)) }
-    pub fn annoncer(&mut self, liste: &[Value], now: i64, occupe: bool, absent: bool) -> Option<Annonce> {
+    pub fn annoncer(&mut self, liste: &[Value], now: i64, absent: bool) -> Option<Annonce> {
         let premier = self.vues.is_none();
         let vues = self.vues.get_or_insert_default();
         let (mut cles, mut urgent, mut rappels, mut pretes) = (HashSet::new(), vec![], vec![], vec![]);
@@ -152,7 +151,8 @@ impl Annonceur {
         if pretes.is_empty() { return None; }
         for (_, c) in &pretes { if let Some(v) = vues.get_mut(c) { v.dit = now; } }
         self.dernier = Some(now);
-        Some(Annonce { sorte: Sorte::Fini, son: !occupe, taches: pretes.into_iter().map(|(q, _)| q.clone()).collect() })
+        let son = pretes.iter().any(|(q, _)| !q["attente"].vrai()); // un groupe de simples attentes reste silencieux
+        Some(Annonce { sorte: Sorte::Fini, son, taches: pretes.into_iter().map(|(q, _)| q.clone()).collect() })
     }
 }
 fn depuis(ms: i64) -> String {

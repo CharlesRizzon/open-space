@@ -21,9 +21,13 @@ async function dessinerReglagesProjets() {
   try { const d = await lireProjets(); for (const [p, r] of d.couleurs || []) rangs.set(p, r); l = d.projets; } catch { erreurProjets.textContent = "Les projets n'ont pas pu être lus. Ferme et réessaie."; return; }
   liste.replaceChildren(...l.map(p => {
     const li = elt('li', '', elt('i'), elt('div', '', elt('b', '', p.nom), p.dossier && elt('small', '', p.dossier))); li.title = p.dossier || p.nom; li.style.setProperty('--projet', nuance(rangs.has(p.nom) ? teinte(p.nom) : GRIS));
+    const suivi = elt('div', '', ...etatsProjet(suiviProjets.get(p.nom)));
+    suivi.dataset.suivi = p.nom;
+    li.querySelector('div').append(suivi);
     if (p.ajoute) { const b = elt('button', 'g-bouton', 'Retirer'); b.setAttribute('aria-label', `Retirer ${p.nom}`); b.title = "Retirer ce projet ajouté à la main. Le dossier n'est pas touché."; b.addEventListener('click', async () => { erreurProjets.textContent = ''; if (await envoyer('retirerProjet', p.nom)) { await dessinerReglagesProjets(); parId('g-o-projets').focus(); } else erreurProjets.textContent = "Le projet n'a pas pu être retiré. Réessaie."; }); li.append(b); }
     return li;
   }), ...(l.length ? [] : [elt('li', 'vide', "Aucun projet pour l'instant. Il apparaîtra dès sa première conversation.")]));
+  suivreProjets();
 }
 function projetRegle({ nom, erreur }) { if (!reglages.open) return; erreurProjets.textContent = erreur || ''; if (nom) dessinerReglagesProjets(); } // réponse du moteur au dossier choisi
 if (avecApp()) { const b = elt('button', 'g-bouton', '+ Ajouter un projet'); b.title = 'Choisir le dossier du projet'; b.addEventListener('click', () => { erreurProjets.textContent = ''; envoyer('choisirProjet'); }); parId('g-projets-bas').append(b); }

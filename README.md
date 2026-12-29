@@ -6,8 +6,8 @@ Open Space réunit tes agents Claude, Codex et Antigravity dans un bureau virtue
 
 | Mode Sérieux | Mode Jeu |
 | --- | --- |
-| [![Tableau des conversations avec les cinq étapes de la tâche « Documenter les métiers »](docs/tableau.png)](docs/tableau.png) | [![La Vallée avec les agents de Valbois et Clairière, trois quêtes à tester et sept en cours](docs/village.png)](docs/village.png) |
-| Clique sur une conversation pour voir les étapes de la tâche. | Suis tous tes projets dans la Vallée et valide les quêtes pour faire grandir tes villages. |
+| [![Tableau des conversations avec une question à traiter et les quatre étapes de la tâche « Carte des sentiers »](docs/tableau.png)](docs/tableau.png) | [![La clairière du mode Jeu : les équipes Atlas, Boréal, Comète et Delta devant leur champignon, avec deux travaux à achever](docs/jeu.png)](docs/jeu.png) |
+| Clique sur une conversation pour voir les étapes de la tâche. | Chaque projet combat son champignon. Valide un travail fini pour gagner des spores et équiper tes équipes. |
 
 *Captures en mode démo avec des projets fictifs. Clique sur une image pour l’agrandir.*
 
@@ -32,6 +32,21 @@ L'app regarde la dernière version publiée sur GitHub 30 secondes après son ou
 - Les réglages et les autres fichiers du dossier ne sont pas touchés. Un nouveau dessin d'icône n'arrive sur le raccourci du Bureau qu'avec `installer.ps1`.
 - Rien n'est envoyé, à part la demande à GitHub. Pour tes projets, voir « État de Git ». Une copie d'essai (`BUREAU_DONNEES`) ne se met pas à jour, sauf avec un faux GitHub dans `BUREAU_MAJ`.
 
+### Suivre les versions et préparer la prochaine
+
+Dans l’app Windows, ouvre **Projets** et choisis **Open Space**. La fiche affiche le nombre de PR fusionnées dans `main` depuis la dernière publication GitHub, même quand ce nombre vaut zéro. Une fusion classique compte une fois, quel que soit le nombre de commits de la branche. Les branches distantes sans PR, les PR ouvertes et les commits directs restent visibles à part. Les commits directs font aussi partie de la prochaine version.
+
+Ce suivi apparaît quand l’app connaît le projet « Open Space » et que son dépôt `origin` est `CharlesRizzon/open-space` sur GitHub. Si besoin, ajoute le dossier dans Réglages et connecte GitHub CLI (`gh auth login`). Le suivi interroge GitHub au démarrage, toutes les minutes quand la fenêtre est visible, à son retour à l’écran et à l’ouverture du panneau. **Actualiser** permet de vérifier immédiatement. En cas d’erreur, la fiche le signale et garde le dernier nombre connu jusqu’au prochain relevé réussi. « À vérifier » indique qu’aucun relevé n’a encore réussi. Au-delà de 100 branches, 100 PR ouvertes ou 1 000 commits à comparer, le suivi signale une liste incomplète.
+
+Le détail donne la version installée, la version publiée et ses notes. « À installer » signale une version plus récente que la tienne. La mise à jour automatique de l’app reste indépendante.
+
+- **Publication prévue** enregistre une date facultative sur ce PC. Seule une date dépassée donne un retard. La publication suivante rend cette date caduque.
+- **Préparer la version** ouvre « Nouvelle tâche » sur Open Space. Choisis l’IA : la conversation s’ouvre avec la demande déjà écrite, il ne reste qu’à l’envoyer. L’agent vérifie que le travail terminé est commité, poussé et fusionné, complète ce qui manque, écrit les notes et lance les vérifications. Il te montre le numéro et les notes, puis attend ton accord avant de publier. La demande cite les nombres et les numéros de PR vus dans l’app, jamais leurs titres (`demandeVersion`, dans `versions.js`).
+
+L’app ne pousse, ne récupère et ne fusionne rien elle-même, ici comme dans tes autres projets.
+
+Pour essayer sans GitHub, lance `"Open Space.exe" --demo-versions`. Le profil, les agents et le suivi sont simulés.
+
 ### Publier une version
 
 1. Ajouter la version en haut de `NOUVEAUTES.md` : `## 1.1.0 · 3 janvier 2027`, puis ce qui change, écrit pour ceux qui s'en servent. C'est le seul endroit où le numéro s'écrit : l'app et la page GitHub le lisent là.
@@ -52,7 +67,7 @@ Un simple rappel comme « La phase 2 reste en attente de ton feu vert » laisse 
 
 Quand Open Space détecte une vérification bloquée chez Claude ou Codex, la tâche rejoint **À traiter**. Le bilan explique le blocage et garde l’historique des refus. Un autre essai avec un résultat sur la même cible peut lever le blocage. Cette détection dépend du journal disponible et des formulations reconnues dans la réponse finale.
 
-Pour une nouvelle tâche de Claude ou de Codex, le moteur compare le dépôt du projet à la branche principale connue localement, sans rien télécharger. Si la branche du projet est en retard, « Nouvelle tâche » le dit, sans bloquer, et propose de la mettre à jour. Sinon, l'agent part de là, sauf si tu choisis une des copies Git imbriquées à la révision principale. Une copie qui a changé entre-temps est refusée, jamais remplacée par une autre. Leurs éventuelles modifications locales sont conservées. Pour une copie externe, ajoute son dossier comme projet. Une réponse dans un fil existant reste dans son dossier d’origine.
+Pour une nouvelle tâche de Claude ou de Codex, le moteur compare le dépôt du projet à la branche principale connue localement, sans rien télécharger. Si la branche du projet est en retard, « Nouvelle tâche » le dit, sans bloquer. L'agent part de là, sauf si tu choisis une des copies Git imbriquées à la révision principale. Une copie qui a changé entre-temps est refusée, jamais remplacée par une autre. Leurs éventuelles modifications locales sont conservées. Pour une copie externe, ajoute son dossier comme projet. Une réponse dans un fil existant reste dans son dossier d’origine.
 
 « À traiter », la pastille et « Rien ne t'attend » tiennent compte des questions, des cartes à boutons, des accords, des pannes et des vérifications bloquées. Les autres tâches restent dans « Terminé » ou « En attente » jusqu'à ce que tu les traites ou que l'agent reprenne. Un message qui finit par une question compte, même sans boutons, chez tous les agents (`question_finale`, dans `moteur/socle/src/annonces.rs`). Une phrase de ses deux derniers paragraphes qui te demande quelque chose compte aussi, même sans point d'interrogation (`demande`, au même endroit) : « J'attends ton retour avant d'aller plus loin », « Dis-moi quand c'est fait ». Une question posée plus haut, ou citée entre guillemets, ne compte pas. Un accord déjà donné, une aide facultative (« s'il manque, dis-le-moi ») et une demande qu'une autre conversation te fait elle-même non plus.
 
@@ -71,7 +86,7 @@ Un agent arrêté qui attend quelque chose reste à son poste, en jaune, même s
 
 Dans la pièce, chaque blocage a sa pose (`signaux.js`) : la main levée pour une question, une feuille à cocher pour un accord, un plan déroulé pour un plan à valider. Après 10 minutes, l'agent s'impatiente et sa bulle dit depuis quand. Après 30 minutes, il s'endort en tenant toujours sa demande. En rouge, une panne ou un arrêt : il est affalé sur son bureau, avec des croix à la place des yeux, ou le visage éteint si sa conversation s'est coupée. Antigravity ne dit pas s'il attend un accord ou une réponse : il lève la main. Pour tout voir : `?demo=signaux`.
 
-« Plus tard » demande quand la remettre dans « À traiter » : dans 1 h, ce soir (18 h), demain (9 h), ou sans rappel.
+« Plus tard » demande quand la remettre dans « À traiter » : dans 1 h, ce soir (18 h, proposé jusqu'à 17 h), demain (9 h), ou sans rappel.
 
 Un agent qui attend la fin d'un travail n'a pas terminé : il reste à son bureau avec un café, compté « En cours », sans notification, et reprend tout seul à la fin (`moteur/socle/src/attente.rs`). Cela vaut pour une commande laissée en arrière-plan, une surveillance ou un réveil programmé par Claude, et pour une attente au premier plan, chez Claude comme chez Codex.
 
@@ -84,10 +99,12 @@ Un agent qui attend la fin d'un travail n'a pas terminé : il reste à son burea
 Dès la fin, la ligne résume les contrôles repérés. Clique sur la tâche ou ouvre la fenêtre de l’agent pour lire le bilan. Tu y retrouves ton critère, la compilation, les tests, les fichiers changés et ce que l’agent te laisse à essayer. Clique sur les fichiers pour les voir, puis sur l’un d’eux pour lire les changements.
 
 - **Travail rendu** indique que l’agent a fini. **Valider après essai** enregistre ton propre avis pour cette réponse seulement. Tu peux l’annuler. Ni une lecture, ni un classement, ni la réussite des tests ne valent validation. Une attente de relecture reste visible. Une panne, un blocage ou une question à traiter restent prioritaires.
-- **Demander une correction** te laisse marquer la reprise, avec ou sans motif, puis ouvrir la conversation dans son app pour y écrire. Le motif reste dans Open Space. Tu peux le modifier ou retirer la reprise ici ou dans « Semaine ».
+- **Demander une correction** te laisse marquer la reprise, avec ou sans motif, puis ouvrir la conversation dans son app pour y écrire. Le motif reste dans Open Space. Tu peux le modifier ou retirer la reprise ici ou dans « Projets », sous-onglet « Conversations », par semaine.
 - Les contrôles en échec, inconnus ou à relancer passent en tête. Si le journal montre du code modifié sans trace de tests, la fiche le signale même si la compilation a réussi. Le journal peut être incomplet.
 
-- « Réussi » demande une preuve dans le journal : le bilan écrit par l'outil de test, ou un code de sortie que rien ne masque. Sinon, « résultat inconnu ». Un essai plus vieux que le dernier changement le dit.
+- Quand le journal le permet, le bilan indique combien de tests ont réussi, échoué, été ignorés ou annulés. Il reconnaît les récapitulatifs courants de Node, Cargo, Jest, Vitest, Playwright et pytest, même affichés par un script du projet, dans une boucle ou en arrière-plan. Une sortie que Claude a rangée dans un fichier est relue tant que ce fichier existe. Une commande réussie sans décompte ne dit pas combien de tests ont tourné. Zéro test exécuté ne vaut pas réussite.
+- Si le même outil a vérifié plusieurs cibles, **Voir les résultats** montre les derniers essais retenus, avec les échecs en tête. Les comptes restent séparés car les essais peuvent se recouper. Le détail reprend les noms des fichiers reconnus, sans les chemins complets ni la commande. « Voir la sortie » reste disponible pour les relances lancées ici.
+- « Réussi » demande une preuve dans le journal : le bilan écrit par l'outil de test, ou un code de sortie que rien ne masque. Sinon, la fiche dit ce qui manque : sortie filtrée, boucle incomplète, script sans bilan. Un essai plus vieux que le dernier changement le dit.
 - « Fais le commit » ou « Réinstalle » ne change rien : la fiche montre alors le dernier message qui a changé des fichiers, et les essais faits depuis.
 - Une commande peut changer un fichier sans que le journal le dise : la liste le signale.
 - Un nouvel outil de test s'ajoute dans `OUTILS`, dans `moteur/fiche/src/bilan.rs`.
@@ -116,19 +133,22 @@ Les règles sont en haut de `moteur/fiche/src/relance.rs`.
 
 ## La tâche d'un agent
 
-Clique sur le personnage, sur son nom dans « Où on en est » ou sur « Voir la mission » dans le bilan. En mode Sérieux, « Suivre » se trouve dans le détail d’une conversation en cours. La fenêtre garde ta demande de départ et les étapes. Elle montre aussi ta dernière précision distincte trouvée dans la fin du journal, en écartant les simples acquiescements et les commandes de réglage reconnues. Le fil complet reste dans l’app de l’agent.
+Clique sur le personnage, sur son nom dans « Projets » ou sur « Voir la mission » dans le bilan. En mode Sérieux, « Suivre » se trouve dans le détail d’une conversation en cours. La fenêtre garde ta demande de départ et les étapes. Elle montre aussi ta dernière précision distincte trouvée dans la fin du journal, en écartant les simples acquiescements et les commandes de réglage reconnues. Le fil complet reste dans l’app de l’agent.
 
 **Épingler un critère de réussite** garde ce que tu veux vérifier pour cette conversation. Tu peux le modifier ou le retirer. Il reste sur ce PC, dans les données d’Open Space, sans être envoyé à l’agent. À la fin, le bilan apparaît dans la même fenêtre.
 
 - **S’il attend quelque chose de toi**, son dernier message ou ses questions apparaissent sous les étapes. « Ouvrir » mène à la conversation dans son app.
-- La fenêtre flotte. Déplace-la par son titre, agrandis-la par le coin en bas à droite. Le bureau reste utilisable derrière. Il n'y en a qu'une : un clic sur un autre personnage y montre la sienne. Elle garde sa place jusqu'à la fermeture de l'app. Tu peux rouvrir une fiche immédiatement après en avoir fermé une.
+- **Sa place.** Elle s’ouvre collée à gauche de la liste. Déplace-la par son titre, agrandis-la par le coin en bas à droite. Sa nouvelle place est gardée, même après un redémarrage, et suit le bord de l’app le plus proche. Ramène-la près de la liste pour qu’elle s’y recolle (`placeParDefaut` et `garderPlace`, dans `lire.js` ; `fenetre`, dans `taches.json`).
+- **Un clic dans le vide la ferme**, et désélectionne l’agent. Elle reste si tu as commencé à y écrire (`fermerFil`, dans `fil.js`).
+- **Ses photos et vidéos** sont en bas de la fenêtre, comme sur sa carte.
+- Le bureau reste utilisable derrière. Il n'y en a qu'une : un clic sur un autre personnage y montre la sienne. Tu peux rouvrir une fiche immédiatement après en avoir fermé une.
 - **Quand l'agent quitte la pièce**, sa fenêtre se ferme (`suivreSortie`, dans `fil.js`), sauf si tu es en train de remplir une carte de choix ou de consulter un message retiré de la file.
 - La demande est lue au début du journal, dans ses 8 premiers Mo ; le reste à la fin, seulement quand il a grandi (`moteur/src/fil.rs`). La page n'en montre que l'utile (`fil.js`).
 - Codex compresse ses conversations au bout d’une semaine environ (`.jsonl.zst`). Open Space les lit aussi, en mémoire, sans rien écrire : seulement leurs 8 premiers et 8 derniers Mo (`ouvrir`, dans `moteur/socle/src/journal.rs`). La recherche et les images qu’elles citent (`avancer`, dans `moteur/fiche/src/medias.rs`) demandent de les lire en entier, une seule fois.
 
 ## Répondre aux agents
 
-Dans la liste, la fenêtre de l’agent, les bilans et « Où on en est », utilise **Ouvrir** pour écrire ta réponse dans Codex ou Claude. Pour Antigravity, le bouton ouvre l’application. Open Space ne prépare ni ne copie de réponse. Les choix proposés dans l’application d’origine restent consultables ici.
+Dans la liste, la fenêtre de l’agent, les bilans et « Projets », utilise **Ouvrir** pour écrire ta réponse dans Codex ou Claude. Pour Antigravity, le bouton ouvre l’application. Open Space ne prépare ni ne copie de réponse. Les choix proposés dans l’application d’origine restent consultables ici.
 
 Un agent lancé dans Open Space peut avoir besoin de toi pendant son exécution.
 
@@ -140,29 +160,49 @@ Un agent lancé dans Open Space peut avoir besoin de toi pendant son exécution.
 
 ## État de Git
 
-En haut à gauche, par projet : les commits à envoyer, ceux à récupérer et les fichiers à commiter. Un projet où tout est en ordre n'y est pas, un projet sans dépôt distant non plus. Au survol, le détail par dépôt et par branche.
+Dans **Projets** et **Réglages → Projets**, chaque dépôt a deux indications séparées. Un projet sans Git ne montre aucune de ces indications.
+
+- **Git** compare les commits de la branche ouverte à ceux de la branche distante qu’elle suit. Survole le résultat pour voir les deux noms. Un dossier à jour peut encore avoir des fichiers modifiés. Sans branche suivie ou sans réponse vérifiable du serveur, l’app le précise. Avant Git 2.41, elle indique « À vérifier ».
+- **Publiée** donne la dernière version publiée sur GitHub et la compare au code du dossier. « Incluse dans le dossier » signifie que le dossier contient cette révision et des commits supplémentaires. On peut donc être à jour avec Git et avoir des PR à publier. Seule l’app Open Space connaît aussi sa propre version installée.
+
+Dans l’app Windows, tant que l’une de ces vues est visible, le moteur vérifie les publications environ toutes les minutes, un dépôt à la fois. Il utilise GitHub CLI pour les adresses GitHub.com reconnues sur `origin` et compare la publication à la branche par défaut du dépôt. Les fusions GitHub classiques comptent une fois. Les autres commits, y compris les fusions par écrasement ou rebasage, sont indiqués séparément. Si la comparaison échoue, le nombre est omis. En cas de panne, la dernière publication connue porte la mention « à vérifier ». Sur les autres hébergeurs, l’app indique le tag de version local le plus proche quand elle en trouve un, sans en déduire une publication. Le suivi des autres projets est en lecture seule.
+
+Dans **Projets**, chaque dépôt dit aussi ce qui reste à faire. Tout est en lecture seule : pour envoyer, récupérer ou fusionner, demande-le à un agent.
 
 - **À envoyer** : ce qu'aucun dépôt distant n'a, sur la branche ouverte et dans les copies de travail des agents.
-- **À récupérer** : une PR fusionnée sur GitHub n'arrive pas toute seule dans ton dossier. « Mettre à jour » avance la branche ouverte, ici ou dans « Nouvelle tâche ». Jamais de fusion ni d'écrasement : si un fichier modifié ici change aussi là-bas, ou si la branche a ses propres commits, rien ne bouge et la raison s'affiche. Pendant qu'Unreal travaille sur le projet, il faut attendre.
+- **À récupérer** : une PR fusionnée sur GitHub n'arrive pas toute seule dans ton dossier.
 - **À commiter** : les fichiers modifiés ou nouveaux du dossier principal. Ceux des copies de travail n'y sont pas : un agent est souvent dessus.
 
-Fenêtre affichée, Open Space demande à chaque dépôt distant ce qu'il a de nouveau toutes les cinq minutes (`git fetch`, avec tes accès Git, sans jamais demander de mot de passe). S'il ne répond pas, le survol le dit, et il réessaie un quart d'heure plus tard. Un commit ou un envoi fait ici est vu en quelques secondes, un fichier modifié en une minute environ (`moteur/archives/src/git.rs`).
+Fenêtre affichée, Open Space demande à chaque dépôt distant ce qu'il a de nouveau toutes les cinq minutes (`git fetch`, avec tes accès Git, sans jamais demander de mot de passe). S'il ne répond pas, l'état passe à « À vérifier », et il réessaie un quart d'heure plus tard. Un commit ou un envoi fait ici est vu en quelques secondes, un fichier modifié en une minute environ (`moteur/archives/src/git.rs`).
 
-## Journal de la semaine
+## La semaine d'un projet
 
-L'onglet « Semaine » : les totaux, le temps des agents jour par jour du lundi au dimanche, puis chaque projet avec ses demandes, ses pannes, ses conversations et tes commits. Au survol d'un jour, le détail par projet. Un clic sur un projet montre ses conversations et ses commits. Les flèches changent de semaine. « Copier » donne le même journal en texte.
+« Projets » a trois sous-onglets, pour un projet comme pour « Tous les projets » : « Versions », « Conversations » et « Mémoire ». Celui que tu choisis reste ouvert quand tu changes de projet. Un projet sans dépôt Git n’a pas « Versions ».
 
-Pendant la lecture des journaux, les chiffres sont provisoires. La vue se met à jour automatiquement, même pour quelques conversations. « Copier » devient disponible une fois la lecture terminée.
+Dans « Conversations », « Par semaine » ne montre que la semaine choisie, du lundi au dimanche. Les flèches changent de semaine, « Tout l’historique » revient à la vue complète.
 
-- **Reprises** apparaît dans le détail de chaque projet. Une tâche correspond à une conversation du projet active cette semaine-là. Marque une reprise dans la liste ou au moment de demander une correction. Le bilan la rattache à la semaine du rendu examiné. Une même conversation compte au plus une fois dans cette semaine, même après plusieurs corrections. Un simple échange supplémentaire ne compte jamais.
+- **Tous les projets** : l'activité de chacun, du plus sollicité au moins sollicité, avec ses demandes, ses conversations, tes commits, tes reprises et ses pannes. La barre compare le nombre de demandes. Clique sur un projet pour ouvrir sa semaine.
+- **Un projet** : ses commits et ses reprises, puis ses conversations de la semaine.
+- **Copier** donne un court résumé, dix lignes au plus : les conversations où tu as le plus écrit et les derniers commits, pour tous les projets ou pour celui choisi (`texte`, dans `semaine.js`). Le bouton attend la fin de la lecture des journaux. D'ici là, les chiffres sont provisoires et se complètent tout seuls.
+- **Reprises.** Une tâche correspond à une conversation du projet active cette semaine-là. Marque une reprise dans la liste ou au moment de demander une correction. Le bilan la rattache à la semaine du rendu examiné. Une même conversation compte au plus une fois dans cette semaine, même après plusieurs corrections. Un simple échange supplémentaire ne compte jamais.
 - Le graphique répartit les reprises marquées, y compris celles sans motif. Un motif précis en tête donne un conseil pour la prochaine tâche. « Voir les reprises » filtre les conversations. Ces annotations locales restent après redémarrage et ne sont pas incluses dans « Copier ».
-- Les conversations viennent de l'index de recherche, sans les sous-agents. Le temps va de ton message à la dernière réponse, et s'additionne quand plusieurs agents travaillent ensemble. Un silence de plus d'une heure compte pour une heure. Il est rangé au jour de la réponse.
-- Les commits sont ceux de ton adresse Git, sur toutes les branches locales.
+- Les conversations viennent de l'index de recherche, sans les sous-agents. Les commits sont ceux de ton adresse Git, sur toutes les branches locales.
+- Une conversation lancée dans le dossier temporaire de Windows (`AppData\Local\Temp`), souvent un essai fait par un autre agent, n'est pas comptée dans « Projets » (`jetable`, dans `moteur/src/lieux.rs`). Un dossier ajouté comme projet compte toujours. Un projet dont le dossier a disparu n'apparaît pas.
+
+## Mémoire
+
+Dans « Projets », le sous-onglet « Mémoire » montre ce que Claude et Codex relisent d'une conversation à l'autre : leurs consignes, leurs mémoires et les documents du projet. L'arbre réunit les fiches du projet choisi. Clique sur une fiche pour la lire à droite, puis « Ouvrir le fichier » pour la modifier dans ton logiciel. Dans « Tous les projets », la liste réunit toutes les mémoires, avec « Commun à tous », « Hors projet » et celles des projets dont le dossier a disparu.
+
+- En tête de chaque projet, le poids approximatif, en tokens, de ce que Claude et Codex lisent à chaque démarrage.
+- « Hors index » signale une fiche que rien ne relie à l'index `MEMORY.md` : l'agent risque de ne pas la retrouver. « Lien mort » signale une fiche citée par l'index, mais absente.
+- La recherche lit le titre, la description et le texte des fiches, sans tenir compte des accents : celles du projet choisi, ou toutes dans « Tous les projets ».
+- « Dossier introuvable » signale un projet dont aucun dossier connu n'existe plus. « Ancien emplacement » signale la mémoire d'un dossier disparu, quand le projet existe encore ailleurs.
+- Lecture seule : Open Space ne modifie aucune mémoire (`moteur/archives/src/memoire.rs`).
 
 ## Notifications
 
 - Une question, un accord, une panne ou une fin : deux à trois secondes après l'arrêt de l'agent, le temps de voir s'il repart tout seul.
-- Une fin sonne si plus personne ne travaille. Sinon, elle arrive sans son. Celles qui suivent dans les 15 secondes se groupent, pour ne pas se recouvrir.
+- Les questions et les fins de tâche gardent le son choisi, même si d’autres agents travaillent ou qu’Open Space est au premier plan. Les fins qui suivent une alerte dans les 15 secondes se regroupent dans une seule notification. Les simples attentes restent silencieuses.
 - Si Claude finit par « Tu veux tester ? », jusqu'à 15 secondes : son app peut encore dessiner des boutons, et ce serait alors une question.
 - Un rappel, un seul, après 30 minutes sans réponse. Pendant une absence, il attend ton retour.
 - Une tâche mise dans « Plus tard » : à l'heure choisie.
@@ -185,20 +225,32 @@ Depuis la racine, choisis les essais qui couvrent le changement. Pour du texte s
 | Avant fusion | `node tests/essais.mjs fusion notifications` | La cible et les contrôles essentiels de la page, des sons, du lanceur de tests, des accès au moteur, des réglages, de la recherche et de la fiche d'un agent. Viser 30 à 60 secondes. |
 | Publication | `app/publier.mjs` | Tous les essais, y compris les boutons, les thèmes, les mises à jour et les pannes. Suivre « Publier une version ». |
 
-Remplace la cible par un ou plusieurs noms de fichiers sans `tests/` ni `.test.mjs`, par exemple `dev page ressources`. Les raccourcis `interface` (réglages, recherche, fiche), `jeu` (interactions dans la Vallée) et `notifications` (fin et question) ne lancent que les scénarios correspondants. `app` compile la fenêtre Windows, `rust` exécute les tests Rust. `fusion` sans cible lance les essentiels seuls.
+Remplace la cible par un ou plusieurs noms de fichiers sans `tests/` ni `.test.mjs`, par exemple `dev page ressources`. Les raccourcis `interface` (réglages, recherche, fiche), `jeu` (la clairière et l’Atelier) et `notifications` (fin et question) ne lancent que les scénarios correspondants. `app` compile la fenêtre Windows, `rust` exécute les tests Rust. `fusion` sans cible lance les essentiels seuls.
 
 Le lanceur compile le moteur de la branche quand un essai en a besoin. La première compilation peut allonger ces durées. Le moteur lit de faux journaux dans un dossier jetable. Pour tester la suite complète à la main, lance `cargo test --workspace` et `cargo build --release` dans `moteur/`, puis `node --test tests/` à la racine.
 
-Trois essais ouvrent la vraie page dans Edge, sans fenêtre ni son. Une erreur dans la page, une page figée, un fichier absent ou un bouton recouvert les fait échouer.
+Quatre essais ouvrent la vraie page dans Edge, sans fenêtre ni son. Une erreur dans la page, une page figée, un fichier absent ou un bouton recouvert les fait échouer.
 
 - `tests/navigateur.test.mjs` : chaque thème s'affiche, en grand et dans la plus petite fenêtre, même avec des textes très longs ou vides. Chaque vue, rubrique et fenêtre principale s'ouvre à la souris.
-- `tests/boutons.test.mjs` clique sur tous les boutons, en Fun, en Sérieux, en Jeu et dans la Vallée, puis sur ceux que chaque clic fait apparaître. Un bouton de `index.html` que rien n'atteint le fait échouer. Environ trois minutes.
-- `tests/vrai.test.mjs` montre de fausses conversations lues par le vrai moteur, dans chaque thème, avec leurs changements, leurs images, la mémoire, la recherche et la semaine.
+- `tests/boutons.test.mjs` clique sur tous les boutons, en Fun, en Sérieux et en Jeu, puis sur ceux que chaque clic fait apparaître. Un bouton de `index.html` que rien n'atteint le fait échouer. Environ trois minutes.
+- `tests/arrivees.test.mjs` vérifie que la saisie ne fait venir personne et que Claude et Codex apparaissent après l'envoi.
+- `tests/vrai.test.mjs` montre de fausses conversations lues par le vrai moteur, dans chaque thème, avec leurs changements, leurs images, la mémoire, la recherche et la semaine d'un projet.
+
+À chaque PR, GitHub lance seulement les règles du moteur et les essais courts (`.github/workflows/essais.yml`), et rien pour du texte seul. Le parcours complet, avec la fabrication de l'app et l'essai de sa mise à jour, se lance à la main ou quand une PR touche à la publication, sans rien publier (`.github/workflows/fabrication.yml`).
+
+## Se déplacer dans la pièce
+
+En modes Fun et Jeu, fais glisser le décor pour le déplacer et utilise la molette pour zoomer là où pointe la souris. Les boutons en bas à gauche et les touches `+` et `-` zooment aussi. Un double-clic dans le vide ou `0` ramène la vue d'ensemble. `F11` met l'app en plein écran, dans tous les modes.
+
 ## Ouvrir une conversation
 
-Dans la pièce, un double-clic sur un personnage ouvre sa conversation. Un clic montre sa tâche, le met en haut de la liste, avec ses boutons, et ouvre la barre si elle est cachée (`actions.js`). Un clic à côté le remet à sa place. Un sous-agent mène à la conversation de son chef.
+Dans la pièce, un double-clic sur un personnage ouvre sa conversation. Un clic montre sa tâche, le met en haut de la liste, avec ses boutons, et ouvre la barre si elle est cachée (`actions.js`). Un clic à côté le remet à sa place et ferme sa fenêtre. Un sous-agent mène à la conversation de son chef.
 
 Dans la liste, l'agent choisi a la même carte qu'une demande « À traiter », même en cours ou en pause (`enCarte`, dans `bureau.js`). Le mode Sérieux garde sa ligne, avec le détail à droite. Sur les autres agents en cours ou en pause, « Ouvrir » apparaît au survol. « Ouvrir » ne range rien. Il manque pour les sessions sans lien, comme celles du terminal.
+
+## Nouvelle conversation
+
+Dans Claude et Codex, tu peux écrire ou effacer ton premier message sans faire venir d'agent. Il apparaît au bureau et dans la liste quand Open Space détecte le début de la conversation après l'envoi.
 
 ## Avancement
 
@@ -210,15 +262,19 @@ Codex lancé d'ici reçoit l'outil de liste et la consigne de s'en servir dès t
 
 La liste des tâches ne montre pas les étapes. La fenêtre de l'agent les donne toutes : faites, en cours, restantes. En mode Sérieux, elles sont aussi dans le détail, à droite. Un agent arrêté sur une question ou une panne garde les siennes s'il lui en reste.
 
-## Où on en est
+## Projets
 
-L'onglet donne une ligne par projet et un trait par tâche : finie, en cours, à toi, en panne ou en attente (à lancer, plus tard, en pause, ou arrêté en attendant autre chose). Dessous, où tu l'as laissé : sa dernière tâche finie, ce qu'il te reste à essayer, et ce qu'il y a à envoyer, à récupérer ou à commiter. « À toi » marque les projets où un agent attend quelque chose, toujours en haut. Un clic déplie le projet : ce qu'on te demande, avec « Ouvrir » ou le choix à faire sur place, puis ce qui avance. Les tâches en attente et finies ne donnent que leur nombre, un clic les montre.
+**Tous les projets** réunit le suivi des dépôts et les conversations de tous les projets, du dernier échange au plus ancien. Sélectionne un projet en haut ou clique sur sa ligne dans le suivi. Quand les projets sont nombreux, tu peux les filtrer par nom. Sans Git, la fiche ne montre que les conversations. Pour une seule semaine, voir « La semaine d'un projet ».
 
-- Un trait en cours se remplit avec les étapes de l'agent. Il reste uni si l'agent n'en tient pas.
-- Les tâches finies restent sept jours, même retirées de « Terminé ». Une question close par « Fait » compte comme finie. Elles partent si l'agent reprend. Au-delà de trois, elles ne font qu'un trait, avec leur nombre.
-- Au-delà de six lignes, les projets où rien ne bouge sont repliés.
-- « À essayer » reprend le bilan de la plus récente des cinq dernières tâches finies qui laisse quelque chose. Au survol, son nom. Open Space ne sait pas si tu l'as essayé depuis.
-- Un essai lancé dans le dossier temporaire de Windows (`AppData\Local\Temp`), souvent par un autre agent, n'y est pas, sauf s'il t'attend. « Semaine » ne le compte jamais (`jetable`, dans `moteur/src/lieux.rs`). Un dossier ajouté comme projet compte toujours.
+- **Versions** distingue la branche du dossier et la dernière publication. Pour un dépôt GitHub reconnu, le tableau montre les branches sans PR, les PR ouvertes et les changements fusionnés ou envoyés directement depuis la dernière publication. Le compteur « PR à publier » ne compte que les fusions reconnues. Les données se mettent à jour automatiquement. Si la liste est partielle, le tableau le signale. « Préparer la version » et le suivi de l’installation sont réservés au dépôt d’Open Space. Clique sur la dernière version pour lire ses notes.
+
+- **Conversations** reprend l’index local de Claude, Codex et Antigravity, au-delà des sept jours du bilan. La liste donne le titre, le logiciel et la date du dernier échange, par pages de huit, du plus récent au plus ancien. Les flèches changent de page. Clique sur une conversation pour l’ouvrir dans son logiciel quand un lien existe. Antigravity ouvre son application. Une conversation sans lien reste lisible dans la liste. Pendant l’indexation, les résultats se complètent automatiquement.
+- **Détail** ouvre l’activité Git du dépôt sélectionné. Dans **Commits**, les 15 dernières révisions indiquent le titre, l’auteur, la date du commit, son identifiant court et sa présence sur la branche distante suivie. Un commit peut exister ailleurs sur une autre branche. **À récupérer** montre jusqu’à 10 commits distants absents du dossier. Les dates sont celles des commits. Git ne fournit pas ici la date de leur envoi.
+- **Fichiers** liste jusqu’à 50 fichiers non commités du dossier ouvert, dont les nouveaux, ceux préparés pour le commit et les conflits. Le détail Git se relit toutes les 30 secondes tant que le projet est déplié à l’écran. Il ne modifie aucun fichier et n’envoie rien. S’il y a plusieurs dépôts, utilise le sélecteur pour passer de l’un à l’autre.
+
+Si tu supprimes le dossier d’un projet, il disparaît du sélecteur, du tableau des versions et des conversations de cet onglet à la prochaine actualisation. Ses conversations restent enregistrées. Si tu rétablis le dossier, elles réapparaissent. Supprimer un sous-dossier ou une copie de travail ne retire pas le projet.
+
+Pour suivre les agents ou lancer une nouvelle tâche, utilise le panneau du bureau.
 
 ## CPU et GPU
 
@@ -241,7 +297,7 @@ Une conversation lancée par une autre est rangée sous elle : une seule carte, 
 
 Ouverte sans choisir de dossier, une conversation démarre « Hors projet ». Elle rejoint un projet quand ses commandes et ses fichiers en citent les chemins : au moins cinq gestes, deux tiers de ceux qui citent un projet, et un dixième de tous. Sinon elle prend le projet de la conversation qui l'a lancée. Une question générale, ou qui touche à plusieurs projets, reste « Hors projet ». Un sous-agent suit toujours son chef.
 
-« Chercher » garde le dossier de départ, et « Conversation neuve » s'ouvre toujours dans ce dossier. Les seuils sont en haut de `moteur/fiche/src/lieu.rs`.
+« Chercher » garde le dossier de départ, et « Passer le relais » ouvre la nouvelle conversation dans ce dossier. Les seuils sont en haut de `moteur/fiche/src/lieu.rs`.
 
 ## Changer de conversation
 
@@ -278,7 +334,7 @@ Dans l'app Windows, une nouvelle tâche vide sans projet utilise la commande de 
 
 ### Les tâches gardées avant la 1.4.3
 
-Elles ont encore leur texte. Il est déjà écrit dans la conversation qui s'ouvre. Avec un projet et Codex, « Lancer avec Codex » fait partir l'agent sans ouvrir son app, et sa fenêtre s'ouvre (« La tâche d'un agent »). Une « tâche lourde » attend toujours qu'Unreal ait fini, quel que soit le projet : elle passe alors à « PC libre », et la notification « Machine libre » la rappelle.
+Elles ont encore leur texte. Il est déjà écrit dans la conversation qui s'ouvre. Avec un projet et Codex, « Lancer avec Codex » fait partir l'agent sans ouvrir son app, et sa fenêtre s'ouvre (« La tâche d'un agent »). Une « tâche lourde » attend toujours qu'Unreal ait fini, quel que soit le projet : elle passe alors à « PC libre » dans la file.
 
 - **Autorisations** : il part avec le mode choisi dans son app, relu à chaque départ (`moteur/src/modes.rs`). En automatique, rien ne t'est demandé d'habitude ; en accès complet, il n'a pas de limites ici non plus. C'est le mode de son app, sinon celui de `config.toml`. Sans choix, il modifie le dossier du projet et demande ton accord pour le reste. Ses serveurs MCP et ses extensions ne restent qu'en automatique et en accès complet.
 - **Pendant qu'il travaille** : « Arrêter » remplace « Ouvrir ». Ce qu'il a déjà modifié reste.
@@ -286,9 +342,11 @@ Elles ont encore leur texte. Il est déjà écrit dans la conversation qui s'ouv
 - **À la fin** : « Ouvrir » reprend la conversation dans son app, par `codex://threads/…`. S'il n'a pas pu démarrer, la carte dit pourquoi, avec ton texte.
 - **Il faut** l'app Codex, installée et connectée. Sinon le bouton n'apparaît pas.
 
-« Avec » ne propose que tes IA, choisies à l'accueil puis dans « Réglages », « Tes IA ». Sans choix, ce sont celles trouvées sur ce PC. Il en reste toujours une ; si elle est seule, la ligne « Avec » disparaît. Une tâche déjà gardée pour une IA écartée la garde. Les agents au bureau ne sont pas filtrés. Le choix est dans `taches.json` (`ia`).
+« Avec » tient compte de tes choix dans « Réglages », « Tes IA ». Par défaut, ce sont les IA trouvées sur ce PC. Si une seule convient, le bouton « Ouvrir dans… » la nomme directement. Une tâche déjà gardée pour une IA écartée la garde. Les agents au bureau ne sont pas filtrés. Le choix est dans `taches.json` (`ia`).
 
-Les projets s'affichent en pastilles, à leur couleur, du plus récent au plus ancien. Au-delà de huit, un bouton montre les autres. Ils viennent des traces de Claude, de Codex et d'Antigravity : un projet apparaît après sa première conversation. Les copies de travail de Git n'y sont pas.
+Pour un projet, Claude est proposé si une conversation Claude a déjà utilisé ce dossier ou un de ses sous-dossiers. Pour Codex, Open Space vérifie les dossiers enregistrés dans l’app. Avec les anciennes versions de Codex sans liste de projets, il se fie aux conversations. La vérification se répète avant de garder ou d’ouvrir la tâche. Si aucune IA activée ne convient, ouvre d’abord le dossier dans ton logiciel puis rouvre « Nouvelle tâche ». « Sans projet » garde toutes les IA activées.
+
+Les projets s'affichent en pastilles, à leur couleur, du plus récent au plus ancien. Au-delà de huit, un bouton montre les autres. Ils viennent des traces de Claude, de Codex et d'Antigravity et des dossiers enregistrés dans Codex. Les copies de travail de Git n'y sont pas.
 
 « + Ajouter un projet » ouvre le sélecteur de dossier de Windows, dans l'app seulement. Tout ce que contient le dossier choisi est alors à ce projet, même hors des dossiers de rangement connus (`de_rangement`, dans `moteur/src/lieux.rs`). `Documents`, un disque entier ou le dossier de l'utilisateur sont refusés. La croix retire un projet ajouté, sans toucher au dossier. Ils sont gardés dans `taches.json` (`ajoutes`).
 
@@ -338,7 +396,7 @@ Quand un agent parle à un collègue, il lui lance une boule de papier : il la f
 
 ## Horloge
 
-Chaque pièce a une horloge au mur, avec l'heure et la date du PC. Son style suit le thème : néon pour Geek, Station et Planque, volets pour Bureau, tubes pour Usine, chiffres peints pour les autres. Dans la grande salle, elle est posée sur le mur et grandit avec la pièce, pour que les bulles ne la cachent pas. Sa place est dans `placeHorloge` (`bureau.js`), son dessin dans `horloge` et `CADRANS` (`dessin.js`), avec les réglages `horloge` de chaque thème.
+Chaque pièce a une horloge au mur, avec l'heure et la date du PC. Elle est en néon dans tous les thèmes Fun, aux couleurs de chacun. Dans la grande salle, elle est posée sur le mur et grandit avec la pièce, pour que les bulles ne la cachent pas. Sa place est dans `placeHorloge` (`bureau.js`), son dessin dans `horloge` et `CADRANS` (`dessin.js`), avec les réglages `horloge` de chaque thème.
 
 Dans Geek, la pièce vit un peu : les néons ont de brefs faux contacts, la guirlande de la chambre alterne, des fenêtres de la ville s'allument et s'éteignent, les serveurs clignotent, et le chat regarde autour de lui, remue la queue, s'endort et bâille (`decorVivant` et `vieChat`, dans `bureau.js`). Rien de tout cela ne bouge, feu compris, si Windows demande de réduire les animations.
 
@@ -355,11 +413,11 @@ Au-dessus du CPU et du GPU, la bulle nomme les gros logiciels que l'agent fait t
 - L'activité vient de la ligne de commande, lue sur le PC à l'ouverture du logiciel.
 - Un Unreal qu'aucun agent présent n'a lancé reste signalé en haut à gauche, en orange.
 
-Une notification annonce la fin d'Unreal, si ça a duré plus d'une minute.
+Quand Unreal se ferme, la file des tâches se met à jour sans notification Windows.
 
 ## Photos et vidéos
 
-Les photos et vidéos qu'un agent a créées, modifiées ou regardées apparaissent en vignettes sous sa ligne : toujours sur une carte « À traiter », et sur l'agent choisi ailleurs. Un clic les ouvre en grand. Flèches pour passer de l'une à l'autre, molette pour zoomer là où pointe la souris, clic gauche maintenu pour déplacer la photo, simple clic pour passer de la taille réelle à la photo entière. Au clavier : `+`, `-` et `0`. « Ouvrir le dossier » montre le fichier dans l'Explorateur.
+Les photos et vidéos qu'un agent a créées, modifiées ou regardées apparaissent en vignettes sous sa ligne : toujours sur une carte « À traiter », et sur l'agent choisi ailleurs. Elles sont aussi dans sa fenêtre. Un clic les ouvre en grand. Flèches pour passer de l'une à l'autre, molette pour zoomer là où pointe la souris, clic gauche maintenu pour déplacer la photo, simple clic pour passer de la taille réelle à la photo entière. Au clavier : `+`, `-` et `0`. « Ouvrir le dossier » montre le fichier dans l'Explorateur.
 
 - Les chemins viennent du journal : outils et messages de l'agent, et de ses sous-agents. Un fichier vu seulement dans le résultat d'une commande ne compte que s'il a été créé ou modifié pendant la conversation.
 - Un fichier supprimé ou déplacé n'apparaît plus. Une image collée dans la conversation, sans fichier, n'apparaît pas.
@@ -381,7 +439,7 @@ Les seuils sont en haut de `moteur/machine/src/quota.rs`.
 
 ## Barre du haut
 
-La barre de titre de Windows est remplacée par celle de l'app : quatre blocs (« Open Space », l'app elle-même, puis « Où on en est », « Semaine » et « Mémoire »), puis « Chercher » et « Réglages ». On la saisit pour déplacer la fenêtre, un double clic l'agrandit. Les blocs sont les mêmes dans tous les modes, le bloc ouvert est teinté. Au clavier : les flèches passent de l'un à l'autre, Échap ramène à « Open Space ». Un nouveau bloc s'ajoute dans `#onglets` et déclare dans `VUES_ONGLETS` ce qu'il fait à l'arrivée et au départ (`onglets.js`). En mode Sérieux, sur le bureau, « Chercher » est un champ à droite du titre. Elle est dessinée par la page (`#barre` dans `index.html`) ; `Programme.cs` retire le cadre du haut, garde une bande de 4 px pour redimensionner et dessine les trois boutons. Un nouveau thème doit donner à `--barre` la couleur de fond de `Habiller`, et `--haut` (36 px dans l'app) va avec `Page`.
+La barre de titre de Windows est remplacée par celle de l'app : deux blocs (« Open Space », l'app elle-même, puis « Projets »), puis « Chercher » et « Réglages ». On la saisit pour déplacer la fenêtre, un double clic l'agrandit. Les blocs sont les mêmes dans tous les modes, le bloc ouvert est teinté. Au clavier : les flèches passent de l'un à l'autre, Échap ramène à « Open Space ». Un nouveau bloc s'ajoute dans `#onglets` et déclare dans `VUES_ONGLETS` ce qu'il fait à l'arrivée et au départ (`onglets.js`). En mode Sérieux, sur le bureau, « Chercher » est un champ à droite du titre. Elle est dessinée par la page (`#barre` dans `index.html`) ; `Programme.cs` retire le cadre du haut, garde une bande de 4 px pour redimensionner et dessine les trois boutons. Un nouveau thème doit donner à `--barre` la couleur de fond de `Habiller`, et `--haut` (36 px dans l'app) va avec `Page`.
 
 ## Si l'app se bloque
 
@@ -402,62 +460,46 @@ Les réglages et les tâches ne changent pas, sauf le thème.
 
 ## Réglages
 
-« Réglages », en haut à droite de la fenêtre, ou `Ctrl + ,`. Quatre rubriques : « Apparence » (mode, thème et, dans Geek, Station, Usine, Labo et Planque, le chat), « Notifications » (et leur son), « Projets » (leur dossier, en ajouter, retirer ceux ajoutés à la main) et « Aide » (l'accueil et les raccourcis clavier). Chaque choix s'applique et s'enregistre tout de suite. Un nouveau raccourci s'ajoute aussi dans `#g-touches`, dans `index.html`.
+« Réglages », en haut à droite de la fenêtre, ou `Ctrl + ,`. Cinq rubriques : « Apparence » (mode, thème et, dans Geek, Station, Usine, Labo et Planque, le chat), « Notifications » (et leur son), « Tes IA » (celles que propose « Nouvelle tâche »), « Projets » (leur dossier, en ajouter, retirer ceux ajoutés à la main) et « Aide » (l'accueil, la version et les raccourcis clavier). Chaque choix s'applique et s'enregistre tout de suite. Un nouveau raccourci s'ajoute aussi dans `#g-touches`, dans `index.html`.
 
 ## Thèmes
 
-Il y a trois modes : « Fun », « Sérieux » et « Jeu », décrit plus bas. Le mode « Fun » a neuf thèmes, qui changent le décor, les meubles, les tenues et les couleurs : « Geek » (salle d'arcade), « Office » (bureaux clairs), « Taverne », « Station » (en orbite), « Jardin japonais », « Île », « Usine », « Labo » (laboratoire de recherche) et « Planque » (l'arrière-boutique d'un dealer de weed). Le plan et les places des agents sont les mêmes. Dans Geek et Office, les agents travaillent sur PC. Dans les sept autres, ils ont un visage et un métier : leur établi montre ce qu'ils font. Mode « Sérieux » : la pièce et les personnages disparaissent. « Light » et « Dark » sont le même logiciel sobre, en clair ou en sombre, en trois panneaux : les listes à gauche, les conversations au milieu, le détail à droite. Ce qui t'attend est en cartes, en haut : le message, puis « Ouvrir ». Le reste tient sur une ligne : l'état, le nom, le projet, l'activité, l'avancement (une case par étape), la charge du PC et la durée ; ses boutons viennent au survol. Une seule couleur d'interface, celle de la visière du logo : les autres disent l'état d'un agent ou son projet. Les titres et les chiffres sont en Bahnschrift, livrée avec Windows. Un clic ouvre le détail à droite : le message, les tests, les fichiers, les images et les conversations liées. Échap le ferme. Mêmes gestes, et rien n'est dessiné en arrière-plan. Chaque mode se souvient de son thème. Le choix est gardé dans `taches.json`, et la barre de titre de l'app suit. Pour essayer sans rien enregistrer : `?demo&theme=taverne`, ou un autre nom de `THEMES`.
+Il y a trois modes : « Fun », « Sérieux » et « Jeu », décrit plus bas. Le mode « Fun » a neuf thèmes, qui changent le décor, les meubles, les tenues et les couleurs : « Geek » (salle d'arcade), « Office » (bureaux sobres), « Taverne », « Station » (en orbite), « Jardin japonais », « Île », « Usine », « Labo » (laboratoire de recherche) et « Planque » (l'arrière-boutique d'un dealer de weed). Le plan et les places des agents sont les mêmes. Dans Geek et Office, les agents travaillent sur PC. Dans les sept autres, ils ont un métier : leur établi montre ce qu'ils font. Tous partagent le style de Geek : des robots à visage-écran, une pièce sombre à toute heure, des arêtes et une enseigne en néon. Mode « Sérieux » : la pièce et les personnages disparaissent. « Light » et « Dark » sont le même logiciel sobre, en clair ou en sombre, en trois panneaux : les listes à gauche, les conversations au milieu, le détail à droite. Ce qui t'attend est en cartes, en haut : le message, puis « Ouvrir ». Le reste tient sur une ligne : l'état, le nom, le projet, l'activité, l'avancement (une case par étape), la charge du PC et la durée ; ses boutons viennent au survol. Une seule couleur d'interface, celle de la visière du logo : les autres disent l'état d'un agent ou son projet. Les titres et les chiffres sont en Bahnschrift, livrée avec Windows. Un clic ouvre le détail à droite : le message, les tests, les fichiers, les images et les conversations liées. Échap le ferme. Mêmes gestes, et rien n'est dessiné en arrière-plan. Chaque mode se souvient de son thème. Le choix est gardé dans `taches.json`, et la barre de titre de l'app suit. Pour essayer sans rien enregistrer : `?demo&theme=taverne`, ou un autre nom de `THEMES`.
 
-Un thème Fun est un « habit » : une entrée de `HABITS`, avec ses dessins, ses couleurs et ses tenues. Ce qu'il ne définit pas vient de Geek (`dessin.js`). Taverne, Station, Jardin, Île, Usine, Labo et Planque partagent la charpente de `habits.js` (pièce, bureaux, canapé, lit, cuisine), et n'apportent que leurs matières et leurs détails. `animer`, appelé dans `decor`, ajoute au décor un élément qui bouge. Le début de `habits.js` dit ce qu'il faut toucher pour en ajouter un. Le jaune reste réservé aux agents qui t'attendent. Un nouveau meuble dans `dessin.js` doit avoir son équivalent dans chaque thème.
+Un thème Fun est un « habit » : une entrée de `HABITS`, avec ses dessins, ses couleurs et ses tenues. Ce qu'il ne définit pas vient de Geek (`dessin.js`). Taverne, Station, Jardin, Île, Usine, Labo et Planque partagent la charpente de `habits.js` (pièce, bureaux, canapé, lit, cuisine), et n'apportent que leurs matières et leurs détails. `animer`, appelé dans `decor`, ajoute au décor un élément qui bouge. `neons.js` leur donne le style de Geek : dans `DA`, chaque univers a sa gamme de couleurs, ses deux néons, ses coiffes et son enseigne. Toutes les matières passent dans cette gamme au moment du dessin (`ton`, dans `dessin.js`), sauf les néons, les écrans et les flammes. `neons.css` met la page aux mêmes couleurs. Le mode Jeu n'est pas concerné. Le début de `habits.js` dit ce qu'il faut toucher pour en ajouter un. Le jaune reste réservé aux agents qui t'attendent. Un nouveau meuble dans `dessin.js` doit avoir son équivalent dans chaque thème.
 
 Dans Taverne, Station, Jardin, Île, Usine, Labo et Planque, l'activité de l'agent choisit son établi. Pour du code : le bois à fendre, une coupole à monter, un bonsaï, un château de sable, un mécanisme, une molécule, un plant. Pour une commande : la forge, un moteur de fusée, un tambour, des noix de coco, une presse, un ballon sur le feu, des sachets à sceller. Lire, chercher sur Internet, réfléchir et diriger d'autres agents ont aussi le leur. Souvent, l'ouvrage grandit avec l'avancement. Le liseré au pied de l'établi est à la couleur du projet. `gens.js` dessine les visages et assemble l'établi (`etabli`) et les bras (`manie`) ; chaque thème donne ses dessins dans `POSTES` et, sauf Station, `GESTES`.
 
 ## Mode Jeu
 
-Le mode Jeu ouvre directement la Vallée. Comme en mode Fun, tu vois les agents de tous tes projets en même temps, y compris les sous-agents. Chaque projet a sa terre, son château et ses quêtes. Taverne reste un thème du mode Fun.
+Le mode Jeu montre une clairière, la nuit. Comme en mode Fun, tu vois les agents de tous tes projets en même temps, y compris les sous-agents. Chaque projet a son enseigne et combat son champignon géant.
 
-Tout ce que montre et permet la pièce du mode Fun marche aussi ici, avec le même code :
+- **La taille du champignon** suit le nombre d'étapes des tâches en cours du projet : petit, costaud dès 4, gros dès 8, roi avec sa couronne dès 12. Un agent sans liste d'étapes compte pour une.
+- **Sa vie** est ce qu'il reste à faire. Chaque étape finie lui en enlève. Tant qu'un agent y travaille, il lui reste au moins un point de vie.
+- **Le sort** dit ce que fait l'agent : feu pour écrire du code, foudre pour une commande, givre pour lire, runes pour réfléchir, sève pour chercher en ligne, lame pour tester.
+- **Le camp** accueille autour du feu les agents en pause.
 
-- **Les mêmes projets.** Un projet a son château tant qu'un agent y travaille, y attend, ou s'est arrêté depuis moins de cinq minutes (`projetsPresents`, dans `bureau.js`). Ensuite le château quitte la carte. Ses pierres, son XP et ses bâtiments restent, et le projet se choisit toujours dans le bandeau. S'il lui reste des coffres, ils attendent dans une clairière à part, « Coffres ».
-- **Les mêmes clics.** Un clic sur un agent le met en tête de la liste et ouvre sa fenêtre. Un double-clic l'ouvre dans son app. Un clic à côté ne choisit plus personne. Au survol, sa bulle s'affiche en entier.
-- **Les mêmes repères.** L'IA, l'avancement, le CPU, le GPU, les gros logiciels, la conversation trop longue, les traits entre conversations liées, le feu, le gardien, les boules de papier et l'horloge.
+Tout ce que montre et permet la pièce du mode Fun marche aussi ici : c'est le même moteur, dans `bureau.js`. Le mode Jeu est un habit comme les autres (`HABITS.jeu`, dans `jeu.js`), avec sa propre disposition et ses propres dessins. Une nouveauté de la pièce y arrive donc toute seule. Les étiquettes ne couvrent jamais l'enseigne d'une équipe quand une autre place existe.
 
-Une nouveauté de la pièce doit donc arriver aussi dans la Vallée : `acteurJeu` et `bullesVallee` (`jeu.js`) présentent ses agents aux fonctions de `bureau.js`.
+### Le coup final et les spores
 
-Fais glisser la carte avec le bouton gauche ou central. La molette zoome sur le pointeur, les touches + et − sur le centre. Double-clique dans le vide ou appuie sur 0 pour retrouver la vue d’ensemble.
+Quand tout est fini, le champignon est K.-O. et la carte dorée « À achever » apparaît dans la liste. Essaie le résultat, puis clique sur « Coup final ». C'est la même validation que « Valider après essai » dans les autres modes : le champignon disparaît et tu gagnes des spores. Un travail rendu depuis plus d'une heure n'a plus de champignon, mais il se valide toujours depuis la liste.
 
-### Quêtes et progression
+La fiche estime l'ampleur du travail. Un résultat rapporte 20 spores, 40 à partir de trois étapes distinctes terminées ou de trois fichiers modifiés, 60 si les contrôles repérés sont tous réussis et à jour, avec au moins six étapes, six fichiers ou trois de chaque. Le temps passé et les relances ne rapportent rien de plus. Les questions, les blocages, les essais, les sous-agents et le simple retrait d'une tâche non plus. Un résultat compte une seule fois, même validé dans un autre mode. Annuler une validation retire ses spores, sans reprendre l'équipement déjà acheté.
 
-Chaque projet possède son village. « Nouvelle quête » ouvre la création habituelle d’une tâche. Le panneau « Quêtes » présente les résultats à tester et les étapes en cours. Clique sur la quête sous les ressources pour retrouver sa fiche. Le travail de l’agent remplit les réserves. Seule ta validation fait évoluer la place du village.
+### L'Atelier
 
-Teste le résultat puis clique sur « Valider après essai » dans le bilan. La fiche estime automatiquement l’ampleur du travail. Une quête rapporte 100 XP, un coffre et un chantier. La récompense double à partir de trois étapes distinctes terminées ou de trois fichiers modifiés. Elle triple si les contrôles repérés sont tous réussis et à jour, avec au moins six étapes, six fichiers ou trois de chaque. À défaut d’indices, la récompense de base s’applique. Le temps passé et les relances ne rapportent rien de plus. Même une grosse mission compte pour une seule validation du jour. Les questions, les blocages, les essais, les sous-agents et le simple retrait d’une tâche ne donnent pas d’XP. Un résultat validé compte une seule fois, même dans un autre mode ou après une relance. Les anciennes validations ne sont pas recréditées. Le registre local conserve le projet, le jour, l’état et la prime fixée à la première validation, séparément des stocks. Les résultats déjà enregistrés sans prime gardent leur valeur de 100 XP.
+Ouvre-le avec le bouton « Atelier », à gauche de « Nouvelle quête », ou en cliquant sur l'établi près du feu. Choisis une équipe, puis améliore son arme, sa coiffe et sa tenue, sur trois niveaux. Toute l'équipe porte ce que tu choisis, et tu peux remettre une pièce déjà acquise. « Mage », « Guerrier » et « Savant » changent seulement l'aperçu. L'équipement change l'allure et la taille des sorts, jamais le travail des agents.
 
-Dès 100 XP, le hameau devient village et reçoit une fontaine. À 300, 600 et 1 000 XP, le bourg, la cité puis le royaume embellissent le monument. L’objectif du jour est une validation, sans pénalité en cas de pause. Annuler une validation retire ses XP et réduit les chantiers disponibles. Les coffres et les constructions réalisées restent acquis. Revalider le même résultat rétablit le score sans offrir de nouveaux coffres.
+| | Niveau 2 | Niveau 3 |
+| --- | --- | --- |
+| Arme | 80 | 180 |
+| Coiffe | 100 | 220 |
+| Tenue | 140 | 320 |
 
-Choisis le projet à gérer dans le bandeau, ou clique sur son château ou un de ses agents. Les agents des autres projets restent visibles et la caméra garde sa position. Le bandeau indique l’XP, les stocks et les chantiers du projet choisi. La place autour du feu montre ses bâtiments, ses améliorations et son monument. Clique sur un bâtiment ou sur « Construire » pour ouvrir les travaux. La touche Espace ouvre aussi ce panneau.
+Les spores sont communes à tous les projets et se recalculent à partir des validations (`exploits`). Seul l'équipement est enregistré, par projet, dans `taches.json` (clé `jeu.atelier`, geste `jeu`, `lire_jeu` dans `moteur/src/suivi.rs`). Les pierres et les villages de l'ancienne Vallée y restent gardés, sans être affichés.
 
-La récolte automatique est activée au départ. En bas de la carte, désactive « Récolte auto » pour mettre les gains du village en réserve. « Récolter » verse le tout dans le stock, tout comme la réactivation du mode automatique. Le choix et la réserve sont conservés par projet, même après fermeture.
-
-Chaque étape terminée produit des ressources pour son projet. Les villages déjà créés continuent à produire dans les autres modes lorsque l’application relève une étape terminée. Le bûcheron produit du bois en écrivant du code, le forgeron du fer en lançant des commandes, le copiste du savoir en lisant, le pêcheur des vivres en cherchant sur Internet et le crieur de l’influence en coordonnant les agents. Sans liste d’étapes, une mission peut toujours donner un coffre. Quand un résultat marqué « Validé par toi » est relevé, ses coffres rapportent les cinq ressources une seule fois. La tâche reste dans la liste de travail.
-
-« Construire » indique les chantiers disponibles. Chaque construction ou amélioration consomme un chantier et les ressources indiquées. Les bâtiments acquis avant les quêtes sont conservés. Tu peux améliorer deux fois le château, l’auberge et les ateliers. Le château augmente le contenu des coffres. L’auberge augmente la production de vivres et d’influence. Les ateliers augmentent celle de bois, de fer et de savoir. Le troc échange deux unités contre une d’une autre sorte. Les anciens lots en attente sont crédités automatiquement à la reprise. Les stocks et les bâtiments sont enregistrés séparément par projet dans `taches.json` sous `villages`.
-
-Les six améliorations ouvrent le quartier des artisans au sud du feu. « Construire » propose alors le moulin, puis le laboratoire, puis l’observatoire. Le meunier fournit du bois et des vivres toutes les deux nouvelles étapes, l’alchimiste du fer et du savoir toutes les trois, l’astronome de l’influence toutes les quatre. Leurs compteurs sont conservés à la fermeture. Chaque rang supplémentaire multiplie le rendement de base par le nouveau rang. Le coût augmente dans la même proportion. Les bâtiments s’ornent au rang 2, puis le rang et la production continuent de progresser jusqu’à 1 000 000.
-
-Pour tester dans la fenêtre Windows après fabrication, lance `"Open Space.exe" --demo-village`. Les agents sont fictifs et la progression est enregistrée dans un profil de démonstration temporaire distinct. Avec `--demo-quartier` à la place de `--demo-village`, Valbois commence avec le moulin et des réserves dans un autre profil. Ajoute `--essai-jetable` pour faire un essai sans reprendre de sauvegarde. Trois résultats fictifs permettent de tester le zoom, le panneau des quêtes et la récolte. Seules les étapes des agents avancent automatiquement dans la démo. La validation reste manuelle.
-
-### Explorer la Vallée
-
-Clique directement sur un château ou le panneau des missions pour ouvrir sa fiche. Un agent ou un coffre s'ouvre comme en mode Fun. E ouvre le panneau des missions. Échap ferme la fiche.
-
-- Chaque projet a sa terre et son château. Chaque agent au travail y affronte un monstre : ses cœurs sont les étapes qu'il lui reste, s'il tient une liste.
-- Une étape finie laisse une pierre. Clique dessus pour la ramasser, faire grandir le château et monter de niveau.
-- Un « ! » marque un agent qui t'attend ou en panne. S'il est hors de l'écran, clique sur sa flèche au bord pour le retrouver. Un travail fini devient un coffre à relire.
-- Au village, le panneau ouvre la création d’une quête, et les agents en pause sont autour du feu. Celui qui attend son équipe ou une suite reste sur sa terre, une tasse à la main.
-
-Quand tu traites un travail fini, dans sa fenêtre ou dans la liste, son coffre donne trois pierres, une seule fois. Cette progression en pierres reste distincte de l’XP des quêtes validées.
-
-Les pierres et les coffres ouverts sont gardés dans `taches.json` (clé `jeu`, geste `jeu`, `lire_jeu` dans `moteur/src/suivi.rs`). `jeu.js` dessine la carte ; `bureau.js` l'appelle à chaque relevé (`jouer`), à chaque image (`imageJeu`) et au changement de mode (`entrerJeu`). Pour l’essayer sans rien enregistrer, ouvre `?demo&theme=jeu` pour la vue d’ensemble ou `?demo=village&theme=jeu` pour les trois quêtes fictives.
+Pour l'essayer sans rien enregistrer, ouvre `?demo=clairiere&theme=jeu`. Dans la fenêtre Windows, après fabrication, lance `"Open Space.exe" --demo-jeu`. Ajoute `--essai-jetable` pour partir d'un profil neuf.
 
 ## Où est quoi
 
@@ -478,25 +520,27 @@ Les fichiers en `.rs` sont ceux du moteur, dans `moteur/`. Les autres sont ceux 
 - `moteur/fiche/src/changements.rs`, `changements.js` : les changements ligne à ligne, et les remarques.
 - `moteur/fiche/src/relance.rs` : relancer un essai.
 - `moteur/fiche/src/lire.rs`, `lire.js` : le dernier message entier d'un agent.
-- `moteur/archives/src/git.rs`, `veille.js` : l'état de Git.
+- `moteur/archives/src/git.rs`, `moteur/src/publications.rs`, `veille.js` : l'état de Git et les publications par projet.
+- `moteur/src/versions.rs`, `livraison.rs`, `versions.js` et `versions.css` suivent les PR et préparent la demande de la prochaine version.
 - `onglets.js` : les blocs du haut.
-- `avancement.js`, `avancement.css` : « Où on en est », et l'allure des étapes. Les tâches finies sont gardées par `retenir_faites`, dans `moteur/src/suivi.rs`.
-- `moteur/archives/src/semaine.rs`, `semaine.js` : le journal de la semaine.
+- `avancement.js`, `historique.js`, `avancement.css` : « Projets », son historique et l'allure des étapes. Le moteur garde encore sept jours de tâches finies (`retenir_faites`, dans `moteur/src/suivi.rs`), mais la page ne les affiche plus.
+- `moteur/archives/src/semaine.rs`, `semaine.js` : l'activité d'une semaine, dans « Projets ».
 - `moteur/fiche/src/lieu.rs` : le projet d'une conversation ouverte sans dossier.
 - `moteur/machine/src/conso.rs`, `mesure.rs` : la part de CPU et de GPU de chaque agent.
 - `moteur/socle/src/attente.rs` : le travail qu'un agent attend après avoir rendu la main.
 - `moteur/socle/src/annonces.rs` : ce que dit un message, et quand le notifier.
 - `moteur/socle/src/cartes.rs`, `moteur/src/boites.rs` : les cartes à boutons de Claude et de Codex ; `moteur/socle/src/questions.rs` : leurs choix.
 - `moteur/archives/src/recherche.rs`, `recherche.js` : l'index des conversations et la recherche.
-- `moteur/archives/src/memoire.rs`, `memoire.js` : la vue mémoire, par projet. Lecture seule.
+- `moteur/archives/src/memoire.rs`, `memoire.js` : le sous-onglet « Mémoire » de « Projets ». Lecture seule.
 - `index.html`, `bureau.js`, `dessin.js` : la page et ses dessins.
 - `chats.js` : les chats de Geek, Station, Usine, Labo et Planque, au choix dans les réglages. Le roux dort toujours ; les autres prennent les poses de `vieChat`. En ajouter un : une robe dans `CHATS`, et son nom dans `CHATS` de `moteur/src/suivi.rs`.
 - `papier.js`, `moteur/src/paroles.rs` : les boules de papier, et qui parle à qui.
 - `office.js` : les dessins du thème Office.
 - `habits.js`, `habits.css` : la charpente commune des sept thèmes suivants, et leurs couleurs de page.
-- `gens.js` : les visages de ces sept thèmes, et ce qui sert à dessiner leurs établis.
+- `neons.js`, `neons.css` : le style de Geek dans les huit autres thèmes Fun.
+- `gens.js` : ce qui sert à dessiner les visages et les établis.
 - `taverne.js`, `station.js`, `jardin.js`, `ile.js`, `usine.js`, `labo.js`, `planque.js` : les dessins de chacun.
-- `jeu.js` et `jeu.css` gèrent le mode Jeu. `village-jeu.js` pilote la gestion par projet, `village-gestion.js` les récompenses et les coûts. `village-batiments.js`, `village-metiers.js` et `village-quartier.js` dessinent les améliorations de la place et les ressources.
+- `jeu.js` : la clairière du mode Jeu, ses champignons, ses héros et leurs sorts. `atelier.js` : les spores, l’Atelier et les panneaux de ce mode. `jeu.css` : leur style.
 - `signaux.js` : les poses, les visages et les écrans de ceux qui t'attendent ou sont en panne, dans tous les thèmes.
 - `actions.js` : le clic et le double-clic sur un agent de la pièce.
 - `reglages.js`, `reglages.css` : la fenêtre des réglages.

@@ -13,7 +13,7 @@ const discuter = paroles => { for (const p of paroles || []) { if (missions.get(
 const missions = new Map(), confier = (de, a) => { const now = heure(); for (const [k, v] of missions) if (now - v > 2 * PERIME) missions.delete(k); if (!de || now - (dits.get(`${de}|${a}`) ?? -1e12) < PERIME) return; missions.set(a, now); lancer(de, a, now); };
 
 const age = j => j.t0 === null ? -1 : vrai - j.t0, enVol = () => jets.some(j => j.t0 !== null && age(j) < j.touche + CHUTE);
-const acteur = id => JEU ? acteurJeu(id) : persos.get(id);
+const acteur = id => persos.get(id);
 const teteDe = p => { const [x, y] = sommet(p); return [x, y + look(p.d).haut * .96 + 8]; }; // en pixels de base, le centre de la tête
 const mainDe = (p, leve) => { const [x, y] = teteDe(p), s = p.auBureau && p.but.mi ? -1 : 1; return p.auBureau ? [x + s * (leve ? 100 : 76), y + (leve ? -8 : -56)] : [x + 58, y + (leve ? 20 : -30)]; };
 function parTerre(q) { // une place libre au sol, à côté de lui
@@ -30,7 +30,7 @@ function jouerPapiers() { // à chaque image : ceux qui peuvent partir partent, 
       if (tr || !pret(p) || !pret(q) || jets.some(o => o.t0 !== null && age(o) < o.touche + SONNE && (o.de === j.de || o.a === j.de || o.de === j.a))) continue; // chacun son tour
       const [x, y] = teteDe(p), [u, v] = teteDe(q); j.t0 = vrai; j.loin = Math.hypot(u - x, v - y); j.touche = VISE + Math.max(480, Math.min(1000, 380 + j.loin * .5));
     }
-    if (age(j) < j.touche) { if (p) j.main = mainDe(p, age(j) < VISE); if (q) { const [x, y] = teteDe(q); j.but = [x, y - 66]; j.sol = JEU ? [0, 0] : parTerre(q); j.pied = JEU ? [q.x + 125, q.y + 34] : pos(...j.sol); } } // il bouge : elle le suit
+    if (age(j) < j.touche) { if (p) j.main = mainDe(p, age(j) < VISE); if (q) { const [x, y] = teteDe(q); j.but = [x, y - 66]; j.sol = parTerre(q); j.pied = pos(...j.sol); } } // il bouge : elle le suit
   }
 }
 const oublierPapiers = () => { jets = jets.filter(j => j.t0 === null); }; // la pièce a changé : celles qui traînent n'y sont plus à leur place

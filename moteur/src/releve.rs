@@ -11,20 +11,14 @@ use socle::js::{self, Lire};
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
-pub fn prevenir(son: &str, titre: &str, taches: Vec<Value>) { if *APP { dire(&format!("NOTIF {}", json!({ "son": son, "titre": titre, "taches": taches }))); } }
+fn prevenir(son: &str, titre: &str, taches: Vec<Value>) { if *APP { dire(&format!("NOTIF {}", json!({ "son": son, "titre": titre, "taches": taches }))); } }
 /// Les gros logiciels ouverts, relus de temps en temps. Quand Unreal a fini, la machine est libre.
 pub fn surveiller_machine() {
     static UN_SEUL: Mutex<()> = Mutex::new(());
     let Ok(_un) = UN_SEUL.try_lock() else { return };
     let now = js::maintenant();
     let p = { let mut m = moteur(); m.en_releve = now; m.relever_programmes(); m.processus.clone() };
-    let Some(fini) = p.and_then(|p| travail::surveiller_machine(&p, now)) else { return };
-    let mut m = moteur();
-    if !m.s().v["notif"].vrai() { return; }
-    let agents = m.dernier.etats();
-    let suite = travail::lourde_prete(&m.s().v, &agents).map_or(String::new(), |n| format!("\nEnsuite : {}", court(&travail::titre_note(&n), 80)));
-    let texte = format!("Unreal a fini : {}.{suite}", fini.iter().map(travail::titre_travail).collect::<Vec<_>>().join(", "));
-    prevenir(m.s().v["son"].s(), "", vec![json!({ "id": "", "titre": "Machine libre", "texte": texte })]);
+    if let Some(p) = p { travail::surveiller_machine(&p, now); } // « PC libre » reste visible dans la file.
 }
 impl Dernier { fn etats(&self) -> Vec<Value> { self.agents.iter().map(|a| json!({ "projet": a.projet, "etat": a.etat })).collect() } }
 
@@ -34,6 +28,7 @@ impl Moteur {
         if now - self.dernier.t < 1000 { return self.dernier.corps.clone(); }
         let (mut agents, mut erreurs) = (vec![], vec![]);
         self.gardes.clear();
+        self.imports_lus = false;
         self.budget = 48 << 20;
         self.relever_programmes();
         agents.extend(self.agents_claude(now));
@@ -125,7 +120,7 @@ impl Moteur {
         let mut corps = json!({ "heure": now, "agents": reste.iter().map(Agent::json).collect::<Vec<_>>(), "erreurs": erreurs, "git": etats_git(), "file": file, "absence": absence, "machine": travail::machine(vue.as_ref().map(|v| &v.seuls)) });
         if let Some(c) = &vue { corps["pc"] = c.pc.clone(); }
         corps["exploits"] = exploits(v, now);
-        let corps = avec(corps, json!({ "quotas": quota::quotas(&v["quotaClaude"], &v["quota"], now), "vigile": vigile, "paroles": crate::paroles::paroles(&reste, now), "taches": a_faire, "notif": v["notif"], "panneau": v["panneau"], "theme": v["theme"], "son": v["son"], "nomSon": v["nomSon"], "chat": v["chat"], "jeu": v["jeu"], "villages": v["villages"], "accueil": accueil, "maj": etat_maj, "couleurs": couleurs }));
+        let corps = avec(corps, json!({ "quotas": quota::quotas(&v["quotaClaude"], &v["quota"], now), "vigile": vigile, "paroles": crate::paroles::paroles(&reste, now), "taches": a_faire, "notif": v["notif"], "panneau": v["panneau"], "fenetre": v["fenetre"], "theme": v["theme"], "son": v["son"], "nomSon": v["nomSon"], "chat": v["chat"], "jeu": v["jeu"], "villages": v["villages"], "accueil": accueil, "maj": etat_maj, "couleurs": couleurs }));
         (self.dernier.t, self.dernier.taches, self.dernier.corps) = (now, a_faire, corps.to_string());
         self.dernier.corps.clone()
     }
@@ -145,8 +140,7 @@ impl Moteur {
     /// Un agent travaille, ou une annonce attend : on regarde plus souvent, pour prévenir aussitôt.
     pub fn presse(&self) -> bool { self.dernier.agents.iter().any(|a| a.etat == "travail") || self.annonceur.en_suspens() }
     pub fn annoncer(&mut self, now: i64) {
-        let occupe = self.dernier.agents.iter().any(|a| a.etat == "travail");
-        let Some(m) = self.annonceur.annoncer(&self.dernier.taches, now, occupe, self.absent) else { return };
+        let Some(m) = self.annonceur.annoncer(&self.dernier.taches, now, self.absent) else { return };
         for q in m.taches.iter().filter(|q| q["revenu"].vrai()) { self.s().retirer("gestes", q["id"].s()); } // de retour dans « À traiter », et déjà rappelée
         self.s().ecrire();
         if !self.s().v["notif"].vrai() { return; }

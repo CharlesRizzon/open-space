@@ -21,38 +21,20 @@ test('Semaine compte uniquement les reprises marquées et ne tranche pas les ég
   assert.equal(bilan(l).parts[0][1], 2);
 });
 
-test('Semaine actualise aussi un petit index et cesse de lire à la fin ou en quittant', async () => {
+test('Le résumé copié tient en dix lignes et ne répète pas un commit', () => {
   const page = f => fs.readFileSync(path.join(import.meta.dirname, '..', f), 'utf8');
-  const elements = {}, onglets = {}, rappels = new Set();
-  const elt = (nom, classe, ...enfants) => ({
-    enfants, dataset: {}, style: { setProperty() {} }, setAttribute() {}, addEventListener() {},
-    replaceChildren(...l) { this.enfants = l; }, append(...l) { this.enfants.push(...l); }
-  });
-  const parId = id => elements[id] ??= elt(id);
-  let complet = false;
-  const fetch = async () => ({ json: async () => ({
-    de: 1, a: 604800001, etat: { total: 5, fait: complet ? 5 : 1, enCours: !complet },
-    projets: [{ nom: 'Atelier', temps: 0, jours: Array(7).fill(0), demandes: 5, pannes: 0, commits: [],
-      conversations: complet ? [{}, {}, {}, {}, { motif: 'test' }] : [{}] }]
-  }) });
-  vm.runInNewContext(page('semaine.js'), {
-    VUES_ONGLETS: onglets, parId, elt, document: { createElement: elt, addEventListener() {} },
-    DEMO: false, fetch, AbortSignal, motifsReprise: { test: 'Test oublié' },
-    nuance: x => x, teinte: () => '', pluriel: (n, mot) => n + ' ' + mot,
-    setTimeout: f => { rappels.add(f); return f; }, clearTimeout: f => rappels.delete(f)
-  });
-  const ouvrir = async () => { onglets.semaine.arriver(); await dormir(0); };
-  await ouvrir();
-  assert.equal(rappels.size, 1);
-  assert.equal(parId('s-copier').disabled, true);
-  assert.match(parId('s-note').textContent, /1 sur 5/);
-  complet = true; await [...rappels][0]();
-  assert.equal(rappels.size, 0);
-  assert.equal(parId('s-copier').disabled, false);
-  assert.equal(parId('s-note').textContent, '');
-  assert.match(JSON.stringify(parId('s-corps').enfants), /5 conversation · 1 reprise/);
-  complet = false; await ouvrir(); onglets.semaine.quitter();
-  assert.equal(rappels.size, 0);
+  const semaine = vm.runInNewContext(page('semaine.js') + ';semaineProjets', { pluriel: (n, mot) => n + ' ' + mot + (n > 1 ? 's' : ''), lundiDe: () => +new Date(2026, 11, 21) });
+  const projet = (nom, n) => ({ nom, demandes: n, pannes: 0, conversations: Array.from({ length: n }, (_, i) => ({ nom: `Tâche ${i}\nsuite`, demandes: i })),
+    commits: [...Array.from({ length: n }, (_, i) => ({ titre: 'Commit ' + i })), { titre: 'Commit 0' }] });
+  const tous = semaine.texte(Array.from({ length: 12 }, (_, i) => projet('Projet ' + i, i + 1)), 0, '').split('\n');
+  assert.equal(tous.length, 10);
+  assert.equal(tous[0], 'Semaine du 21 au 27 décembre');
+  assert.match(tous[1], /^- Projet 11 \(12 demandes · 12 conversations · 13 commits\) : Tâche 11 suite ; Tâche 10 suite \(et 10 autres\)\. Commits : Commit 0 ; Commit 1 \(et 10 autres\)$/);
+  assert.equal(tous[9], '- Et 4 autres projets');
+  const un = semaine.texte([projet('Atelier', 40)], 0, 'Atelier').split('\n');
+  assert.equal(un.length, 10);
+  assert.equal(un[4], '- Tâche 36 suite (et 36 autres)');
+  assert.equal(semaine.texte([{ ...projet('Seul', 1), commits: [] }], 0, 'Seul').split('\n').length, 2);
 });
 
 test('Critère local, validation limitée au rendu et reprises distinctes par semaine', { timeout: 60000 }, async t => {

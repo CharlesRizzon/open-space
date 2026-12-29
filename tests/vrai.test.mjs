@@ -37,7 +37,7 @@ test.before(async () => {
   fs.mkdirSync(d('codex')); const b = new DatabaseSync(d('codex', 'state_1.sqlite')); b.exec('CREATE TABLE threads (id TEXT, rollout_path TEXT, source TEXT, thread_source TEXT, archived INT, updated_at INT, name TEXT, title TEXT, cwd TEXT, model TEXT, originator TEXT, agent_nickname TEXT, agent_path TEXT)');
   ecrire(d('codex', 'cx.jsonl'), [[60, { type: 'task_started' }], [20, { type: 'message', role: 'assistant', content: [{ text: LONG }] }]].map(([s, payload]) => ({ timestamp: h(s), payload }))); b.prepare('INSERT INTO threads (id, rollout_path, source, archived, updated_at, name, cwd) VALUES (?,?,?,0,?,?,?)').run('cx', d('codex', 'cx.jsonl'), 'vscode', Math.floor(Date.now() / 1000), LONG, projet); b.close();
   fs.mkdirSync(d('donnees')); fs.writeFileSync(d('donnees', 'taches.json'), JSON.stringify({ debut: Date.now() - 36e5, accueilVu: true }));
-  fs.writeFileSync(d('faux.mjs'), '');
+  fs.writeFileSync(d('faux.mjs'), ''); fs.copyFileSync(process.execPath, d('codex.exe')); procs.push(spawn(d('codex.exe'), ['-e', 'setInterval(()=>{},1e9)'], { stdio: 'ignore' })); // ses conversations ne se montrent que si Codex est ouvert
   moteur = spawn(...MOTEUR, { cwd: path.join(import.meta.dirname, '..'), env: { ...process.env, BUREAU_APP: '1', BUREAU_NODE: process.execPath, BUREAU_FAUX_AGENT: d('faux.mjs'), BUREAU_DONNEES: d('donnees'), CLAUDE_CONFIG_DIR: d('claude'), CODEX_HOME: d('codex'), BUREAU_ANTIGRAVITY: d('antigravity'), APPDATA: d('roaming'), LOCALAPPDATA: d('local') }, stdio: ['pipe', 'pipe', 'inherit'] }); procs.push(moteur);
   moteur.stdout.setEncoding('utf8').on('data', x => { sortie += x; port ||= sortie.match(/^PORT (\d+)/m)?.[1]; }); await attendre(() => port, 'le moteur ne démarre pas');
   p = await ouvrirEdge(d('edge'));
@@ -46,10 +46,10 @@ test.after(async () => { await p?.fermer(); for (const x of procs) x.kill(); awa
 
 test('chaque thème montre les vraies conversations', { timeout: 180_000 }, async t => {
   await ouvrir();
-  for (const theme of ['geek', 'office', 'taverne', 'station', 'jardin', 'ile', 'usine', 'labo', 'planque', 'light', 'dark', 'jeu', 'la Vallée agrandie']) await t.test(theme, async () => {
-    if (theme === 'la Vallée agrandie') await p.cliquer('#plus'); else await geste('theme', theme);
+  for (const theme of ['geek', 'office', 'taverne', 'station', 'jardin', 'ile', 'usine', 'labo', 'planque', 'light', 'dark', 'jeu', 'la clairière agrandie']) await t.test(theme, async () => {
+    if (theme === 'la clairière agrandie') await p.cliquer('#plus'); else await geste('theme', theme);
     await p.evaluer('relever()'); // lire le choix sans attendre le prochain relevé périodique
-    if (theme !== 'la Vallée agrandie') await p.voir(`(document.documentElement.dataset.ton || document.documentElement.dataset.theme) === '${theme}'`, theme);
+    if (theme !== 'la clairière agrandie') await p.voir(`(document.documentElement.dataset.ton || document.documentElement.dataset.theme) === '${theme}'`, theme);
     await p.evaluer('new Promise(r => requestAnimationFrame(() => r(1)))');
     await p.voir("document.getElementById('listes').textContent.includes(\"qu'est-ce qu'on peut améliorer\")", theme + ' : la question');
     await bien(theme);
@@ -61,8 +61,8 @@ test('changements, images, mémoire, recherche et semaine, avec la vraie page', 
   await ouvrir(); const id = 'claude:fini', c = await lire('changements?id=' + id); assert.deepEqual(c.fichiers.map(f => f.nom.split(/[\\/]/).at(-1)), ['page.js']);
   await p.evaluer(`voirChangements('${id}')`); await p.voir("document.getElementById('c-feuille').innerText.includes('const a = 2')", 'le code changé'); await p.cliquer('#c-fermer');
   const m = await lire('medias?id=claude:question'); assert.equal((m.medias || m).length, 1, JSON.stringify(m).slice(0, 200)); await p.cliquer('#listes .medias button'); await p.voir("document.getElementById('visionneuse').open && [...document.querySelectorAll('#v-image img, img#v-image, #visionneuse img')].some(i => i.naturalWidth === 8)", "l'image s'affiche"); await p.cliquer('#v-fermer');
-  assert.match(JSON.stringify(await lire('memoires')), /Le menu/); await p.cliquer('#ouvrir-memoire'); await p.voir("document.getElementById('memoire').innerText.includes('menu')", 'la mémoire');
-  await p.cliquer('#ouvrir-semaine'); await p.voir("document.getElementById('semaine').innerText.includes('Mon très long nom')", 'la semaine', 40_000); await p.cliquer('#ouvrir-bureau');
+  assert.match(JSON.stringify(await lire('memoires')), /Le menu/); await p.cliquer('#ouvrir-avancement'); await p.cliquer('[data-sous-onglet=memoire]'); await p.voir("!parId('m-corps').hidden", 'la mémoire du PC'); await p.cliquer('#m-cherche'); await p.envoyer('Input.insertText', { text: 'menu' }); await p.voir("[...document.querySelectorAll('.m-feuille')].some(b => b.innerText.includes('Le menu'))", 'la mémoire'); await p.cliquer('#ouvrir-bureau');
+  await p.cliquer('#ouvrir-avancement'); await p.cliquer('[data-sous-onglet=conversations]'); await p.cliquer('[data-periode=semaine]'); await p.voir("document.getElementById('a-historique').innerText.includes('Mon très long nom') && document.querySelector('.a-activite button')", 'la semaine', 40_000); await p.cliquer('#ouvrir-bureau');
   await p.cliquer('#ouvrir-recherche'); await p.envoyer('Input.insertText', { text: 'version' }); await p.voir("document.getElementById('r-liste').innerText.includes('tu préfères la B')", 'la recherche trouve la conversation', 30_000); await p.cliquer('#r-fermer'); await bien('fenêtres');
 });
 
@@ -70,7 +70,7 @@ test('notes, absence, barre cachée : ce que tu fais reste après une réouvertu
   const note = { texte: 'une note', projet: '', equipe: 'claude' }, textes = r => r.file.map(x => x.texte); let r = await geste('noter', note); assert.deepEqual(textes(r), ['une note']); const id = r.file[0].id;
   assert.deepEqual(textes(await geste('oublierNote', undefined, id)), []); assert.deepEqual(textes(await geste('remettreNote', undefined, id)), ['une note']); await geste('oublierNote', undefined, 'inconnue', 400);
   await geste('retour', { de: Date.now() - 36e5, a: Date.now() }); await geste('absenceVue'); assert.ok(!(await lire('agents')).absence);
-  for (const g of ['ouvrirTrouve', 'montrerMedia', 'relancerEssai']) await geste(g, 'x', 'inconnu', 400);
+  for (const g of ['ouvrirTrouve', 'montrerMedia', 'ouvrirFiche', 'relancerEssai']) await geste(g, 'x', 'inconnu', 400);
   await ouvrir(); await p.cliquer('#replier'); await attendre(async () => (await lire('agents')).panneau === false, 'la barre cachée est retenue'); await p.aller('about:blank'); await p.aller(`http://localhost:${port}/`); await p.voir("document.body.classList.contains('replie')", 'elle reste cachée'); await p.cliquer('#deplier'); await attendre(async () => (await lire('agents')).panneau === true, 'elle revient');
   await bien('après réouverture');
 });

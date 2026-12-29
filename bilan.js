@@ -4,11 +4,58 @@
 const fiches = new Map(); // id -> { t, vu, bilan, ouverte, sortie : l'essai dont on lit la sortie, zone }
 const NOM_ESSAI = { tests: ['Tests réussis', 'Tests échoués', 'Tests lancés, résultat inconnu'], build: ['Compilation réussie', 'Compilation échouée', 'Compilation lancée, résultat inconnu'], controle: ['Contrôle réussi', 'Contrôle échoué', 'Contrôle lancé, résultat inconnu'] };
 const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
+function resultatTest(r) {
+  const c = r.compte, morceaux = [];
+  if (c) {
+    if (!c.reussis && !c.echoues && !c.annules) morceaux.push('Aucun test exécuté');
+    if (c.echoues) morceaux.push(pluriel(c.echoues, 'échec'));
+    if (c.reussis) morceaux.push(c.reussis === 1 ? '1 test réussi' : c.reussis + ' tests réussis');
+    if (c.ignores) morceaux.push(pluriel(c.ignores, 'ignoré'));
+    if (c.annules) morceaux.push(pluriel(c.annules, 'annulé'));
+  }
+  if (r.etat === 'echoue' && !c?.echoues) morceaux.unshift(r.code ? 'Commande en échec (code ' + r.code + ')' : 'Échec signalé par l’outil');
+  if (r.etat === 'reussi' && !c) morceaux.push(r.code === 0 ? 'Commande réussie · nombre de tests inconnu' : 'Tests réussis · nombre inconnu');
+  if (r.etat === 'inconnu' && (!c || c.reussis)) morceaux.push(r.raison || 'Résultat inconnu');
+  if (r.avant) morceaux.push('À relancer');
+  return morceaux.join(' · ');
+}
 function ligneEssai(e, d) {
   const court = d.bilan.relance === e.cle && !!e.cle;
-  const k = ['reussi', 'echoue', 'inconnu'].indexOf(e.etat), x = elt('p', e.etat === 'reussi' && e.avant ? 'inconnu' : e.etat, elt('i', '', ['✓', '✕', '?'][e.avant && k === 0 ? 2 : k]), elt('span', '', (e.avant && k === 0 ? { tests: 'Tests à relancer', controle: 'Contrôle à relancer', build: 'Compilation à relancer' }[e.genre] : NOM_ESSAI[e.genre][k]) + (e.avant ? ' · avant les derniers changements' : e.apres ? ' · après les derniers changements' : ''), elt('small', '', ` ${e.nom}${e.ou ? `, ${e.ou}` : ''}${e.relance ? `, relancé ${heureEssai(e.relance)}` : ''}`)));
-  const actions = [court ? elt('small', '', 'Relance en cours…') : e.relancable && bouton('relancer', e.cle, 'Relancer', d.bilan.relance ? 'Un autre essai tourne déjà' : "Relance la commande de l'agent, sur ce PC", !!d.bilan.relance), e.sortie && !court && bouton('sortie', e.cle, d.sortie === e.cle ? 'Cacher la sortie' : 'Voir la sortie')].filter(Boolean); if (actions.length) x.lastChild.append(elt('span', 'f-actions', ...actions)); if (e.sortie && d.sortie === e.cle && !court) x.append(elt('pre', '', e.sortie));
-  x.title = e.etat === 'inconnu' && !e.relance ? "Le journal ne montre ni le bilan de l'outil, ni un code de sortie sûr." : e.n > 1 ? `Lancé ${e.n} fois. Seul le dernier résultat compte.` : ''; return x;
+  const k = ['reussi', 'echoue', 'inconnu'].indexOf(e.etat), perime = e.avant && k === 0;
+  const details = e.details || [], plusieurs = details.length > 1, ouvert = d.details === e.cle;
+  let titre = perime ? { tests: 'Tests à relancer', controle: 'Contrôle à relancer', build: 'Compilation à relancer' }[e.genre] : NOM_ESSAI[e.genre][k];
+  if (details.length === 1) titre = resultatTest(details[0]);
+  if (plusieurs) {
+    const n = details.filter(r => r.etat === e.etat && (!perime || r.avant)).length;
+    const etat = perime ? 'à relancer' : ['sans erreur', 'en échec', 'sans résultat certain'][k];
+    titre = 'Tests · ' + pluriel(n, 'lancement') + ' ' + etat + (n < details.length ? ' sur ' + details.length : '');
+  }
+  const quand = e.avant ? (plusieurs && !details.every(r => r.avant) ? 'certains essais précèdent les changements' : 'avant les derniers changements') : e.apres ? 'après les derniers changements' : '';
+  const origine = [e.nom, e.ou, !plusieurs && details[0]?.cible, quand, e.relance && 'relancé ' + heureEssai(e.relance)].filter(Boolean);
+  const texte = elt('span', '', titre, elt('small', details.length ? 'f-source' : '', (details.length ? '' : ' ') + origine.join(' · ')));
+  const x = elt('p', perime ? 'inconnu' : e.etat, elt('i', '', ['✓', '✕', '?'][perime ? 2 : k]), texte);
+  const actions = [];
+  if (plusieurs) {
+    const b = bouton('details', e.cle, ouvert ? 'Masquer les résultats' : 'Voir les ' + details.length + ' résultats');
+    b.setAttribute('aria-expanded', ouvert);
+    actions.push(b);
+    if (ouvert) {
+      const ordre = r => r.etat === 'echoue' ? 0 : r.etat === 'inconnu' ? 1 : r.avant ? 2 : 3;
+      for (const r of [...details].sort((a, b) => ordre(a) - ordre(b))) {
+        const source = [r.cible || 'Lancement ' + (details.indexOf(r) + 1), r.t && heureEssai(r.t)].filter(Boolean);
+        texte.append(elt('span', 'f-resultat ' + r.etat, elt('small', 'f-source', source.join(' ')), resultatTest(r)));
+      }
+    }
+  }
+  if (court) actions.push(elt('small', '', 'Relance en cours…'));
+  else {
+    if (e.relancable) actions.push(bouton('relancer', e.cle, 'Relancer', d.bilan.relance ? 'Un autre essai tourne déjà' : "Relance la commande de l'agent, sur ce PC", !!d.bilan.relance));
+    if (e.sortie) actions.push(bouton('sortie', e.cle, d.sortie === e.cle ? 'Cacher la sortie' : 'Voir la sortie'));
+  }
+  if (actions.length) texte.append(elt('span', 'f-actions', ...actions));
+  if (e.sortie && d.sortie === e.cle && !court) x.append(elt('pre', '', e.sortie));
+  if (e.n > 1) x.title = 'Lancé ' + e.n + ' fois. Dernier résultat conservé pour chaque cible.';
+  return x;
 }
 const bouton = (g, cle, t, titre = '', eteint = false) => { const b = elt('button', '', t); b.dataset.fiche = g; b.dataset.cle = cle; b.title = titre; b.disabled = eteint; return b; }, heureEssai = t => 'à ' + new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 // Une mission par conversation. La validation porte sur une fin précise.
@@ -25,7 +72,7 @@ async function noterMission(g, id, valeur) {
     if (g === 'motifReprise') reprisesDemo.set(lundiDe(valeur.t) + '|' + id, valeur.motif);
     missionsDemo.set(id, m);
   }
-  const ok = await envoyer(g, id, valeur);
+  const adieu = g === 'validerResultat' && valeur.oui && preparerAdieu(id), ok = await envoyer(g, id, valeur); if (ok && adieu) adieu(); // en Jeu, le champignon tombe
   if (!ok) signaler("Impossible d’enregistrer ce choix. Vérifie que le rendu est toujours le même.");
   return ok;
 }
@@ -54,7 +101,7 @@ function actionsBilan(d, q, valide) {
   const l = [], peutCorriger = q.lien;
   if (!peutCorriger && !q.motif) l.push(choixReprise(q, () => rafraichirBilans(q.id)));
   if (peutCorriger) l.push(bouton('corriger', '', 'Demander une correction', 'Ouvrir dans ' + nomIA(q.equipe)));
-  if (valide) l.push(bouton('valider', '', q.valide ? 'Annuler ma validation' : 'Valider après essai'));
+  if (valide) { const coup = !q.valide && enJeu() && quetePrincipale(q), b = bouton('valider', '', q.valide ? 'Annuler ma validation' : coup ? coupDe(q) : 'Valider après essai', coup ? 'Valider ce travail après ton essai' : ''); b.classList.toggle('coup', coup); l.push(b); }
   const actions = [elt('div', 'f-actions', ...l)];
   if (d.correction || q.motif) {
     actions.push(elt('div', 'f-actions', choixReprise(q, () => rafraichirBilans(q.id)),
@@ -86,23 +133,8 @@ function dessinerFiche(d) {
   for (const s of b.reste) if (!dit.includes(simple(s).slice(0, 60))) l.push(elt('p', 'essayer', elt('i', '', '→'), elt('span', '', elt('b', '', 'À essayer · '), s))); // déjà dit par la carte : on ne répète pas
   } else if (corrigeable) l.push(elt('small', '', 'Bilan indisponible'));
   if (fin) {
-    const quete=document.documentElement.classList.contains('en-village') && quetePrincipale(q);
-    let texte=q.valide?'Validé par toi après essai':'Ton essai reste à valider';
-    if (quete) {
-      const n=q.prime || 1, xp=n*100+' XP';
-      if (q.valide) texte='Quête validée · '+xp;
-      else if (q.primeFixee) texte='Rétablir '+xp+' · '+(n>1?'coffres déjà reçus':'coffre déjà reçu');
-      else if (q.estimationEnCours) texte='Estimation en cours…';
-      else {
-        const indices=[];
-        if (q.etapesFaites) indices.push(pluriel(q.etapesFaites,'étape'));
-        if (q.fichiersQuete) indices.push(pluriel(q.fichiersQuete,'fichier'));
-        if (q.controlesQuete) indices.push('contrôles réussis');
-        l.push(elt('small','',indices.length?'Estimation · '+indices.join(' · '):'Peu d’indices · récompense de base'));
-        texte=xp+' · '+pluriel(n,'coffre')+' · '+pluriel(n,'chantier');
-      }
-    }
-    l.push(elt('span',quete?(q.valide?'v-prime':'v-prime offre'):'',texte));
+    const quete = enJeu() && quetePrincipale(q);
+    l.push(elt('span', '', !q.valide ? 'Ton essai reste à valider' : quete ? `Validé par toi · ${sporesDe(q)} spores` : 'Validé par toi après essai'));
   }
   if (corrigeable) l.push(...actionsBilan(d, q, fin));
   if (!d.fil && (corrigeable || q?.type === 'fini')) l.push(elt('div', 'f-actions', bouton('mission', '', 'Voir la mission')));
@@ -146,6 +178,7 @@ function nouvelleFiche(id, fil = false) {
     }
     if (g === 'corriger' || g === 'annuler') d.correction = g === 'corriger';
     else if (g === 'tous') d.tous = !d.tous;
+    else if (g === 'details') d.details = d.details === b.dataset.cle ? '' : b.dataset.cle;
     else if (g === 'sortie') d.sortie = d.sortie === b.dataset.cle ? '' : b.dataset.cle;
     else d.ouverte = !d.ouverte;
     dessinerFiche(d);
@@ -154,17 +187,17 @@ function nouvelleFiche(id, fil = false) {
   return d;
 }
 function actualiserFiche(d, q) {
-  const tour = DEMO ? q.id : q.t, vue = JSON.stringify([document.documentElement.classList.contains('en-village'), tour, q.type, q.verification, q.attente, q.poste, q.geste, q.enCours, q.valide, q.prime, q.primeFixee, q.estimationEnCours, q.etapesFaites, q.fichiersQuete, q.controlesQuete, q.critere, q.motif, q.accord, q.panne, q.lien]);
+  const tour = DEMO ? q.id : q.t, vue = JSON.stringify([enJeu(), tour, q.type, q.verification, q.attente, q.poste, q.geste, q.enCours, q.valide, q.prime, q.primeFixee, q.estimationEnCours, q.etapesFaites, q.fichiersQuete, q.controlesQuete, q.critere, q.motif, q.accord, q.panne, q.lien]);
   if (d.tour !== tour) {
     d.zone.hidden = true; d.zone.replaceChildren();
-    Object.assign(d, { tour, t: 0, vu: '', bilan: null, ouverte: false, sortie: '', correction: false, tous: false });
+    Object.assign(d, { tour, t: 0, vu: '', bilan: null, ouverte: false, sortie: '', details: '', correction: false, tous: false });
   }
   d.q = q;
   if (vue !== d.vue && d.vu) dessinerFiche(d);
   d.vue = vue; chargerFiche(q.id, d);
 }
 function poserBilans(zone) {
-  for (const li of zone.querySelectorAll('li.tache')) {
+  for (const li of zone.querySelectorAll('li.tache:not(.or:not(.vise))')) { // un champignon à achever montre son bilan une fois choisi
     const id = li.querySelector(':scope > .corps')?.dataset.id, q = lesTaches.find(x => x.id === id);
     if (!q) continue;
     let d = fiches.get(id);

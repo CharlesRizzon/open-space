@@ -1,516 +1,281 @@
 'use strict';
-// ---------- Mode Jeu : la Vallée ----------
-// La Vallée. Chaque projet y a son château, chaque agent au travail affronte un monstre dont les cœurs sont ses vraies étapes.
-// Une étape finie laisse une pierre : tu la ramasses, le château monte. Il te demande quelque chose : il lève la main, tu vas l'aider. Il a fini : un coffre attend que tu relises son travail.
-// Tout ce que montre et permet le mode Fun marche ici aussi, avec le même code : le clic, le survol, les bulles, les liens, le feu, le gardien, les boules de papier et l'horloge.
-// Chargé avant bureau.js, qui garde la main : `jouer` à chaque relevé, `imageJeu` à chaque image, `entrerJeu` au changement de mode.
-let JEU = false, jouer, imageJeu, entrerJeu, zoomerJeu, suivreVillages, sommetJeu, acteurJeu, garderVallee;
-{
-const HERBE = ['#a9d177', '#8dbb5f', '#bfe08d'], CHEMIN = ['#ead39c', '#cfb277'], ROCHE = ['#ddd6ca', '#b4ab9d', '#958b80'], BOIS = ['#b57c4c', '#7a4a2b', '#613922'], MER = ['#2b4f8a', '#d99a86', '#58bfd0'], OR_ = ['#ffd257', '#c98f2f'], ENCRE = '#2c2a22';
-const PALIERS = [0, 3, 8, 16, 28, 45], TITRES = ['Voyageur', 'Éclaireur', 'Compagnon', 'Capitaine', 'Seigneur', 'Légende']; // le nombre de pierres de chaque niveau, pour un château ; dix fois moins vite pour toi
-const rang = n => PALIERS.findLastIndex(m => n >= m), rangJoueur = n => PALIERS.findLastIndex(m => n >= m * 3);
+// ---------- Mode Jeu : la Clairière ----------
+// La pièce du mode Fun, en plein air : mêmes agents, même caméra, mêmes bulles (bureau.js). Chaque projet a son rond et son champignon.
+// Plus le projet a d'étapes, plus le champignon est gros ; chaque étape finie lui enlève de la vie. Le sort dit ce que fait l'agent.
+// L'équipement, les spores et les panneaux sont dans atelier.js. Pour voir : ?demo=clairiere&theme=jeu.
+const DORE = '#ffd75a', SORTS = { code: 'feu', terminal: 'foudre', outil: 'foudre', lit: 'givre', web: 'seve', pense: 'rune', equipe: 'rune', parle: 'rune' }, LUEURS = { feu: '#ff8a3a', foudre: '#7fe9ff', givre: '#9fc4ff', rune: '#b79bff', seve: '#63f2a0', lame: '#ffffff' };
+const ESPECES = { rose: ['#b0409a', '#5f2270', '#ffd3ee', '#ff3f9f'], rouge: ['#e0455f', '#7c1f4c', '#ffe3d6', '#ff6a5a'], bleu: ['#3a6fe0', '#22307c', '#c9f2ff', '#3fdcff'], vert: ['#2fa58a', '#17505e', '#d6ffd9', '#63f2a0'], or: ['#e09a3a', '#7c4320', '#fff2c4', '#ffb45e'] };
+const TAILLES = [[12, 'Roi amanite'], [8, 'Gros champi'], [4, 'Champi costaud'], [0, 'Petit champi']], MAX_RENDU = 36e5; // un travail rendu garde son champignon K.-O. une heure ; ensuite, il reste dans la liste
+const especeDe = p => Object.keys(ESPECES)[hash('champi' + p) % 5], sortDe = a => /\b(test|essai|vérifi|contrôl)/i.test(a.action || '') && /^(terminal|outil)$/.test(a.genre) ? 'lame' : SORTS[a.genre] || '';
+const enJeu = () => !SERIEUX && HABIT === HABITS.jeu;
 
-// ---------- Les compagnons ----------
-HABITS.jeu = { ...HABITS.taverne, page: 'claire', claire: true, ombre: ['#2a3a20', .4], nuit: ['#1c2a5a', .36], jour: ['#ffffff', 0], fumee: '#8d8a98', absent: 'Au feu de camp',
-  verre: { fond: 'rgba(255,253,246,.97)', ombre: 'rgba(42,58,32,.4)', texte: '#2c2a22', doux: '#6a6452', puce: '#6a6452', rail: 'rgba(44,42,34,.16)', fini: '#3d7434', lien: '#5e4a2a' },
-  coiffes: ['feutre', 'chaperon', 'foulard', 'pailleRonde', 'coiffeBlanche', 'nu', 'feutre'] };
-const epee = (x, y, a) => { g.save(); g.translate(x, y); g.rotate(a); ligne('M0 12 V0', 9, '#6b4227'); forme('M-7 -8 L-6 -78 L0 -92 L6 -78 L7 -8Z', '#e6edf2', '#9aa7b3', -5, 0); forme(rr(-19, -10, 38, 9, 4), ...OR_, -3, -3); plein(rond(0, 15, 6), OR_[0]); g.restore(); };
-const masse = (x, y, a) => { g.save(); g.translate(x, y); g.rotate(a); ligne('M0 12 V-52', 9, BOIS[1]); ligne('M-1.5 12 V-52', 4, BOIS[0]); forme(rr(-26, -82, 52, 34, 7), '#a9b0bb', '#666e7c', -6, -5); g.restore(); };
-const baguette = (x, y, a, f) => { g.save(); g.translate(x, y); g.rotate(a); ligne('M0 12 V-52', 7, BOIS[1]); lueur(0, -60, 34 + f * 5, '#8fe0ff', .8); plein('M0 -78 l5 13 13 5 -13 5 -5 13 -5 -13 -13 -5 13 -5Z', '#ffffff'); g.restore(); };
-const coup = arme => f => { const h = f < 2, [x, y] = h ? [-72, -150] : [-98, -106]; return { a: [-88, -70], b: [x, y], sur: () => arme(x, y, h ? .15 : -1.25, f) }; };
-const ARMES = { code: 'epee', terminal: 'masse', outil: 'masse', lit: 'baguette', web: 'baguette', pense: 'baguette', parle: 'baguette', equipe: 'epee' };
-const bras = manieDe({ epee: coup(epee), masse: coup(masse), baguette: coup(baguette), leve: () => ({ a: [-62, -62] }) }, {});
-const assomme = (l, coupe) => image(`ko|${l.id}|${coupe}`, 420, 260, 250, 190, () => { ombre(-40, 6, 130, 28); g.translate(70, -26); g.rotate(-1.42); g.translate(0, 0); membre('M-46 -114 Q-74 -80 -62 -52', 27, l.pull); membre('M40 -110 Q70 -84 66 -50', 27, l.pull); for (const x of [20, -20]) { membre(`M${x} -56 V-14`, 34, l.jean); g.save(); g.translate(x, -5); g.scale(1.45, 1.45); basket(0, 0, l); g.restore(); } g.save(); g.translate(1, -14); g.scale(1.14, 1.08); buste(l); g.restore(); g.translate(2, -188); tete(l, coupe ? 'eteint' : 'croix'); });
-
-// Sans château : la tente de la clairière aux coffres, et le poteau de l'horloge.
-const tente = () => image('tenteCamp', 380, 300, 190, 240, () => { ombre(4, 4, 150, 34); forme('M-150 0 L0 -190 L150 0Z', '#e9d3a2', '#b98f5c', -14, -4); forme('M-46 4 L0 -190 L46 4Z', '#7a5a3c', '#54391f', -6, 0); ligne('M0 -190 L-8 -218 M0 -190 L10 -216', 8, BOIS[1]); for (const s of [-1, 1]) ligne(`M${s * 150} 0 L${s * 172} 14`, 5, BOIS[2]); });
-const poteau = () => image('poteauHorloge', 80, 200, 40, 180, () => { ombre(2, 2, 26, 9); ligne('M0 0 V-150', 16, BOIS[2]); ligne('M-3 0 V-150', 8, BOIS[0]); });
-
-// ---------- Les monstres ---------- f : 0 à 3 ; humeur : va, touche (il encaisse), dort (il attend, lui aussi), rit (l'agent est tombé)
-const N = '#2a1a2e';
-function mine(x, y, e, humeur, k = N) { // e : l'écart des yeux
-  if (humeur === 'dort') { for (const s of [-1, 1]) ligne(`M${x + s * e - 9} ${y} q9 7 18 0`, 5, k); ligne(`M${x - 7} ${y + 20} q7 5 14 0`, 4, k); return; }
-  if (humeur === 'touche') { for (const s of [-1, 1]) ligne(`M${x + s * e + s * 8} ${y - 8} l${-s * 15} 8 l${s * 15} 8`, 5, k); plein(rond(x, y + 24, 8, 9), k); return; }
-  for (const s of [-1, 1]) { plein(rond(x + s * e, y, 11, 13), '#ffffff'); plein(rond(x + s * e + 3, y + 1, 5.5, 7), k); } if (humeur === 'rit') { plein(`M${x - 18} ${y + 17} H${x + 18} Q${x} ${y + 44} ${x - 18} ${y + 17}Z`, k); plein(`M${x - 12} ${y + 18} H${x + 12} l-3 5 H${x - 9}Z`, '#ffffff'); }
-  else { ligne(`M${x - e - 12} ${y - 21} l19 7 M${x + e + 12} ${y - 21} l-19 7`, 5, k); ligne(`M${x - 13} ${y + 25} q13 -11 26 0`, 5, k); plein(`M${x - 8} ${y + 20} l4 9 4 -8Z`, '#ffffff'); }
+// ---------- Les champignons de chaque projet ----------
+const champis = new Map(), adieux = new Map(), degats = new Map(); // projet -> { total, pv, ko, titre } ; ceux qui s'en vont, et la vie qu'ils viennent de perdre
+const rendus = taches => taches.filter(q => quetePrincipale(q) && rendu(q) && !q.valide && !q.attente), recents = taches => rendus(taches).filter(q => heure() - q.t < MAX_RENDU);
+function compter(agents, taches) { // agents : ceux qui sont au travail ou qui t'attendent
+  const l = new Map(), de = p => l.get(p) || l.set(p, { total: 0, fait: 0, actifs: 0, rendus: 0 }).get(p);
+  for (const a of agents) if (a.etat !== 'pause') { const c = de(a.projet), av = a.avancement; c.actifs++; c.total += av?.total || 1; c.fait += av?.fait || 0; }
+  for (const q of recents(taches)) { const c = de(q.projet), n = Math.max(1, q.avancement?.total || q.etapesFaites || 1); c.rendus++; c.total += n; c.fait += n; }
+  for (const c of l.values()) { if (c.actifs && c.fait >= c.total) c.total = c.fait + 1; c.pv = c.total - c.fait; c.ko = !c.actifs; c.titre = TAILLES.find(([n]) => c.total >= n)[1]; c.roi = c.total >= 12; } // tant qu'on y travaille, il lui reste un cœur
+  return l;
 }
-const MONSTRES = [
-  (h, m) => { forme(`M-66 0 C-78 ${-54 * h} -46 ${-98 * h} 0 ${-100 * h} C48 ${-98 * h} 78 ${-52 * h} 66 0 Q34 14 0 6 Q-32 14 -66 0Z`, '#8fdc6a', '#4f9a45', -11, -8); plein(rond(-26, -76 * h, 13, 8, -.5), '#ffffff', .45); for (const s of [-1, 1]) { ligne(`M${s * 20} ${-94 * h} q${s * 8} -20 ${s * 22} -24`, 5, '#4f9a45'); plein(rond(s * 44, -94 * h - 24, 8), '#8fdc6a'); } mine(-6, -52 * h, 21, m); },
-  (h, m, f) => { for (const s of [-1, 1]) for (const [i, a] of [[0, -62], [1, -38], [2, -16]]) ligne(`M${s * 30} ${-44 * h} Q${s * (76 + i * 4)} ${a - 34} ${s * (82 - i * 8)} ${a + 18 + (f + i) % 2 * 5}`, 8, '#4a2f6b'); forme(rond(0, -52 * h, 54, 46 * h), '#8a62c4', '#553683', -10, -8); plein('M-10 -92 L0 -78 L10 -92 L4 -72 H-4Z', '#ff8a5a'); mine(-5, -52 * h, 19, m); for (const x of [-14, 10]) plein(rond(x, -82 * h, 5), '#ffffff'); },
-  (h, m, f) => { g.translate(0, -16 - f % 2 * 6); forme('M-54 0 C-60 -70 -46 -122 0 -124 C48 -122 60 -68 54 0 L36 -14 L18 4 L0 -12 L-18 4 L-36 -14Z', '#eef3ff', '#a9b6dd', -10, -7); for (const s of [-1, 1]) forme(rond(s * 58, -54 - f % 2 * 6, 14, 11, s * .4), '#eef3ff', '#a9b6dd', -3, -3); for (const x of [-34, 26]) plein(rond(x, -56, 10, 6), '#9fb4ff', .7); mine(-5, -78, 19, m); },
-  (h, m) => { for (const s of [-1, 1]) { forme(rr(s * 28 - 19, -26, 38, 28, 9), '#9c9aa0', '#66656e', -6, -5); forme(rr(s * 66 - 18, -72 * h, 36, 46, 12), '#a9a7ad', '#6d6c75', -6, -6); } forme(rr(-52, -104 * h, 104, 84, 20), '#b5b3b8', '#74737c', -12, -9); ligne('M22 -98 l-9 17 14 9 -7 14', 4, '#74737c'); plein(rond(-32, -98 * h, 17, 7), '#8fbb5f'); plein(rond(-14, -103 * h, 13, 6), '#a9d177'); mine(-6, -62 * h, 22, m, '#3a1d12'); },
-  (h, m) => { forme(`M-32 0 C-42 -34 -32 -56 -28 -62 H30 C36 -52 42 -32 32 0 Q0 12 -32 0Z`, '#fff1da', '#d8bd98', -8, -6); mine(-3, -36, 15, m); forme(`M-76 ${-56 * h} C-74 ${-112 * h} -36 ${-132 * h} 2 ${-132 * h} C44 ${-132 * h} 78 ${-110 * h} 78 ${-56 * h} Q2 ${-34 * h} -76 ${-56 * h}Z`, '#e8505a', '#a02c40', -12, -9); for (const [x, y, r] of [[-38, -84, 13], [6, -106, 15], [46, -80, 12], [4, -66, 9]]) plein(rond(x, y * h, r, r * .8), '#fff1da'); },
-];
-const monstre = (n, f, m) => image(`monstre|${n}|${f}|${m}`, 230, 220, 115, 180, () => { ombre(0, 4, 66, 20); const h = m === 'dort' ? .94 + f % 2 * .03 : m === 'touche' ? .84 : [1, 1.04, 1, .96][f]; MONSTRES[n](h, m, f); });
+function suivreChampis(agents, taches) {
+  const l = compter(agents, taches);
+  for (const [p, c] of l) { const a = champis.get(p); if (a && c.pv < a.pv && c.total >= a.total) degats.set(p, { n: a.pv - c.pv, t: null }); }
+  champis.clear(); for (const [p, c] of l) champis.set(p, c);
+}
 
-// ---------- La vallée ----------
-const sapin = i => image('sapin' + i, 150, 250, 75, 220, () => { const [c, o] = [['#5da865', '#35764c'], ['#74b85f', '#457f45'], ['#4d9a6b', '#2c6a50']][i]; ombre(4, 2, 40, 14); ligne('M0 2 V-34', 15, '#7a5236'); for (const [y, w, h] of [[-26, 58, 74], [-70, 47, 68], [-112, 34, 64]]) forme(`M${-w} ${y} L0 ${y - h} L${w} ${y} Q0 ${y + 15} ${-w} ${y}Z`, c, o, -11, -3); });
-const chene = i => image('chene' + i, 200, 250, 100, 215, () => { const [c, o] = [['#8cc65c', '#558f43'], ['#a5cf63', '#6b9a45'], ['#f0b35f', '#b9763a']][i]; ombre(4, 2, 48, 17); ligne('M0 2 V-70 M0 -40 L24 -72', 15, '#8a5f3e'); for (const [x, y, r] of [[-36, -92, 38], [38, -96, 36], [0, -130, 46], [2, -84, 36]]) forme(rond(x, y, r, r * .88), c, o, -9, -8); });
-const cone = (x, y, z, r, h, k) => { const [a, b] = P(x, y, z), R = r * 150, S = r * 86; forme(`M${a - R} ${b} L${a} ${b - h} L${a + R} ${b} A${R} ${S} 0 0 1 ${a - R} ${b}Z`, k, melange(k, '#2a1a30', .42), -R * .45, 0); };
-const fanion = (x, y, z, h, k, f = 0) => { const [a, b] = P(x, y, z); ligne(`M${a} ${b} V${b - h}`, 5, BOIS[1]); forme(`M${a} ${b - h} Q${a + 22} ${b - h - 9 + f * 4} ${a + 48} ${b - h + 8} Q${a + 24} ${b - h + 16 + f * 4} ${a} ${b - h + 32}Z`, k, melange(k, '#2a1a30', .35), -4, -4); };
-const creneaux = (a, z, r = ROCHE) => { for (let q = -a; q < a - .1; q += .32) boite(q, q + .18, a - .14, a, z, z + .15, ...r, 2); for (let q = -a; q < a - .1; q += .32) boite(a - .14, a, q, q + .18, z, z + .15, ...r, 2); };
-const chateau = (k, n, f) => image(`chateau|${k}|${n}|${f}`, 640, 640, 320, 470, () => { // n : de 0, quatre piquets, à 5
-  if (!n) { plein(rond(0, 0, 200, 108), '#dcc48c'); const L = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => P(x, y)); ligne(trace([[-1, -1, .26], [1, -1, .26], [1, 1, .26], [-1, 1, .26], [-1, -1, .26]]), 3, '#fff6dc'); for (const [x, y] of L) { ligne(`M${x} ${y} V${y - 50}`, 10, BOIS[1]); ligne(`M${x - 2} ${y} V${y - 50}`, 4, BOIS[0]); } for (const [x, y, z] of [[-.35, .1, 0], [0, .2, 0], [-.18, .12, .22]]) boite(x, x + .32, y, y + .28, z, z + .2, ...ROCHE, 3); fanion(.4, -.3, 0, 120, k, f); return; }
-  auSol(-1.15, 1.35, -1.1, 1.3, 20); const tour = (x, y, h) => { tube(x, y, 0, h, .27, ROCHE); const [a, b] = P(x, y, h * .62); plein(rr(a - 13, b - 6, 11, 26, 5), '#5b5560'); cone(x, y, h, .33, 92, k); }; if (n > 3) tour(-.95, -.95, 1.5);
-  const h = n > 1 ? .85 : .36; boite(-1, 1, -1, 1, 0, h, ...ROCHE, 5); plan('X', -1, 1.002, h, () => { const H = h * U; for (let y = 16; y < H; y += 21) for (let x = (y / 21 | 0) % 2 * 24 + 8; x < 236; x += 48) ligne(`M${x} ${y} h26`, 2.6, '#a1978a'); if (n > 1) { forme(`M92 ${H} V${H - 46} Q122 ${H - 82} 152 ${H - 46} V${H}Z`, BOIS[1], BOIS[2], -4, 0); for (const x of [107, 122, 137]) ligne(`M${x} ${H - 52} V${H}`, 2.4, BOIS[2]); ligne(`M92 ${H} V${H - 46} Q122 ${H - 82} 152 ${H - 46} V${H}`, 7, '#8d8478'); plein(rr(26, 26, 34, 52, 2), k); plein('M26 78 L43 66 L60 78Z', '#b4ab9d'); } });
-  if (n > 1) creneaux(1, h); if (n > 2) { boite(-.5, .42, -.5, .42, h, 1.75, ...ROCHE, 4); plan('X', -.5, .422, 1.7, () => { for (const x of [26, 66]) { plein(rr(x, 24, 17, 38, 8), selon('#ffd27a', '#ffcf8a', '#5b5560')); ligne(rr(x, 24, 17, 38, 8), 3.4, '#8d8478'); } }); if (n < 5) creneaux(.42, 1.75); }
-  if (n > 3) { tour(-.95, .95, 1.3); tour(.95, -.95, 1.3); } if (n > 4) { cone(-.04, -.04, 1.75, .52, 150, k); fanion(-.04, -.04, 2.92, 62, OR_[0], f); } else if (n > 2) fanion(0, 0, 1.75, 96, k, f); if (n > 3) tour(.95, .95, 1.3); if (n === 1) { fanion(0, 0, .36, 110, k, f); for (const [x, y] of [[.3, .2], [.55, .35]]) boite(x, x + .3, y, y + .26, h, h + .2, ...ROCHE, 3); }
+// ---------- Outils ----------
+const dans = (x, y, f) => { g.save(); g.translate(x, y); f(); g.restore(); };
+const eclaire = (x, y, r, k, a = .6) => { g.save(); g.globalCompositeOperation = 'screen'; g.globalAlpha *= a; const d = g.createRadialGradient(x, y, 0, x, y, r); d.addColorStop(0, k); d.addColorStop(1, k + '00'); g.fillStyle = d; g.fill(rond(x, y, r)); g.restore(); };
+const vif = (d, k, w = 6, f = 1) => { const p = chem(d); g.save(); g.lineCap = g.lineJoin = 'round'; g.globalCompositeOperation = 'lighter'; g.strokeStyle = k; for (const [q, a] of [[8, .028], [6.4, .035], [5, .045], [3.8, .06], [2.8, .09], [1.9, .15]]) { g.globalAlpha = a * f; g.lineWidth = w * q; g.stroke(p); } g.restore(); ligne(p, w, k); ligne(p, w * .42, '#fff4fb'); };
+const etoile = (x, y, r, n = 5, e = .45) => { let d = ''; for (let i = 0; i < n * 2; i++) { const a = -1.57 + i * Math.PI / n, R = i % 2 ? r * e : r; d += (i ? 'L' : 'M') + (x + Math.cos(a) * R) + ' ' + (y + Math.sin(a) * R); } return d + 'Z'; };
+// Un dessin seul, pour les panneaux et l'Atelier.
+function croquis(w, h, e, f) { const c = document.createElement('canvas'), d = (devicePixelRatio || 1) * 1.5, avant = [g, OX, OY]; c.width = w * d; c.height = h * d; c.setAttribute('aria-hidden', 'true'); g = c.getContext('2d'); OX = OY = 0; g.scale(d * e, d * e); try { f(w / e, h / e); } finally { [g, OX, OY] = avant; } c.style.cssText = `width:${w}px;height:${h}px`; return c; }
+
+// ---------- Les héros ----------
+// Le robot de Geek, habillé par son métier et l'équipement de son projet. l.niv : le chapeau, l.na : l'arme, l.nt : la tenue, de 1 à 3.
+const HAUT_MAGE = [0, 118, 150, 176];
+CHAPEAUX.mage = { haut: 150, derriere() {}, devant(l, dos) {
+  const C = l.pull, n = l.niv || 2, H = HAUT_MAGE[n], or = n > 2 ? DORE : l.accent;
+  forme(rond(4, -48, 98, 25, -.05), C[2], C[1], -6, -7);
+  forme(`M-54 -56 C-44 -92 -26 ${-H + 14} ${18 + n * 9} ${-H - 10} C${30 + n * 9} ${-H - 8} ${30 + n * 9} ${-H + 12} ${22 + n * 7} ${-H + 20} C28 -112 48 -84 62 -56 Q4 -40 -54 -56Z`, C[0], C[1], -13, -5);
+  ligne('M-52 -62 Q4 -44 60 -62', n > 1 ? 11 : 8, n > 1 ? melange(C[1], '#0b0820', .4) : C[1]); if (n > 1) neon('M-50 -64 Q4 -47 58 -64', or, 3.6, .5);
+  if (!dos && n > 1) { plein(etoile(4, -54, 14), or); plein(etoile(4, -54, 7), '#fff'); } if (n > 1) for (const [x, y, r] of [[-12, -86, 6], [18, -102, 5], [4, -128, 4]]) if (-y < H) plein(etoile(x, y, r), or, .95);
+  if (n > 2) { const [x, y] = [24 + n * 8, -H - 2]; eclaire(x, y, 34, DORE, .8); plein(etoile(x, y, 13), '#fff1b8'); }
+} };
+CHAPEAUX.capuche = { haut: 112, derriere(l) { forme('M-84 40 C-104 -40 -72 -108 6 -112 C84 -108 110 -40 92 40Z', l.pull[0], l.pull[1], -12, -8); }, devant(l, dos) { if (dos) { forme('M-80 40 C-98 -40 -66 -104 6 -108 C80 -104 104 -40 88 40 Q4 62 -80 40Z', l.pull[0], l.pull[1], -12, -8); return; } forme(new Path2D('M-84 38 C-104 -42 -70 -110 6 -112 C84 -108 110 -42 92 38 L66 34 C78 -30 52 -66 2 -66 C-46 -66 -72 -30 -60 34Z'), l.pull[0], l.pull[1], -10, -8); if (l.niv > 1) neon('M-62 34 C-74 -30 -48 -66 2 -66 C54 -66 80 -30 68 34', l.niv > 2 ? DORE : l.accent, 3.4, .45); if (l.niv > 2) { eclaire(4, -88, 30, DORE, .7); plein(etoile(4, -88, 13), '#fff1b8'); } } };
+CHAPEAUX.heaume = { haut: 100, derriere() {}, devant(l, dos) { const n = l.niv || 2, a = ['#eef1ff', '#8f9cd0']; if (n > 1) forme('M-6 -84 C-10 -128 30 -146 66 -128 C48 -122 44 -98 30 -82Z', n > 2 ? '#ffe39a' : l.pull[2], n > 2 ? '#a9762c' : l.pull[1], -5, -4); forme(dos ? 'M-70 22 C-80 -70 -38 -98 4 -98 C48 -98 84 -70 76 22 Q4 40 -70 22Z' : 'M-68 -14 C-76 -72 -36 -98 4 -98 C46 -98 82 -72 74 -14 L56 -28 Q2 -52 -52 -28Z', ...a, -9, -7); if (!dos && n > 1) neon('M-52 -30 Q2 -54 56 -30', n > 2 ? DORE : l.accent, 4, .5); } };
+const METIERS = { mage: 'mage', capuche: 'savant', heaume: 'guerrier' }; // la coiffe fait le métier
+const habitDe = (coiffe, [na, niv, nt] = [1, 1, 1]) => ({ metier: METIERS[coiffe], niv, na, nt, coiffe, casque: false, haut: coiffe === 'mage' ? HAUT_MAGE[niv] : coiffe === 'heaume' ? (niv > 1 ? 136 : 100) : 112 });
+
+const cristal = (x, y, h, k) => { eclaire(x, y, h * 1.5, k, .8); plein(`M${x} ${y - h * .6} L${x + h * .34} ${y} L${x} ${y + h * .6} L${x - h * .34} ${y}Z`, melange(k, '#ffffff', .6)); plein(`M${x} ${y - h * .6} L${x + h * .34} ${y} L${x} ${y + h * .6}Z`, k); };
+const baton = (x, y, a, k, n) => dans(x, y, () => {
+  g.rotate(a); const L = [0, 76, 96, 104][n], bas = n > 1 ? 82 : 60, bois = n > 2 ? ['#ffe39a', '#a9762c'] : ['#a07adf', '#4a2f86']; ligne(`M0 ${bas} V${-L}`, 10, bois[1]); ligne(`M-2 ${bas} V${-L}`, 4.5, bois[0]);
+  if (n === 1) { ligne(`M0 ${-L} q-16 -8 -8 -24 q12 -12 20 2`, 9, bois[1]); cristal(2, -L - 12, 20, k); return; }
+  if (n === 2) { const d = `M-22 ${-L - 46} Q-32 ${-L - 6} 0 ${-L} Q32 ${-L - 6} 22 ${-L - 46}`; ligne(d, 8, bois[1]); ligne(d, 3, bois[0]); cristal(0, -L - 32, 42, k); return; }
+  for (const s of [-1, 1]) forme(`M${s * 6} ${-L} C${s * 60} ${-L - 4} ${s * 62} ${-L - 62} ${s * 44} ${-L - 88} C${s * 44} ${-L - 48} ${s * 24} ${-L - 30} ${s * 6} ${-L - 16}Z`, '#ffe39a', '#a9762c', -3, -3); cristal(0, -L - 46, 62, k); vif(rond(0, -L - 46, 56, 17, -.3), k, 2.6, .9); for (const q of [.4, 2.5, 4.6]) plein(etoile(Math.cos(q) * 54, -L - 46 + Math.sin(q) * 18, 8, 4, .35), '#fff');
 });
-const maison = k => image('maison' + k, 380, 380, 190, 270, () => { auSol(-.7, .9, -.6, .8, 14); boite(-.7, .7, -.55, .55, 0, .8, '#fff1d4', '#ecd7ae', '#cfb588', 3); plan('X', -.7, .552, .8, () => { for (const x of [3, 82, 165]) ligne(`M${x} 0 V97`, 7, BOIS[1]); ligne('M0 5 H170', 7, BOIS[1]); forme(rr(100, 34, 38, 64, 4), BOIS[0], BOIS[2], -4, -2); forme(rr(24, 32, 38, 34, 4), selon('#ffd27a', '#ffcf8a', '#9fd3e6'), '#5f7f90', -2, -2); ligne('M43 32 v34 M24 49 h38', 3, BOIS[1]); });
-  plein(chemin([P(.7, -.55, .8), P(.7, .55, .8), P(.7, 0, 1.5)], 2), '#cfb588'); plein(chemin([P(-.84, -.08, 1.52), P(.84, -.08, 1.52), P(.84, -.68, .72), P(-.84, -.68, .72)], 4), melange(k, '#2a1a30', .4)); const t = chemin([P(-.84, 0, 1.6), P(.84, 0, 1.6), P(.84, .7, .7), P(-.84, .7, .7)], 6); plein(t, k); g.save(); g.clip(t); for (let i = 1; i < 5; i++) ligne(trace([[-.9, .7 * i / 5, 1.6 - .9 * i / 5], [.9, .7 * i / 5, 1.6 - .9 * i / 5]]), 3, melange(k, '#2a1a30', .25)); g.restore(); boite(.3, .5, -.3, -.1, 1.2, 1.85, ...ROCHE, 2); });
-const panneauMissions = () => image('panneauMissions', 300, 320, 150, 280, () => { ombre(0, 4, 100, 26); for (const x of [-84, 84]) { ligne(`M${x} 2 V-176`, 15, BOIS[1]); ligne(`M${x - 3} 2 V-176`, 6, BOIS[0]); } forme(rr(-100, -172, 200, 116, 6), BOIS[0], BOIS[1], -5, -5); for (const y of [-134, -96]) ligne(`M-98 ${y} H98`, 3, BOIS[1]); forme('M-122 -172 L-98 -216 H98 L122 -172Z', '#d9584a', '#93302a', -6, -5); for (const [x, y, r, k] of [[-78, -160, -.05, '#fff6dc'], [-20, -162, .04, '#ffe9a8'], [36, -158, -.03, '#fff6dc'], [-52, -108, .06, '#e2f0ff']]) { g.save(); g.translate(x, y); g.rotate(r); forme(rr(0, 0, 45, 48, 2), k, '#cdb98e', -2, -2); ligne('M8 16 h29 M8 25 h23 M8 34 h27', 3, '#a58c66'); plein(rond(22, 5, 4.5), '#d9483a'); g.restore(); } plein('M44 -88 l7 14 16 2 -11 11 2 15 -14 -7 -14 7 2 -15 -11 -11 16 -2Z', OR_[0]); });
-const feuDeCamp = f => image('feuCamp' + f, 280, 300, 140, 170, () => { lueur(0, -20, 120, '#ff9a3c', .5 + .1 * (f % 2)); for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283; forme(rond(Math.cos(a) * 58, Math.sin(a) * 27, 14, 11), ROCHE[1], ROCHE[2], -4, -4); } for (const r of [-.5, .5]) { g.save(); g.rotate(r); ligne('M-38 0 H38', 13, BOIS[1]); g.restore(); } flamme(0, 2, 62, 104, f, 2); });
-const souche = () => image('souche', 120, 90, 60, 60, () => { ombre(0, 6, 44, 16); forme('M-34 -22 V4 Q0 20 34 4 V-22Z', '#94683f', '#6b4526', -9, 0); forme(rond(0, -22, 34, 15), '#e2b87e', '#b98250', -3, -2); ligne(rond(0, -22, 18, 8), 2.4, '#b98250'); });
-const coffre = (k, f) => image(`coffre|${k}|${f}`, 220, 220, 110, 160, () => { lueur(0, -40, 92 + f % 2 * 8, '#ffd75a', .55); auSol(-.4, .55, -.3, .45, 10); boite(-.42, .42, -.28, .28, 0, .4, '#a5673a', '#8a5230', '#6b3d22', 5); plein(chemin([P(-.42, -.28, .72), P(.42, -.28, .72), P(.42, .28, .55), P(-.42, .28, .55)], 7), '#c07f49'); plein(chemin([P(-.42, .28, .4), P(.42, .28, .4), P(.42, .28, .56), P(-.42, .28, .56)], 3), '#a5673a'); plein(chemin([P(.42, -.28, .4), P(.42, .28, .4), P(.42, .28, .56), P(.42, -.28, .73)], 3), '#7d4829'); plan('X', -.42, .284, .56, () => { for (const x of [8, 82]) plein(rr(x, 0, 12, 66, 2), OR_[0]); plein(rr(0, 18, 102, 6, 0), OR_[1]); forme(rr(40, 11, 22, 24, 4), ...OR_, -3, -3); plein(rond(51, 21, 4), N); plein(rr(24, 44, 54, 10, 3), k); }); for (const [i, [x, y]] of [[-66, -70], [58, -96], [-20, -122], [74, -44]].entries()) if ((f + i) % 4 < 2) plein(`M${x} ${y - 11} l3 8 8 3 -8 3 -3 8 -3 -8 -8 -3 8 -3Z`, '#fff6cf'); });
-const pierre = (k, f) => image(`pierre|${k}|${f}`, 110, 120, 55, 80, () => { ombre(0, 5, 24, 9); const y = -10 - [0, 5, 8, 5][f]; lueur(0, y - 14, 46, k, .55); g.translate(0, y); forme('M-22 -20 L-6 -34 L18 -28 L25 -8 L12 6 L-14 4Z', '#f4efe6', '#b4ab9d', -5, -5); forme('M-6 -34 L18 -28 L8 -14 L-14 -17Z', melange(k, '#ffffff', .35), k, -2, -2); });
-const point = f => image('vifrepere' + f, 90, 130, 45, 118, () => { const y = -[0, 7, 11, 7][f]; forme(rr(-19, y - 98, 38, 66, 17), JAUNE, '#d99a2a', -6, -5); ligne(rr(-19, y - 98, 38, 66, 17), 4, '#5a3a00'); ligne(`M0 ${y - 84} v24`, 9, '#5a3a00'); plein(rond(0, y - 45, 5.5), '#5a3a00'); });
-
-// ---------- État ----------
-const toile_ = elt('canvas'), haut = elt('div'), carte = elt('section'); toile_.id = 'j-carte'; toile_.setAttribute('role', 'img'); toile_.setAttribute('aria-label', 'Carte du jeu : tes agents y mènent leurs missions. La liste à côté donne les mêmes informations.'); haut.id = 'j-haut'; carte.id = 'j-dialogue'; carte.hidden = true; carte.tabIndex = -1; carte.setAttribute('role', 'dialog'); carte.setAttribute('aria-label', 'Dialogue');
-parId('scene').prepend(toile_); parId('scene').append(haut, carte);
-const vuNiveau = elt('b'), jauge = elt('i'), vuPierres = elt('span'), but = elt('button', 'j-but'); const aideCarte = 'Glisse pour déplacer la carte · Molette pour zoomer · Double-clic pour recentrer'; toile_.title = aideCarte; haut.append(elt('div', 'j-score', vuNiveau, elt('span', 'j-jauge', jauge), vuPierres), but);
-let c2 = toile_.getContext('2d', { alpha: false }), sol = null, solCle = '', lumVue = '', monde = { x0: 0, y0: 0, x1: 0, y1: 0 }, terres = new Map(), objetsFixes = [], quetes = new Map(), pierres = [], effets = [], sauve = { pierres: {}, pris: {} }, charge = false, cx = 0, cy = 0, avant = 0, cleTerres = null, ouverte = null, minuteurSauve = 0, fleches = [];
-let prise = null, glisse = false, replieVu, cadreVallee;
-const total = () => Object.values(sauve.pierres).reduce((a, b) => a + b, 0), hasard = (a, b) => hash(a + '§' + b) % 10000 / 10000;
-function garder() { if (DEMO) return; clearTimeout(minuteurSauve); minuteurSauve = setTimeout(() => { const pris = Object.fromEntries(Object.entries(sauve.pris).slice(-300)); fetch('/api/tache', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ geste: 'jeu', valeur: { pierres: sauve.pierres, pris } }) }).catch(() => {}); }, 800); }
-
-const bourg = typeof creerVillage === 'function' && creerVillage({
-  fermer,
-  signaler(projet, texte) {
-    const t = terres.get(projet);
-    if (t) effets.push({ genre: texte ? 'mot' : 'nuage', texte, x: t.x, y: t.y + 150, t: performance.now() });
-    reveiller();
-  }
-});
-
-// Une fois un village fondé, il continue à produire dans les autres modes de travail.
-suivreVillages = (agents,d) => bourg.relever(agents.map(a=>({a,projet:a.projet || 'Hors projet'})),d,true);
-
-// Où va chaque projet : à côté du village s'ils sont un ou deux, sinon devant et derrière lui. Un agent garde sa place jusqu'à son départ.
-const LARGE = 370, LONG = 420; // laisser la place aux noms et aux pierres entre deux rangées
-function amenagerVallee() {
-  const l = [...terres.values()], cle = JSON.stringify(l.map(t => [t.nom, t.places.length])); if (cle === cleTerres) return; cleTerres = cle;
-  for (const t of l) { const n = t.places.length; t.cols = n < 2 ? 1 : n < 5 ? 2 : 3; t.w = Math.max(520, t.cols * LARGE + 40); t.h = 770 + Math.max(0, Math.ceil(n / t.cols) - 1) * LONG; }
-  if (l.length < 3) l.forEach((t, i) => { t.x = (i ? -1 : 1) * (560 + t.w / 2); t.y = -t.h / 2 + 40; });
-  else { const m = Math.ceil(l.length / 2), rangee = (r, haute) => { let x = -r.reduce((a, t) => a + t.w + 90, -90) / 2; for (const t of r) { t.x = x + t.w / 2; x += t.w + 90; t.y = haute ? -380 - t.h : 250; } }; rangee(l.slice(0, m), true); rangee(l.slice(m), false); }
-  monde = { x0: -560, y0: -330, x1: 560, y1: 330 }; for (const t of l) { monde.x0 = Math.min(monde.x0, t.x - t.w / 2); monde.x1 = Math.max(monde.x1, t.x + t.w / 2); monde.y0 = Math.min(monde.y0, t.y); monde.y1 = Math.max(monde.y1, t.y + t.h); }
-  monde = { x0: monde.x0 - 190, y0: monde.y0 - 150, x1: monde.x1 + 190, y1: monde.y1 + 170 }; solCle = '';
-  if (JEU) dimensionnerVallee();
-  const libre = (x, y, r) => !(x > -565 && x < 280 && y > 115 && y < 475) && [[-400, -110], [350, -130], [430, 130]].every(([a, b]) => Math.hypot(x - a, (y - b) * 1.3) > 190) && Math.hypot(x / 470, y / 290) > 1 && !l.some(t => Math.abs(x - t.x) < t.w / 2 + r && y > t.y - 40 && y < t.y + t.h + 90 || Math.abs(x - t.x * (y - 0) / ((t.y + t.h * .55) || 1)) < 90 && y * (t.y + t.h * .5) > 0 && Math.abs(y) < Math.abs(t.y + t.h * .5)); objetsFixes = [];
-  const bord = (x, y) => { const a = (x - (monde.x0 + monde.x1) / 2) / ((monde.x1 - monde.x0) / 2), b = (y - (monde.y0 + monde.y1) / 2) / ((monde.y1 - monde.y0) / 2); return a ** 4 + b ** 4; }, S = (monde.x1 - monde.x0) * (monde.y1 - monde.y0);
-  for (let i = 0; i < S / 26000; i++) { const x = monde.x0 + hasard('ax', i) * (monde.x1 - monde.x0), y = monde.y0 + hasard('ay', i) * (monde.y1 - monde.y0); if (bord(x, y) < .72 && libre(x, y, 50) && !objetsFixes.some(o => Math.hypot(o.x - x, (o.y - y) * 1.6) < 95)) objetsFixes.push({ x, y, s: hasard('as', i) < .55 ? sapin : chene, n: hash('an' + i) % 3 }); }
+const epee = (x, y, a, k, n) => dans(x, y, () => { g.rotate(a); const h = [0, 72, 100, 124][n], w = [0, 6, 8, 11][n]; ligne('M0 14 V-6', 9, '#2f2760'); if (n > 1) vif(`M0 -20 V${-h - 6}`, k, n * 4.4, 1); plein(`M${-w} -14 L${-w + 1} ${-h} L0 ${-h - 16} L${w - 1} ${-h} L${w} -14Z`, n > 1 ? melange(k, '#ffffff', .75) : '#cfd6f5'); plein(`M1 -14 V${-h - 12} L${w - 1} ${-h} L${w} -14Z`, n > 1 ? melange(k, '#ffffff', .35) : '#8f9cd0'); forme(rr(-20 - n * 2, -17, 40 + n * 4, 11, 5), ...(n > 2 ? ['#ffe39a', '#a9762c'] : ['#f1eafc', '#a08cd0']), -3, -3); });
+const bouclier = (x, y, k, n) => dans(x, y, () => { const s = .72 + n * .14, d = 'M0 -46 C18 -34 34 -34 42 -34 C42 8 28 32 0 48 C-28 32 -42 8 -42 -34 C-34 -34 -18 -34 0 -46Z'; g.scale(s, s); forme(d, melange(k, '#ffffff', .1), melange(k, '#1d1850', .6), -7, -6); neon(d, n > 2 ? DORE : '#ffffff', 3.2, .35); plein(etoile(0, -2, 17), n > 2 ? DORE : '#fff'); });
+const grimoire = (x, y, k) => dans(x, y, () => { eclaire(0, -14, 70, k, .7); forme('M-42 -4 Q-20 -16 0 -2 Q20 -16 42 -4 L42 26 Q20 14 0 28 Q-20 14 -42 26Z', '#5a3a9a', '#2f1f63', -3, -3); forme('M-38 -10 Q-18 -22 0 -8 Q18 -22 38 -10 L38 17 Q18 7 0 20 Q-18 7 -38 17Z', '#fff7e4', '#d9c3ea', -4, -2); for (const [a, b] of [[-30, -10], [8, 30]]) for (const j of [0, 8]) ligne(`M${a} ${-6 + j + (a < 0 ? 0 : 3)} L${b} ${-5 + j + (a < 0 ? 5 : -2)}`, 2.6, '#a48ac9'); });
+const GRANDEUR = 1.08, MAINS = { vise: [-92, -122, -.5], leve: [-66, -168, -.28], frappe: [-104, -92, -1.35], repos: [-74, -84, -.06], appel: [70, -200, 0], boit: [-44, -96, 0] };
+// h : { l, geste (voir MAINS), dos, mine, k : la couleur du sort, objet : ce qu'il tend, pas : l'image de la marche, miroir : l'image sera retournée }. Pieds en 0,0, tourné vers la gauche.
+function hero(h) {
+  const l = h.l, mage = l.metier !== 'guerrier', dos = h.dos, C = l.pull, or = l.nt > 2 ? DORE : l.accent, a = (h.pas || 0) / 6 * Math.PI * 2, p = h.pas === undefined ? 0 : Math.sin(a), q = h.pas === undefined ? 0 : Math.cos(a), s = dos ? 1 : -1;
+  g.save(); g.scale(GRANDEUR, GRANDEUR); if (h.pas !== undefined) g.translate(0, -Math.abs(q) * 4);
+  if (!mage && !dos && l.nt > 1) forme('M-24 -112 C-6 -120 26 -118 40 -106 C80 -78 92 -44 96 -16 C70 -22 40 -8 10 -12Z', melange(C[1], '#2a1a60', .2), melange(C[1], '#0b0820', .5), -8, -4);
+  for (const [x, u, v] of [[19, -p, q], [-17, p, -q]]) { const haut = Math.max(0, h.pas === undefined ? 0 : v) * 10, X = x + u * 15 * s; membre(`M${x} -40 L${X} ${-12 - haut}`, 27, l.jean); if (dos) forme(rond(X + 2, -4 - haut, 15, 10), ...SEMELLE(l).slice(0, 2), -3, -3); else dans(X + 1, -4 - haut, () => { g.scale(1.18, 1.18); basket(0, 0, l); }); }
+  const [bx, by, an] = MAINS[h.geste], ax = h.geste === 'leve' ? 72 : 66, ay = h.geste === 'leve' ? -150 : -62;
+  const autre = () => { membre(`M40 -96 Q${ax + 12} -78 ${ax} ${ay}`, 25, C); if (mage) forme(`M${ax - 20} ${ay - 2} L${ax + 18} ${ay - 6} L${ax + 13} ${ay + 20} L${ax - 13} ${ay + 20}Z`, C[2], C[1], -3, -3); main(ax, ay + 4, l, 12.5); };
+  if (dos) autre();
+  if (mage) { const b = 'M-72 -10 Q-34 7 2 3 Q42 7 75 -10'; forme('M-34 -110 C-62 -80 -70 -30 -74 -8 Q-36 10 2 6 Q44 10 78 -8 C72 -34 64 -82 38 -110Z', C[0], C[1], -14, -6); ligne('M-8 -60 L-12 2 M26 -58 L38 0', 4, melange(C[1], C[0], .35)); l.nt > 1 ? neon(b, or, 4.2, .5) : ligne(b, 6, C[2]); if (l.nt > 2) for (const [x, y] of [[-44, -30], [6, -26], [50, -32]]) plein(etoile(x, y, 8), DORE); }
+  buste(l, dos); if (mage && !dos) { ligne('M-52 -56 Q2 -44 56 -56', 10, melange(C[1], '#0b0820', .3)); plein(etoile(2, -51, 9), or); }
+  if (!mage && l.nt > 1 && !dos) { forme('M-36 -104 C-34 -70 -22 -52 2 -50 C26 -52 38 -70 40 -104 Q2 -92 -36 -104Z', '#eef1ff', '#8f9cd0', -6, -5); plein(etoile(2, -76, 12), or); }
+  if (dos) { forme('M-42 -112 C-62 -70 -72 -30 -76 -6 Q0 14 80 -6 C74 -34 66 -72 46 -112 Q2 -122 -42 -112Z', melange(C[0], C[1], .25), melange(C[1], '#0b0820', .3), -12, -5); l.nt > 1 ? neon(etoile(2, -52, 20), or, 4, .5) : plein(etoile(2, -52, 16), C[2]); }
+  dans(0, -166, () => { if (h.dort) { g.translate(-8, 10); g.rotate(-.17); } dos ? teteDos(l) : tete(l, h.mine || 'ouverts', null, false, h.miroir ? 'm' : ''); });
+  if (!dos && l.metier === 'savant') grimoire(62, -78, h.k); else if (!dos && !mage) { autre(); if (l.na > 1) bouclier(70, -66, C[0], l.na); } else if (!dos) autre();
+  if (!h.nu && !/^(appel|boit)$/.test(h.geste)) l.metier === 'guerrier' ? epee(bx, by, an, h.k, l.na) : baton(bx, by, an * .6, h.k, l.na);
+  if (h.geste === 'boit') dans(bx + 2, by - 6, () => { g.scale(1.4, 1.4); mug(0, 0); });
+  membre(`M-41 -96 Q${(bx - 41) / 2 - (bx < 0 ? 14 : -70)} ${(by - 96) / 2 + 18} ${bx} ${by}`, 25, C); if (mage) { g.save(); g.translate(bx, by); g.rotate(bx < 0 ? .9 : -.6); forme('M-16 -8 L18 -14 L22 18 L-8 22Z', C[2], C[1], -3, -3); g.restore(); }
+  if (h.objet) dans(bx, by, () => { g.scale(1.25, 1.25); OBJETS[h.objet](); }); main(bx, by, l, 13); g.restore();
 }
-const placeDe = (t, i) => ({ x: t.x + (i % t.cols - (t.cols - 1) / 2) * LARGE + 70, y: t.y + 700 + Math.floor(i / t.cols) * LONG });
-const ordreAppel = { panne: 0, appel: 0, tresor: 1, combat: 2, cafe: 3, repos: 4 };
-const CAMP = ' camp'; // la clairière des coffres dont le projet n'a plus de château : l'équivalent de la zone AFK. L'espace évite de la confondre avec un projet
-let arrivee = true;
-function situer(e, x, y) { // ses pierres le suivent
-  if (e.vx !== undefined) for (const q of pierres) if (q.id === e.id && !q.vol) { q.x += x - e.vx; q.y += y - e.vy; }
-  e.vx = x; e.vy = y; if (!e.pose) { e.x = x; e.y = y; e.pose = true; }
-}
+// D'où part son sort, en pixels depuis ses pieds.
+const pointe = (l, miroir) => { const [x, y, a] = MAINS.vise, n = l.metier === 'guerrier' ? [0, 80, 112, 134][l.na] : [0, 88, 128, 150][l.na], an = l.metier === 'guerrier' ? a : a * .6; return [(miroir ? -1 : 1) * GRANDEUR * (x + Math.sin(an) * n), GRANDEUR * (y - Math.cos(an) * n)]; };
+const imageHero = (l, h) => image(['hero', l.id, h.geste, +!!h.dos, h.mine, h.k, h.objet, h.pas, +!!h.dort, +!!h.miroir].join('|'), 470, 520, 255, 482, () => { ombre(0, 2, 58, 19, .9); hero({ l, ...h }); });
+const imageKo = (l, signal) => image(['ko', l.id, signal].join('|'), 520, 300, 260, 220, () => { ombre(0, 6, 130, 30, .8); g.translate(110, -34); g.rotate(-1.35); hero({ l, geste: 'repos', nu: true, k: l.accent, mine: signal === 'coupe' ? 'eteint' : 'croix' }); });
 
-// À chaque relevé : qui fait quoi, et les pierres gagnées depuis la dernière fois.
-jouer = (agents, d) => {
-  if (!charge) {
-    charge = true;
-    if (DEMO) {
-      const projets = [...new Set(agents.map(a => a.projet || 'Hors projet'))];
-      sauve.pierres = Object.fromEntries(projets.slice(0, 2).map((nom, i) => [nom, i ? 14 : 5]));
-    } else if (d.jeu?.pierres) sauve = { pierres: { ...d.jeu.pierres }, pris: { ...d.jeu.pris } };
+// ---------- Les champignons ----------
+function grimace(m, k) {
+  const E = (d, w) => vif(d, k, w);
+  if (m === 'ko') E('M-38 -10 l20 20 M-18 -10 l-20 20 M18 -10 l20 20 M38 -10 l-20 20', 6.5); else if (m === 'touche') { E('M-38 -11 l19 11 l-19 11 M38 -11 l-19 11 l19 11', 7); E(rond(0, 24, 7, 6), 4); } else if (m === 'dort') E('M-38 0 q11 9 22 0 M16 0 q11 9 22 0', 6);
+  else { E('M-40 -11 L-16 2 L-34 6Z M40 -11 L16 2 L34 6Z', 6); E('M-30 25 l10 -8 l10 8 l10 -8 l10 8 l10 -8 l10 8', 5); }
+}
+function champi(e, m, o = {}) { // pied en 0,0 ; 180 de large environ
+  const [c, s, p, k] = ESPECES[e]; ombre(0, 4, 92, 27, .85); if (!o.nu) eclaire(0, -20, 150, k, .3);
+  if (o.petits) for (const [x, y, z] of [[-74, 10, .34], [78, 6, .42], [58, 20, .26]]) dans(x, y, () => { g.scale(z, z); champi(e, 'dort', { nu: true }); });
+  forme('M-40 0 C-54 -34 -38 -58 -34 -66 H36 C42 -56 54 -32 40 0 Q0 15 -40 0Z', '#d9cdfb', '#7565b5', -10, -6); forme(rr(-35, -53, 70, 44, 16), '#0d0a2a', '#080618', -2, -2); dans(0, -30, () => { g.scale(.64, .64); grimace(m, k); });
+  forme('M-62 -60 Q0 -34 64 -60 Q40 -76 0 -76 Q-40 -76 -62 -60Z', '#a48fe0', '#5b4aa6', -4, -4); for (let i = -4; i <= 4; i++) ligne(`M${i * 13} ${-49 + Math.abs(i) * 2.2} L${i * 8} -70`, 2.4, '#5b4aa6');
+  forme('M-84 -60 C-84 -122 -42 -146 2 -146 C50 -146 88 -120 86 -60 Q60 -70 2 -66 Q-56 -70 -84 -60Z', c, s, -15, -11); vif('M-80 -59 Q-54 -69 2 -65 Q58 -69 82 -59', k, 3.4, .9); plein('M-58 -104 Q-40 -132 -8 -136 Q-38 -120 -58 -104Z', '#fff', .3);
+  for (const [x, y, r] of [[-46, -92, 13], [2, -118, 16], [52, -90, 12], [8, -84, 9], [-22, -76, 6], [34, -122, 6]]) { eclaire(x, y, r * 2.4, k, .45); plein(rond(x, y, r, r * .78), p); }
+  if (o.fendu) vif('M22 -146 l-10 22 16 12 -14 20 10 14', '#fff1d0', 3.4, 1); if (o.fendu > 1) dans(-46, -112, () => { g.rotate(-.55); forme(rr(-19, -7, 38, 14, 6), '#f1eafc', '#a08cd0', -1, -1); plein(rr(-6, -5, 12, 10, 2), '#cdbfe8'); });
+  if (o.roi) { forme('M-34 -128 L-42 -168 L-18 -148 L2 -182 L22 -148 L46 -168 L38 -128 Q2 -140 -34 -128Z', '#ffe39a', '#b27a2c', -5, -4); for (const [x, y] of [[-42, -170], [2, -184], [46, -170]]) { eclaire(x, y, 16, k, .8); plein(rond(x, y, 5.5), '#fff'); } plein(rond(2, -148, 6), k); }
+  if (o.etoiles) for (let i = 0; i < 4; i++) { const a = .5 + i * 1.57; vif(etoile(Math.cos(a) * 66, -164 + Math.sin(a) * 18, 9), JAUNE, 2.6, .8); }
+}
+const grosseur = (c, place) => !c ? .8 : Math.round(Math.min(place, .95 + Math.min(c.total, 18) * .085) * 20) / 20; // place : ce que laisse le cercle de ses agents
+const imageChampi = (p, c, mine, z, f) => { const o = { fendu: c && !c.ko ? c.pv <= c.total / 3 ? 2 : c.pv <= c.total * .7 ? 1 : 0 : c ? 1 : 0, roi: c?.roi, petits: c?.total >= 8, etoiles: c?.ko }; return image(['champi', especeDe(p), mine, z, f, o.fendu, +!!o.roi, +!!o.petits, +!!o.etoiles].join('|'), 320 * z, 290 * z, 160 * z, 235 * z, () => { g.scale(z * (1 + f * .012), z * (1 - f * .016) * (c?.ko ? .8 : 1)); champi(especeDe(p), mine, o); }); };
+
+// ---------- Les sorts ----------
+const ELAN = 1500, TEMPS = 170, COUPS = 5, reprise = id => 2500 + hash(id) % 1200; // il prend son élan, puis le sort part en cinq images
+function sort(genre, u, v, f) { // de 0,0, la pointe de l'arme, au champignon en u,v
+  const k = LUEURS[genre], L = Math.hypot(u, v) || 1, an = Math.atan2(v, u), pt = (t, e = 0) => [u * t - v / L * e, v * t + u / L * e], fin = Math.min(1, [.34, .68, 1, 1, 1][f]), al = (n, m) => hash([genre, f, n].join()) % m, trait = l => 'M' + l.map(z => z.join(' ')).join(' L');
+  if (f < 4) {
+    if (genre === 'foudre') for (const [s, w, a] of [[1, 7, 1], [2, 3.5, .7]]) { const n = Math.max(5, Math.round(L / 34)), l = [[0, 0]]; for (let i = 1; i < n; i++) l.push(pt(i / n, (al('z' + s + i, 100) / 50 - 1) * 24 * s)); vif(trait([...l, [u, v]]), k, w, a); }
+    if (genre === 'feu' && f < 3) { const [m, n] = pt(fin, -14 * Math.sin(fin * 3)), r = Math.min(40, L * .14 + 14); g.save(); g.globalCompositeOperation = 'lighter'; for (let i = 14; i > 0; i--) { const t = fin * (1 - i / 15); plein(rond(...pt(t, -14 * Math.sin(t * 3)), r * (1 - i / 16)), i % 2 ? '#ff5a28' : '#ff9d3a', .16); } g.restore(); eclaire(m, n, r * 2.8, k, .9); forme(rond(m, n, r, r * .9, an), '#ffd98a', '#ff6a2a', Math.cos(an) * r * .4, Math.sin(an) * r * .4); plein(rond(m + Math.cos(an) * r * .3, n + Math.sin(an) * r * .3, r * .42), '#fff7dd'); for (let i = 0; i < 9; i++) plein(rond(...pt(fin * al('t' + i, 100) / 100, al('e' + i, 60) - 30), 2 + i % 3 * 1.6), i % 2 ? '#ffd98a' : '#ff9d3a'); }
+    if (genre === 'givre') for (const [d, e, s] of [[-.4, -26, .7], [-.22, 20, .85], [0, -8, 1.1], [-.12, -30, .7]]) { const t = fin + d; if (t < 0) continue; const [p, q] = pt(t, e * (1.1 - t)); eclaire(p, q, 40 * s, k, .7); ligne(`M${pt(Math.max(0, t - .16), e).join(' ')} L${p} ${q}`, 3, '#cfe6ff'); dans(p, q, () => { g.rotate(an); g.scale(s, s); plein('M34 0 L-4 -11 L-30 0 L-4 11Z', '#eaf6ff'); plein('M34 0 L-4 11 L-30 0Z', '#7fb0ff'); }); }
+    if (genre === 'rune') for (const [s, c] of [[1, k], [-1, ROSE]]) vif(trait(Array.from({ length: 27 }, (_, i) => { const t = i / 26 * fin; return pt(t, s * Math.sin(t * 13 - f * 1.3) * 20 * Math.sin(t * 3.14)); })), c, 4.5, .9);
+    if (genre === 'seve') { const l = Array.from({ length: 25 }, (_, i) => { const t = i / 24 * fin; return pt(t, Math.sin(t * 9) * 26 * (1 - t * .4)); }); vif(trait(l), k, 6, .9); for (const i of [4, 9, 14, 19]) { const [a, b] = l[i]; plein(rond(a + 8, b - 10, 11, 5.5, -.7), '#8dffb9'); plein(rond(a - 8, b + 8, 11, 5.5, -.7), '#3fc98a'); } }
+    if (genre === 'lame' && f < 3) dans(...pt(fin), () => { g.rotate(an); vif('M-14 -62 Q46 0 -14 62', '#ffffff', 8, 1); vif('M-46 -40 Q0 0 -46 40', '#cfe0ff', 4, .7); });
   }
-  const taches = new Map(d.taches.map(q => [q.id, q])), vus = new Set(), feu = [];
-  const actifs = new Set(projetsPresents(agents).map(nom => nom || 'Hors projet')); // la même règle qu'en Fun
-  for (const a of agents) {
-    const q = taches.get(a.id), sorte = a.etat === 'attend' ? enPanne(a) ? 'panne' : 'appel' : a.etat === 'travail' ? a.genre === 'cafe' ? 'cafe' : 'combat' : q?.type === 'fini' && !q.geste && !q.poste ? 'tresor' : 'repos'; vus.add(a.id);
-    let e = quetes.get(a.id); const neuf = !e; if (neuf) quetes.set(a.id, e = { id: a.id, n: hash(a.id) % MONSTRES.length }); const ancienne = e.sorte; Object.assign(e, { a, q, sorte, projet: a.projet || 'Hors projet' });
-    // Sa bulle : celle du mode Fun. Un coffre y garde le nom de l'agent.
-    e.d = sorte === 'tresor' ? { ...a, etat: 'travail', depuis: 0, avancement: undefined, action: q.attente ? 'À relire' : 'Coffre à ouvrir' } : a;
-    if (neuf && !arrivee && a.chef) confier(a.chef, a.id);
-    const lieu = sorte === 'repos' ? null : actifs.has(e.projet) ? e.projet : CAMP;
-    if (e.terre && e.terre !== lieu) { const p = terres.get(e.terre)?.places; if (p) p[p.indexOf(a.id)] = null; e.terre = null; }
-    if (!lieu) { feu.push(e); continue; }
-    if (!e.terre) { let t = terres.get(lieu); if (!t) terres.set(lieu, t = { nom: lieu, places: [] }); const i = t.places.indexOf(null); i < 0 ? t.places.push(a.id) : t.places[i] = a.id; e.terre = lieu; if (neuf) e.pose = false; }
-    if (ancienne && ancienne !== 'tresor' && sorte === 'tresor') effets.push({ genre: 'nuage', x: e.x - 150, y: e.y, t: performance.now() });
-  }
-  for (const [id, e] of quetes) if (!vus.has(id)) { // sa tâche est traitée : le coffre donne ses pierres au château
-    const vu = 'coffre ' + id, quand = Math.floor((e.q?.t || 0) / 1000) % 1e6; if (e.sorte === 'tresor' && e.pose && sauve.pris[vu] !== quand) { sauve.pris[vu] = quand; /* une fois par travail, même après « Annuler » */ for (let i = 0; i < 3; i++) gagner(e.projet, e.x - 40 + i * 40, e.y - 30, i * 160); } const p = terres.get(e.terre)?.places; if (p) p[p.indexOf(id)] = null; quetes.delete(id); }
-  // Un projet que plus personne n'occupe perd son château à l'écran, jamais ses pierres.
-  for (const nom of actifs) if (!terres.has(nom)) terres.set(nom, { nom, places: [] });
-  for (const [nom, t] of terres) {
-    while (t.places.length && !t.places.at(-1)) t.places.pop();
-    if (nom === CAMP ? !t.places.length : !actifs.has(nom)) terres.delete(nom);
-  }
-  for (const id of feux.keys()) if (!quetes.has(id)) feux.delete(id);
-  if (ouverte?.type === 'chateau' && !terres.has(ouverte.id)) fermer();
-  amenagerVallee();
-  for (const [nom, t] of terres) t.places.forEach((id, i) => { const e = quetes.get(id); if (e) { const p = placeDe(t, i); situer(e, p.x, p.y); } });
-  feu.forEach((e, i) => { const a = Math.PI * (.06 + .88 * (i % 6) / Math.max(1, Math.min(5, feu.length - 1))) * (feu.length < 2 ? .5 : 1) + Math.PI; situer(e, 130 + Math.cos(a) * (150 + (i / 6 | 0) * 90), 60 + Math.sin(a) * (92 + (i / 6 | 0) * 50)); });
-  for (const e of quetes.values()) { const av = e.a.avancement; if (!av || !e.terre) continue; let pris = sauve.pris[e.id] || 0; if (pris > av.fait) pris = sauve.pris[e.id] = av.fait; const la = pierres.filter(p => p.id === e.id && !p.vol).length; for (let i = la; i < Math.min(4, av.fait - pris); i++) pierres.push({ id: e.id, projet: e.projet, x: e.vx - 215 + i * 62 + hasard(e.id, i) * 16, y: e.vy + 46 + hasard(e.id, 'y' + i) * 22, t: performance.now() }); }
-  pierres = pierres.filter(p => p.vol || quetes.has(p.id));
-  if (bourg) bourg.relever([...quetes.values()], d, false, Object.keys(sauve.pierres));
-  toile_.setAttribute('aria-label', 'La Vallée · ' + [...quetes.values()].map(e =>
-    e.projet + ' · ' + nomCourt(e.a) + ' · ' + EN_JEU[e.sorte]).join(' / '));
-  arrivee = false; score(); if (ouverte?.id) montrerCarte(ouverte, true); reveiller();
+  if (f > 1) { const n = f - 2; eclaire(u, v, [90, 105, 70][n], k, [.9, .7, .35][n]); for (let i = 0; i < 9; i++) { const a = i * .698 + .2, r = 14 + n * 16, R = 26 + n * 18 + i % 3 * 12; ligne(`M${u + Math.cos(a) * r} ${v + Math.sin(a) * r} L${u + Math.cos(a) * R} ${v + Math.sin(a) * R}`, 4 - n, i % 2 ? '#fff' : k); } }
+}
+const imageSort = (genre, u, v, f) => { const m = 120, x = Math.min(0, u) - m, y = Math.min(0, v) - m; return image(['vifsort', genre, u, v, f].join('|'), Math.abs(u) + m * 2, Math.abs(v) + m * 2, -x, -y, () => sort(genre, u, v, f)); };
+const cercle = (r, k) => image(['halocercle', r, k].join('|'), r * 330, r * 200, r * 165, r * 100, () => { const u = r * U * .9; plan('SOL', 0, 0, 0, () => { g.globalAlpha = .85; vif(rond(0, 0, u), k, 4.5, .9); for (const d of [rond(0, 0, u * .84), etoile(0, 0, u * .82, 3, .5), etoile(0, 0, -u * .82, 3, .5)]) ligne(d, 2.4, k); for (let i = 0; i < 8; i++) { const q = i * .785; plein(rond(Math.cos(q) * u * .92, Math.sin(q) * u * .92, 5), '#fff'); } }); });
+
+// ---------- Le mobilier ----------
+const eclat = (x, y, h, w, k) => { forme(`M${x - w} ${y - h * .3} L${x - w * .25} ${y - h} L${x + w} ${y - h * .42} L${x + w * .5} ${y} L${x - w * .6} ${y}Z`, melange(k, '#ffffff', .4), melange(k, '#2a1a60', .35), -w * .55, 0); vif(`M${x - w * .25} ${y - h} L${x + w * .05} ${y - h * .3}`, k, 2.4, .8); };
+const cristaux = k => () => { ombre(0, 4, 56, 20, .7); eclaire(0, -30, 105, k, .5); for (const [x, y, h, w] of [[-18, 0, 96, 18], [16, 4, 66, 15], [36, 6, 36, 10]]) eclat(x, y, h, w, k); };
+const sapin = i => { const [c, o] = [['#2fa58a', '#17595e'], ['#3f8fb8', '#1f4a78'], ['#38b896', '#1a6a63']][i % 3]; g.scale(1.5, 1.5); ombre(3, 3, 46, 17, .6); ligne('M0 2 V-34', 15, '#3a2a63'); for (const [y, w, h] of [[-24, 62, 84], [-74, 50, 76], [-122, 37, 74]]) forme(`M${-w} ${y} Q0 ${y + 19} ${w} ${y} L5 ${y - h} Q0 ${y - h - 6} -5 ${y - h}Z`, c, o, -w * .32, -4); };
+const flacon = (x, y, h, k) => { eclaire(x, y - 16, 30, k, .6); forme(`M${x - 5} ${y - h} H${x + 5} V${y - h * .6} C${x + 16} ${y - 14} ${x + 14} ${y} ${x} ${y} C${x - 14} ${y} ${x - 16} ${y - 14} ${x - 5} ${y - h * .6}Z`, melange(k, '#ffffff', .35), melange(k, '#2a1a60', .3), -4, -3); };
+const MOBILIER = {
+  camp: [560, 560, 280, 400, f => { ombre(0, 6, 90, 34, .7); for (let i = 0; i < 9; i++) { const a = i * .698; dans(Math.cos(a) * 66, Math.sin(a) * 26 + 4, () => forme(rond(0, 0, 17, 12), '#6d5cbb', '#332868', -4, -4)); } for (const a of [-.5, .5, 1.6]) dans(0, 0, () => { g.scale(1, .5); g.rotate(a); ligne('M-46 0 H46', 16, '#5a3350'); ligne('M-46 -4 H46', 7, '#a86a5c'); }); eclaire(0, -40, 230 + f % 3 * 5, '#ff7a30', .7); for (const [x, w, h, i] of [[-24, 30, 74, 0], [22, 32, 82, 1], [0, 46, 128, 2]]) flamme(x, 0, w, h, f, i); }, [110, 8]],
+  chaudron: [280, 300, 140, 240, f => { const k = VERT; ombre(0, 6, 74, 26, .8); for (const x of [-34, 34]) ligne(`M${x} -14 L${x * 1.3} 8`, 11, '#17123f'); forme('M-62 -70 C-84 -20 -44 6 0 6 C44 6 84 -20 62 -70Z', '#4a3f8c', '#1d1845', -12, -4); forme(rond(0, -72, 68, 21), '#6d5cbb', '#332868', -4, -4); plein(rond(0, -72, 54, 15), k); eclaire(0, -84, 120, k, .7); for (const [x, r, d] of [[-20, 9, 0], [14, 11, 2], [30, 6, 4], [-6, 7, 5]]) { const e = (f + d) % 6 / 6; plein(rond(x + Math.sin(e * 6) * 5, -74 - e * 78, r * (1 - e * .4)), melange(k, '#ffffff', .45), .9 * (1 - e)); } }, [260, 6]],
+  etabli: [360, 330, 180, 230, () => { boite(-1.05, 1.05, -.42, .42, 0, .78, '#a86a5c', '#5a3350', '#4a2a44', 7); neon(trace([[-1.05, .42, .74], [1.05, .42, .74], [1.05, -.42, .74]]), JAUNE, 4, .7); const [x, y] = P(-.5, 0, .78); forme(`M${x - 34} ${y - 40} H${x + 40} L${x + 22} ${y - 22} H${x + 16} L${x + 24} ${y} H${x - 24} L${x - 14} ${y - 22} Q${x - 34} ${y - 26} ${x - 34} ${y - 40}Z`, '#9aa6d8', '#4a5490', -5, -5); const [u, v] = P(.5, .02, .78); for (const [q, k, h] of [[-26, ROSE, 38], [0, CYAN, 48], [26, VERT, 34]]) flacon(u + q, v, h, k); }],
+  totem: [220, 330, 110, 280, () => { ombre(0, 4, 40, 15); boite(-.2, .2, -.2, .2, 0, 1.2, '#6d5cbb', '#493b8c', '#332868', 5); eclaire(0, -176, 74, AMBRE, .8); boite(-.13, .13, -.13, .13, 1.2, 1.5, '#fff0cf', '#ffd9a0', '#ffb45e', 3); boite(-.2, .2, -.2, .2, 1.5, 1.57, '#6d5cbb', '#493b8c', '#332868', 2); }],
+  souche: [220, 200, 110, 130, () => { ombre(0, 8, 74, 26); boite(-.42, .42, -.42, .42, 0, .42, '#a86a5c', '#5a3350', '#4a2a44', 16); plan('SOL', 0, 0, .425, () => { for (const r of [34, 22, 10]) ligne(rond(0, 0, r), 2.4, '#7a4a52'); }); }],
+  ...Object.fromEntries([CYAN, ROSE, VIOLET].map((k, i) => ['cristaux' + i, [240, 220, 120, 150, cristaux(k)]])),
+  ...Object.fromEntries([0, 1, 2].map(i => ['sapin' + i, [220, 350, 110, 320, () => sapin(i)]])),
 };
-function gagner(projet, x, y, retard = 0) { pierres.push({ projet, x, y, vol: performance.now() + retard, dx: x, dy: y }); sauve.pierres[projet] = (sauve.pierres[projet] || 0) + 1; garder(); }
 
-// ---------- Le haut : ton niveau, et où aller ----------
-function prochain_() {
-  const l = [...quetes.values()].filter(e => e.sorte !== 'repos').sort((a, b) => ordreAppel[a.sorte] - ordreAppel[b.sorte] || (a.a.depuis || 0) - (b.a.depuis || 0)), e = l[0], nom = e && nomCourt(e.a), p = pierres.find(p => !p.vol);
-  if (e?.sorte === 'panne') return [`${nom} est à terre`, e, 'appel']; if (e?.sorte === 'appel') return [`${nom} a besoin de toi`, e, 'appel']; if (e?.sorte === 'tresor') return [`Un coffre à ouvrir : ${nom}`, e, '']; if (p) return ['Des pierres à ramasser', p, ''];
-  return [e?.sorte === 'combat' ? 'Tes compagnons se battent' : 'Tout est calme : lance une mission', { panneau: true }, ''];
+// ---------- Le plan ----------
+// Les ronds et le feu de camp sont rangés sur des étagères, du fond vers l'avant. Entre deux étagères passe un chemin : c'est par là que tout le monde marche.
+const PLACES = [[], [-6], [-30, 34], [-48, -4, 46], [-60, -22, 18, 56]], RAYONS = [0, 1.9, 2.55, 3, 3.5], BORD = 1.2, VOIE = .75;
+function placesDuRond(n) { // autour du champignon, moitié à droite, moitié à gauche ; devant reste libre, pour qu'on voie son visage
+  const l = []; let r = 0;
+  for (let anneau = 0; n > 0; anneau++) { const m = Math.min(n, 8), k = Math.ceil(m / 2); r = anneau ? r + 1.75 : RAYONS[k]; for (const [q, c] of [[k, 0], [m - k, 1]]) for (const a of PLACES[q]) { const b = a + (anneau % 2 ? 10 : 0), t = (c ? 180 - b : b) * Math.PI / 180, C = Math.cos(t), S = Math.sin(t); l.push({ x: r / Math.SQRT2 * (C + S), y: r / Math.SQRT2 * (S - C), gauche: !!c, bas: S > .3, dos: S > .62 }); } n -= m; }
+  return { l, r, demi: r + .8, place: Math.max(1.1, (l.length > 8 ? RAYONS[4] : r) * .92 - .35) };
 }
-function score() {
-  const n = total(), r = rangJoueur(n), a = PALIERS[r] * 3, b = (PALIERS[r + 1] ?? PALIERS[r]) * 3, [t, , k] = prochain_(); vuNiveau.textContent = `${TITRES[r]} · niveau ${r + 1}`; jauge.style.width = (b > a ? (n - a) / (b - a) * 100 : 100) + '%'; vuPierres.textContent = `${n} pierre${n > 1 ? 's' : ''}`; if (but.textContent !== t) but.textContent = t; but.className = 'j-but ' + k;
+const SIEGES = [[-35, 215, -72, 252], [-20, 200, -45, 225, -70, 250, -90], [-14, 194, -32, 212, -50, 230, -70, 250, -90]];
+function placesDuCamp(n) { const l = []; let r = 0; for (let i = 0; !i || l.length < n; i++) { r = 1.95 + i * 1.4; for (const a of SIEGES[Math.min(i, 2)]) { const t = a * Math.PI / 180, C = Math.cos(t), S = Math.sin(t); l.push({ x: r / Math.SQRT2 * (C + S), y: r / Math.SQRT2 * (S - C), miroir: C < -.01 }); } } return { l, fond: r * .97 + .6 }; }
+function calculerClairiere(equipes, afk) {
+  const camp = placesDuCamp(afk), ronds = equipes.map(([nom, n]) => ({ nom, n: Math.max(1, n), ...placesDuRond(Math.max(1, n)) })), objets = [...ronds.map(r => ({ r, w: r.demi * 2 })), { camp, w: camp.fond + 2.75 }], somme = objets.reduce((t, o) => t + o.w, 0);
+  let mieux = null;
+  for (let L = Math.max(...objets.map(o => o.w)); L <= somme + 1; L += .8) {
+    const etageres = [[]]; let x = 0; for (const o of objets) { if (x && x + o.w > L + .01) { etageres.push([]); x = 0; } etageres.at(-1).push(o); x += o.w; }
+    const NX = BORD + Math.max(...etageres.map(e => e.reduce((t, o) => t + o.w, 0))) + .3, NY = BORD + etageres.reduce((t, e) => t + Math.max(...e.map(o => o.w)) + VOIE, 0) + .05, cout = NX + NY + Math.abs(NX - NY) * .12; if (!mieux || cout < mieux.cout - .01) mieux = { cout, NX, NY, etageres };
+  }
+  const f = { type: 'clairiere', NX: mieux.NX, NY: mieux.NY, places: camp.l.length, ronds: [], voies: [], coins: [], droit: { rangs: 1, ilots: [] }, gauche: { rangs: 1, ilots: [] } }; let y = BORD;
+  mieux.etageres.forEach((e, i) => {
+    const h = Math.max(...e.map(o => o.w)); let x = BORD; f.voies.push(y + h + VOIE / 2);
+    e.forEach((o, j) => { if (o.r) f.ronds.push({ ...o.r, x: x + o.r.demi, cy: y + o.r.demi, voie: y + h + VOIE / 2, arche: !i ? 'X' : !j ? 'Y' : '' }); else f.camp = { ...o.camp, x: x + o.camp.fond, y: y + o.camp.fond, voie: y + h + VOIE / 2 }; if (j) f.coins.push([x, y + .25]); x += o.w; });
+    for (let u = x + .75; u < mieux.NX - .5; u += 1.5) for (let v = y + .6; v < y + h - .4; v += 1.7) f.coins.push([u + (hash('u' + u + v) % 50 - 25) / 100, v, 1]); y += h + VOIE;
+  });
+  return f;
 }
-but.addEventListener('click', () => {
-  const [, e] = prochain_(), cible = e.panneau ? PANNEAU : e.sorte ? cibleDe(e) : e;
-  centrerSur(cible);
-  if (cible.type) toucher(cible); else ramasser(cible);
-});
-but.type = 'button';
-
-// ---------- Rencontres ----------
-const PANNEAU = { type: 'panneau', x: -240, y: 40 }, cibleDe = e => ({ type: 'agent', id: e.id, x: e.x, y: e.y }), chateauDe = t => ({ type: 'chateau', id: t.nom, x: t.x, y: t.y + 190 });
-const cibles = () => [PANNEAU, ...[...quetes.values(), ...(vigile ? [vigile] : [])].map(cibleDe), ...[...terres.values()].filter(t => t.nom !== CAMP).map(chateauDe)];
-// Un agent s'ouvre comme en Fun : en tête de la liste, puis sa fenêtre. Le bandeau passe en plus sur son projet. Le reste a sa fiche.
-function toucher(c) {
-  if (c.type !== 'agent') { cliquerAgent(null); return montrerCarte(c); }
-  fermer(); const projet = quetes.get(c.id)?.projet; if (projet && bourg && projet !== bourg.projet) bourg.choisir(projet);
-  cliquerAgent(c.id);
-}
-function centrerSur(c) {
-  vallee.deplacer((cx - c.x) * K, (cy - c.y + (c.type ? 100 : 24)) * K);
-}
-function ramasser(p) {
-  if (p.vol) return;
-  p.vol = performance.now(); p.dx = p.x; p.dy = p.y;
-  sauve.pris[p.id] = (sauve.pris[p.id] || 0) + 1;
-  sauve.pierres[p.projet] = (sauve.pierres[p.projet] || 0) + 1;
-  effets.push({ genre: 'mot', texte: '+1 pierre', x: p.x, y: p.y - 60, t: p.vol });
-  garder(); score(); reveiller();
-}
-const court_ = (t, n = 320) => { t = String(t || '').replace(/[*_`#>]+/g, '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t; };
-const EN_JEU = { combat: 'En mission', appel: 'Te demande', panne: 'À terre', tresor: 'Mission finie', cafe: 'Fait une pause', repos: 'Se repose' };
-function montrerCarte(c, relire) {
-  const projet = c.type === 'chateau' ? c.id : '';
-  if (!relire && projet && bourg && projet !== bourg.projet) bourg.choisir(projet);
-  ouverte = c; let titre, sous, texte, l = [];
-  if (c.type === 'panneau') { const n = travailVu.file.length; titre = 'Panneau des missions'; sous = 'Au village'; texte = `Choisis un projet et une IA : un nouveau compagnon part à l'aventure.${n ? ` ${n > 1 ? `${n} missions gardées` : 'Une mission gardée'} pour plus tard ${n > 1 ? 't\'attendent' : 't\'attend'} dans la liste.` : ''}`; l = [['mission', 'Nouvelle mission']]; }
-  else { const n = sauve.pierres[c.id] || 0, r = rang(n), s = PALIERS[r + 1]; titre = `Château de ${c.id}`; sous = `Niveau ${r} · ${n} pierre${n > 1 ? 's' : ''}`; texte = s ? `Encore ${s - n} pierre${s - n > 1 ? 's' : ''} pour l'agrandir. Chaque étape finie en laisse une, et chaque coffre en donne trois.` : 'Il est terminé. Quel château !'; }
-  if (bourg && c.type === 'chateau') {
-    const p = bourg.progression(c.id);
-    sous += ' · ' + p.titre + ' · ' + p.xp + ' XP';
-    l = [['construire', 'Construire et améliorer']];
+function amenagerClairiere(f) {
+  COULOIR = f.voies[0]; ALLEE = .62; AFK = { x: f.camp.x, y: f.camp.y }; ENTREE = trajet([[PORTE, COULOIR]]); const sortie = (...pts) => { const y = pts.at(-1)[1]; return trajet([...pts, [ALLEE, y], ...(Math.abs(y - COULOIR) > .01 ? [[ALLEE, COULOIR]] : [])]); };
+  for (const r of f.ronds) {
+    meubles.push({ n: 'champi|' + r.nom, projet: r.nom, place: r.place, x: r.x, y: r.cy, b: [r.x - .75, r.x + .75, r.cy - .75, r.cy + .75] });
+    for (const s of r.l) { const x = r.x + s.x, y = r.cy + s.y, bord = s.gauche ? x : r.x + r.demi - .1; bureaux.push({ equipe: r.nom, x, y, n: bureaux.length, qui: null, mi: s.gauche, bas: s.bas, dos: s.dos, cible: r, t: sortie([x, y], ...(s.gauche ? [] : [[bord, y]]), [bord, r.voie]) }); }
   }
-  const cle = JSON.stringify([titre, sous, texte, l]); if (relire && carte.dataset.cle === cle) return; carte.dataset.cle = cle; const foyer = carte.contains(document.activeElement) && document.activeElement.dataset.geste;
-  const x = elt('button', 'rond', dessinIcone('M7 7l10 10M17 7L7 17')); x.setAttribute('aria-label', 'Fermer'); x.title = 'Fermer (Échap)'; x.dataset.geste = 'fermer';
-  const ligneB = elt('div', 'j-gestes', ...l.map(([g, t]) => { const b = elt('button', '', t); b.dataset.geste = g; return b; })); carte.replaceChildren(...[elt('div', 'j-texte', elt('h2', '', titre), elt('p', 'j-sous', sous), elt('p', '', texte), l.length && ligneB), x].filter(Boolean)); carte.hidden = false;
-  if (foyer) carte.querySelector(`[data-geste="${foyer}"]`)?.focus({ preventScroll: true }); else if (!relire) carte.focus({ preventScroll: true }); // jamais sur un bouton : Entrée ou Espace ne doit rien lancer par surprise
-}
-function fermer() { if (carte.hidden) return; const la = carte.contains(document.activeElement); ouverte = null; carte.hidden = true; delete carte.dataset.cle; if (la) document.activeElement.blur(); }
-carte.addEventListener('click', e => { const g = e.target.closest('button')?.dataset.geste, c = ouverte; if (!g || !c) return; if (g === 'fermer') return fermer(); if (g === 'construire') return bourg.ouvrir('chateau'); if (g === 'mission') { fermer(); parId('nouvelle').click(); } });
-
-// ---------- Caméra de la Vallée ----------
-function creerCamera(centre, limites, placer) {
-  let base, plafond, dx = 0, dy = 0, facteur = 1, vise = 1, ancre = null, recentrage = false;
-  function echelle(k, dpr) {
-    base = k; plafond = Math.max(1.2, 1.7 / dpr / base);
-    facteur = Math.min(facteur, plafond); vise = Math.min(vise, plafond);
-    return base * facteur;
-  }
-  function situer() {
-    const [w, h] = limites();
-    dx = Math.max(-w, Math.min(w, dx)); dy = Math.max(-h, Math.min(h, dy));
-    placer(dx, dy);
-    parId('recentrer').hidden = vise === 1 && facteur === 1 && Math.hypot(dx, dy) < .01;
-  }
-  function deplacer(x, y) {
-    recentrage = false; vise = facteur; ancre = null;
-    dx += x / K; dy += y / K;
-    situer(); reveiller();
-  }
-  function zoom(f, x, y) {
-    if (!base) return;
-    const [a, b] = centre();
-    recentrage = !f;
-    vise = f ? Math.max(.5, Math.min(plafond, vise * f)) : 1;
-    ancre = f ? { x: (x ?? a) - a, y: (y ?? b) - b } : null;
-    reveiller();
-  }
-  function ajuster(dt) {
-    if (!recentrage && facteur === vise) return false;
-    const ancien = K, pas = CALME ? 1 : 1 - Math.exp(-Math.min(.05, dt) / .085);
-    facteur = CALME || Math.abs(Math.log(vise / facteur)) < .002 ? vise : facteur * (vise / facteur) ** pas;
-    K = base * facteur;
-    if (recentrage) {
-      dx *= 1 - pas; dy *= 1 - pas;
-      if (Math.hypot(dx, dy) < .5) { dx = dy = 0; recentrage = false; }
-    } else if (ancre) {
-      dx += ancre.x * (1 / K - 1 / ancien); dy += ancre.y * (1 / K - 1 / ancien);
-    }
-    situer();
-    return recentrage || facteur !== vise;
-  }
-  return { echelle, situer, deplacer, zoom, ajuster };
+  const { x, y, voie, l, fond } = f.camp, m = (n, a, b, x0, x1, y0, y1, o) => meubles.push({ n, x: x + a, y: y + b, b: [x + a + x0, x + a + x1, y + b + y0, y + b + y1], ...o }), chez = (a, b, o) => coins.push({ x: x + a, y: y + b, qui: null, ...o, t: sortie([x + a, y + b], [x - fond, y + b], [x - fond, voie]) });
+  m('camp', 0, 0, -.6, .6, -.6, .6); m('chaudron', -1.72, 1.35, -.5, .5, -.5, .5); m('etabli', 1.5, 1.75, -1.05, 1.05, -.42, .42); m('chat', -.35, 1.75, -.5, .5, -.3, .3);
+  for (const s of l) { m('souche', s.x, s.y, -.42, .42, -.42, .42); chez(s.x, s.y, { assis: true, miroir: s.miroir }); } chez(-2.2, .72, { pose: 'boit', miroir: true, cafe: true });
+  const gens = [...bureaux, ...coins, ...meubles], cache = (a, b, h) => gens.some(q => { const devant = a + b - q.x - q.y; return devant > 0 && devant < h && Math.abs(a - b - q.x + q.y) < 1.6; }); // rien de haut devant un héros ou un champignon
+  f.coins.forEach(([a, b, loin], i) => { if (Math.hypot(a - x, b - y) < 2 || cache(a, b, 1.1)) return; const n = loin && !cache(a, b, 6.5) ? ['sapin0', 'cristaux1', 'sapin1', 'sapin2', 'cristaux0', 'totem'][(i + hash(a + '')) % 6] : ['cristaux1', 'cristaux0', 'cristaux2'][i % 3]; meubles.push({ n, x: a, y: b, b: [a - .25, a + .25, b - .25, b + .25] }); });
 }
 
-const centre = () => cadreVallee;
-const limites = () => [(monde.x1 - monde.x0) / 2, (monde.y1 - monde.y0) / 2];
-const vallee = creerCamera(centre, limites, (dx, dy) => {
-  cx = (monde.x0 + monde.x1) / 2 - dx;
-  cy = (monde.y0 + monde.y1) / 2 - dy;
-});
-function dimensionnerVallee() {
-  if (!JEU) return;
-  const w = scene.clientWidth, h = scene.clientHeight;
-  if (!w || !h) return;
-  const [largeur, hauteur] = limites(), q = devicePixelRatio || 1;
-  const gauche = parId('tableau').offsetWidth ? 316 : 0, droite = w - (replie ? 0 : 396);
-  // Les réserves et les commandes occupent parfois deux lignes.
-  const debut = bourg ? bourg.basBandeau + 5 : 129, fin = (haut.offsetTop || h - 60) - 5;
-  cadreVallee = [(gauche + droite) / 2, (debut + fin) / 2, (droite - gauche) / 2, debut, fin];
-  const base = Math.max(.035, Math.min(.62, (centre()[2] - 10) / (largeur + 70), (fin - debut) / (2 * hauteur + 120)));
-  const k = vallee.echelle(base, q);
-  if (toile_.width !== Math.round(w * q) || toile_.height !== Math.round(h * q)) { toile_.width = Math.round(w * q); toile_.height = Math.round(h * q); }
-  if (cv.width !== toile_.width) cv.width = toile_.width; // les bulles de Fun y lisent la place libre
-  if (k !== K || q !== DPR) { K = k; DPR = q; images.clear(); solCle = ''; }
-  replieVu = replie; vallee.situer(); reveiller();
+// ---------- Le décor ----------
+function arche(nom, x, y, mi) {
+  const w = 1.7, k = teinte(nom), c = ['#8574d6', '#5b4aa6', '#40337d'], b = (u, z0, z1, e) => mi ? boite(x - e, x + e, y + u - e, y + u + e, z0, z1, ...c, 5) : boite(x + u - e, x + u + e, y - e, y + e, z0, z1, ...c, 5), t = ['#6d5cbb', '#493b8c', '#332868'];
+  const Z = 4.25, pied = u => { b(u, 0, Z, .2); b(u, Z, Z + .17, .27); }; pied(-w); mi ? boite(x - .16, x + .16, y - w - .3, y + w + .3, Z - .4, Z - .13, ...t, 5) : boite(x - w - .3, x + w + .3, y - .16, y + .16, Z - .4, Z - .13, ...t, 5); pied(w);
+  if (!nom) return; const q = mi ? ['YR', x + .2, y, Z - .85] : ['X', x, y + .2, Z - .85], h = Math.min(74, 350 / nom.length / .586), l = nom.length * h * .3; clignotant('nom|' + nom, 60, cadreDe(...q, -l, -h * .6, l, h * .6), () => plan(...q, () => neonTexte(nom.toUpperCase(), 0, 0, h, k)));
 }
-const observer = new ResizeObserver(dimensionnerVallee);
-observer.observe(parId('scene')); observer.observe(haut); observer.observe(parId('tableau'));
-if (bourg) observer.observe(bourg.barre);
-entrerJeu = v => { JEU = v; prise = null; if (bourg) bourg.entrer(v); fermer(); jets = []; survol = null; arrivee = true; if (v) { solCle = ''; dimensionnerVallee(); } };
-
-// ---------- Clavier et souris ----------
-const visible = () => (document.body.dataset.onglet || 'bureau') === 'bureau';
-addEventListener('keydown', e => {
-  if (!JEU || !visible() || document.querySelector('dialog:modal') || e.ctrlKey || e.altKey || e.metaKey || e.target.closest?.('input, textarea, select, [contenteditable], [role=tablist], dialog')) return;
-  const libre = !e.target.closest?.('button, a');
-  if (e.key === 'Escape') return fermer();
-  if (e.repeat || !(e.code === 'KeyE' || libre && e.code === 'Space')) return;
-  e.preventDefault();
-  if (!carte.hidden) fermer(); else if (e.code === 'Space' && bourg) bourg.ouvrir(); else montrerCarte(PANNEAU);
-});
-
-function cibleVallee(e) {
-  const r = toile_.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-  const fl = fleches.find(f => Math.hypot(x - f.x, y - f.y) < 34);
-  if (fl) return { ...cibleDe(fl.e), recentrer: true };
-  const [a, b] = centre(), X = (x - a) / K + cx, Y = (y - b) / K + cy;
-  let proche = null, distance = Math.max(34, 12 / K);
-  for (const p of pierres) if (!p.vol) {
-    const d = Math.hypot(X - p.x, Y - p.y + 24);
-    if (d < distance) { proche = p; distance = d; }
-  }
-  if (proche) return { pierre: proche };
-  let cible = null, ecart = 1;
-  for (const c of cibles()) {
-    const h = c.type === 'chateau' ? 320 : c.type === 'panneau' ? 220 : 300;
-    const w = c.type === 'chateau' ? 215 : c.type === 'panneau' ? 120 : quetes.get(c.id)?.sorte === 'tresor' || Y < c.y - 220 ? 160 : 85;
-    const dx = Math.abs(X - c.x) / w;
-    if (dx < ecart && Y >= c.y - h && Y <= c.y + (c.type === 'chateau' ? 110 : 25)) { ecart = dx; cible = c; }
-  }
-  if (cible) return cible;
-  return batisses().find(p => Math.abs(X - p.x) < p.w && Y > p.y - p.h && Y < p.y + 35);
-}
-const cliquable = e => !!cibleVallee(e);
-toile_.addEventListener('pointerdown', e => {
-  if (e.button > 1 || prise) return;
-  e.preventDefault(); glisse = false;
-  prise = { id: e.pointerId, x: e.clientX, y: e.clientY };
-  toile_.setPointerCapture(e.pointerId);
-});
-toile_.addEventListener('pointermove', e => {
-  if (!prise) {
-    const cible = cibleVallee(e), avantSurvol = survol; survol = cible?.type === 'agent' ? cible.id : null; if (survol !== avantSurvol) reveiller();
-    const agent = cible?.type === 'agent' && quetes.get(cible.id);
-    toile_.style.cursor = cible ? 'pointer' : 'grab';
-    toile_.title = agent ? [agent.projet, agent.a.nom, agent.a.action || EN_JEU[agent.sorte]].join(' · ')
-      : cible?.batiment ? bourg.projet + ' · ' + (gestionVillage.quartier[cible.batiment]?.nom || gestionVillage.batiments[cible.batiment].noms[bourg.niveaux[cible.batiment]])
-      : cible?.type === 'chateau' ? cible.id + ' · ' + bourg.progression(cible.id).xp + ' XP'
-      : cible?.pierre ? 'Ramasser la pierre' : aideCarte;
-    return;
-  }
-  if (prise.id !== e.pointerId) return;
-  const x = e.clientX - prise.x, y = e.clientY - prise.y;
-  if (!glisse && Math.hypot(x, y) < 5) return;
-  glisse = true; toile_.style.cursor = 'grabbing';
-  prise.x = e.clientX; prise.y = e.clientY;
-  vallee.deplacer(x, y);
-});
-toile_.addEventListener('pointerleave', () => { survol = null; });
-for (const nom of ['pointerup', 'pointercancel', 'lostpointercapture']) toile_.addEventListener(nom, e => {
-  if (prise?.id !== e.pointerId) return;
-  prise = null; toile_.style.cursor = 'grab';
-});
-toile_.addEventListener('click', e => {
-  if (glisse || e.detail > 1) return;
-  const c = cibleVallee(e);
-  if (!c?.type) cliquerAgent(null);
-  if (!c) return fermer();
-  if (c.pierre) return ramasser(c.pierre);
-  if (c.batiment) return bourg.ouvrir(c.batiment);
-  if (c.recentrer) centrerSur(c);
-  toucher(c);
-});
-toile_.addEventListener('dblclick', e => {
-  if (glisse) return;
-  if (clique) ouvrirAgent(clique); else if (!cliquable(e)) zoomerJeu();
-});
-toile_.addEventListener('wheel', e => {
-  e.preventDefault();
-  const r = toile_.getBoundingClientRect();
-  vallee.zoom(Math.exp(-Math.max(-240, Math.min(240, e.deltaY * (e.deltaMode ? 32 : 1))) * .0016), e.clientX - r.left, e.clientY - r.top);
-}, { passive: false });
-zoomerJeu = f => vallee.zoom(f);
-
-// ---------- Le sol ---------- une grande image, refaite quand la carte, la lumière ou le zoom changent
-function contour(e) { const X = (monde.x0 + monde.x1) / 2, Y = (monde.y0 + monde.y1) / 2, A = (monde.x1 - monde.x0) / 2 + e, B = (monde.y1 - monde.y0) / 2 + e, n = 44, pts = []; for (let i = 0; i < n; i++) { const a = i / n * 6.2832, c = Math.cos(a), s = Math.sin(a), b = 1 + (hasard('co', i) - .5) * .07; pts.push([X + Math.sign(c) * Math.abs(c) ** .6 * A * b, Y + Math.sign(s) * Math.abs(s) ** .6 * B * b]); } return chemin(pts, 1e4); }
-function peindreSol() {
-  const z = Math.min(K * DPR, 1.2, 8000 / Math.max(monde.x1 - monde.x0 + 300, monde.y1 - monde.y0 + 300)), M = 130, x0 = monde.x0 - M, y0 = monde.y0 - M, w = monde.x1 - monde.x0 + M * 2, h = monde.y1 - monde.y0 + M * 2 + 40, c = document.createElement('canvas'), av = [g, OX, OY]; c.width = Math.ceil(w * z); c.height = Math.ceil(h * z); g = c.getContext('2d'); g.setTransform(z, 0, 0, z, -x0 * z, -y0 * z); OX = OY = 0;
-  g.save(); g.translate(0, 62); plein(contour(34), '#ffffff', .28); plein(contour(14), '#ffffff', .4); g.restore(); g.save(); g.translate(0, 44); plein(contour(0), '#b98f5c'); g.restore(); plein(contour(0), '#f2dca6'); const pre = contour(-44); plein(pre, HERBE[0]); g.save(); g.clip(pre);
-  for (let i = 0; i < w * h / 42000; i++) plein(rond(x0 + hasard('tx', i) * w, y0 + hasard('ty', i) * h, 60 + hasard('tr', i) * 90, 28 + hasard('tr', i) * 40), HERBE[1 + i % 2], .3);
-  const l = [...terres.values()]; for (const [W, k] of [[84, CHEMIN[1]], [70, CHEMIN[0]]]) { for (const t of l) { const b = t.y + (t.y < -300 || l.length < 3 ? t.h * (l.length < 3 ? .62 : .86) : 300); ligne(`M0 40 Q${t.x * .35} ${b * .75} ${t.x} ${b}`, W, k); } plein(rond(30, 40, 350 + W / 4, 200 + W / 4), k); }
-  for (const t of l) { const k = t.nom === CAMP ? '#d8b36a' : teinte(t.nom === 'Hors projet' ? '' : t.nom), r = rr(t.x - t.w / 2, t.y + 400, t.w, t.h - 380, 90); plein(r, melange(HERBE[2], k, .3)); g.save(); g.setLineDash([26, 20]); ligne(r, 6, melange(k, '#ffffff', .35)); g.restore(); if (t.places.length) t.places.forEach((_, i) => { const p = placeDe(t, i); plein(rond(p.x - 80, p.y + 8, 150, 50), CHEMIN[0], .75); }); }
-  for (let i = 0; i < w * h / 15000; i++) { const x = x0 + hasard('fx', i) * w, y = y0 + hasard('fy', i) * h; if (i % 3) ligne(`M${x - 7} ${y - 11} L${x} ${y} L${x + 1} ${y - 15} M${x} ${y} L${x + 9} ${y - 10}`, 3, '#7dab52'); else { const k = ['#ffffff', '#ffd257', '#ff9db0', '#b9a2ff'][hash('fk' + i) % 4]; for (let j = 0; j < 4; j++) plein(rond(x + Math.cos(j * 1.57) * 5, y + Math.sin(j * 1.57) * 4, 4), k); plein(rond(x, y, 3), '#fff2b8'); } }
-  g.restore(); eclairer(); [g, OX, OY] = av; sol = { c, x0, y0, z };
-}
-
-// Les trois maisons de la place montrent les améliorations du projet choisi.
-// Chaque terre garde en plus son propre château de pierres et ses agents.
-const maisons = [
-  { batiment: 'auberge', x: -400, y: -110, w: 158, h: 220, couleur: '#d9785a' },
-  { batiment: 'chateau', x: 350, y: -130, w: 160, h: 235, couleur: '#5f8fc4' },
-  { batiment: 'ateliers', x: 430, y: 130, w: 150, h: 206, couleur: '#c9a24a' }
-];
-function batisses() {
-  if (!bourg) return [];
-  if (!bourg.quartier) return maisons;
-  return maisons.concat(gestionVillage.parcelles.map((batiment, i) => ({
-    batiment, x: -420 + i * 240, y: 225, w: 105, h: 145
-  })));
-}
-function dessinerPlace(mets, tic) {
-  const niveaux = bourg.niveaux, stade = bourg.progression(bourg.projet).stade;
-  for (const {batiment, x, y, couleur} of batisses()) {
-    const niveau = niveaux[batiment] || 0;
-    mets(y, () => {
-      if (!couleur) return poser(edificeVillage(batiment, niveau, tic(140, 8)), x, y, false, .49);
-      if (!niveau) return poser(maison(couleur), x, y);
-      if (batiment === 'ateliers') return poser(atelierVillage('forge', null, niveau), x - 60, y, false, .85);
-      const edifice = image(batiment + 'Vallee|' + niveau, 1000, 1000, 500, 835, () => {
-        if (batiment === 'chateau') chateauVillage(niveau); else aubergeVillage(niveau);
-      });
-      poser(edifice, x - 42, y + 22, false, .37);
-    });
-  }
-  if (stade) mets(-165, () => poser(image('fontaineVallee|' + stade, 400, 480, 200, 355, () => monumentVillage(stade)), -60, -165, false, .65));
-}
-
-// ---------- Comme en Fun ----------
-// Les bulles, les liens et les boules de papier de bureau.js et papier.js, posés sur cette carte. Un agent de la Vallée se présente à eux comme un personnage de la pièce.
-const gens = new Map(), PANCARTE = { route: [] };
-acteurJeu = id => {
-  const e = quetes.get(id); if (!e) { gens.delete(id); return; }
-  let p = gens.get(id); if (!p) gens.set(id, p = { id, but: {}, pose: 999 });
-  return Object.assign(p, { d: e.d, x: e.x, y: e.y, sorte: e.sorte, route: e.marche ? [0] : [], auBureau: !e.marche && /combat|appel|panne/.test(e.sorte) });
-};
-sommetJeu = p => { const h = look(p.d).haut * .96; return p.sorte === 'panne' && !bouge(p) ? [p.x + 10, p.y - 150] : p.sorte === 'tresor' && !bouge(p) ? [p.x + 66, p.y - h - 198] : [p.x, p.y - h - (p.auBureau ? 188 : 178)]; };
-function commeEnFun(f) {
-  const [a, b] = centre(); CX = a / K - cx; CY = b / K - cy; ctx = c2; liste_ = []; voile = 1;
-  try { f(); for (const o of liste_) o.f(); } finally { liste_ = []; ancien = null; ctx = toile; voile = 1; }
-}
-function bullesVallee(t, noms) { // noms : ceux des châteaux, que les bulles évitent
-  const vise = survol || choisi, liste = [...quetes.keys()].map(acteurJeu), tous = vigile ? [...liste, vigile] : liste;
-  for (const id of gens.keys()) if (!quetes.has(id)) gens.delete(id);
-  liens(liste.sort((a, b) => a.y - b.y), acteurJeu, vise);
-  const debut = liste_.length; indicePlace = 0; for (const n of noms) caser(PANCARTE, [n]);
-  for (const p of [...tous].sort((a, b) => rangBulle(a) - rangBulle(b))) {
-    const [x, y] = sommet(p); voile = p.id === vise ? 0 : 1;
-    if (p === vigile) etiquette(p, x, y);
-    else if (p.sorte === 'repos') afk(p, x, y, CALME ? 1 : Math.floor((t + hash(p.id) % 3000) / 700) % 3);
-    else if (!bouge(p)) bulle(p, x, y, false, p.sorte === 'appel' && patience(p.d, heure()) < 2 && !CALME ? Math.sin(t / 220) * 5 : 0);
-  }
-  liste_.push(...liste_.splice(debut).reverse());
-  voile = 1; const p = vise && (vise === 'vigile' ? vigile : acteurJeu(vise)); if (p) bulle(p, ...sommet(p), true);
-}
-// Le gardien : mêmes règles qu'en Fun (ronde, dans bureau.js), avec les places d'ici.
-const RONDE_ = [[-60, 150], [300, 150], [130, -60]], surveillable = id => { const e = quetes.get(id); return e?.terre && e.sorte !== 'tresor' ? e : null; };
-garderVallee = s => {
-  if (!s) { if (vigile) { if (choisi === 'vigile') choisi = null; vigile = null; } return; }
-  vigile ||= { id: 'vigile', x: -60, y: 150, vx: -60, vy: 150, route: [], but: null, pose: 999, tour: 0, attente: 0, d: GARDIEN_D };
-  vigile.liste = s.surveille;
-};
-function rondeVallee(dt) {
-  const v = vigile; if (!v) return; const la = v.d.chef; v.attente -= dt * 1000; if (la && !surveillable(la)) v.attente = 0;
-  const c = v.liste.find(s => s.verifie && surveillable(s.id)), viserAgent = id => { v.but = viser({ garde: id, pose: 'garde' }, quetes.get(id).a); };
-  if (!v.marche && !(c ? la === c.id || la && v.attente > 0 : v.attente > 0)) {
-    const l = v.liste.filter(s => surveillable(s.id)); if (!c) v.tour++;
-    if (c) viserAgent(c.id); else if (l.length && v.tour % 3) viserAgent(l[v.tour % l.length].id); else { v.but = viser({ pose: 'debout' }); [v.vx, v.vy] = RONDE_[v.tour % 3]; }
-    v.attente = c ? 6000 : 40000;
-  }
-  const e = v.d.chef && surveillable(v.d.chef); if (e) { v.vx = e.vx + 125; v.vy = e.vy + 16; }
-  marcheVers(v, dt); v.route = v.marche ? [0] : [];
+function decorClairiere() {
+  const p = (x0, x1, y0, y1) => [[x0, y0, 0], [x1, y0, 0], [x1, y1, 0], [x0, y1, 0]], X = NX + .15, Y = NY + .15, a = -.3, al = (s, i) => hash(s + i) % 1000 / 1000, sur = (s, i) => P(al(s + 'a', i) * NX, al(s + 'b', i) * NY), aire = NX * NY;
+  boite(1.4, NX - 1.4, 1.4, NY - 1.4, -1.5, -.8, '#1b1436', '#1f1845', '#151035', 20); boite(a, X, a, Y, -.7, 0, '#1d4a4c', '#3a2a63', '#2a1f4d', 26);
+  for (let i = 0; i * .8 < NX - .8; i++) ligne(trace([[.2 + i * .8, Y, -.24 - i % 3 * .13], [.6 + i * .8, Y, -.24 - i % 3 * .13]]), 5, '#4a3780'); for (let i = 0; i * .75 < NY - .8; i++) ligne(trace([[X, .2 + i * .75, -.24 - i % 3 * .13], [X, .55 + i * .75, -.24 - i % 3 * .13]]), 5, '#1f1742');
+  const sol = face(p(a, X, a, Y), '#1b5450', 26); g.save(); g.clip(sol);
+  for (let i = 0; i < aire / 3; i++) { const [x, y] = sur('h', i); plein(rond(x, y, 60 + i % 5 * 26, 26 + i % 4 * 11), i % 2 ? '#1f625a' : '#184a4a', .55); }
+  const voies = forme_.voies.length > 1 ? forme_.voies.slice(0, -1) : forme_.voies, chemin_ = pts => { for (const [w, k] of [[78, '#2f2a5c'], [64, '#43397c']]) ligne(trace(pts), w, k); };
+  if (voies.length > 1) chemin_([[ALLEE, voies[0], 0], [ALLEE, voies.at(-1), 0]]); for (const y of voies) { chemin_([[a, y, 0], [X, y, 0]]); for (let i = 0; .3 + i * .5 < NX; i++) { const [u, v] = P(.3 + i * .5, y + (hash('pv' + i + y) % 40 - 20) / 100); forme(rond(u, v, 20, 10), '#6d5cbb', '#40337d', -3, -3); } }
+  for (const r of forme_.ronds) { const k = teinte(r.nom), R = (r.r + .32) * U; plan('SOL', r.x, r.cy, 0, () => { plein(rond(0, 0, R + 15), melange(k, '#1b3a4c', .74)); plein(rond(0, 0, R - 15), melange(k, '#1b2f4c', .66)); g.globalAlpha = .85; neon(rond(0, 0, R), k, 4.5, .6); }); flaque('SOL', r.x, r.cy, 0, R * 1.35, k, .24, sol); }
+  { const { x, y, fond } = forme_.camp, r = (fond + .25) * U; plan('SOL', x, y, 0, () => { plein(rond(0, 0, r), '#3a2a63'); plein(rond(0, 0, r - 24), '#4a3576'); }); flaque('SOL', x, y, 0, r * 1.5, '#c9743a', .5, sol); }
+  for (let i = 0; i < aire / 2; i++) { const [x, y] = sur('f', i); if (i % 3) ligne(`M${x} ${y} l-5 -14 M${x} ${y} l1 -17 M${x} ${y} l7 -12`, 3, '#2f8f78'); else { ligne(`M${x} ${y} v-12`, 2.5, '#2f8f78'); plein(rond(x, y - 14, 4.5), [ROSE, CYAN, JAUNE][i % 9 / 3 | 0]); } }
+  if (LUM.jour) voiler('#8fb8ff', .1 * LUM.jour); g.restore(); neon(trace([[a + .1, Y, -.03], [X, Y, -.03], [X, a + .1, -.03]]), '#3fd0a8', 4.5, .7);
+  for (let i = 0; .75 + i * 1.06 < NX; i++) dans(...P(.75 + i * 1.06, i % 2 * .14), () => sapin(i)); for (let i = 0; .9 + i * 1.08 < NY; i++) if (Math.abs(.9 + i * 1.08 - COULOIR) > 1.4) dans(...P(i % 2 * .14, .9 + i * 1.08), () => sapin(i + 1));
+  for (const u of [-1.08, 1.08]) boite(-.02, .28, COULOIR + u - .14, COULOIR + u + .14, 0, 3.25, '#8574d6', '#5b4aa6', '#40337d', 5); boite(-.02, .26, COULOIR - 1.3, COULOIR + 1.3, 3.1, 3.34, '#6d5cbb', '#493b8c', '#332868', 5);
+  for (const r of forme_.ronds) if (r.arche) r.arche === 'X' ? arche(r.nom, r.x, .5) : arche(r.nom, .32, r.cy, true);
 }
 
 // ---------- Chaque image ----------
-const ecran = (X, Y) => { const [a, b] = centre(); return [(a + (X - cx) * K) * DPR, (b + (Y - cy) * K) * DPR]; };
-function poser(s, X, Y, miroir, taille = 1) { const [x, y] = ecran(X, Y), z = K * DPR * taille; if (x < -s.w * z || x > toile_.width + s.w * z || y < -s.h * z || y > toile_.height + s.h * z) return; c2.save(); c2.translate(Math.round(x), Math.round(y)); if (miroir) c2.scale(-1, 1); c2.drawImage(s.c, Math.round(-s.ox * z), Math.round(-s.oy * z), Math.ceil(s.w * z), Math.ceil(s.h * z)); c2.restore(); }
-function etiq(X, Y, lignes, fond, encre, bord, projet = false) { // un petit cartouche centré ; lignes : [texte, gras]
-  const [x, y] = ecran(X, Y), q = DPR * Math.min(1, K / (projet ? .21 : .27)), h = 15 * q;
-  c2.save(); c2.textAlign = 'center'; c2.textBaseline = 'middle'; const pol = b => `${b ? 700 : 500} ${(b ? 12.5 : 11.5) * q}px ${POLICE}`, max = (projet ? 500 : LARGE) * K * DPR - 24 * q;
-  const T = lignes.map(([t, b]) => { const l = mesurerLigne(t, b ? 700 : 500, (b ? 12.5 : 11.5) * q, max); return [l.texte, b, l.largeur]; });
-  const w = Math.max(...T.map(l => l[2])) + 18 * q, H = h * T.length + 8 * q, r = new Path2D(); r.roundRect(Math.round(x - w / 2), Math.round(y - H), w, H, 9 * q); c2.fillStyle = fond; c2.fill(r); if (bord) { c2.strokeStyle = bord; c2.lineWidth = 2 * q; c2.stroke(r); } c2.fillStyle = encre; T.forEach(([t, b], i) => { c2.font = pol(b); c2.fillText(t, x, y - H + 4 * q + h * (i + .5)); }); c2.restore(); return [x - w / 2, y - H, x + w / 2, y];
+const versLui = b => { const m = meubles.find(m => m.projet === b.equipe && m.n.startsWith('champi|')); return m && [m, champis.get(b.equipe)]; };
+const phase = (p, t) => { const s = sortDe(p.d); if (!s || p.d.etat === 'attend' || p.d.genre === 'cafe') return null; if (CALME) return { s, u: ELAN, f: 1 }; const u = (t + hash(p.id) % 4000) % reprise(p.id), f = Math.floor((u - ELAN) / TEMPS); return { s, u, f: u >= ELAN && f < COUPS ? f : -1 }; };
+const auPoste = () => bureaux.map(b => [b, b.qui && persos.get(b.qui)]).filter(([, p]) => p?.auBureau && p.d.etat !== 'pause');
+function gesteHero(p, b, l, t) { // ce qu'il fait à cette image
+  const d = p.d, att = d.etat === 'attend', jet = gesteDe(p.id), dec = hash(p.id) % 4000, bat = i => CALME ? 0 : Math.floor((t + dec) / i) % 2;
+  if (att) { const n = patience(d, heure()), s = d.signal || 'question'; return { geste: 'appel', mine: n === 2 ? 'dort' : n ? 'agace' : s === 'question' ? 'question' : 'calme', dort: n === 2, objet: OBJETS[s] && s, k: JAUNE, miroir: b.mi }; }
+  if (/vise|lance/.test(jet)) return { geste: 'leve', mine: 'content', k: l.accent }; if (jet) return { geste: 'repos', mine: 'touche', k: l.accent };
+  if (d.genre === 'fini') return { geste: bat(600) ? 'leve' : 'vise', mine: 'content', k: DORE };
+  if (d.genre === 'cafe') { const c = pauseCafe(t + dec); return { geste: 'boit', mine: c.boit ? 'content' : 'ouverts', k: l.accent }; }
+  const ph = phase(p, t), mine = !CALME && Math.floor(t / 200 + dec) % 23 === 0 ? 'clin' : 'ouverts'; if (!ph) return { geste: 'repos', mine, k: l.accent, dos: b.dos };
+  const k = LUEURS[ph.s] === '#ffffff' ? l.accent : LUEURS[ph.s], elan = ph.u > ELAN - 450 && ph.u < ELAN; return { geste: elan ? 'leve' : ph.s === 'lame' && l.metier === 'guerrier' && ph.f > 0 ? 'frappe' : 'vise', mine, k, dos: b.dos };
 }
-const COEUR = new Path2D('M0 5 C-9 -2 -8 -9 -3.6 -9 C-1.500 -9 0 -7 0 -6 C0 -7 1.500 -9 3.600 -9 C8 -9 9 -2 0 5Z');
-function coeurs(X, Y, av) { const n = Math.min(10, av.total), reste = Math.ceil((av.total - av.fait) / av.total * n), [x, y] = ecran(X, Y); for (let i = 0; i < n; i++) { c2.save(); const q = DPR * Math.min(1, K / .45); c2.translate(x + (i - (n - 1) / 2) * 16 * q, y); c2.scale(q, q); c2.lineWidth = 3; c2.strokeStyle = '#3a1420'; c2.stroke(COEUR); c2.fillStyle = i < reste ? '#ff5468' : '#8b7480'; c2.fill(COEUR); c2.restore(); } }
-const marcheVers = (e, dt) => { const dx = e.vx - e.x, dy = e.vy - e.y, d = Math.hypot(dx, dy); if (CALME || d < 3) { e.marche = false; e.x = e.vx; e.y = e.vy; return; } const v = Math.min(d, Math.max(330, d) * dt); e.x += dx / d * v; e.y += dy / d * v; e.marche = true; e.dos = dy < -Math.abs(dx) * .2; e.miroir = dx > 0; e.pas = (e.pas || 0) + v; };
-imageJeu = t => { // rend l'attente avant la prochaine image, en ms, ou 0
-  if (!visible()) return 400;
-  if (!toile_.width || !toile_.height) return 200;
-  const now = performance.now(), dt = Math.min(.06, (t - avant) / 1000 || 0); avant = t;
-  if (replie !== replieVu) dimensionnerVallee();
-  const transition = vallee.ajuster(dt);
-  if (LUM.cle !== lumVue) { lumVue = LUM.cle; images.clear(); solCle = ''; }
-  const cle = K + '|' + DPR + '|' + cleTerres;
-  if (!solCle || !transition && cle !== solCle) { images.clear(); solCle = cle; peindreSol(); }
-  vrai = t; for (const e of quetes.values()) marcheVers(e, dt); rondeVallee(dt); jouerPapiers();
-  const [a, b, moitie] = centre(), W = monde.x1 - monde.x0 + 200, H = monde.y1 - monde.y0 + 200;
-  c2.setTransform(1, 0, 0, 1, 0, 0); c2.fillStyle = selon(...MER); c2.fillRect(0, 0, toile_.width, toile_.height); const tic = (ms, n) => CALME ? 0 : Math.floor(t / ms) % n;
-  c2.strokeStyle = 'rgba(255,255,255,.4)'; c2.lineCap = 'round'; c2.lineWidth = 2 * DPR; for (let i = 0; i < 70; i++) { const [x, y] = ecran(monde.x0 - 900 + hasard('vx', i) * (W + 1600), monde.y0 - 700 + hasard('vy', i) * (H + 1200)), d = (CALME ? 0 : Math.sin(t / 1100 + i) * 7) * DPR; if (x < -40 || y < -9 || x > toile_.width + 40 || y > toile_.height + 9) continue; c2.beginPath(); c2.moveTo(x + d, y); c2.quadraticCurveTo(x + d + 7 * DPR, y - 5 * DPR, x + d + 14 * DPR, y); c2.quadraticCurveTo(x + d + 21 * DPR, y - 5 * DPR, x + d + 28 * DPR, y); c2.stroke(); }
-  { const [x, y] = ecran(sol.x0, sol.y0), z = K * DPR / sol.z; c2.drawImage(sol.c, Math.round(x), Math.round(y), sol.c.width * z, sol.c.height * z); }
-  const o = [], mets = (y, f) => o.push([y, f]), textes = [], noms = [], f4 = tic(190, 4); fleches = [];
-  for (const q of objetsFixes) mets(q.y, () => poser(q.s(q.n), q.x, q.y));
-  dessinerPlace(mets, tic);
-  mets(PANNEAU.y, () => poser(panneauMissions(), PANNEAU.x, PANNEAU.y)); mets(60, () => poser(feuDeCamp(tic(100, 8)), 130, 60));
-  mets(-150, () => poser(poteau(), 140, -150)); mets(-149, () => poser(horloge('X', 1, ...heureEtDate()), 42, -324));
-  if (vigile) { const v = vigile, l = look(v.d); mets(v.y, () => poser(v.marche ? debout(l, v.dos, 'marche', Math.floor(v.pas / 26) % 6) : debout(l, false, v.but?.pose || 'debout', 0), v.x, v.y, v.marche && v.miroir)); }
-  for (const T of terres.values()) {
-    if (T.nom === CAMP) { mets(T.y + 260, () => poser(tente(), T.x, T.y + 260)); textes.push(() => noms.push(etiq(T.x, T.y + 292, [['Coffres', 1]], '#4a4136', '#ffffff', '', true))); continue; }
-    const k = teinte(T.nom === 'Hors projet' ? '' : T.nom), n = sauve.pierres[T.nom] || 0;
-    const choisi = T.nom === bourg.projet;
-    mets(T.y + 180, () => poser(chateau(k, rang(n), tic(420, 2)), T.x, T.y + 180));
-    textes.push(() => noms.push(etiq(T.x, T.y + 292, [[T.nom, 1]], melange(k, '#1c1a22', .62), '#ffffff', choisi ? OR_[0] : '', true)));
+function objetsClairiere(o, t, sous_) {
+  const touches = new Map(), sorts = [];
+  for (const p of spectres) if (p.auBureau) { const b = p.but, l = look(p.d); if (b) o.push({ b: [b.x - .3, b.x + .3, b.y - .3, b.y + .3], devant: 1, f: () => sous_(1 - p.t / FONDU, () => pose(imageHero(l, { geste: 'repos', k: l.accent, dos: b.dos }), ...pos(b.x, b.y), b.mi)) }); }
+  for (const [b, p] of auPoste()) {
+    const l = look(p.d), q = pos(b.x, b.y), ici = [b.x - .3, b.x + .3, b.y - .3, b.y + .3];
+    if (enPanne(p.d)) { o.push({ b: ici, devant: 1, f: () => sous_(presence(p), () => { pose(imageKo(l, p.d.signal), q[0] + secousse(p.id), q[1], b.mi); }) }); continue; }
+    const att = p.d.etat === 'attend', h = gesteHero(p, b, l, t), n = patience(p.d, heure()), dec = hash(p.id) % 900, saut = p.d.genre === 'fini' && !CALME ? -Math.abs(Math.sin((t + dec) / 300)) * 14 : 0, tangue = (att && n < 2 && !CALME ? Math.sin(t / (n ? 110 : 180)) * 3 : 0) + secousse(p.id), feux_ = feuDe(p, t);
+    const brule = devant => { for (const [c, a] of feux_) sous_(a * presence(p), () => pose(feuDeHero(c, devant, CALME ? 0 : (Math.floor(t / 100) + b.n * 3) % 8), ...q)); };
+    o.push({ b: ici, devant: 1, f: () => { brule(false); sous_(presence(p), () => pose(imageHero(l, h), q[0] + tangue, q[1], b.mi, saut || (CALME ? 0 : Math.sin((t + dec) / 700) * 1.5))); brule(true); } });
+    const ph = !att && !tr && phase(p, t), la = ph && ph.f >= 0 && versLui(b); if (!la || !la[1] || la[1].ko || gesteDe(p.id)) continue;
+    const [m, c] = la, z = grosseur(c, m.place), [u, v] = pos(m.x, m.y), [x, y] = pointe(l, b.mi), but = [u + Math.sign(q[0] - u) * z * (b.dos ? 26 : 46), v - z * (b.dos ? 74 : 92)], devant = b.x + b.y > m.x + m.y ? b : m;
+    if (ph.f > 1) touches.set(b.equipe, ph.f); sorts.push({ b: [devant.x + .8, devant.x + .85, devant.y + .8, devant.y + .85], f: () => sous_(presence(p), () => pose(imageSort(ph.s, Math.round(but[0] - q[0] - x), Math.round(but[1] - q[1] - y), ph.f), q[0] + x, q[1] + y)) });
   }
-  for (const e of quetes.values()) {
-    const l = look(e.a), dec = hash(e.id) % 4000, s = CALME ? 0 : Math.sin((t + dec) / 700) * 2, k = teinte(e.a.projet), f = CALME ? 0 : Math.floor((t + dec) / 190) % 4, av = e.a.avancement, jet = e.sorte === 'panne' ? '' : gesteDe(e.id), tremble = secousse(e.id); if (e.marche) { mets(e.y, () => poser(debout(l, e.dos, 'marche', Math.floor(e.pas / 26) % 6), e.x, e.y, e.miroir)); continue; }
-    for (const [n, a] of feuDe(e, t)) mets(e.y + 6, () => { c2.globalAlpha = a; poser(feu(n, true, (tic(100, 8) + hash(e.id)) % 8), e.x + 105, e.y - 100); c2.globalAlpha = 1; });
-    if (e.sorte === 'cafe') { const c = pauseCafe(t + dec * 7); mets(e.y - 2, () => poser(souche(), e.x, e.y)); mets(e.y, () => poser(debout(l, false, 'boit', c.boit ? 1 : 0), e.x + tremble, e.y - 14 + s * .4)); continue; }
-    if (e.sorte === 'repos') { mets(e.y - 2, () => poser(souche(), e.x, e.y)); mets(e.y, () => poser(debout(l, false, 'debout', 0), e.x + tremble, e.y - 14 + s * .4, e.x < 130)); continue; }
-    if (e.sorte === 'tresor') { mets(e.y, () => poser(coffre(k, f), e.x - 60, e.y)); mets(e.y - 30, () => poser(debout(l, false, 'debout', 1), e.x + 66, e.y - 24 + s * .5)); continue; }
-    const m = e.sorte === 'combat' ? f > 1 ? 'touche' : 'va' : e.sorte === 'panne' ? 'rit' : 'dort', ko = e.sorte === 'panne'; mets(e.y - 4, () => poser(monstre(e.n, f, m), e.x - 150 - (m === 'touche' ? 9 : 0), e.y + 2));
-    mets(e.y, () => { if (ko) { poser(assomme(l, e.a.signal === 'coupe'), e.x + 26, e.y); return; } poser(auBureau(l, jet || (e.sorte === 'appel' ? poseSignal(e.a, heure()) : 'travail')), e.x + tremble, e.y + s * .6); if (/vise|lance/.test(jet)) poser(brasClavier(l, 0, true), e.x, e.y); else poser(bras(e.sorte === 'appel' ? 'leve' : ARMES[e.a.genre] || 'epee', l, f), e.x, e.y); if (f === 2 && e.sorte === 'combat') eclats_(e.x - 106, e.y - 62); });
-    textes.push(() => { if (e.sorte !== 'combat') poser(point(f4), e.x - 150, e.y - 176); if (av && !ko) coeurs(e.x - 150, e.y - 158, av); });
-    if (e.sorte !== 'combat') { const [x, y] = ecran(e.x - 40, e.y - 110), g0 = a - moitie + 26, d0 = a + moitie - 26, h0 = cadreVallee[3] + 24, b0 = cadreVallee[4] - 24, px = x / DPR, py = y / DPR; if (px < g0 - 20 || px > d0 + 20 || py < h0 - 50 || py > b0 + 50) fleches.push({ e, x: Math.max(g0 + 14, Math.min(d0 - 14, px)), y: Math.max(h0, Math.min(b0, py)), a: Math.atan2(py - b, px - a) }); }
+  for (const m of tr ? [...meubles, ...tr.partis.meubles] : meubles) if (m.n.startsWith('champi|')) o.push({ b: m.b, f: () => sous_(m.voile ?? 1, () => dessinerChampi(m, t, touches.get(m.projet))) });
+  o.push(...sorts);
+}
+function dessinerChampi(m, t, touche) {
+  const c = champis.get(m.projet), adieu = adieux.get(m.projet), [x, y] = pos(m.x, m.y), tic = CALME ? 0 : [0, 1, 2, 1][Math.floor(t / 420 + hash(m.n)) % 4];
+  if (adieu) { adieu.t0 ??= vrai; const e = (vrai - adieu.t0) / 1100; if (e < 1) { const v = voile; voile = v * (1 - e); pose(imageChampi(m.projet, adieu.c, 'ko', adieu.z, 0), x, y - e * 40); voile = v; for (let i = 0; i < 9; i++) { const a = i * .7, r = 40 + e * 190; pose(imageSpore(Math.max(1, 3 - Math.floor(e * 3))), x + Math.cos(a) * r, y - 80 + Math.sin(a) * r * .6 - e * 50); } return; } if (e > 2) adieux.delete(m.projet); }
+  const z = grosseur(c, m.place); pose(imageChampi(m.projet, c, !c ? 'dort' : c.ko ? 'ko' : touche ? 'touche' : 'colere', z, c?.ko ? 0 : tic), x + (touche && !CALME ? [0, 0, 7, -5, 2][touche] : 0), y);
+}
+const imageSpore = n => image('vifspore' + n, 90, 90, 45, 45, () => { g.scale(n / 3, n / 3); eclaire(0, 0, 42, DORE, .8); plein(rond(0, 0, 17), '#ffe9a0'); plein(rond(5, 5, 11), '#ffb93a'); plein(etoile(0, 0, 11, 4, .36), '#fff'); });
+// Le feu d'un agent qui fait chauffer le PC : il brûle à ses pieds, sans cacher son visage.
+const feuDeHero = (n, devant, f) => image(['feu', 'jeu', n, devant, f].join('|'), 340, 300, 170, 230, () => { const k = [0, .55, .8, 1.05][n]; if (!devant) { eclaire(0, -30, 130 * k + 20, '#ff7a30', .7); for (const [x, y, w, h, i] of [[-62, -8, 40, 100, 0], [64, -10, 42, 110, 1], ...(n > 1 ? [[-30, -14, 44, 140, 2], [34, -14, 44, 130, 3]] : [])]) flamme(x, y, w * k, h * k, f, i); return; } for (const [x, y, w, h, i] of [[-48, 14, 32, 48, 4], [50, 14, 32, 52, 5], ...(n > 2 ? [[0, 22, 40, 56, 6]] : [])]) flamme(x, y, w * k, h * k, f, i); });
+function auSolClairiere(t) { for (const [b, p] of auPoste()) { const l = look(p.d), ph = phase(p, t); if (l.nt < 2 || !ph || enPanne(p.d) || CALME) continue; const e = ph.f >= 0 ? 1 : ph.u > ELAN - 450 && ph.u < ELAN ? .6 : 0; if (e) { voile = presence(p); pose(cercle(l.nt > 2 ? .85 : .66, LUEURS[ph.s] === '#ffffff' ? l.accent : LUEURS[ph.s]), ...pos(b.x, b.y), false, 0, e); voile = 1; } } }
+
+// ---------- Les étiquettes ----------
+// La vie du champignon, à son pied : une case par étape. Le nom du projet est toujours là, même quand son arche est loin.
+function vieChampi(m, t) {
+  const c = champis.get(m.projet); if (!c || !m.projet) return; const T = Math.round(taille()), k = c.ko ? JAUNE : teinte(m.projet), [u, v] = pos(m.x, m.y), z = grosseur(c, m.place), [sx, sy] = ecranDe(u, v + 26 * z), droit = c.ko ? 'K.-O.' : `${c.pv}/${c.total}`, petit = K < .2;
+  const nom = mesurerLigne(m.projet, 700, T, T * 9), val = mesurerLigne(droit, 700, Math.round(T * .92)), w = petit ? T * 5 : Math.ceil(Math.max(T * 8.5, nom.largeur + val.largeur + T * 2.4)), h = Math.round(petit ? T * .9 : T * 2.35), marge_ = Math.ceil(T * .8), cle = ['vie', nom.texte, droit, k, w, h, T].join('|'); let im = bulles.get(cle);
+  if (!im) {
+    im = document.createElement('canvas'); im.width = w + marge_ * 2; im.height = h + marge_ * 2; const x = im.getContext('2d'); x.translate(marge_, marge_); x.save(); x.shadowColor = verre().ombre; x.shadowBlur = T * .7; x.fillStyle = verre().fond; x.beginPath(); x.roundRect(0, 0, w, h, T * .6); x.fill(); x.restore(); x.strokeStyle = k; x.lineWidth = 1.5 * DPR; x.stroke();
+    if (!petit) { x.textBaseline = 'middle'; x.font = `700 ${T}px ${POLICE}`; x.fillStyle = verre().texte; x.fillText(nom.texte, T * .7, T * .92); x.textAlign = 'right'; x.font = `700 ${Math.round(T * .92)}px ${POLICE}`; x.fillStyle = c.ko ? JAUNE : verre().doux; x.fillText(droit, w - T * .7, T * .92); }
+    const g_ = T * (petit ? .3 : .7), L = w - g_ * 2, y = petit ? h * .28 : T * 1.6, e = petit ? h * .44 : T * .42, n = c.total > 24 ? 1 : c.total; x.fillStyle = verre().rail; x.beginPath(); x.roundRect(g_, y, L, e, e / 2); x.fill(); if (c.pv) { x.fillStyle = melange(k, '#ffffff', .1); x.beginPath(); x.roundRect(g_, y, Math.max(e, L * c.pv / c.total), e, e / 2); x.fill(); } x.fillStyle = '#130f2e'; for (let i = 1; i < n; i++) x.fillRect(g_ + L * i / n - DPR * .6, y, DPR * 1.2, e);
+    if (bulles.size > 150) bulles.clear(); bulles.set(cle, im);
   }
-  for (const p of pierres) if (!p.vol) mets(p.y, () => poser(pierre(teinte(p.projet === 'Hors projet' ? '' : p.projet), CALME ? 0 : (f4 + hash(p.id)) % 4), p.x, p.y));
-  o.sort((p, q) => p[0] - q[0]); for (const [, f] of o) f(); for (const f of textes) f(); commeEnFun(() => { const sol = []; papiersAuSol(sol); for (const p of sol) p.f(); bullesVallee(t, noms); papiersEnLair(); });
-  pierres = pierres.filter(p => { if (!p.vol) return true; const T = terres.get(p.projet), e = (now - p.vol) / 750; if (e < 0) return true; if (e >= 1 || !T) { if (T) effets.push({ genre: 'nuage', petit: 1, x: T.x, y: T.y + 90, t: now }); score(); return false; } const q = e * e * (3 - 2 * e); poser(pierre(teinte(p.projet === 'Hors projet' ? '' : p.projet), 0), p.dx + (T.x - p.dx) * q, p.dy + (T.y + 110 - p.dy) * q - Math.sin(e * 3.14) * 190); return true; });
-  effets = effets.filter(e => { const q = (now - e.t) / 900; if (q >= 1) return false; const [x, y] = ecran(e.x, e.y); c2.save(); c2.globalAlpha = 1 - q; if (e.genre === 'mot') { c2.font = `800 ${15 * DPR}px ${POLICE}`; c2.textAlign = 'center'; c2.lineWidth = 4 * DPR; c2.lineJoin = 'round'; c2.strokeStyle = '#4a3208'; c2.fillStyle = OR_[0]; c2.strokeText(e.texte, x, y - q * 40 * DPR); c2.fillText(e.texte, x, y - q * 40 * DPR); } else { c2.fillStyle = '#fffaf0'; for (let i = 0; i < 9; i++) { const r = (e.petit ? 60 : 110) * q ** .5 * K * DPR; c2.beginPath(); c2.arc(x + Math.cos(i * .7) * r, y - 40 * K * DPR + Math.sin(i * .7) * r * .7, (1 - q * .6) * 26 * K * DPR, 0, 7); c2.fill(); } } c2.restore(); return true; });
-  for (const { e, x, y, a: q } of fleches) { c2.save(); c2.translate(x * DPR, y * DPR); c2.scale(DPR, DPR); c2.fillStyle = e.sorte === 'panne' ? '#c22c3d' : e.sorte === 'tresor' ? '#fffaf0' : JAUNE; c2.strokeStyle = '#4a3208'; c2.lineWidth = 2.5; c2.beginPath(); c2.arc(0, 0, 19, 0, 7); c2.fill(); c2.stroke(); c2.rotate(q); c2.beginPath(); c2.moveTo(24, -8); c2.lineTo(35, 0); c2.lineTo(24, 8); c2.closePath(); c2.fill(); c2.stroke(); c2.rotate(-q); c2.drawImage(tetePetite(e), -17, -17, 34, 34); c2.restore(); }
-  return transition || prise ? 0 : effets.length || enVol() || vigile?.marche || pierres.some(p => p.vol) || [...quetes.values()].some(e => e.marche) ? 12 : CALME ? 400 : 60;
+  const X = Math.round(dedans(sx - w / 2, droite() - w)), Y = Math.round(sy), [a, b] = caser({ route: [] }, [[X, Y, X + w, Y + h]]); poserImage(im, cle, X + a - marge_, Y + b - marge_);
+}
+function flotte(texte, x, y, e, k) { const T = Math.round(taille() * 1.7), cle = ['flotte', texte, k, T].join('|'), w = Math.ceil(mesurerLigne(texte, 800, T).largeur) + T; let im = bulles.get(cle); if (!im) { im = document.createElement('canvas'); im.width = w; im.height = T * 2; const c = im.getContext('2d'); c.font = `800 ${T}px ${POLICE}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.lineWidth = T * .28; c.strokeStyle = '#0b0820'; c.strokeText(texte, w / 2, T); c.fillStyle = k; c.fillText(texte, w / 2, T); bulles.set(cle, im); } const [sx, sy] = ecranDe(x, y - e * 90), v = voile; voile = 1 - Math.max(0, e - .6) / .4; poserImage(im, cle, Math.round(sx - w / 2), Math.round(sy - T)); voile = v; }
+function texteClairiere() { const t = vrai; // les points de vie perdus et les spores gagnées s'envolent
+  for (const m of meubles) if (m.n.startsWith('champi|')) {
+    const [x, y] = pos(m.x, m.y), haut = y - 170 * grosseur(champis.get(m.projet) || adieux.get(m.projet)?.c, m.place), d = degats.get(m.projet), a = adieux.get(m.projet);
+    if (d) { d.t ??= t; const e = (t - d.t) / 1600; e < 1 ? flotte('−' + d.n, x, haut, e, '#ff8fa8') : degats.delete(m.projet); }
+    if (a?.t0 !== undefined) { const e = (t - a.t0) / 2200; if (e < 1) flotte(`+${a.spores} spores`, x, haut + 60, e, DORE); }
+  }
+}
+// Les enseignes des arches ne se couvrent pas : les étiquettes se rangent autour.
+const enseignesGardees = () => K < .2 ? [] : [...enseignes.values()].filter(e => e.cle.startsWith('nom|')).map(e => [...ecranDe(e.x0, e.y0 + (e.y1 - e.y0) * .15), ...ecranDe(e.x1, e.y1 - (e.y1 - e.y0) * .15)]);
+const auPied = p => p.auBureau && p.but.bas && !enPanne(p.d); // devant le champignon : son étiquette passe sous ses pieds, sinon elle cacherait celui de derrière
+const sommetClairiere = p => { if (p === vigile || p.but?.assis && !p.auBureau && !bouge(p)) return null; const [x, y] = pos(p.x, p.y, p.saut?.h || 0); return p.auBureau && enPanne(p.d) ? [x, y - 150] : [x, y - 190 - look(p.d).haut]; };
+
+HABITS.jeu = {
+  horloge: HABITS.geek.horloge, placeHorloge: () => ({ mur: 'YR', e: .95, x: .16, y: COULOIR + .93, z: 3.02 }), presse: () => adieux.size > 0 || degats.size > 0, // l'horloge est sur le portique de l'entrée
+  ombre: ['#0a0720', 1], nuit: ['#cfdcff', 0], jour: ['#cfdcff', 0], ciel: [['#17123a', '#3f2a63', '#33448c'], ['#06050f', '#170f2c', '#151e44']], fumee: '#8d84bd', vapeur: 'rgba(255,255,255,.62)', absent: 'Au camp', claire: true,
+  coiffes: ['mage', 'mage', 'mage', 'capuche', 'heaume', 'mage', 'heaume', 'capuche', 'mage'], portrait: [.4, 140, 184], portee: 400,
+  tenue: (k, n, coiffe, a) => { const e = equipementDe(a.projet).porte; return { id: [a.id, teinte(a.projet), ...e].join('|'), ...habitDe(coiffe, e) }; },
+  autour(w, h) { for (let i = 0; i < w * h / 9000; i++) plein(rond(hash('ex' + i) % w, hash('ey' + i) % h, .5 + i % 3 * .35), '#cfc8ff', .45 * (1 - LUM.jour * .8)); },
+  calculer: calculerClairiere, amenager: amenagerClairiere, decor: decorClairiere, meubles: MOBILIER, objets: objetsClairiere, auSol: auSolClairiere, textes: texteClairiere, sommet: sommetClairiere, auPied, reserves: enseignesGardees,
+  etiquettes: t => { for (const m of meubles) if (m.n.startsWith('champi|') && !tr) vieChampi(m, t); },
+  debout: (l, dos, pose_, f) => l.garde ? null : imageHero(l, { dos, k: l.accent, mine: f && pose_ === 'boit' ? 'content' : 'ouverts', geste: pose_ === 'boit' ? 'boit' : 'repos', pas: pose_ === 'marche' ? f : undefined }),
+  poste(b) { const s = b.mi ? -1 : 1, x = b.x + s * .62, y = b.y - s * .62; return { garde: b.qui, pose: 'garde', miroir: b.mi, t: trajet([[x, y], ...b.t.slice(1).map(q => [q.x, q.y])]) }; }, // en retrait, derrière l'agent
+  // Celui qui a rendu son travail reste près du champignon K.-O. jusqu'à ton coup final.
+  agents(l, taches) { const ids = new Set(recents(taches).map(q => q.id)), r = l.map(a => a.etat === 'pause' && ids.has(a.id) ? { ...a, etat: 'travail', genre: 'fini', action: 'À toi : le coup final' } : a); suivreChampis(r.filter(a => a.genre !== 'fini'), taches); return r; },
+  // Ce qui doit rester à droite du tableau des quotas : l'horloge et tous ceux qui sont au fond.
+  bordGauche: () => Math.min(...[...bureaux, ...meubles.filter(m => m.projet !== undefined)].map(b => pos(b.x, b.y)).filter(q => q[1] < NY * AY + 90).map(q => q[0] - 95), pos(.16, COULOIR + .93)[0]),
+  lieu(x, y) { const m = meubles.find(m => m.n === 'etabli'); if (!m) return null; const [u, v] = pos(m.x, m.y); return Math.abs(x - u) > 120 || y < v - 140 || y > v + 60 ? null : ouvrirAtelier; },
 };
-const petites = new Map(); function tetePetite(e) { const u = portrait({ id: e.id, projet: e.a.projet, mode: 'ouverts' }); let i = petites.get(u); if (!i) { i = new Image(); i.src = u; if (petites.size > 60) petites.clear(); petites.set(u, i); } return i.complete && i.naturalWidth ? i : document.createElement('canvas'); }
-function eclats_(X, Y) { const [x, y] = ecran(X, Y), z = K * DPR; c2.save(); c2.strokeStyle = '#fff6cf'; c2.lineCap = 'round'; c2.lineWidth = 7 * z; for (let i = 0; i < 7; i++) { const a = i * .9; c2.beginPath(); c2.moveTo(x + Math.cos(a) * 18 * z, y + Math.sin(a) * 18 * z); c2.lineTo(x + Math.cos(a) * 38 * z, y + Math.sin(a) * 38 * z); c2.stroke(); } c2.restore(); }
-}

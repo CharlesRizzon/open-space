@@ -34,6 +34,13 @@ test('le jour et la nuit suivent le soleil, été comme hiver', () => {
   } finally { if (avant === undefined) delete process.env.TZ; else process.env.TZ = avant; }
 });
 
+test("l'horloge n'est réécrite qu'une fois par minute, et jamais en retard", () => {
+  const source = fs.readFileSync(path.join(import.meta.dirname, '..', 'bureau.js'), 'utf8'), monde = { t: new Date(2026, 11, 31, 23, 58, 59, 999).getTime() };
+  const lire = vm.runInNewContext(source.match(/^let minuteVue[\s\S]*?^const heureEtDate.*$/m)[0].replace('instant()', 'monde.t') + ';heureEtDate', { monde });
+  assert.equal(lire()[0], '23:58'); monde.t += 1; const minute = lire(); assert.equal(minute[0], '23:59');
+  monde.t += 59_999; assert.equal(lire(), minute, 'même minute, même texte'); monde.t += 1; assert.equal(lire()[0], '00:00'); assert.match(lire()[1], /1/, 'et la date suit à minuit');
+});
+
 test("chaque blocage a sa pose, et l'attente se voit après 10 puis 30 minutes", () => {
   const lire = f => fs.readFileSync(path.join(import.meta.dirname, '..', f), 'utf8'), { patience, poseSignal, enPanne, VISAGES, ICONES_SIGNAL, aLeurPoste } = vm.runInNewContext(`const JAUNE = '';${lire('signaux.js').replace("'use strict';", '')};${lire('bureau.js').match(/^function aLeurPoste[\s\S]*?^}/m)[0]};({ patience, poseSignal, enPanne, VISAGES, ICONES_SIGNAL, aLeurPoste })`);
   const now = 1e12, a = (min, x) => ({ etat: 'attend', signal: 'question', depuis: now - min * 60000, ...x });
@@ -69,7 +76,7 @@ function bulles() {
   return vm.runInNewContext(code + `\n({ ctx, mesurerLigne, mesurerIA, image(...blocs) {
     indicePlace = 0;
     return blocs.map(b => caser({}, b));
-  } })`, { ctx, JEU: false, K: .5, DPR: 1, cv: { width: 400 }, marge: () => 0, bouge: () => false, nomIA: x => x });
+  } })`, { ctx, K: .5, DPR: 1, cv: { width: 400 }, marge: () => 0, bouge: () => false, nomIA: x => x });
 }
 
 test('les bulles remesurent le texte si sa place, sa police ou les données changent', () => {
@@ -151,46 +158,24 @@ test("la fenêtre d'un agent se ferme quand il quitte la pièce", () => {
   assert.equal(essai([['a'], []], { filEchos: ['Oui'] }), true, 'un message retiré de la file reste lisible');
 });
 
-// La Vallée, sans dessin : ce que gagne une partie, et ce que le clavier ne fait jamais.
-function vallee() {
-  const rien = () => {}, touches = {}, gestes = [], fetchs = [], ids = {}, E = () => { const l = {}, x = { hidden: false, dataset: {}, style: {}, l, append: rien, prepend: rien, replaceChildren: rien, setAttribute: rien, focus: rien, contains: () => false, querySelector: () => null, addEventListener: (n, f) => { l[n] = f; }, getContext: () => ({}), getBoundingClientRect: () => ({ left: 0, top: 0 }), clientWidth: 1600, clientHeight: 1000, offsetWidth: 0, width: 0, height: 0 }; return x; };
-  const faits = [], c = { console, performance: { now: () => 1000 }, Path2D: class {}, Image: class {}, document: { body: { dataset: {} }, activeElement: null, querySelector: () => null, createElement: E }, elt: (n, k) => { const x = E(); faits.push(x); if (k) x.classe = k; x.balise = n; return x; }, parId: id => ids[id] ||= E(), addEventListener: (n, f) => { touches[n] = f; }, ResizeObserver: class { observe() {} }, setTimeout: f => { f(); return 0; }, clearTimeout: rien, devicePixelRatio: 1, innerWidth: 1600, replie: true, DEMO: false, CALME: true, K: .5, DPR: 1, images: new Map(), LUM: { cle: '' }, fetch: async (u, o) => { fetchs.push(JSON.parse(o.body)); },
-    CHAPEAUX: { nu: { haut: 90 } }, HABITS: { taverne: {} }, TEINTS: [[]], TIFS: [[], [], [], [], []], manieDe: () => rien, reveiller: rien, hash: s => [...s].reduce((a, b) => a + b.charCodeAt(0), 0), enPanne: a => a.signal === 'panne', nomCourt: a => a.nom, nomIA: e => e, portrait: () => '', dessinIcone: rien, travailVu: { file: [] }, geste: (...a) => gestes.push(a), lesTaches: [], heure: () => 1e9, feux: new Map(), confier: rien, vigile: null, choisi: null, survol: null, jets: [], cv: {}, cliquerAgent: rien };
-  vm.createContext(c); vm.runInContext(source('bureau.js').match(/^const assisDe = .*$/m)[0] + ';globalThis.projetsPresents = projetsPresents;', c); // la vraie règle du mode Fun
-  c.scene = c.parId('scene'); vm.runInContext(source('jeu.js').replace(/\}\s*$/, ';globalThis.lieux = () => Object.fromEntries([...terres].map(([nom, t]) => [nom, [...t.places]])); }') + ';globalThis.T = { jouer: (...a) => jouer(...a), entrer: v => entrerJeu(v) };', c); c.T.entrer(true);
-  return { ...c.T, lieux: () => ({ ...c.lieux() }), touches, gestes, fetchs, toile: faits.find(x => x.balise === 'canvas'), echelle: () => c.K, carte: faits.find(x => x.balise === 'section'), pierres: () => fetchs.at(-1)?.valeur.pierres.Acme ?? 0 };
+// Le mode Jeu, sans dessin : un champignon par projet, d'autant plus gros qu'il lui reste d'étapes en tout.
+function clairiere() {
+  const page = source('jeu.js'), prendre = de => page.slice(page.indexOf(de), page.indexOf('\n}\n', page.indexOf(de)) + 3), ligne = de => page.match(new RegExp('^const ' + de + ' .*$', 'm'))[0];
+  return vm.runInNewContext([ligne('TAILLES'), ligne('champis'), ligne('rendus'), ligne('grosseur'), prendre('function compter('), prendre('function suivreChampis(')].join('\n') + '\n;({ compter, suivreChampis, champis, degats, grosseur })', { heure: () => 1e9, quetePrincipale: q => q.type === 'fini' && !q.essai, rendu: q => q.type === 'fini' });
 }
-test('un coffre donne ses pierres une seule fois, et le clavier ne lance aucune action', () => {
-  const v = vallee(), a = { id: 'a', nom: 'Menu', projet: 'Acme', equipe: 'codex', etat: 'pause', genre: 'pause', action: '' }, q = { id: 'a', type: 'fini', t: 5000, texte: 'Fini' };
-  v.jouer([a], { taches: [q], jeu: { pierres: { Acme: 2 }, pris: {} } }); assert.equal(v.fetchs.length, 0, 'rien de gagné en arrivant');
-  v.jouer([], { taches: [] }); assert.equal(v.pierres(), 5); v.jouer([a], { taches: [q] }); v.jouer([], { taches: [] }); assert.equal(v.pierres(), 5, 'après « Annuler », pas deux fois');
-  const e = (code, key = code) => v.touches.keydown({ code, key, preventDefault() {}, target: { closest: () => null } }); v.jouer([a], { taches: [q] });
-  for (const k of ['KeyE', 'Enter', 'Space', 'KeyE', 'KeyE', 'Space', 'Enter', 'KeyW', 'KeyE']) e(k); assert.deepEqual(v.gestes, []);
-  v.carte.hidden = true; e('KeyE'); assert.equal(v.carte.hidden, false, 'E ouvre le panneau des missions'); e('Escape'); assert.equal(v.carte.hidden, true);
+const agent = (id, projet, fait, total, x) => ({ id, projet, etat: 'travail', ...(total && { avancement: { fait, total } }), ...x }), tache = (id, projet, x) => ({ id, projet, type: 'fini', t: 1e9 - 6e4, ...x });
+
+test('Jeu : chaque projet a son champignon, plus gros quand il a plus d’étapes', () => {
+  const j = clairiere(), l = j.compter([agent('a', 'Acme', 3, 8), agent('b', 'Acme', 1, 6), agent('c', 'Bois', 1, 3), agent('d', 'Repos', 0, 9, { etat: 'pause' })], []);
+  assert.deepEqual([...l.keys()], ['Acme', 'Bois'], 'aucun champignon pour un projet au repos');
+  assert.deepEqual([l.get('Acme').total, l.get('Acme').pv, l.get('Acme').titre, l.get('Acme').roi], [14, 10, 'Roi amanite', true]); assert.deepEqual([l.get('Bois').total, l.get('Bois').pv, l.get('Bois').roi], [3, 2, false]);
+  assert.ok(j.grosseur(l.get('Acme'), 9) > j.grosseur(l.get('Bois'), 9));
 });
 
-test('La Vallée : un château seulement pour les projets que le mode Fun affiche', () => {
-  const min = 60000, a = (id, projet, etat, x) => ({ id, nom: id, projet, etat, genre: etat === 'travail' ? 'code' : 'pause', action: '', depuis: 1e9, ...x }), fini = id => ({ id, type: 'fini', t: 1000 }), v = vallee();
-  const jeu = { pierres: { Ancien: 40, Acme: 2 }, pris: {} }, lieux = () => Object.entries(v.lieux()).map(([nom, l]) => nom.trim() + ':' + [...l].join('+')).sort().join(' ');
-  v.jouer([a('a', 'Acme', 'travail')], { taches: [], jeu }); assert.equal(lieux(), 'Acme:a', 'un ancien projet, même plein de pierres, n’a plus de château');
-  v.jouer([a('a', 'Acme', 'travail'), a('b', 'Bois', 'travail', { genre: 'cafe' })], { taches: [] }); assert.equal(lieux(), 'Acme:a Bois:b', 'un agent en attente reste chez lui');
-  v.jouer([a('a', 'Acme', 'pause', { depuis: 1e9 - 4 * min }), a('b', 'Bois', 'pause', { depuis: 1e9 - 6 * min })], { taches: [fini('a'), fini('b')] }); assert.equal(lieux(), 'Acme:a camp:b', 'cinq minutes après, son coffre attend sans château');
-  v.jouer([a('b', 'Bois', 'travail')], { taches: [] }); assert.equal(lieux(), 'Bois:b', 'il s’y remet : son château revient');
-  v.jouer([], { taches: [] }); assert.equal(lieux(), '', 'personne');
-  assert.equal(v.fetchs.at(-1).valeur.pierres.Ancien, 40, 'les pierres restent');
-});
-
-test('La Vallée : une pierre se ramasse au clic, une seule fois et sans geste sur l’agent', () => {
-  const v = vallee(), a = { id: 'a', nom: 'Menu', projet: 'Acme', etat: 'travail', avancement: { fait: 1, total: 3 } };
-  v.jouer([a], { taches: [] });
-  assert.equal(v.fetchs.length, 0);
-  // Une terre à droite du village. La première pierre est au pied du monstre.
-  const k = v.echelle(), clic = { clientX: 800 + (820 + 70 - 215 + 8 - 260) * k, clientY: 532 + (355 + 46 + 11 - 24 - 50) * k };
-  v.toile.l.click(clic);
-  assert.equal(v.pierres(), 1);
-  assert.equal(v.fetchs[0].valeur.pris.a, 1);
-  v.jouer([a], { taches: [] });
-  v.toile.l.click(clic);
-  assert.equal(v.fetchs.length, 1);
-  assert.deepEqual(v.gestes, []);
+test('Jeu : une étape finie enlève de la vie, et seul un travail rendu met K.-O.', () => {
+  const j = clairiere(); j.suivreChampis([agent('a', 'Acme', 1, 4)], []); assert.equal(j.degats.size, 0, 'rien en arrivant');
+  j.suivreChampis([agent('a', 'Acme', 3, 4)], []); assert.equal(j.degats.get('Acme').n, 2); assert.equal(j.champis.get('Acme').pv, 1);
+  j.suivreChampis([agent('a', 'Acme', 4, 4)], []); assert.deepEqual([j.champis.get('Acme').pv, j.champis.get('Acme').ko], [1, false], 'tant qu’on y travaille, il tient');
+  j.suivreChampis([], [tache('a', 'Acme', { etapesFaites: 4 })]); assert.deepEqual([j.champis.get('Acme').pv, j.champis.get('Acme').ko], [0, true]);
+  for (const x of [{ valide: true }, { essai: true }, { t: 1e9 - 2 * 36e5 }, { type: 'question' }]) { j.suivreChampis([], [tache('a', 'Acme', x)]); assert.equal(j.champis.size, 0, JSON.stringify(x)); }
 });
