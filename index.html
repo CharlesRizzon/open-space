@@ -20,7 +20,7 @@ html{height:100%;overflow:hidden}
 #onglets{--bloc:color-mix(in srgb,var(--texte) 7%,var(--barre));--bloc-survol:color-mix(in srgb,var(--texte) 13%,var(--barre));--bloc-actif:color-mix(in srgb,var(--inter-on) 34%,var(--barre));--bloc-texte:var(--texte);display:flex;gap:4px;margin-right:auto}
 #barre #onglets button{display:flex;align-items:center;gap:7px;height:28px;padding:0 12px 0 9px;border-radius:8px;background:var(--bloc);color:var(--texte2);font-weight:600;white-space:nowrap}#barre #onglets button:hover{background:var(--bloc-survol);color:var(--texte)}#barre #onglets [aria-selected=true]{background:var(--bloc-actif);color:var(--bloc-texte)}
 #onglets b{font-weight:inherit}#onglets svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}#onglets .logo{width:20px;height:20px;stroke:none;color:#f1eafc}:root:is([data-theme=office],[data-ton=light],[data-ton=jeu-clair]) #onglets .logo{color:#7f9ab6}
-body[data-onglet=avancement]>:is(#scene,#camera,#tableau,#panneau,#deplier,#actions-taches,#x-chercher){visibility:hidden!important;transition:none!important}
+body[data-onglet=avancement]>:is(#scene,#camera,#tableau,#panneau,#deplier,#actions-taches,#x-chercher,#lire){visibility:hidden!important;transition:none!important}
 body{position:absolute;inset:var(--haut) 0 0;margin:0;overflow:hidden;background:var(--fond);color:var(--texte);font:14px/1.45 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
 #scene{position:absolute;inset:0;overflow:hidden}
 canvas{display:block;cursor:grab;touch-action:none}

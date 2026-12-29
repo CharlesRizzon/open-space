@@ -349,6 +349,24 @@ test('la fenêtre d’un agent se colle à la liste, garde la place choisie, mon
   await bien('fenêtre de suivi');
 });
 
+test('la fenêtre de suivi se cache dans Projets et revient intacte au bureau', { timeout: 60_000 }, async t => {
+  t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride')); await p.envoyer('Emulation.setDeviceMetricsOverride', { width: 1500, height: 820, deviceScaleFactor: 1, mobile: false });
+  const visible = "lecture.checkVisibility({ visibilityProperty: true })", etat = () => p.evaluer("(() => { const r = lecture.getBoundingClientRect(); return [lecture.open, filDe, filCritere.querySelector('textarea')?.value, Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)]; })()");
+  for (const theme of ['geek', 'jeu', 'light']) for (const deplacee of [false, true]) {
+    const ou = theme + (deplacee ? ', déplacée' : ', à sa place');
+    await p.aller('about:blank'); await visiter(theme); await dormir(500);
+    await p.evaluer("void suivreAgent('demo0')"); await p.voir(`lecture.open && !!filVu && ${visible}`, ou + ' : ouverte');
+    if (deplacee) await p.evaluer("placerLecture(placeLecture.x - 200, placeLecture.y + 60); garderPlace()");
+    await p.evaluer("montrerCritere(filDe, '', true); filCritere.querySelector('textarea').value = 'Un texte commencé'; rentrerLecture()"); const avant = await etat();
+    await p.cliquer('#ouvrir-avancement'); await p.voir("!parId('avancement').hidden", ou + ' : Projets'); await dormir(300);
+    assert.equal(await p.evaluer(visible), false, ou + ' : cachée dans Projets');
+    assert.equal(await p.evaluer("lecture.contains(document.activeElement)"), false, ou + ' : le clavier n’y reste pas');
+    await p.cliquer('#onglets [data-onglet=bureau]'); await p.voir(visible, ou + ' : de retour au bureau'); await dormir(500);
+    assert.deepEqual(await etat(), avant, ou + ' : même agent, même texte, même place');
+    await bien(ou);
+  }
+});
+
 test('Jeu : les bulles, le feu, le gardien, les liens, les boules de papier et l’horloge de Fun', { timeout: 60_000 }, async () => {
   const image = d => `[...images.keys()].some(k => k.startsWith('${d}'))`, aller = async demo => { await p.aller('about:blank'); await p.aller(`http://localhost:${port}/?demo=${demo}&theme=jeu`); await p.voir("champis.size > 0 && images.size > 5", demo); };
   await aller('feu'); await p.voir("feux.size > 0 && !!vigile", 'le feu et le gardien'); await p.voir("[...pannes.keys()].some(k => k.startsWith('horloge')) || images.size > 0 && !!HABIT.placeHorloge", 'l’horloge');

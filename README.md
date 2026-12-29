@@ -141,6 +141,7 @@ Clique sur le personnage ou sur sa ligne, puis sur **Suivi**, à côté d’« O
 - **Sa place.** Elle s’ouvre collée à gauche de la liste. Déplace-la par son titre, agrandis-la par le coin en bas à droite. Sa nouvelle place est gardée, même après un redémarrage, et suit le bord de l’app le plus proche. Ramène-la près de la liste pour qu’elle s’y recolle (`placeParDefaut` et `garderPlace`, dans `lire.js` ; `fenetre`, dans `taches.json`).
 - **Elle suit l’agent choisi.** Tant qu’elle est ouverte, un clic sur un autre agent, dans la pièce ou dans la liste, y montre le sien. Elle garde sa place et sa taille. Si tu as commencé à y écrire, elle reste sur le même agent (`changerFil`, dans `fil.js`).
 - **La croix ou Échap la ferme.** Un clic dans le vide désélectionne l’agent, sans la fermer. Une fois fermée, elle ne revient qu’avec « Suivi ».
+- **Dans « Projets », elle se cache.** Elle revient au bureau comme tu l’as laissée, avec ton texte commencé.
 - **Ses photos et vidéos** sont en bas de la fenêtre, comme sur sa carte.
 - Le bureau reste utilisable derrière. Il n'y en a qu'une. Tu peux la rouvrir immédiatement après l'avoir fermée.
 - **Quand l'agent quitte la pièce**, sa fenêtre se ferme (`suivreSortie`, dans `fil.js`), sauf si tu es en train de remplir une carte de choix ou de consulter un message retiré de la file.
@@ -350,6 +351,12 @@ Elles ont encore leur texte. Il est déjà écrit dans la conversation qui s'ouv
 Pour un projet, Claude est proposé si une conversation Claude a déjà utilisé ce dossier ou un de ses sous-dossiers. Pour Codex, Open Space vérifie les dossiers enregistrés dans l’app. Avec les anciennes versions de Codex sans liste de projets, il se fie aux conversations. La vérification se répète avant de garder ou d’ouvrir la tâche. Si aucune IA activée ne convient, ouvre d’abord le dossier dans ton logiciel puis rouvre « Nouvelle tâche ». « Sans projet » garde toutes les IA activées.
 
 Les projets s'affichent en pastilles, à leur couleur, du plus récent au plus ancien. Au-delà de huit, un bouton montre les autres. Ils viennent des traces de Claude, de Codex et d'Antigravity et des dossiers enregistrés dans Codex. Les copies de travail de Git n'y sont pas.
+
+La liste est relue à chaque ouverture de « Nouvelle tâche ». Un projet créé pendant une conversation y apparaît donc tout de suite :
+
+- **Claude a déplacé la conversation dans le nouveau dossier** : elle suit le projet, dans « Projets » aussi. Son journal commence encore par l'ancien dossier, c'est le nom du dossier de Claude qui départage (`lieu_de`, dans `moteur/archives/src/memoire.rs`).
+- **La conversation, ouverte sans dossier, y travaille par ses commandes** : dès qu'elle rejoint le projet au bureau (« Conversations sans dossier »), il est proposé. Il le reste ensuite, tant que son dossier existe (`trouves`, dans `taches.json`, cent au plus).
+- **Tu l'as ajouté dans Codex** : il prend sa date de création, sans attendre une première conversation. Un projet créé par Codex mais pas encore ajouté chez lui est visible, sans être proposé avec Codex.
 
 « + Ajouter un projet » ouvre le sélecteur de dossier de Windows, dans l'app seulement. Tout ce que contient le dossier choisi est alors à ce projet, même hors des dossiers de rangement connus (`de_rangement`, dans `moteur/src/lieux.rs`). `Documents`, un disque entier ou le dossier de l'utilisateur sont refusés. La croix retire un projet ajouté, sans toucher au dossier. Ils sont gardés dans `taches.json` (`ajoutes`).
 

@@ -17,7 +17,7 @@ const JOURNEE: i64 = 12 * 60 * MIN;
 // La destination vient toujours des traces des logiciels ou du sélecteur de Windows.
 // La page renvoie le dossier affiché pour détecter les changements de projet à nom égal.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Source { Claude, Codex, Autre, Ajout }
+pub enum Source { Claude, Codex, Autre, Ajout, Trouve { claude: bool } } // Trouve : un projet où une conversation ouverte ailleurs a travaillé
 #[derive(Clone, Debug)]
 pub struct Lieu {
     pub cwd: String,
@@ -45,9 +45,9 @@ pub fn projets(lieux: impl FnOnce() -> Vec<Lieu>, projet: impl Fn(&str) -> Strin
         if nom == "Hors projet" || motif!(r"^[a-z]:\\windows(\\|$)", "i").test(&dossier) { continue; }
         // Une trace plus ancienne compte aussi, mais seulement pour le même dossier.
         let ia = connus.entry(dossier.to_lowercase()).or_insert((false, false));
-        match source { Source::Claude => ia.0 = true, Source::Codex => ia.1 = true, _ => {} }
+        match source { Source::Claude | Source::Trouve { claude: true } => ia.0 = true, Source::Codex => ia.1 = true, _ => {} }
         let v = m.iter().position(|p| p.nom == nom);
-        if v.is_some_and(|i| m[i].t >= t) || !Path::new(&dossier).is_dir() { continue; }
+        if v.is_some_and(|i| m[i].t >= t || matches!(source, Source::Trouve { .. })) || !Path::new(&dossier).is_dir() { continue; } // un dossier seulement cité ne remplace pas celui qu'on connaît
         match std::fs::metadata(js::joindre(&dossier, ".git")) {
             Ok(s) if s.is_file() && source != Source::Ajout => continue, // une copie de travail de Git : on lance dans le projet lui-même
             Err(e) if !matches!(e.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory) => continue,
