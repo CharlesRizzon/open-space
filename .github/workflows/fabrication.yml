@@ -1,10 +1,11 @@
 # Tout ce qu'une version doit réussir, sans rien publier : ni « --publier », ni droit d'écrire sur le dépôt.
-# Les longs essais tournent en même temps que la fabrication, chacun sur sa machine.
+# À la main, les longs essais tournent en même temps que la fabrication, chacun sur sa machine.
+# Une PR qui touche à la publication n'essaie que l'app et sa mise à jour : essais.yml fait déjà le contrôle court, et publier.mjs rejouera tout.
 name: Version à blanc
 on:
   workflow_dispatch:
   pull_request:
-    paths: ['app/publier.mjs', 'app/passage.mjs', 'app/numero-essai.mjs', '.github/workflows/fabrication.yml']
+    paths: ['app/publier.mjs', 'app/preuve.mjs', 'app/passage.mjs', 'app/numero-essai.mjs', '.github/workflows/fabrication.yml']
 permissions:
   contents: read
 concurrency:
@@ -13,6 +14,7 @@ concurrency:
 jobs:
   essais:
     name: Essais, ${{ matrix.nom }}
+    if: github.event_name == 'workflow_dispatch'
     runs-on: windows-2025
     timeout-minutes: 30
     strategy:
@@ -43,6 +45,7 @@ jobs:
         run: BUREAU_MOTEUR="$(cygpath -w "$PWD/app/bin/fabrique/moteur/moteur.exe")" node --test --test-concurrency=1 --test-timeout=600000 $(ls tests/*.test.mjs | ${{ matrix.choix }})
   regles:
     name: Règles du moteur
+    if: github.event_name == 'workflow_dispatch'
     runs-on: windows-2025
     timeout-minutes: 15
     steps:

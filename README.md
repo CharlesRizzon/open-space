@@ -50,8 +50,8 @@ Pour essayer sans GitHub, lance `"Open Space.exe" --demo-versions`. Le profil, l
 ### Publier une version
 
 1. Ajouter la version en haut de `NOUVEAUTES.md` : `## 1.1.0 · 3 janvier 2027`, puis ce qui change, écrit pour ceux qui s'en servent. C'est le seul endroit où le numéro s'écrit : l'app et la page GitHub le lisent là.
-2. Commiter sur une branche, puis la fusionner dans `main` par une PR. Mettre à jour le `main` d'ici.
-3. `node app/publier.mjs` lance les essais, fabrique l'app depuis ce commit, vérifie qu'elle démarre, puis essaie la vraie mise à jour, sans rien envoyer. Compter cinq à dix minutes. Au premier échec, rien ne part. Avec `--publier`, il l'envoie ensuite sur GitHub, avec les notes. Il faut `gh` connecté.
+2. Commiter sur une branche qui contient le dernier `main`. `node app/publier.mjs` y lance les essais, fabrique l'app depuis ce commit, vérifie qu'elle démarre, puis essaie la vraie mise à jour, sans rien envoyer. Compter une dizaine de minutes. Au premier échec, rien ne part. Il faut `gh` connecté.
+3. Après l'accord, fusionner la branche dans `main` par une PR, mettre à jour le `main` d'ici, puis lancer `node app/publier.mjs --publier`. Si le contenu est exactement celui de l'étape 2, le fichier déjà vérifié part tout de suite, avec les notes. Si quelque chose a changé, si une autre version est sortie ou après un jour, il vérifie tout de nouveau avant d'envoyer (`app/preuve.mjs`).
 
 L'essai de la mise à jour (`app/passage.mjs`) part de la dernière version publiée. Elle télécharge la nouvelle, la pose sur un clic, et la nouvelle doit s'ouvrir avec les mêmes réglages et les mêmes tâches gardées. Il recommence avec une version en panne, puis avec une version qui se fige : l'ancienne doit revenir. Il provoque ensuite quatre pannes dans la nouvelle, qui doit se débloquer seule sans couper un agent au travail (« Si l'app se bloque »). Les fenêtres d'essai s'ouvrent hors de l'écran, sans toucher à ton app ni à tes réglages, et l'essai échoue si l'une d'elles se voit. Seule une ancienne version d'avant `BUREAU_DISCRET` se montre encore.
 
@@ -242,7 +242,7 @@ Quatre essais ouvrent la vraie page dans Edge, sans fenêtre ni son. Une erreur 
 - `tests/arrivees.test.mjs` vérifie que la saisie ne fait venir personne et que Claude et Codex apparaissent après l'envoi.
 - `tests/vrai.test.mjs` montre de fausses conversations lues par le vrai moteur, dans chaque thème, avec leurs changements, leurs images, la mémoire, la recherche et la semaine d'un projet.
 
-À chaque PR, GitHub lance seulement les règles du moteur et les essais courts (`.github/workflows/essais.yml`), et rien pour du texte seul. Le parcours complet, avec la fabrication de l'app et l'essai de sa mise à jour, se lance à la main ou quand une PR touche à la publication, sans rien publier (`.github/workflows/fabrication.yml`).
+À chaque PR, GitHub lance seulement les règles du moteur et les essais courts (`.github/workflows/essais.yml`), et rien pour du texte seul. Une PR qui touche à la publication fabrique aussi l'app et essaie sa mise à jour. Le parcours complet se lance à la main, sans rien publier (`.github/workflows/fabrication.yml`).
 
 ## Se déplacer dans la pièce
 
@@ -621,7 +621,7 @@ Les fichiers en `.rs` sont ceux du moteur, dans `moteur/`. Les autres sont ceux 
 - `app/Secours.cs` : débloque l'app toute seule.
 - `app/moteur.mjs` : fabrique le moteur pour l'app, et rassemble ses licences.
 - `app/essayer.mjs` : fabrique une copie de l'app depuis une branche, à essayer à côté de l'app installée.
-- `app/publier.mjs` : fabrique et publie une version.
+- `app/publier.mjs` : fabrique et publie une version. `app/preuve.mjs` retient celle qui vient d'être vérifiée.
 - `sons/` : les sons de notification, fabriqués par calcul pour l'app. `sons/fabriquer.mjs` refait les six modernes : Bulle, Verre, Pulse, Néon, Orbite, Déclic.
 - `tests/` : les essais.
 - `app/Programme.cs` : la fenêtre Windows et les notifications.
