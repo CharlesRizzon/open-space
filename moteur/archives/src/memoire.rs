@@ -34,16 +34,38 @@ fn verrou<T>(m: &Mutex<T>) -> MutexGuard<'_, T> { m.lock().unwrap_or_else(|e| e.
 /// Un nombre comme JavaScript l'écrit : sans « .0 ».
 fn nombre(x: f64) -> Value { if x.fract() == 0. { json!(x as i64) } else { json!(x) } }
 
-static DOSSIERS: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
+type Taille = (usize, u64); // ses journaux et leur poids : tant que rien n'y bouge, on ne relit pas
+static DOSSIERS: Mutex<Option<HashMap<String, (Option<Taille>, String)>>> = Mutex::new(None); // sans taille : certain, il ne changera plus
 /// Dossier de Claude -> dossier de travail, lu dans une de ses conversations.
-pub fn travail_de(dir: &str) -> Option<String> {
-    if let Some(c) = verrou(&DOSSIERS).as_ref().and_then(|m| m.get(dir)) { return Some(c.clone()); }
-    let c = lister(dir).iter().filter(|f| f.nom.ends_with(".jsonl")).take(5).find_map(|f| {
-        let b = morceau(&std::fs::File::open(joindre(dir, &f.nom)).ok()?, 0, 65536).ok()?;
-        serde_json::from_str::<String>(motif!(r#""cwd":("(?:[^"\\]|\\.)*")"#).trouve(&String::from_utf8_lossy(&b))?.t(1)).ok()
-    })?;
-    verrou(&DOSSIERS).get_or_insert_default().insert(dir.into(), c.clone());
-    Some(c)
+pub fn travail_de(dir: &str) -> Option<String> { lieu_de(dir).map(|l| l.0) }
+/// Le même, seulement s'il porte bien le nom du dossier de Claude.
+pub(crate) fn travail_certain(dir: &str) -> Option<String> { lieu_de(dir).filter(|l| l.1).map(|l| l.0) }
+/// Claude nomme son dossier d'après celui de travail. Une conversation déplacée dans un nouveau projet y est rangée, mais son journal commence encore par l'ancien : c'est le nom qui départage.
+fn lieu_de(dir: &str) -> Option<(String, bool)> {
+    let connu = verrou(&DOSSIERS).as_ref().and_then(|m| m.get(dir)).cloned();
+    if let Some((None, c)) = connu { return Some((c, true)); }
+    let mut journaux: Vec<(f64, u64, String)> = lister(dir).iter().filter(|f| f.nom.ends_with(".jsonl")).filter_map(|f| { let f = joindre(dir, &f.nom); let m = std::fs::metadata(&f).ok()?; Some((modifie(&m), m.len(), f)) }).collect();
+    let taille = (journaux.len(), journaux.iter().map(|j| j.1).sum());
+    if let Some((Some(t), c)) = connu && t == taille { return Some((c, false)); }
+    journaux.sort_by(|a, b| b.0.total_cmp(&a.0));
+    journaux.truncate(5);
+    let nom = js::nom_de(dir).to_lowercase();
+    let cites = |f: &str, de: u64, n: usize| -> Vec<String> {
+        let Ok(b) = std::fs::File::open(f).and_then(|f| morceau(&f, de, n)) else { return vec![] };
+        motif!(r#""(?:cwd|relocatedCwd)":("(?:[^"\\]|\\.)*")"#).toutes(&String::from_utf8_lossy(&b)).filter_map(|m| serde_json::from_str(m.t(1)).ok()).collect()
+    };
+    let (mut premier, mut sur) = (None, None);
+    for (_, _, f) in &journaux {
+        let l = cites(f, 0, 65536);
+        sur = l.iter().find(|c| encoder(c) == nom).cloned();
+        if sur.is_some() { break; }
+        premier = premier.or(l.into_iter().next());
+    }
+    if sur.is_none() { sur = journaux.iter().find_map(|(_, n, f)| cites(f, n.saturating_sub(1 << 20), 1 << 20).into_iter().rfind(|c| encoder(c) == nom)); }
+    let certain = sur.is_some();
+    let c = sur.or(premier)?;
+    verrou(&DOSSIERS).get_or_insert_default().insert(dir.into(), ((!certain).then_some(taille), c.clone()));
+    Some((c, certain))
 }
 
 #[derive(Default)]
@@ -385,6 +407,12 @@ mod essais {
         let commun = r.as_array().unwrap().iter().find(|p| p["commun"] == true).unwrap();
         assert!(commun["branches"].as_array().unwrap().iter().any(|b| b["groupes"][0]["fiches"][0]["desc"] == "tout faire"));
         assert_eq!(travail_de(&ici("claude\\projects\\d")).as_deref(), Some(projet.as_str()));
+        // Commencée dans un brouillon puis déplacée : le nom du dossier de Claude départage, dès que le nouveau dossier est cité.
+        let (rangee, brouillon, neuf) = (format!("claude/projects/{}", encoder(r"D:\Projets\Neuf")), json!({ "cwd": r"C:\brouillon" }), json!({ "cwd": r"D:\Projets\Neuf" }));
+        poser(&format!("{rangee}/a.jsonl"), &format!("{brouillon}\n{}\n", "x".repeat(70_000)));
+        assert_eq!((travail_de(&ici(&rangee)).as_deref(), travail_certain(&ici(&rangee))), (Some(r"C:\brouillon"), None));
+        poser(&format!("{rangee}/a.jsonl"), &format!("{brouillon}\n{}\n{neuf}\n{brouillon}\n", "x".repeat(70_000)));
+        assert_eq!(travail_certain(&ici(&rangee)).as_deref(), Some(r"D:\Projets\Neuf"));
         let _ = std::fs::remove_dir_all(&base);
         // Une mémoire dont le dossier a disparu se lit encore, et le dit.
         poser("la/CLAUDE.md", "Règles");

@@ -11,7 +11,7 @@ import { MOTEUR } from './lancer.mjs';
 import { ANIMEE, attendre, ouvrirEdge } from './navigateur.mjs';
 
 const D = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'open-space-navigateur-'))), ici = path.join(import.meta.dirname, '..'), html = fs.readFileSync(path.join(ici, 'index.html'), 'utf8');
-const THEMES = [...new Set([...html.matchAll(/data-theme-choix="?([a-z]+)/g)].map(m => m[1]))].concat('jeu');
+const THEMES = [...new Set([...html.matchAll(/data-theme-choix="?([a-z-]+)/g)].map(m => m[1]))];
 let moteur, port, p;
 test.before(async () => {
   moteur = spawn(...MOTEUR, { cwd: ici, env: { ...process.env, BUREAU_APP: '1', BUREAU_DONNEES: path.join(D, 'donnees'), CLAUDE_CONFIG_DIR: path.join(D, 'claude'), CODEX_HOME: path.join(D, 'codex'), BUREAU_ANTIGRAVITY: path.join(D, 'antigravity') }, stdio: ['pipe', 'pipe', 'inherit'] });
@@ -22,7 +22,7 @@ test.after(async () => { await p?.fermer(); moteur?.kill(); await dormir(500); f
 
 const SUIVI = '#listes li.vise > .gestes [data-geste=suivre]', ouverte = id => `document.getElementById('${id}').open`, fermee = id => `!document.getElementById('${id}').open`;
 // Une erreur pendant un relevé n'arrive pas jusqu'à la console : la page dit seulement qu'elle a perdu la connexion.
-const habille = t => /^(light|dark)$/.test(t) ? `document.documentElement.dataset.ton === '${t}'` : `document.documentElement.dataset.theme === '${t}'`;
+const habille = t => /^(light|dark|jeu-clair)$/.test(t) ? `document.documentElement.dataset.ton === '${t}'` : `document.documentElement.dataset.theme === '${t}'`;
 const bien = async ou => { p.sain(ou); assert.equal(await p.evaluer(`document.getElementById('info').hidden ? '' : document.getElementById('info').textContent`), '', ou); };
 async function visiter(theme) {
   await p.aller(`http://localhost:${port}/?demo&theme=${theme}`);
@@ -97,7 +97,7 @@ test('versions : état des PR en lecture seule, et la demande à envoyer à un a
 });
 
 test('chaque thème affiche ses agents, ouvre ses vues et ses fenêtres', { timeout: 240_000 }, async t => {
-  assert.ok(THEMES.length >= 12, THEMES.join()); t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride'));
+  assert.ok(THEMES.length >= 13, THEMES.join()); t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride'));
   for (const [taille, width, height] of [['', 1500, 820], [' en petit', 744, 512]]) for (const theme of THEMES) await t.test(theme + taille, async () => { // la plus petite fenêtre permise par l'app (MinimumSize, dans Programme.cs)
     await p.envoyer('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }); await visiter(theme);
     await p.cliquer('#ouvrir-avancement'); await p.voir("!document.getElementById('avancement').hidden && document.getElementById('avancement').innerText.trim().length > 20", `${theme} : Projets`); await bien(`${theme} : Projets`);
@@ -113,7 +113,7 @@ test('chaque thème affiche ses agents, ouvre ses vues et ses fenêtres', { time
 });
 
 test('les thèmes Fun gardent le style de Geek, de jour comme de nuit, et leurs métiers', { timeout: 120_000 }, async () => {
-  const FUN = await p.evaluer("Object.keys(HABITS).filter(t => !/^(geek|jeu)$/.test(t))"); assert.equal(FUN.length, 8);
+  const FUN = await p.evaluer("Object.keys(HABITS).filter(t => !/^(geek|jeu|jeu-clair)$/.test(t))"); assert.equal(FUN.length, 8);
   for (const theme of FUN) for (const heure of [13, 22]) {
     await p.aller('about:blank'); await p.aller(`http://localhost:${port}/?demo=groupe&replie&theme=${theme}&heure=${heure}`); await p.voir("persos.get('demo0')?.auBureau", theme);
     const v = await p.evaluer(`(() => { const c = document.getElementById('jeu'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let s = 0, n = 0; for (let i = 0; i < d.length; i += 4 * 97, n++) s += (d[i] * .3 + d[i + 1] * .59 + d[i + 2] * .11) / 255;
@@ -207,6 +207,21 @@ test('Jeu : tous les agents sont dans la clairière, chaque projet devant son ch
     assert.deepEqual(await p.evaluer("[document.querySelectorAll('#quotas .fiole').length > 2, document.querySelectorAll('#listes .combat').length, document.getElementById('nom-nouvelle').textContent]"), [true, 3, 'Nouvelle quête']);
     await bien('clairière');
   } finally { await p.envoyer('Emulation.clearDeviceMetricsOverride'); }
+});
+
+test('Jeu : Light et Dark se choisissent dans les réglages, et la clairière reste la même', { timeout: 60_000 }, async () => {
+  await clairiere(); const vue = () => p.evaluer(`(() => { const c = document.getElementById('jeu'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let s = 0, n = 0; for (let i = 0; i < d.length; i += 4 * 97, n++) s += (d[i] * .3 + d[i + 1] * .59 + d[i + 2] * .11) / 255;
+    return { clarte: s / n, page: getComputedStyle(document.documentElement).colorScheme, jeu: enJeu(), projets: [...champis.keys()].sort(), places: bureaux.map(b => [b.x, b.y, b.qui]), theme: document.documentElement.dataset.theme }; })()`);
+  const nuit = await vue(); assert.deepEqual([nuit.page, nuit.jeu, nuit.theme], ['dark', true, 'jeu']); assert.ok(nuit.clarte < .35, 'Dark est sombre ' + nuit.clarte);
+  await p.cliquer('#regler'); assert.deepEqual(await p.evaluer("[...document.querySelectorAll('.g-themes button')].filter(b => b.checkVisibility()).map(b => [b.querySelector('b').textContent, b.getAttribute('aria-pressed')])"), [['Light', 'false'], ['Dark', 'true']]);
+  await p.cliquer('.g-themes [data-theme-choix=jeu-clair]'); await p.voir(habille('jeu-clair'), 'Light'); const jour = await vue();
+  assert.deepEqual([jour.page, jour.jeu, jour.theme], ['light', true, 'jeu']); assert.ok(jour.clarte > .6, 'Light est clair ' + jour.clarte); assert.deepEqual([jour.projets, jour.places], [nuit.projets, nuit.places], 'mêmes champignons, mêmes places');
+  await p.cliquer('.g-modes [data-mode-choix=fun]'); await p.voir(habille('geek'), 'Fun'); await p.cliquer('.g-modes [data-mode-choix=jeu]'); await p.voir(habille('jeu-clair'), 'Jeu retrouve Light');
+  await p.cliquer('.g-themes [data-theme-choix=jeu]'); await p.voir("!document.documentElement.dataset.ton && document.documentElement.dataset.theme === 'jeu'", 'Dark'); assert.ok((await vue()).clarte < .35); await p.cliquer('#g-fermer'); await bien('Light et Dark');
+  // Les textes de la page se lisent en Light : au moins 4,5 de contraste sur leur fond.
+  await p.aller('about:blank'); await p.aller(`http://localhost:${port}/?demo=clairiere&theme=jeu-clair`); await p.voir(habille('jeu-clair'), 'Light à l’ouverture');
+  assert.deepEqual(await p.evaluer(`(() => { const s = getComputedStyle(document.documentElement), L = v => { const h = s.getPropertyValue(v).trim(), t = h.length === 4 ? '#' + [...h.slice(1)].map(x => x + x).join('') : h; return rvb(t).map(x => (x /= 255) <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4).reduce((t, x, i) => t + x * [.2126, .7152, .0722][i], 0); }, c = (a, b) => { const [x, y] = [L(a), L(b)].sort((a, b) => b - a); return (x + .05) / (y + .05); };
+    return [['--texte', '--verre'], ['--doux', '--verre'], ['--doux', '--carte'], ['--doux', '--survol'], ['--fini', '--verre'], ['--alerte-texte', '--carte'], ['--or-lisible', '--verre'], ['--texte2', '--carte'], ['--texte3', '--m-survol'], ['--pale', '--verre'], ['--bouton-texte', '--bouton'], ['--fort-texte', '--fort'], ['--texte-n1', '--verre'], ['--texte-n2', '--verre'], ['--manque-texte', '--manque'], ['--relais-texte', '--relais']].filter(([a, b]) => c(a, b) < 4.5).map(([a, b]) => a + ' sur ' + b + ' : ' + c(a, b).toFixed(2)); })()`), []);
 });
 
 test('Jeu : Atelier reste à gauche de Nouvelle quête avec ou sans raccourci', async () => {
@@ -348,7 +363,7 @@ test('en Sérieux, un seul panneau à droite suit la ligne choisie, et répond s
     await choix(ligne(fini)); await sur(fini); await p.voir("lecture.querySelector('[data-fiche=valider]')?.checkVisibility()", theme + ' : le bilan'); await p.touche('Escape', 'Escape'); await p.voir(fermee('lire') + ' && choisi === null', theme + ' : Échap le ferme');
     await choix(ligne(cours)); await sur(cours); await p.cliquer('#i-fermer'); await p.voir(fermee('lire') + ' && choisi === null', theme + ' : la croix aussi');
     // les autres onglets le cachent, et il revient ; une vue le ferme
-    await choix(ligne(cours)); await sur(cours); await p.cliquer('#ouvrir-avancement'); assert.equal(await p.evaluer('lecture.checkVisibility()'), false, 'caché dans Projets'); await p.cliquer('#ouvrir-bureau'); assert.equal(await p.evaluer('lecture.checkVisibility()'), true);
+    await choix(ligne(cours)); await sur(cours); await p.cliquer('#ouvrir-avancement'); assert.equal(await p.evaluer('lecture.checkVisibility({ visibilityProperty: true })'), false, 'caché dans Projets'); await p.cliquer('#ouvrir-bureau'); assert.equal(await p.evaluer('lecture.checkVisibility({ visibilityProperty: true })'), true);
     await p.cliquer('#x-vues [data-vue="À lancer"]'); await p.voir(fermee('lire'), 'une vue le ferme'); assert.deepEqual(await p.evaluer("[zoneNotes.querySelectorAll('li').length, travailVu.file.length > 3, !!zoneNotes.querySelector('.plus'), [...zoneNotes.querySelectorAll('.n-corps')].every(b => b.querySelector('.n-etat')?.textContent)]"), [await p.evaluer('travailVu.file.length'), true, false, true], theme + ' : « À lancer » montre tout, et ce que chaque tâche attend');
     await p.cliquer('#x-vues [data-vue=""]');
     // l'agent parti, son panneau aussi
@@ -363,6 +378,24 @@ test('en Sérieux, un seul panneau à droite suit la ligne choisie, et répond s
   // en changeant de mode, il ne reste pas ouvert au milieu de la pièce
   await p.evaluer("habiller('geek')"); await p.voir(fermee('lire'), 'en Fun, fermé'); await p.evaluer("void suivreAgent('demo0')"); await p.voir('lecture.open && !!filVu', 'la fenêtre de Fun'); assert.deepEqual(await p.evaluer("[lecture.lastElementChild.id, lecture.offsetWidth, detailTete.checkVisibility()]"), ['i-gestes', 620, false], 'elle flotte de nouveau');
   await bien('le panneau de Sérieux');
+});
+
+test('la fenêtre de suivi se cache dans Projets et revient intacte au bureau', { timeout: 60_000 }, async t => {
+  t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride')); await p.envoyer('Emulation.setDeviceMetricsOverride', { width: 1500, height: 820, deviceScaleFactor: 1, mobile: false });
+  const visible = "lecture.checkVisibility({ visibilityProperty: true })", etat = () => p.evaluer("(() => { const r = lecture.getBoundingClientRect(); return [lecture.open, filDe, filCritere.querySelector('textarea')?.value, Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)]; })()");
+  for (const theme of ['geek', 'jeu', 'light']) for (const deplacee of [false, true]) {
+    const ou = theme + (deplacee ? ', déplacée' : ', à sa place');
+    await p.aller('about:blank'); await visiter(theme); await dormir(500);
+    await p.evaluer("void suivreAgent('demo0')"); await p.voir(`lecture.open && !!filVu && ${visible}`, ou + ' : ouverte');
+    if (deplacee) await p.evaluer("placerLecture(placeLecture.x - 200, placeLecture.y + 60); garderPlace()");
+    await p.evaluer("montrerCritere(filDe, '', true); filCritere.querySelector('textarea').value = 'Un texte commencé'; rentrerLecture()"); const avant = await etat();
+    await p.cliquer('#ouvrir-avancement'); await p.voir("!parId('avancement').hidden", ou + ' : Projets'); await dormir(300);
+    assert.equal(await p.evaluer(visible), false, ou + ' : cachée dans Projets');
+    assert.equal(await p.evaluer("lecture.contains(document.activeElement)"), false, ou + ' : le clavier n’y reste pas');
+    await p.cliquer('#onglets [data-onglet=bureau]'); await p.voir(visible, ou + ' : de retour au bureau'); await dormir(500);
+    assert.deepEqual(await etat(), avant, ou + ' : même agent, même texte, même place');
+    await bien(ou);
+  }
 });
 
 test('Jeu : les bulles, le feu, le gardien, les liens, les boules de papier et l’horloge de Fun', { timeout: 60_000 }, async () => {

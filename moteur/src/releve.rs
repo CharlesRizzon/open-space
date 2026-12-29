@@ -37,6 +37,7 @@ impl Moteur {
         self.partir_messages(&agents);
         self.suivre_departs(&mut agents, now);
         self.rattacher(&mut agents, now);
+        self.retenir_projets(&agents, now);
 
         let mut noms: HashMap<String, String> = self.suivi(now).table("gardees").iter().map(|(id, q)| (id.clone(), q["nom"].texte())).collect();
         noms.extend(agents.iter().filter(|a| !a.sous_agent()).map(|a| (a.id.clone(), a.nom.clone())));
