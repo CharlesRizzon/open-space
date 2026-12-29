@@ -61,9 +61,10 @@ test('versions : état des PR en lecture seule, et la demande à envoyer à un a
   for (const [theme, width, height] of [['geek',1500,860],['light',744,512]]) {
     await p.envoyer('Emulation.setDeviceMetricsOverride',{width,height,mobile:false,deviceScaleFactor:1});
     await visiter(theme);
-    await p.evaluer("document.documentElement.classList.add('app'); document.getElementById('maj').hidden = false");
-    assert.equal(await p.evaluer("document.querySelector('#vrs-repere b').textContent"), '2');
-    await p.cliquer('#vrs-repere');
+    await p.evaluer("document.documentElement.classList.add('app'); document.getElementById('maj').hidden = document.getElementById('muet').hidden = false");
+    assert.doesNotMatch(await p.evaluer("document.getElementById('barre').textContent"), /Versions/, 'le suivi reste dans Projets');
+    await p.cliquer('#ouvrir-avancement'); await p.cliquer('[data-projet="Open Space"]');
+    assert.match(await p.evaluer("document.querySelector('#versions .vs-titre').innerText"), /2 PR à publier/);
     assert.equal(await p.evaluer("document.querySelector('#a-projets [aria-pressed=true]')?.dataset.projet"), 'Open Space');
     const lire = sel => p.evaluer(`document.querySelector(${JSON.stringify(sel)}).innerText`);
     const texte = await lire('#versions');
@@ -425,7 +426,7 @@ test('Projets : filtrer, parcourir les conversations et distinguer commits, fich
   p.sain('conversation simulée');
 });
 
-test('Projets : depuis Versions, changer de projet, réunir les conversations et isoler les actions', async () => {
+test('Projets : depuis la démo des versions, changer de projet, réunir les conversations et isoler les actions', async () => {
   await p.aller(`http://localhost:${port}/?demo=calme&theme=geek&replie&versions`);
   await p.voir("document.querySelector('#versions .vs-preparer')?.checkVisibility()", 'fiche Open Space');
   const texte = () => p.evaluer("parId('a-fiche').innerText");
@@ -442,7 +443,7 @@ test('Projets : depuis Versions, changer de projet, réunir les conversations et
   await p.cliquer('[data-projet=""]');
   assert.match(await texte(), /Versions des projets[\s\S]*Conversations/);
   assert.deepEqual(await p.evaluer("[...document.querySelectorAll('.a-nom-fil small')].map(e=>e.textContent)"),['Open Space','ÉCHO','Shuren']);
-  await p.cliquer('#vrs-repere');
+  await p.cliquer('[data-projet="Open Space"]');
   assert.match(await texte(), /Préparer la version/);
   await bien('sélecteur de projets');
 });
@@ -483,11 +484,13 @@ test('versions : le compteur suit uniquement les PR fusionnées, même avec le f
     script.onload = () => { window.setInterval = intervalle; };
     document.body.append(script);
   }`);
-  const compteur = "document.querySelector('#vrs-repere b')?.textContent";
-  await p.voir("suivi.lectures === 1 && document.querySelector('#vrs-repere b')", 'premier relevé');
+  const compteur = "document.querySelector('#versions .vs-titre .vs-puce')?.textContent.match(/^(\\d+) PR à publier$/)?.[1]";
+  await p.voir("suivi.lectures === 1 && document.querySelector('#versions .vs-titre .vs-puce')?.textContent.endsWith('PR à publier')", 'premier relevé');
   assert.equal(await p.evaluer(compteur),'0');
   await p.evaluer("suivi.changements.push({type:'fusion',numero:4,sha:'456',titre:'Fusionnée'})");
-  await p.cliquer('#vrs-repere');
+  await p.cliquer('#ouvrir-avancement');
+  await p.voir("document.querySelector('[data-projet=\"Open Space\"]')", 'projet Open Space');
+  await p.cliquer('[data-projet="Open Space"]');
   await p.voir(`${compteur} === '1'`, 'relecture dès l’ouverture');
   await p.voir("document.querySelector('#a-historique h3 small')", 'historique chargé');
   assert.equal(await p.evaluer("document.querySelector('#a-projets [aria-pressed=true]')?.dataset.projet"), 'Open Space');

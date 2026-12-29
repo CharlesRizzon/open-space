@@ -2,6 +2,11 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
+**À la prochaine version**
+
+- Le bouton **Versions** est retiré de la barre du haut. Le suivi de la prochaine version reste dans **Projets**, sur la fiche d’Open Space.
+- Dans une petite fenêtre, **Réglages** ne passe plus sous les boutons de la fenêtre quand une mise à jour est prête.
+
 ## 1.16.2 · 29 décembre 2026
 
 - **Alertes des agents.** Les questions et les fins de tâche gardent leur bannière et le son choisi, même si Open Space est au premier plan ou si d’autres agents travaillent.

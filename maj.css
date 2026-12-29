@@ -10,4 +10,7 @@
 #n-bas{display:flex;align-items:center;justify-content:flex-end;gap:14px;padding:12px 20px 18px}#n-bas:has(#n-redemarrer[hidden]){display:none}#n-info{margin:0;color:var(--doux);font-size:13px}
 #n-redemarrer{flex:none;height:38px;padding:0 18px;border-radius:12px;background:var(--fort);color:var(--fort-texte);font-weight:600}#n-redemarrer:hover{background:var(--fort-survol)}
 #g-version>div{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}#g-version .g-bouton:disabled{opacity:.55}#g-version .g-bouton[hidden]{display:none}#g-aide .g-rang+.g-rang{margin-top:0;border-top:0}
+/* « Mettre à jour » prend la place des noms d’onglets, sauf celui de l’onglet ouvert : Réglages reste à côté des boutons de la fenêtre. */
+@media(max-width:880px){#barre:has(#maj:not([hidden])) #onglets [aria-selected=false] span{display:none}}
+@media(max-width:780px){#barre:has(#maj:not([hidden])) #ouvrir-recherche span{display:none}}
 @media(max-width:640px){#maj span{display:none}#barre #maj{padding:0 9px}}
