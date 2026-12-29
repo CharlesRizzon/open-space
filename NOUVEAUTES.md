@@ -2,6 +2,19 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
+## 1.21.0 · 29 décembre 2026
+
+- **Tout le suivi d’un agent est dans un seul panneau, à droite.** Clique sur un agent, dans la pièce ou dans la liste : sa fiche montre sa demande, ses étapes, son bilan, ses photos et ses boutons. En Fun et en Jeu, elle prend la place de la liste. « Toutes les tâches », Échap ou un clic dans le vide y ramènent. Des flèches passent d’un agent à l’autre, et un bouton élargit la fiche.
+- **La fenêtre de suivi et le bouton « Suivi » sont retirés.** La fiche les remplace dans tous les modes. En Fun et en Jeu, « Passer le relais » s’y trouve aussi, et la liste ne garde qu’une ligne pour le bilan et les photos.
+- **Le mode Jeu a un thème Light et un thème Dark.** Light montre la clairière en plein jour, à toute heure. Dark est celle que tu connais. Choisis dans **Réglages**, « Apparence ».
+- **Projets a la même vue dans tous les modes.** Chaque projet y porte aussi la couleur qu’il a au bureau.
+- **Les dépôts d’un projet se choisissent avec des boutons.** Si un projet en réunit plusieurs, chaque bouton indique ce qui reste à envoyer ou à récupérer.
+- **En mode Sérieux**, « Accepter » et « Refuser » sont directement sur la carte. « À lancer » montre toutes les tâches et ce que chacune attend.
+- **Un bilan plus court et plus juste.** Un test raté en cours de route disparaît quand les mêmes tests passent ensuite. Un échec jamais réparé reste affiché.
+- **« Demander une correction » et « Voir la mission » sont retirés du bilan.** « Ouvrir » mène toujours à la conversation. Pour marquer une reprise, va dans **Projets**, « Conversations », « Par semaine ». « Annuler ma validation » reste dans la fiche.
+- **Une conversation archivée quitte le bureau.** Archive-la dans l’app Claude ou Codex : elle disparaît aussi de la liste, sauf si un relais est commencé. Un agent qui archive sa propre conversation n’est plus signalé comme arrêté avant la fin.
+- **Un projet créé pendant une conversation est proposé tout de suite** dans « Nouvelle tâche ».
+
 ## 1.20.0 · 29 décembre 2026
 
 - **Le suivi s’ouvre avec un bouton.** Un clic sur un agent le choisit et met sa carte en haut de la liste, sans ouvrir sa fenêtre. Pour la voir, clique sur **Suivi**, à côté d’« Ouvrir ». En mode Sérieux, ce bouton remplace « Suivre » et apparaît aussi pour les tâches à traiter ou finies.
