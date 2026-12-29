@@ -6,7 +6,7 @@ use std::mem::{size_of, zeroed};
 use std::os::windows::io::AsRawHandle;
 use std::process::Child;
 use std::ptr::{null, null_mut};
-use std::sync::{Once, OnceLock};
+use std::sync::{Mutex, Once, OnceLock};
 use std::time::Instant;
 use windows_sys::Wdk::System::SystemInformation::NtQuerySystemInformation;
 use windows_sys::Wdk::System::Threading::NtQueryInformationProcess;
@@ -90,7 +90,8 @@ impl Programme {
 }
 /// Ce que donnait `tasklist`. `None` si Windows refuse.
 pub fn programmes() -> Option<std::collections::BTreeMap<u32, Programme>> {
-    let l = lister(&mut vec![])?;
+    static TAMPON: Mutex<Vec<u64>> = Mutex::new(vec![]); // gardé d'un relevé à l'autre : sinon, trop petit à chaque fois, tout est demandé deux fois à Windows
+    let l = lister(&mut TAMPON.lock().unwrap_or_else(|e| e.into_inner()))?;
     Some(l.into_iter().map(|p| {
         let nom = match (p.pid, p.nom.as_str()) { (0, _) => "system idle process".into(), (_, "MemCompression") => "memory compression".into(), (_, n) => n.to_lowercase() };
         (p.pid, Programme { pid: p.pid, pere: p.pere, depart: p.debut / 10_000, nom })

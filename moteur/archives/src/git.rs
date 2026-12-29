@@ -3,6 +3,7 @@
 use chrono::{DateTime, SecondsFormat};
 use serde_json::{Value, json};
 use socle::js;
+use std::collections::{HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::Read;
 use std::os::windows::process::CommandExt;
@@ -89,6 +90,19 @@ pub struct Projet {
     pub dossier: String,
 }
 fn compter(d: &str, args: &[&str]) -> Option<i64> { git(d, &[&["rev-list", "--count"][..], args].concat()).and_then(|n| js::net(&n).parse().ok()) }
+/// Les commits à envoyer, lus en une fois avec leurs parents (`git rev-list --parents`) : combien en tout, et pour chaque copie combien que la branche ouverte n'a pas. Un ancêtre à envoyer n'a que des descendants à envoyer : suivre les parents dans cette liste suffit.
+fn repartir(liste: &str, ouverte: &str, copies: &[&str]) -> (i64, Vec<i64>) {
+    let parents: HashMap<&str, Vec<&str>> = liste.lines().filter_map(|l| { let mut m = l.split(' '); Some((m.next()?, m.collect())) }).collect();
+    let suivre = |tete: &str, sauf: &HashSet<&str>| {
+        let (mut vus, mut reste) = (HashSet::new(), vec![tete]);
+        while let Some(c) = reste.pop() {
+            if let Some((c, p)) = parents.get_key_value(c) && !sauf.contains(c) && vus.insert(*c) { reste.extend(p); }
+        }
+        vus
+    };
+    let ici = suivre(ouverte, &HashSet::new());
+    (parents.len() as i64, copies.iter().map(|t| suivre(t, &ici).len() as i64).collect())
+}
 /// Les commits qu'aucun dépôt distant n'a, sur la branche ouverte et dans les copies de travail : une branche jamais envoyée compte aussi, un commit partagé une seule fois.
 fn etat_de(d: &str) -> Depot {
     let distants = git(d, &["remote"]);
@@ -96,15 +110,20 @@ fn etat_de(d: &str) -> Depot {
     let (mut commits, mut copies) = (None, vec![]);
     if distant {
         let liste = git(d, &["worktree", "list", "--porcelain", "-z"]).unwrap_or_default();
-        let mut tetes = vec!["HEAD"];
+        let mut vues = vec![];
         for bloc in liste.split("\0\0").skip(1) { // la première est le dépôt lui-même
             let champ = |k: &str| bloc.split('\0').find_map(|l| l.strip_prefix(k));
             let Some(tete) = champ("HEAD ").filter(|h| h.bytes().any(|c| c != b'0')) else { continue };
-            let Some(n) = compter(d, &[tete, "--not", "HEAD", "--remotes"]).filter(|n| *n > 0) else { continue };
-            tetes.push(tete);
-            copies.push((champ("branch refs/heads/").unwrap_or("copie sans branche").to_string(), n));
+            vues.push((champ("branch refs/heads/").unwrap_or("copie sans branche"), tete));
         }
-        commits = compter(d, &[&tetes[..], &["--not", "--remotes"]].concat());
+        // Une seule commande, même avec vingt copies de travail.
+        let ouverte = git(d, &["rev-parse", "--verify", "HEAD"]).unwrap_or_default(); // rien avant le premier commit
+        let tetes: Vec<&str> = vues.iter().map(|v| v.1).collect();
+        if !ouverte.is_empty() && let Some(l) = git(d, &[&["rev-list", "--parents", "--ignore-missing", js::net(&ouverte)][..], &tetes, &["--not", "--remotes"]].concat()) {
+            let (total, n) = repartir(&l, js::net(&ouverte), &tetes);
+            commits = Some(total);
+            copies = vues.iter().zip(n).filter(|(_, n)| *n > 0).map(|(v, n)| (v.0.to_string(), n)).collect();
+        }
     }
     // Une seule lecture pour les fichiers et les deux sens de la comparaison.
     let statut = git(d, &["status", "--porcelain=v2", "--branch", "--ahead-behind", "--no-renames"]);
@@ -524,6 +543,52 @@ mod essais {
         let mut titres: Vec<_> = commits_de(&d, now - 60 * MIN, now + 60 * MIN).into_iter().map(|c| c.titre).collect();
         titres.sort();
         assert_eq!(titres, ["Ajoute deux", "Ajoute encore", "Ajoute enfin", "Ajoute un", "Ajoute à côté"]);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// Une seule lecture donne les mêmes nombres que Git interrogé copie par copie, fusions comprises.
+    #[test]
+    fn les_copies_de_travail_se_comptent_en_une_lecture() {
+        let base = std::env::temp_dir().join(format!("git-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&base).unwrap();
+        let ici = |n: &str| base.join(n).to_string_lossy().into_owned();
+        let git = |ou: &str, args: &[&str]| {
+            let r = Command::new("git").args(["-C", ou, "-c", "commit.gpgsign=false", "-c", "user.name=Moi", "-c", "user.email=moi@exemple.test"]).args(args).creation_flags(SANS_FENETRE).output().unwrap();
+            assert!(r.status.success(), "{args:?} : {}", String::from_utf8_lossy(&r.stderr));
+        };
+        let commit = |ou: &str, titre: &str| git(ou, &["commit", "--allow-empty", "-m", titre]);
+        let (d, un) = (base.to_string_lossy().into_owned(), ici("un"));
+        git(&d, &["init", "--bare", "-b", "main", "distant.git"]);
+        git(&d, &["init", "-b", "main", "un"]);
+        git(&un, &["remote", "add", "origin", &ici("distant.git")]);
+        assert_eq!((etat_de(&un).commits, etat_de(&un).copies), (None, vec![])); // aucun commit
+        commit(&un, "Un");
+        assert_eq!(etat_de(&un).commits, Some(1)); // rien n'a encore été envoyé
+        git(&un, &["push", "origin", "main"]);
+        for n in ["calme", "seule", "suite", "envoyee", "fusion"] { git(&un, &["worktree", "add", "-b", n, &ici(n)]); }
+        for t in ["A", "B"] { commit(&ici("seule"), t); }
+        git(&ici("suite"), &["merge", "--ff-only", "seule"]); // partage deux commits avec « seule »
+        commit(&ici("suite"), "C");
+        commit(&ici("envoyee"), "D");
+        git(&ici("envoyee"), &["push", "origin", "envoyee"]);
+        commit(&un, "E");
+        commit(&ici("fusion"), "F");
+        git(&ici("fusion"), &["merge", "--no-ff", "--no-edit", "suite", "main", "envoyee"]);
+        git(&ici("calme"), &["checkout", "--detach", "seule"]);
+        let e = etat_de(&un);
+        let mut attendues = vec![];
+        for n in ["calme", "seule", "suite", "envoyee", "fusion"] {
+            let tete = super::git(&ici(n), &["rev-parse", "HEAD"]).unwrap();
+            let c = compter(&un, &[tete.trim(), "--not", "HEAD", "--remotes"]).unwrap();
+            if c > 0 { attendues.push((if n == "calme" { "copie sans branche" } else { n }.to_string(), c)); }
+        }
+        let mut copies = e.copies.clone();
+        copies.sort();
+        attendues.sort();
+        assert_eq!(copies, attendues);
+        assert_eq!(copies.iter().map(|c| c.1).collect::<Vec<_>>(), [2, 5, 2, 3]);
+        assert_eq!(e.commits, compter(&un, &["HEAD", "seule", "suite", "fusion", "--not", "--remotes"]));
+        assert_eq!(e.commits, Some(6)); // un commit partagé ne compte qu'une fois
         let _ = std::fs::remove_dir_all(&base);
     }
 
