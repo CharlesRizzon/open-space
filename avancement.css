@@ -5,12 +5,16 @@
 .etapes .cours{color:var(--texte);font-weight:600}.etapes .cours::before{content:"" / "En cours : ";top:5px;left:3px;width:9px;height:9px;border-radius:50%;background:var(--inter-on)}
 .etapes .reste::before{content:"" / "Reste : ";top:5px;left:3px;width:9px;height:9px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--doux)}
 
-/* « Projets » */
-#avancement{position:absolute;inset:0;z-index:5;background:var(--fond-memoire)}
-#a-page{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:max-content;align-content:start;height:100%;overflow-y:auto;scrollbar-gutter:stable;padding:clamp(16px,3vh,32px) max(16px,calc((100% - 1020px)/2)) 26px;scrollbar-width:thin;scrollbar-color:var(--rail) transparent}
-#avancement header{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 6px 12px;padding:0;border:0}#avancement #a-titre{font-size:32px;line-height:1.2;font-weight:600}
-#a-filtre{width:min(28vw,250px);min-width:0;margin-left:auto;border:1px solid var(--trait);background:var(--verre);border-radius:11px;height:36px;padding:0 12px;color:var(--texte);font:inherit;font-size:14px}
+/* « Projets » : la même vue dans tous les modes, avec le titre, les marges, les cadres et les lignes du tableau de Sérieux. Chaque thème garde ses couleurs. */
+#avancement{--contour:var(--bord,var(--trait));--cadre:var(--verre);--choisi:var(--bouton);position:absolute;inset:0;z-index:5;background:var(--fond-memoire)}
+#avancement :is(button,input){border-radius:7px}
+#a-page{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:max-content;align-content:start;height:100%;overflow-y:auto;scrollbar-gutter:stable;padding:0 24px 24px;scrollbar-width:thin;scrollbar-color:var(--rail) transparent}
+#avancement header{display:flex;align-items:center;justify-content:space-between;gap:16px;height:64px;margin:0;padding:0;border:0}
+:is(#avancement #a-titre,#a-historique h3,#a-memoire h3,#a-semaine h3,.vs-haut h2,.vs-haut .vs-titre b){font-family:var(--chiffres);font-size:20px;line-height:26px;font-weight:600;letter-spacing:-.005em}
+#avancement #a-titre{font-size:26px;line-height:32px}
+#a-filtre{width:min(380px,50vw);min-width:0;margin-left:auto;border:1px solid var(--contour);background:var(--verre);height:36px;padding:0 12px;color:var(--texte);font:inherit;font-size:13.5px}
 #a-filtre::placeholder{color:var(--doux)}
+#a-filtre:focus{outline:2px solid var(--inter-on);outline-offset:-1px}
 .suivi-depot{display:flex;flex-wrap:wrap;gap:3px 16px;align-items:baseline;margin-top:3px;color:var(--doux);font-size:12.5px;line-height:1.55;white-space:normal;overflow-wrap:anywhere}
 .suivi-depot strong{margin-right:5px;font-weight:600;color:var(--texte)}
 .suivi-git[data-etat=a_jour]{color:var(--fini)}
@@ -20,11 +24,11 @@
 .a-entete,.a-entete h3,.a-pages,.a-choix{display:flex;align-items:center;gap:6px}
 .a-entete{justify-content:space-between;min-height:32px;margin-bottom:4px}
 .a-entete h3{margin:0;font-size:15px;line-height:1.4;font-weight:600;color:var(--texte)}
-.a-entete small,.a-branche{font-size:12px;font-weight:500;line-height:20px;padding:0 7px;border-radius:6px;color:var(--texte2);background:var(--survol);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.a-entete small,.a-branche{font-size:12px;font-weight:500;line-height:20px;padding:0 7px;border-radius:5px;color:var(--texte2);background:var(--survol);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .a-pages{color:var(--doux);font-size:12px}
-.a-pages button{width:26px;height:26px;border-radius:7px;background:var(--bouton);color:var(--bouton-texte);font-size:18px}
-.a-choix{flex-wrap:wrap}
-.a-choix button{border-radius:8px;color:var(--texte2);padding:6px 9px;font-weight:500;font-size:12px}
+.a-pages button{width:34px;height:30px;border:1px solid var(--trait);background:var(--bouton);color:var(--bouton-texte);font-size:23px;line-height:1}
+.a-choix{flex-wrap:wrap;margin-top:6px}
+.a-choix button{color:var(--texte2);padding:6px 9px;font-weight:500;font-size:12px}
 .a-choix button[aria-pressed=true]{background:var(--bouton);color:var(--bouton-texte)}
 .a-depots{border:1px solid var(--trait);background:var(--fond-memoire);color:var(--texte);border-radius:8px;margin:2px 0 8px;padding:5px;width:100%}
 .a-indication{font-size:12px;color:var(--doux);margin:6px 0 8px;overflow-wrap:anywhere}
@@ -32,6 +36,7 @@
 .a-conversation small,.a-journal small,.a-historique time{font-size:12px;color:var(--doux)}
 .a-historique button:enabled:hover{background:var(--survol)}
 .a-historique button:disabled{opacity:.65;cursor:default}
+.a-pages button:disabled{opacity:.45}
 .a-nom-fil,.a-sujet,.a-journal small:first-of-type{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .a-fichier{overflow-wrap:anywhere}
 .a-journal li{border-top:1px solid var(--trait);padding-inline:2px}
@@ -39,67 +44,74 @@
 .a-journal .a-envoye{color:var(--fini)}
 .a-journal :is(.a-local,.a-entrant){color:var(--alerte-texte)}
 .a-journal{max-height:420px;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--rail) transparent}
-#avancement #defaire{position:absolute;z-index:1;left:50%;right:auto;bottom:20px;transform:translateX(-50%);max-width:min(420px,calc(100% - 32px));margin:0;box-shadow:0 8px 24px var(--portee)}
-/* Sélecteur et conversations, communs aux projets avec et sans dépôt. */
-#a-projets button{padding:7px 13px;border-radius:9px;color:var(--texte2);font-size:15px;overflow-wrap:anywhere}
-#a-projets:not([hidden]){display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;margin-bottom:16px;max-height:23vh;overflow:auto;scrollbar-width:thin}
-#a-projets button{display:flex;align-items:center;gap:9px;min-height:35px}
+#avancement #defaire{position:absolute;z-index:1;left:24px;right:auto;bottom:20px;max-width:min(420px,calc(100% - 32px));margin:0;box-shadow:0 8px 24px var(--portee)}
+/* Choisir le projet, la rubrique, puis la période */
+#a-projets:not([hidden]){display:flex;align-items:center;gap:2px 4px;flex-wrap:wrap;margin-bottom:12px;max-height:23vh;overflow:auto;scrollbar-width:thin}
+#a-projets button,#a-sous-onglets button,#a-periode>button{min-height:33px;padding:0 12px;font-size:13.5px;font-weight:400;color:var(--texte2)}
+#a-projets button{display:flex;align-items:center;gap:9px;overflow-wrap:anywhere}
+:is(#a-projets,#a-sous-onglets,#a-periode) button:enabled:hover{background:var(--survol);color:var(--texte)}
+:is(#a-projets,#a-sous-onglets,#a-periode) button[aria-pressed=true]{background:var(--choisi);color:var(--texte);font-weight:600}
 #a-projets button:first-child{margin-right:12px;position:relative}
 #a-projets button:first-child::after{content:"";position:absolute;right:-12px;height:22px;width:1px;background:var(--trait)}
-#a-projets button:first-child::before{content:"";width:20px;height:20px;background:currentColor;clip-path:polygon(0 26%,50% 0,100% 26%,50% 52%,0 26%,0 39%,50% 65%,100% 39%,100% 50%,50% 77%,0 50%,0 62%,50% 88%,100% 62%,100% 73%,50% 100%,0 73%)}
-#a-projets button:hover,.a-bilan button:hover,.a-resume-git:hover{background:var(--survol)}
-#a-projets button[aria-pressed=true]{background:color-mix(in srgb,var(--inter-on) 32%,var(--verre));color:var(--texte);font-weight:600}
-#a-projets button:not(:first-child)[aria-pressed=true]::before{content:"";border-radius:50%;width:10px;height:10px;background:var(--fini);flex:none}
-#a-historique,#a-memoire,.a-depot{padding:10px 16px}
-#a-memoire{min-width:0;border:1px solid var(--trait);border-radius:12px;background:var(--verre)}
-#m-resume{display:flex;flex-wrap:wrap;gap:4px 14px;margin:0 0 6px;font-size:13px}
-#a-fiche ul{list-style:none;padding:0;margin:0}
-:is(#a-historique,#a-memoire) h3{font-size:21px;gap:14px}
-:is(#a-historique,#a-memoire) h3 small{font-size:14px;line-height:24px;padding:0 9px}
-#a-historique .a-entete{margin-bottom:9px}
-.a-pages button{width:34px;height:30px;font-size:23px;border:1px solid var(--trait);line-height:1}
-.a-pages button:disabled{opacity:.45}
-.a-conversation{grid-template-columns:24px minmax(0,1fr) 13% 165px 20px;gap:14px;min-height:46px;padding:8px;font-size:17px;border-top:1px solid var(--trait)}
-.a-nom-fil{font-weight:600}
-.a-nom-fil small{display:block;font-weight:400}
-.a-conversation>small,.a-conversation time{font-size:14px;color:var(--texte2)}
-.a-fleche{font-size:19px}
-.a-bulle{width:19px;height:15px;border:1.6px solid currentColor;border-radius:50%;position:relative}
-.a-bulle::after{content:"";position:absolute;bottom:-3px;left:0;width:5px;height:5px;border-left:2px solid currentColor;transform:skew(-32deg)}
-.a-bilan button,.a-resume-git{display:grid;grid-template-columns:minmax(105px,20%) 1fr 16px;align-items:center;text-align:left;width:100%;gap:16px;padding:10px 6px;border-top:1px solid var(--trait)}
-.a-resume-git{grid-template-columns:1fr auto;font-size:13px;color:var(--texte2);margin-bottom:6px}
-.a-bilan .suivi-depot,.a-resume-git .suivi-depot{margin:0;font-size:14px}
-.a-bilan button>span:last-child{font-size:22px}
-.a-bilan .suivi-depot+.suivi-depot{margin-top:8px}
-.a-bilan .suivi-version,.a-resume-git .suivi-version{color:var(--texte2)}
-.a-bilan .suivi-git[data-etat=a_jour]{color:var(--fini)}
-.a-choix{margin-top:6px}
-.a-depot{padding-inline:0}
-/* Les sous-onglets d’un projet. */
-#a-sous-onglets{margin:0 0 14px;padding-bottom:10px;border-bottom:1px solid var(--trait)}
-#a-sous-onglets button{font-size:15px;padding:7px 14px}
-#a-sous-onglets button:hover{background:var(--survol)}
-#a-sous-onglets button[aria-pressed=true]{background:var(--bouton);font-weight:600}
-/* La période, et l'activité de la semaine choisie. */
-#a-periode{margin:0 0 16px;min-height:32px}
-#a-periode>button{font-size:14px;padding:6px 12px}
-#a-periode button:enabled:hover{background:var(--survol)}
-#a-periode button[aria-pressed=true]{background:var(--bouton)}
-#a-semaines:not([hidden]){display:flex;flex:1;min-width:0;margin-left:8px;font-size:14px;color:var(--texte)}
+#a-projets button:first-child::before{content:"";width:18px;height:18px;background:currentColor;clip-path:polygon(0 26%,50% 0,100% 26%,50% 52%,0 26%,0 39%,50% 65%,100% 39%,100% 50%,50% 77%,0 50%,0 62%,50% 88%,100% 62%,100% 73%,50% 100%,0 73%)}
+#a-projets button:first-child[aria-pressed=true]::before{background:var(--inter-on)}
+/* La couleur du projet, comme au bureau */
+#a-projets button:not(:first-child)::before,.a-bilan b::before,.a-nom-fil small::before{content:"";flex:none;display:inline-block;width:8px;height:8px;margin-right:8px;border-radius:2px;background:var(--projet)}
+#a-projets button:not(:first-child)::before{margin:0}
+#avancement .m-point{width:8px;height:8px;border-radius:2px}
+#a-sous-onglets{gap:4px;margin:0 0 16px;padding-bottom:10px;border-bottom:1px solid var(--contour)}
+#a-periode{gap:4px;margin:0 0 12px;min-height:32px}
+#a-semaines:not([hidden]){display:flex;flex:1;min-width:0;margin-left:8px;font-size:13.5px;color:var(--texte)}
 #a-semaines button{display:grid;place-items:center;padding:0}
 #a-semaines button:not(#a-copier){font-size:23px;line-height:1;padding-bottom:4px}
 #a-semaines #a-copier{width:auto;height:32px;margin-left:auto;padding:0 14px;font-size:13px;font-weight:600}
-#a-semaine{min-width:0;margin-bottom:18px;padding:12px 16px 15px;border:1px solid var(--trait);border-radius:12px;background:var(--verre)}
-#a-semaine h3{margin:0;font-size:21px;font-weight:600;color:var(--texte)}
+/* Les cadres */
+:is(#versions,#a-versions,#a-semaine,#a-historique,#a-memoire){min-width:0;margin:0 0 12px;padding:14px 16px;border:1px solid var(--contour);border-radius:11px;background:var(--cadre)}
+#m-resume{display:flex;flex-wrap:wrap;gap:4px 14px;margin:0 0 6px;font-size:13px}
+#a-fiche ul{list-style:none;padding:0;margin:0}
+:is(#a-historique,#a-memoire) h3{gap:10px}
+:is(#a-historique,#a-memoire) h3 small{padding:0;background:none;color:var(--doux);font-size:20px;line-height:26px;font-weight:400}
+#a-historique .a-entete{margin-bottom:9px}
+.a-depot{padding:10px 0}
+/* Les lignes, d'un bord à l'autre du cadre */
+#a-historique .a-historique>ul,.a-bilan,#m-arbre:has(>.m-projet){margin:0 -16px}
+#m-arbre:has(>.m-projet){padding-inline:0}
+#avancement :is(.a-conversation,.a-bilan button,.m-projet){min-height:42px;padding:5px 16px;border-radius:0}
+#avancement :is(.a-conversation,.a-bilan button,.m-projet):focus-visible{outline-offset:-2px}
+.a-conversation{grid-template-columns:24px minmax(0,1fr) 13% 165px 20px;gap:14px;font-size:14px;line-height:20px;border-top:1px solid var(--trait)}
+.a-nom-fil{font-weight:600}
+.a-conversation .a-nom-fil small{display:block;font-size:12.5px;line-height:18px;font-weight:400}
+#a-historique .a-conversation :is(.a-nom-fil+small,time){font-size:13px;color:var(--texte2)}
+.a-conversation time,#avancement .m-info,#a-dates{font-family:var(--chiffres);font-variant-numeric:tabular-nums}
+.a-fleche{font-size:19px;color:var(--doux)}
+.a-bulle{width:19px;height:15px;border:1.6px solid currentColor;border-radius:50%;position:relative;color:var(--doux)}
+.a-bulle::after{content:"";position:absolute;bottom:-3px;left:0;width:5px;height:5px;border-left:2px solid currentColor;transform:skew(-32deg)}
+.a-bilan button,.a-resume-git{display:grid;grid-template-columns:minmax(105px,20%) 1fr 16px;align-items:center;text-align:left;width:100%;gap:16px;padding:10px 6px;border-top:1px solid var(--trait)}
+.a-bilan button:hover,.a-resume-git:hover{background:var(--survol)}
+.a-resume-git{grid-template-columns:1fr auto;font-size:13px;color:var(--texte2);margin-bottom:6px}
+.a-bilan .suivi-depot,.a-resume-git .suivi-depot{margin:0;font-size:14px}
+.a-bilan button>span:last-child{font-size:22px}
+.a-bilan .suivi-depot,.a-activite button>span:nth-child(2){font-size:13px}
+.a-bilan .suivi-depot+.suivi-depot{margin-top:8px}
+.a-bilan .suivi-version,.a-resume-git .suivi-version{color:var(--texte2)}
+.a-bilan .suivi-git[data-etat=a_jour]{color:var(--fini)}
+#avancement .m-nom{font-size:14px}
+#avancement .m-alerte{border-radius:5px}
+#avancement .s-barre{border-radius:1px}
+/* L'activité de la semaine choisie */
+#a-semaine h3{margin:0;color:var(--texte)}
 #a-semaine h4{margin:10px 0 2px;font-size:13px;font-weight:600;color:var(--texte2)}
 #a-semaine .a-indication{font-size:13px}
 #a-semaine .plus{margin:4px 0 0 -8px}
 .s-commits li{padding:4px 0;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .a-activite button{grid-template-columns:minmax(105px,20%) minmax(0,1fr) minmax(60px,150px) 16px}
-.a-activite button>span:nth-child(2){font-size:14px;color:var(--texte2)}
-.a-marquable{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;border-top:1px solid var(--trait)}
+.a-activite button>span:nth-child(2){color:var(--texte2)}
+.a-marquable{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;padding-right:16px;border-top:1px solid var(--trait)}
 .a-marquable .a-conversation{border-top:0}
 .a-marquable select{width:172px}
+/* La fiche d'une mémoire, large comme le détail d'un agent */
+#avancement #m-fiche{width:min(420px,100%);border-color:var(--contour)}
+#avancement .m-tete h2{font-family:var(--chiffres);font-size:24px;line-height:29px;font-weight:600}
 @media(max-width:800px){.a-marquable{grid-template-columns:minmax(0,1fr);gap:0}.a-marquable select{margin:0 0 9px 36px}.a-activite button{grid-template-columns:minmax(90px,24%) minmax(0,1fr) 16px}.a-activite .s-barre{display:none}}
-@media(max-width:800px){.a-conversation{grid-template-columns:20px minmax(0,1fr) 90px 145px 16px;font-size:14px;gap:8px}.a-conversation time,.a-conversation>small{font-size:12px}}
+@media(max-width:800px){.a-conversation{grid-template-columns:20px minmax(0,1fr) 90px 145px 16px;gap:8px}}
 @media(max-width:560px){.a-conversation{grid-template-columns:20px minmax(0,1fr) 100px 16px}.a-conversation time{grid-row:2;grid-column:2/4}.a-resume-git{grid-template-columns:1fr}}

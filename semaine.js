@@ -54,6 +54,7 @@ const semaineProjets = (() => {
       const b = elt('button', '', elt('b', '', p.nom), elt('span', '', chiffres(p, bilanReprises(p.conversations).reprises.length)),
         barre(p.nom, p.demandes / max), elt('span', '', '›'));
       b.dataset.semaine = p.nom;
+      b.style.setProperty('--projet', couleurProjet(p.nom));
       b.onclick = () => afficherProjet(p.nom);
       return b;
     });
