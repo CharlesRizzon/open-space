@@ -24,6 +24,8 @@ fn ouvert(l: &Ouverts) -> Option<&Action> { let gestes = || l.iter().rev().filte
 fn en_ce_moment(action: &Action, fini: i64, ouverts: &Ouverts, now: i64) -> Action {
     if fini == 0 || now - fini < RESTE { action.clone() } else { ouvert(ouverts).cloned().unwrap_or_else(reflechit) }
 }
+/// Il ne fait qu'attendre son équipe. Une délégation déjà rendue tourne en arrière-plan : lui continue.
+fn attend_equipe(a: &Action, fini: i64) -> bool { a.0 == "equipe" && (a.1 == ATTEND_EQUIPE || fini == 0 && a.1.starts_with("Délègue")) }
 #[derive(Clone, Debug, PartialEq)]
 pub struct Dit { pub t: i64, pub texte: String, pub panne: bool }
 
@@ -102,6 +104,7 @@ impl<T: Journal> Cache<T> {
 
 // ---------- Claude ----------
 fn fichier_de(v: &Value) -> String { if v.vrai() { js::nom_de(&v.texte()).into() } else { String::new() } }
+const ATTEND_EQUIPE: &str = "Attend son équipe";
 const PLAN: &str = "Attend ta validation du plan";
 pub fn action_claude(nom: &str, i: &Value) -> Action {
     let f = || fichier_de(if i["file_path"].vrai() { &i["file_path"] } else { &i["notebook_path"] });
@@ -236,6 +239,7 @@ impl FinClaude {
     /// Un sous-agent de workflow a rendu son résultat : c'est son dernier geste, et rien d'autre ne dit qu'il a fini.
     pub fn rendu(&self) -> bool { self.action.1 == "Utilise StructuredOutput" && self.en_cours.is_empty() }
     pub fn maintenant(&self, now: i64) -> Action { en_ce_moment(&self.action, self.fini, &self.en_cours, now) }
+    pub fn attend_equipe(&self, now: i64) -> bool { attend_equipe(&self.maintenant(now), self.fini) }
     pub fn carte(&self) -> Option<String> { self.boite.as_ref().map(|b| b.1.clone()) }
     /// Ce qu'attend une session arrêtée sur toi, d'après son dernier outil. Un autre outil, encore sans résultat, attend ton accord.
     pub fn attendu(&self) -> &'static str {
@@ -397,6 +401,7 @@ fn action_script(s: &str) -> Option<Action> {
 }
 impl FinCodex {
     pub fn maintenant(&self, now: i64) -> Action { en_ce_moment(&self.action, self.fini, &self.en_cours, now) }
+    pub fn attend_equipe(&self, now: i64) -> bool { attend_equipe(&self.maintenant(now), self.fini) }
     pub fn question(&self) -> Option<&str> { self.appel.as_ref().filter(|a| a.0.vrai()).map(|a| a.1.as_str()).or_else(|| self.carte().map(|c| c.texte.as_str())) }
     pub fn carte(&self) -> Option<&Dit> { self.cartes.last().map(|c| &c.1) }
 }
@@ -455,7 +460,7 @@ impl Journal for FinCodex {
                     n if n.contains("spawn_agent") => lance(&mut f, p, "equipe", "Lance un sous-agent"),
                     n if n.contains("send_message") || n.contains("followup") => lance(&mut f, p, "equipe", "Parle à son équipe"),
                     "wait" | "sleep" => lance(&mut f, p, "cafe", "Attend la fin d'une commande"),
-                    n if n.starts_with("wait") => lance(&mut f, p, "equipe", "Attend son équipe"),
+                    n if n.starts_with("wait") => lance(&mut f, p, "equipe", ATTEND_EQUIPE),
                     "update_plan" => {}
                     "exec" => if let Some((genre, s)) = action_script(p["input"].s()) { lance(&mut f, p, genre, &s); },
                     _ => lance(&mut f, p, "terminal", "Lance des commandes"),
@@ -582,6 +587,18 @@ mod essais {
         assert_eq!(FinClaude::analyser(&e, true, None).unwrap().maintenant(base + 400_000).0, "attend", "une question ouverte passe avant");
         let suite = FinClaude::analyser(&e[3..], true, FinClaude::analyser(&e[..3], true, None).as_ref()).unwrap(); // lu en deux fois
         assert_eq!(suite.maintenant(base + 400_000).0, "attend");
+    }
+    #[test]
+    fn deleguer_n_est_attendre_que_si_l_equipe_le_retient() {
+        let base = js::date(&a(0));
+        let e = |t: i64, sorte: &str, c: Value| json!({ "type": sorte, "timestamp": a(t), "message": { "id": "m", "stop_reason": "tool_use", "content": [c] } });
+        let mut l = vec![e(0, "assistant", json!({ "type": "tool_use", "id": "a", "name": "Agent", "input": { "description": "Relire" } }))];
+        let claude = |l: &[Value], s: i64| FinClaude::analyser(l, true, None).unwrap().attend_equipe(base + s * 1000);
+        assert!(claude(&l, 1) && claude(&l, 300), "il attend le résultat de son sous-agent");
+        l.push(e(2, "user", json!({ "type": "tool_result", "tool_use_id": "a", "content": "Lancé en arrière-plan" })));
+        assert!(!claude(&l, 3) && !claude(&l, 60), "l'équipe tourne en arrière-plan, lui continue");
+        let codex = |nom: &str| FinCodex::analyser(&[json!({ "type": "event_msg", "timestamp": a(0), "payload": { "type": "task_started" } }), json!({ "type": "response_item", "timestamp": a(1), "payload": { "type": "function_call", "name": nom, "call_id": "c", "arguments": "{}" } })], true, None).unwrap().attend_equipe(base + 60_000);
+        assert_eq!(["wait_agent", "spawn_agent", "wait"].map(codex), [true, false, false]);
     }
     #[test]
     fn claude_ne_lit_ton_message_que_si_tu_as_ecrit() {

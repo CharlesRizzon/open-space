@@ -97,7 +97,7 @@ Dans la pièce, chaque blocage a sa pose (`signaux.js`) : la main levée pour un
 
 « Plus tard » demande quand la remettre dans « À traiter » : dans 1 h, ce soir (18 h, proposé jusqu'à 17 h), demain (9 h), ou sans rappel.
 
-Un agent qui attend la fin d'un travail n'a pas terminé : il reste à son bureau avec un café, rangé dans « En attente », sans notification, et reprend tout seul à la fin (`moteur/socle/src/attente.rs`). Cela vaut pour une commande laissée en arrière-plan, une surveillance ou un réveil programmé par Claude, et pour une attente au premier plan, chez Claude comme chez Codex : là, il ne quitte « En cours » qu'après une minute, pour ne pas changer de liste à chaque commande (`patiente_depuis`, dans `moteur/src/agents.rs`). Un agent dont l'équipe travaille encore reste dans « En cours ». Comme les autres listes, « En attente » n'apparaît que si quelqu'un y est.
+Un agent qui attend la fin d'un travail n'a pas terminé : il reste à son bureau avec un café, rangé dans « En attente », sans notification, et reprend tout seul à la fin (`moteur/socle/src/attente.rs`). Cela vaut pour une commande laissée en arrière-plan, une surveillance ou un réveil programmé par Claude, et pour une attente au premier plan, chez Claude comme chez Codex : là, il ne quitte « En cours » qu'après une minute, pour ne pas changer de liste à chaque commande (`patiente_depuis`, dans `moteur/src/agents.rs`). Un agent qui attend son équipe y passe tout de suite, que ce soient ses sous-agents ou les conversations qu'il a lancées. S'il travaille en même temps qu'elle, il reste dans « En cours » (`attend_equipe`, dans `moteur/src/journaux.rs`). Comme les autres listes, « En attente » n'apparaît que si quelqu'un y est.
 
 - S'il te montre une carte ou te demande quelque chose en attendant, cela passe avant : il est dans « À traiter ». De même quand ses sous-agents travaillent encore.
 - Un sous-agent de workflow a fini dès qu'il a rendu son résultat (`rendu`, dans `moteur/src/journaux.rs`).
@@ -320,7 +320,7 @@ La pièce ne repeint que ce qui bouge, dix fois par seconde au repos. Fenêtre r
 
 Une conversation lancée par une autre est rangée sous elle : une seule carte, un seul « à traiter », et un trait dans le bureau. Le lien vient du début des journaux (`derived-from` chez Claude, `source_thread_id` chez Codex). La fin d'une sous-conversation n'est pas annoncée, sa conversation principale s'en charge.
 
-Tous ceux qui travaillent ou attendent leur équipe se voient dans la liste. Les sous-conversations au travail sont nommées sous la principale, avec ce qu'elles font. Si l'une du groupe te demande quelque chose, sa carte va dans « À traiter » et celles qui travaillent gardent leur ligne. La principale a toujours sa ligne, dans la liste de son propre état. Celles qui ont fini restent dans la fiche, sous « Conversations liées » (`groupes`, dans `bureau.js`).
+Tous ceux qui travaillent ou attendent leur équipe se voient dans la liste. Chacun est dans la liste de son propre état : une principale qui attend son équipe est « En attente », ses sous-conversations au travail sont « En cours ». Dans une même liste, celles d'un groupe sont nommées sous une seule carte, avec ce qu'elles font. Si l'une te demande quelque chose, sa carte va dans « À traiter ». La principale a toujours sa ligne, dans la liste de son propre état. Celles qui ont fini restent dans la fiche, sous « Conversations liées » (`groupes`, dans `bureau.js`).
 
 ## Conversations sans dossier
 
