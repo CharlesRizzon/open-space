@@ -268,7 +268,7 @@ Dans Claude et Codex, tu peux écrire ou effacer ton premier message sans faire 
 
 ## Avancement
 
-La barre verte au-dessus d'un agent donne la part des étapes finies dans sa liste, lue dans son journal (`update_plan` de l'app Claude, `TaskCreate` de Claude dans un terminal, `update_steps` d'Antigravity). C'est un compte d'étapes, pas une durée. Elle n'apparaît que si l'agent tient une liste, jamais pour les sous-agents. Un nouveau message la cache jusqu'à ce que l'agent reprenne sa liste.
+La barre verte au-dessus d'un agent donne la part des étapes finies dans sa liste, lue dans son journal (`update_plan` de l'app Claude, `TaskCreate` de Claude dans un terminal, `update_steps` d'Antigravity). C'est un compte d'étapes, pas une durée. Elle n'apparaît que si l'agent tient une liste, jamais pour les sous-agents. Un nouveau message la cache jusqu'à ce que l'agent reprenne sa liste. Quand l'app s'ouvre, elle retrouve la liste même loin dans le journal, jusqu'à 256 Mo de la fin (`remonter`, dans `moteur/src/journaux.rs`) : quelques captures d'écran suffisent à la repousser de plusieurs mégaoctets.
 
 Codex lancé d'ici reçoit l'outil de liste et la consigne de s'en servir dès trois étapes (`ETAPES`, dans `moteur/machine/src/repondre.rs`). Si `developer_instructions` est dans les réglages de Codex, la consigne n'est pas envoyée, pour ne pas la remplacer.
 

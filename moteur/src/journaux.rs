@@ -33,6 +33,36 @@ pub trait Journal: Sized + Clone {
     fn analyser(evts: &[Value], complet: bool, prec: Option<&Self>) -> Option<Self>;
     /// Sans mesure de contexte ou sans début de liste d'étapes, on remonte plus loin.
     fn suffit(&self) -> bool;
+    /// Ce que cette ligne change à sa liste d'étapes.
+    fn suivre(plan: Plan, e: &Value) -> Plan;
+    /// Cette ligne peut changer sa liste : en remontant le journal, on ne lit que celles-là.
+    fn touche(ligne: &[u8]) -> bool;
+    /// Sa liste, si son début reste à chercher plus haut.
+    fn a_chercher(&mut self) -> Option<&mut Plan>;
+}
+const SUITE: u64 = 32 << 20; // ajouté d'un coup au-delà, on repart de la fin : quelques images suffisent à faire des mégaoctets
+const PAS: u64 = 4 << 20;
+const HAUT: u64 = 256 << 20; // on ne remonte pas plus loin
+/// Sa liste d'étapes à cet endroit du journal. On remonte jusqu'à l'endroit où elle est écrite en entier, sinon jusqu'au début.
+fn remonter<T: Journal>(f: &File, fin: u64) -> std::io::Result<Plan> {
+    let (mut a, mut reste, mut vus, mut plan) = (fin, vec![], vec![], Plan::Aucun);
+    'haut: while a > 0 {
+        if fin - a >= HAUT { plan = Plan::Inconnu; break; }
+        let de = a.saturating_sub(PAS);
+        let mut b = journal::morceau(f, de, (a - de) as usize)?;
+        b.append(&mut reste);
+        a = de;
+        let entier = if de == 0 { 0 } else { b.iter().position(|c| *c == b'\n').map_or(b.len(), |i| i + 1) }; // la première ligne commence plus haut
+        for l in b[entier..].split(|c| *c == b'\n').rev().filter(|l| T::touche(l)) {
+            let Some(e) = js::json(l) else { continue };
+            let entiere = T::suivre(Plan::Inconnu, &e) != Plan::Inconnu;
+            vus.push(e);
+            if entiere { plan = Plan::Inconnu; break 'haut; }
+        }
+        b.truncate(entier);
+        reste = b;
+    }
+    Ok(vus.iter().rev().fold(plan, T::suivre))
 }
 struct Vu<T> { taille: u64, lu: u64, res: Option<Arc<T>> }
 pub struct Cache<T>(HashMap<String, Vu<T>>);
@@ -49,13 +79,18 @@ impl<T: Journal> Cache<T> {
         let lire = |debut: u64, prec: Option<&T>| -> std::io::Result<Vu<T>> { // la dernière ligne, si elle est incomplète, attendra
             let b = journal::morceau(&f, debut, (taille - debut) as usize)?;
             let evts: Vec<Value> = journal::lignes(&b, debut > 0 && prec.is_none()).filter_map(js::json).collect();
-            Ok(Vu { taille, lu: debut + journal::fin_des_lignes(&b) as u64, res: T::analyser(&evts, debut == 0, prec).map(Arc::new) })
+            let mut res = T::analyser(&evts, debut == 0, prec);
+            if prec.is_none() && taille - debut >= PAS && let Some(plan) = res.as_mut().and_then(T::a_chercher) {
+                let coupee = b.iter().position(|c| *c == b'\n').map_or(0, |i| i as u64 + 1);
+                *plan = evts.iter().fold(remonter::<T>(&f, debut + coupee)?, T::suivre);
+            }
+            Ok(Vu { taille, lu: debut + journal::fin_des_lignes(&b) as u64, res: res.map(Arc::new) })
         };
         let r = match vu {
-            Some(v) if v.res.is_some() && taille > v.taille && taille - v.lu < 4 << 20 => lire(v.lu, v.res.as_deref())?,
+            Some(v) if v.res.is_some() && taille > v.taille && taille - v.lu < SUITE => lire(v.lu, v.res.as_deref())?,
             _ => {
                 let r = lire(taille.saturating_sub(128 << 10), None)?;
-                if r.res.as_ref().is_some_and(|x| x.suffit()) || taille <= 128 << 10 { r } else { lire(taille.saturating_sub(4 << 20), None)? }
+                if r.res.as_ref().is_some_and(|x| x.suffit()) || taille <= 128 << 10 { r } else { lire(taille.saturating_sub(PAS), None)? }
             }
         };
         if self.0.len() > 500 { self.0.clear(); }
@@ -208,6 +243,28 @@ impl FinClaude {
 }
 impl Journal for FinClaude {
     fn suffit(&self) -> bool { self.ctx != 0 && self.plan != Plan::Inconnu }
+    fn a_chercher(&mut self) -> Option<&mut Plan> { Some(&mut self.plan).filter(|p| **p == Plan::Inconnu) }
+    fn touche(l: &[u8]) -> bool {
+        let a = |mot| journal::contient(l, mot);
+        ["update_plan\"", "\"TaskCreate\"", "\"TaskUpdate\"", "\"TodoWrite\"", "Task #"].into_iter().any(a) || a("\"type\":\"user\"") && !a("\"tool_result\"")
+    }
+    fn suivre(mut plan: Plan, e: &Value) -> Plan {
+        let blocs = e["message"]["content"].l();
+        if e["type"] == "assistant" {
+            for b in blocs.iter().filter(|b| b["type"] == "tool_use") {
+                plan = match b["name"].s() {
+                    "mcp__ccd_turn__update_plan" => suivre_plan(plan, &b["input"]),
+                    n @ ("TaskCreate" | "TaskUpdate" | "TodoWrite") => suivre_taches(plan, n, b["id"].s(), &b["input"]),
+                    _ => plan,
+                };
+            }
+        } else if e["type"] == "user" {
+            let mut resultat = false;
+            for b in blocs.iter().filter(|b| b["type"] == "tool_result") { resultat = true; numeroter(&mut plan, b); }
+            if !resultat && !journal::du_systeme(e) && let Plan::Liste { vieux, .. } = &mut plan { *vieux = true; }
+        }
+        plan
+    }
     fn analyser(evts: &[Value], complet: bool, prec: Option<&Self>) -> Option<Self> {
         let mut f = prec.cloned().unwrap_or_else(|| FinClaude { ts: 0, action: ("", String::new()), fini: 0, modele: String::new(), en_cours: vec![], dit: None, demande: 0, ctx: 0, plan: if complet { Plan::Aucun } else { Plan::Inconnu }, tour: 0, muette: 0, refus: 0, fond: Fond::default(), dernier: String::new(), boite: None, mots: vec![] });
         for e in evts {
@@ -215,6 +272,7 @@ impl Journal for FinClaude {
             if t != 0 { f.ts = f.ts.max(t); }
             let t = if t != 0 { t } else { f.ts };
             f.fond.suivre(e, t);
+            f.plan = Self::suivre(f.plan, e);
             let (m, sorte) = (&e["message"], e["type"].s());
             let c = &m["content"];
             if sorte == "assistant" {
@@ -237,11 +295,6 @@ impl Journal for FinClaude {
                             f.en_cours.push((b["id"].texte(), geste));
                             if vrai { (f.action, f.fini) = (ouvert(&f.en_cours).cloned().unwrap_or_else(reflechit), 0); } else if f.action.0.is_empty() { f.action = reflechit(); }
                             noter(&mut f.mots, b["name"].s(), &b["id"], &b["input"], t);
-                            match b["name"].s() {
-                                "mcp__ccd_turn__update_plan" => f.plan = suivre_plan(f.plan, &b["input"]),
-                                n @ ("TaskCreate" | "TaskUpdate" | "TodoWrite") => f.plan = suivre_taches(f.plan, n, b["id"].s(), &b["input"]),
-                                _ => {}
-                            }
                             if cartes::est_boite(b["name"].s()) { f.boite = cartes::boite(&b["input"]).map(|q| (b["id"].texte(), q)); }
                         }
                         "text" => {
@@ -264,12 +317,10 @@ impl Journal for FinClaude {
                     f.en_cours.retain(|x| x.0 != id);
                     if let Some(a) = ouvert(&f.en_cours) { (f.action, f.fini) = (a.clone(), 0); } else if vrai { f.fini = t; }
                     resultat = true;
-                    numeroter(&mut f.plan, b);
                     if refuse(b) { f.refus = t; }
                     if f.boite.as_ref().is_some_and(|x| b["tool_use_id"] == x.0.as_str()) && cartes::pas_montree(b) { f.boite = None; }
                 }
                 if !resultat { f.boite = None; } // un nouveau tour commence
-                if !resultat && !journal::du_systeme(e) { f.plan = if let Plan::Liste { etapes, .. } = f.plan { Plan::Liste { etapes, vieux: true } } else { Plan::Aucun }; }
                 if !resultat && !e["isMeta"].vrai() {
                     f.en_cours.clear(); // un geste coupé ne rendra jamais rien
                     let quoi = if e["origin"]["kind"] == "task-notification" { "Lit un résultat" } else if e["isCompactSummary"].vrai() { "Réfléchit" } else { "Lit ton message" };
@@ -287,6 +338,9 @@ impl Journal for FinClaude {
 pub struct FinAntigravity(pub FinClaude);
 impl Journal for FinAntigravity {
     fn suffit(&self) -> bool { self.0.suffit() }
+    fn a_chercher(&mut self) -> Option<&mut Plan> { self.0.a_chercher() }
+    fn touche(l: &[u8]) -> bool { journal::contient(l, "update_steps") || journal::contient(l, "USER_INPUT") }
+    fn suivre(plan: Plan, e: &Value) -> Plan { antigravity::traduire(e, "").iter().fold(plan, FinClaude::suivre) }
     fn analyser(evts: &[Value], complet: bool, prec: Option<&Self>) -> Option<Self> {
         let evts: Vec<Value> = evts.iter().flat_map(|e| antigravity::traduire(e, "")).collect();
         FinClaude::analyser(&evts, complet, prec.map(|p| &p.0)).map(FinAntigravity)
@@ -345,6 +399,17 @@ impl FinCodex {
 }
 impl Journal for FinCodex {
     fn suffit(&self) -> bool { self.ctx != 0 && (self.fin != 0 || self.plan != Plan::Inconnu) }
+    fn a_chercher(&mut self) -> Option<&mut Plan> { let fini = self.fin != 0; Some(&mut self.plan).filter(|p| !fini && **p == Plan::Inconnu) }
+    fn touche(l: &[u8]) -> bool { journal::contient(l, "update_plan") || journal::contient(l, "\"task_started\"") }
+    fn suivre(plan: Plan, e: &Value) -> Plan {
+        let p = &e["payload"];
+        match p["type"].s() {
+            "task_started" => Plan::Aucun,
+            "function_call" | "custom_tool_call" if p["name"] == "update_plan" => js::json(p["arguments"].s().as_bytes()).map_or(Plan::Inconnu, |a| plan_codex(&a["plan"])),
+            "function_call" | "custom_tool_call" if p["input"].s().contains("update_plan(") => plan_du_script(p["input"].s()).unwrap_or(Plan::Inconnu),
+            _ => plan,
+        }
+    }
     fn analyser(evts: &[Value], complet: bool, prec: Option<&Self>) -> Option<Self> {
         let mut f = prec.cloned().unwrap_or_else(|| FinCodex { ts: 0, action_vue: None, action: ("", String::new()), fini: 0, en_cours: vec![], debut: 0, fin: 0, appel: None, cartes: vec![], dit: None, ctx: 0, limite: 0, quota: None, arret: 0, plan: if complet { Plan::Aucun } else { Plan::Inconnu }, complet, en_tour: false, outil: 0, mots: vec![] });
         // fini : l'heure du geste, si le journal ne l'écrit qu'une fois terminé
@@ -354,6 +419,7 @@ impl Journal for FinCodex {
             let t = journal::heure(e);
             let t = if t != 0 { t } else { f.ts };
             f.ts = f.ts.max(t);
+            f.plan = Self::suivre(f.plan, e);
             let (p, sorte) = (&e["payload"], e["payload"]["type"].s());
             let it = &p["item"];
             if !f.cartes.is_empty() && (it["type"] == "UserMessage" || sorte == "message" && p["role"] == "user") { // ta réponse ferme sa carte, un autre message de toi les ferme toutes
@@ -367,7 +433,7 @@ impl Journal for FinCodex {
                     let i = &p["info"];
                     if i["model_context_window"].vrai() && i["last_token_usage"]["total_tokens"].vrai() { (f.ctx, f.limite) = (i["last_token_usage"]["total_tokens"].n(), i["model_context_window"].n()); }
                 }
-                "task_started" => { (f.debut, f.fin, f.appel, f.dit, f.arret) = (t, 0, None, None, 0); f.cartes.clear(); f.en_cours.clear(); f.plan = Plan::Aucun; pose(&mut f, "pense", "Lit ton message", t); }
+                "task_started" => { (f.debut, f.fin, f.appel, f.dit, f.arret) = (t, 0, None, None, 0); f.cartes.clear(); f.en_cours.clear(); pose(&mut f, "pense", "Lit ton message", t); }
                 "task_complete" | "turn_aborted" | "turn_complete" => {
                     (f.fin, f.appel) = (t, None);
                     f.en_cours.clear();
@@ -378,8 +444,6 @@ impl Journal for FinCodex {
                     if !js::net(&texte).is_empty() { f.dit = Some(Dit { t, texte, panne: false }); }
                 }
                 "function_call" | "custom_tool_call" => {
-                    if p["name"] == "update_plan" { f.plan = js::json(p["arguments"].s().as_bytes()).map_or(Plan::Inconnu, |a| plan_codex(&a["plan"])); }
-                    else if p["input"].s().contains("update_plan(") { f.plan = plan_du_script(p["input"].s()).unwrap_or(Plan::Inconnu); }
                     noter(&mut f.mots, p["name"].s(), &p["call_id"], &p["arguments"], t); match p["name"].s() {
                     n if cartes::sans_attendre(n) => {
                         f.cartes.push((p["call_id"].texte(), Dit { t, texte: resume(&questions(&p["arguments"]), 220), panne: false }));
@@ -455,6 +519,44 @@ mod essais {
         assert_eq!(vues(&lu(&l)), ["Autre reste"], "tout était fini : une autre liste");
         assert!(FinClaude::analyser(&l[5..7], false, None).unwrap().plan == Plan::Inconnu, "le début de la liste est plus haut");
         assert_eq!(vues(&lu(&[outil("t", "TodoWrite", json!({ "todos": [{ "content": "Lire", "status": "in_progress" }] }))])), ["Lire cours"]);
+    }
+    /// Des captures d'écran repoussent vite sa liste à des dizaines de mégaoctets de la fin.
+    #[test]
+    fn une_liste_loin_de_la_fin_se_retrouve_au_demarrage() {
+        let outil = |id: &str, nom: &str, i: Value| json!({ "type": "assistant", "message": { "content": [{ "type": "tool_use", "id": id, "name": nom, "input": i }] } }).to_string();
+        let rendu = |id: &str, s: &str| json!({ "type": "user", "message": { "content": [{ "type": "tool_result", "tool_use_id": id, "content": s }] } }).to_string();
+        let moi = || json!({ "type": "user", "message": { "content": "Vas-y" } }).to_string();
+        let etapes = |i: Value| outil("p", "mcp__ccd_turn__update_plan", i);
+        let image = || rendu("i", &"x".repeat(3 << 20)); // plus longue que ce qu'on lit d'abord, et à cheval sur les morceaux
+        let dossier = std::env::temp_dir().join(format!("bureau-liste-{}", std::process::id()));
+        std::fs::create_dir_all(&dossier).unwrap();
+        let f = dossier.join("j.jsonl");
+        let ecrire = |l: &[String]| std::fs::write(&f, l.join("\n") + "\n").unwrap();
+        let lire = |c: &mut Cache<FinClaude>| vues(&c.lire_fin(f.to_str().unwrap()).unwrap().plan);
+        let liste = || etapes(json!({ "items": [{ "content": "Lire", "status": "in_progress" }, { "content": "Écrire" }, { "content": "Essayer" }] }));
+        let mut l = vec![moi(), etapes(json!({ "items": [{ "content": "Vieille", "status": "in_progress" }] })), image(), moi(), liste(), image(), image(), etapes(json!({ "advance": true })), image(), image(), outil("b", "Bash", json!({}))];
+        ecrire(&l);
+        let mut suivi = Cache::default();
+        assert_eq!(lire(&mut suivi), ["Lire fait", "Écrire cours", "Essayer reste"], "le début est à 12 Mo");
+        l.extend([image(), image(), etapes(json!({ "advance": true })), outil("c", "Bash", json!({}))]);
+        ecrire(&l);
+        let attendu = ["Lire fait", "Écrire fait", "Essayer cours"];
+        assert_eq!(lire(&mut suivi), attendu, "6 Mo ajoutés d'un coup");
+        assert_eq!(lire(&mut Cache::default()), attendu, "la fin avance une liste écrite plus haut");
+        l.extend([image(), image(), moi(), outil("d", "Bash", json!({}))]);
+        ecrire(&l);
+        assert!(lire(&mut Cache::default()).is_empty(), "ton message la périme toujours");
+        l.extend([etapes(json!({ "done": [3] })), outil("e", "Bash", json!({}))]);
+        ecrire(&l);
+        assert_eq!(lire(&mut Cache::default()), ["Lire fait", "Écrire fait", "Essayer fait"], "il y retouche après ton message");
+        ecrire(&[moi(), outil("a", "TaskCreate", json!({ "subject": "Un" })), rendu("a", "Task #7 created successfully: Un"), image(), image(), outil("u", "TaskUpdate", json!({ "taskId": "7", "status": "in_progress" }))]);
+        assert_eq!(lire(&mut Cache::default()), ["Un cours"], "dans un terminal aussi");
+        ecrire(&[moi(), image(), image(), outil("b", "Bash", json!({}))]);
+        assert!(lire(&mut Cache::default()).is_empty(), "aucune liste, rien à montrer");
+        let codex = |t: &str, p: Value| { let mut p = p; p["type"] = t.into(); json!({ "type": "event_msg", "payload": p }).to_string() };
+        ecrire(&[codex("task_started", json!({})), codex("custom_tool_call", json!({ "name": "exec", "input": "tools.update_plan({plan:[{step:\"Lire\",status:\"completed\"}]})" })), codex("function_call_output", json!({ "output": "x".repeat(6 << 20) })), codex("reasoning", json!({}))]);
+        assert_eq!(vues(&Cache::<FinCodex>::default().lire_fin(f.to_str().unwrap()).unwrap().plan), ["Lire fait"], "Codex aussi");
+        let _ = std::fs::remove_dir_all(&dossier);
     }
     fn a(s: i64) -> String { format!("2027-01-15T08:{:02}:{:02}.000Z", s / 60, s % 60) }
     #[test]
