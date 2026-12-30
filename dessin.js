@@ -78,11 +78,15 @@ const nuance = k => CLAIR ? melange(k, '#101820', .42) : melange(k, '#ffffff', .
 const LUMINEUX = /^(ecran|feu|halo|duel|reunion|horloge|vif|mlampadaire)/, eclairer = () => { voiler(HABIT.nuit[0], HABIT.nuit[1] * (1 - LUM.jour)); voiler(HABIT.jour[0], HABIT.jour[1] * LUM.jour); voiler('#ff8c46', .1 * LUM.dore); }; // meubles et personnages prennent la lumière de l'heure, sauf ce qui éclaire
 const VIFS = /^([dbckl]|cafe|eff|manie|ecranSignal|chat|halo|horloge)\||^(feu|vif|petale|halo|etincelle)/; // ce que TON ne repeint pas
 const images = new Map(); let K = .4, DPR = 1;
+// Une image qui ne sert plus rend sa mémoire tout de suite. Sinon elle reste dans la carte graphique jusqu'au ramassage du navigateur, qui peut tarder : des centaines de Mo pendant qu'on agrandit la fenêtre. Après le dessin en cours, qui s'en sert peut-être encore.
+const rebut = []; let vidange = 0;
+function jeter(c) { if (!c) return; rebut.push(c); vidange ||= setTimeout(() => { vidange = 0; for (const c of rebut.splice(0)) c.width = c.height = 0; }); }
+const vider = m => { for (const s of m.values()) jeter(s?.c || s); m.clear(); }; // m : des images, seules ou rangées dans « c »
 function image(cle, w, h, ox, oy, f) {
   let s = images.get(cle); if (s) return s;
   const c = document.createElement('canvas'), z = K * DPR; c.width = Math.ceil(w * z); c.height = Math.ceil(h * z);
   const av = [g, OX, OY]; g = c.getContext('2d'); OX = OY = 0; g.scale(z, z); g.translate(ox, oy); g.save(); const t = TON; TON = HABIT.da && !VIFS.test(cle) ? HABIT.da.ton : null; try { f(); } finally { TON = t; } g.restore(); if (!LUMINEUX.test(cle)) eclairer(); [g, OX, OY] = av;
-  s = { cle, c, w, h, ox, oy }; if (images.size > 900) images.clear(); images.set(cle, s); return s;
+  s = { cle, c, w, h, ox, oy }; if (images.size > 900) vider(images); images.set(cle, s); return s;
 }
 
 // ---------- Horloge murale ----------

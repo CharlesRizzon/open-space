@@ -32,7 +32,7 @@ export function commandes(niveau, cibles) {
   }
   if (choix.has('app')) faire.push(['dotnet', 'build', 'app/OpenSpace.csproj', '-c', 'Release']);
   if (choix.has('rust')) faire.push(['cargo', 'test', '--locked', '--workspace', '--manifest-path', 'moteur/Cargo.toml']);
-  if (filtres.size || complets.some(n => !['page', 'sons', 'ressources', 'essais'].includes(n)))
+  if (filtres.size || complets.some(n => !['page', 'sons', 'ressources', 'essais', 'poids'].includes(n)))
     faire.push(['cargo', 'build', '--locked', '--release', '--manifest-path', 'moteur/Cargo.toml']);
   if (complets.length) faire.push([process.execPath, '--test', ...complets.map(fichier)]);
   for (const [nom, motifs] of filtres) faire.push([process.execPath, '--test', ...motifs, fichier(nom)]);

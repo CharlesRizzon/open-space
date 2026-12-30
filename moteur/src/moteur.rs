@@ -36,6 +36,7 @@ pub struct Agent {
     pub carte: Option<String>, // la question de la carte à boutons que son app te montre
     pub choix: Option<Value>, // ses boutons, quand son journal ne les a pas
     pub coupe: Option<Coupe>,
+    pub stoppe: bool, // arrêté par l'utilisateur : il ne travaille plus et n'attend rien
     pub journal: Option<String>,
     pub lien: String,
     pub dossier: String,
@@ -79,6 +80,7 @@ impl Agent {
         if self.arretable { poser("arretable", true.into()); }
         if self.attente { poser("attente", true.into()); }
         if crate::lieux::jetable(&self.dossier) { poser("essai", true.into()); }
+        if self.stoppe && self.etat == "pause" { poser("stoppe", true.into()); }
         if self.provisoire { poser("provisoire", true.into()); }
         if let Some(d) = self.demande { poser("demande", d.into()); }
         if let Some(r) = self.relais { poser("relais", r.into()); }
@@ -241,7 +243,7 @@ impl Moteur {
 impl Journaux {
     /// Où en est une conversation, d'après son journal : ce que les trois équipes ont en commun.
     pub fn fin(&mut self, equipe: &str, journal: &str) -> Option<Fin> {
-        let de = |f: &FinClaude| Fin { ts: f.ts, arretee: if f.tour != 0 { f.tour } else { f.muette }, demande: f.demande, fin: 0, dit: f.dit.clone(), carte: f.carte(), fond: Some(f.fond.clone()), plan: f.plan.avancement() };
+        let de = |f: &FinClaude| Fin { ts: f.ts, arretee: if f.tour != 0 { f.tour } else { f.muette }, demande: f.demande, fin: 0, dit: f.dit.clone(), carte: f.carte(), fond: Some(f.fond.clone()).filter(|_| !f.stoppe), plan: f.plan.avancement() };
         match equipe {
             "codex" => self.codex.lire_fin(journal).map(|f| Fin { ts: f.ts, arretee: if f.en_tour { f.ts } else { 0 }, demande: f.debut, fin: f.fin, dit: f.dit.clone(), carte: f.carte().map(|c| c.texte.clone()), fond: None, plan: Value::Null }),
             "antigravity" => self.antigravity.lire_fin(journal).map(|f| de(&f.0)),
