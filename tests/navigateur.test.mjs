@@ -22,12 +22,12 @@ test.after(async () => { await p?.fermer(); moteur?.kill(); await dormir(500); f
 
 const ouverte = id => `document.getElementById('${id}').open`, fermee = id => `!document.getElementById('${id}').open`;
 // Une erreur pendant un relevé n'arrive pas jusqu'à la console : la page dit seulement qu'elle a perdu la connexion.
-const habille = t => /^(light|dark|brume|jeu-clair)$/.test(t) ? `document.documentElement.dataset.ton === '${t}'` : `document.documentElement.dataset.theme === '${t}'`;
+const habille = t => /^(light|dark|brume(-sombre)?|jeu-clair)$/.test(t) ? `document.documentElement.dataset.ton === '${t}'` : `document.documentElement.dataset.theme === '${t}'`;
 const bien = async ou => { p.sain(ou); assert.equal(await p.evaluer(`document.getElementById('info').hidden ? '' : document.getElementById('info').textContent`), '', ou); };
 async function visiter(theme) {
   await p.aller(`http://localhost:${port}/?demo&theme=${theme}`);
   await p.voir(`${habille(theme)} && !!document.querySelector('#listes li')`, `${theme} : la liste des agents`);
-  if (!/^(light|dark|brume)$/.test(theme)) await p.voir(`(() => { const c = document.getElementById('jeu'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, vues = new Set(); for (let i = 0; i < d.length; i += 4 * 997) vues.add(d[i] << 16 | d[i + 1] << 8 | d[i + 2]); return vues.size > 20; })()`, `${theme} : la pièce est dessinée`);
+  if (!/^(light|dark|brume(-sombre)?)$/.test(theme)) await p.voir(`(() => { const c = document.getElementById('jeu'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, vues = new Set(); for (let i = 0; i < d.length; i += 4 * 997) vues.add(d[i] << 16 | d[i + 1] << 8 | d[i + 2]); return vues.size > 20; })()`, `${theme} : la pièce est dessinée`);
   await bien(theme);
 }
 
@@ -497,6 +497,28 @@ test('Brume : trois blocs, et une demande à la fois', { timeout: 60_000 }, asyn
   }
   // Light et Dark gardent leurs trois panneaux
   await taille(1500, 860); await p.evaluer("geste('', 'theme', 'light')"); await p.voir(habille('light') + " && !document.querySelector('.br-bloc') && !!document.querySelector('#listes > .urgent')", 'retour à Light'); assert.equal(await p.evaluer("!!parId('br-suite').checkVisibility()"), false); await bien('Light après Brume');
+});
+
+test('Brume Dark : les mêmes blocs que Brume, sombres et lisibles', { timeout: 60_000 }, async t => {
+  t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride')); await p.envoyer('Emulation.setDeviceMetricsOverride', { width: 1500, height: 860, deviceScaleFactor: 1, mobile: false });
+  await p.aller('about:blank'); await visiter('brume'); await p.voir("!!document.querySelector('#listes > .br-appel')", 'Brume');
+  const places = () => p.evaluer("[...document.querySelectorAll('.br-bloc, .br-appel li, #nouvelle, #x-vues, #tableau')].map(x => { const r = x.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join(); })"), page = () => p.evaluer("getComputedStyle(document.documentElement).colorScheme"), claires = await places(); assert.equal(await page(), 'light');
+  await p.cliquer('#regler'); await p.cliquer('#reglages [data-theme-choix="brume-sombre"]'); await p.voir(habille('brume-sombre'), 'choisi dans les réglages'); await p.cliquer('#g-fermer'); assert.equal(await page(), 'dark'); assert.deepEqual(await places(), claires, 'seules les couleurs changent');
+  // Chaque texte visible se lit sur ce qu'il a derrière lui. Sur un dégradé, on garde la couleur la moins favorable.
+  const illisibles = zone => p.evaluer(`(async () => {
+    await Promise.allSettled(document.getAnimations().filter(a => a instanceof CSSTransition).map(a => a.finished));
+    const c = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true }), lire = x => { c.clearRect(0, 0, 1, 1); c.fillStyle = x; c.fillRect(0, 0, 1, 1); const d = c.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255]; };
+    const sur = (a, b) => [0, 1, 2].map(i => a[i] * a[3] + b[i] * (1 - a[3])), clarte = v => { const [r, g, b] = v.map(x => (x /= 255) <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };
+    const fonds = e => { const voiles = []; for (; e; e = e.parentElement) { const s = getComputedStyle(e), b = lire(s.backgroundColor); if (b[3] > .99) return [voiles.reduceRight((f, v) => sur(v, f), b)]; const l = (s.backgroundImage.match(/(rgba?|color)\\([^)]*\\)/g) || []).map(lire).filter(x => x[3] > .99); if (l.length) return l.map(x => voiles.reduceRight((f, v) => sur(v, f), x)); if (b[3]) voiles.push(b); } return [[0, 0, 0]]; };
+    const mauvais = [], w = document.createTreeWalker(document.querySelector('${zone}'), NodeFilter.SHOW_TEXT); let n = 0;
+    while (w.nextNode()) { const e = w.currentNode.parentElement; if (!w.currentNode.data.trim() || !e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || e.closest(':disabled')) continue; n++; const encre = lire(getComputedStyle(e).color), r = Math.min(...fonds(e).map(f => { const [a, b] = [clarte(sur(encre, f)), clarte(f)].sort((x, y) => y - x); return (a + .05) / (b + .05); })); if (r < 4.5) mauvais.push(w.currentNode.data.trim().slice(0, 30) + ' ' + r.toFixed(2)); }
+    return n > 5 ? mauvais : ['trop peu de textes : ' + n];
+  })()`);
+  for (const z of ['.br-appel', '.br-cours', '.br-fini', '#tableau', '#x-vues']) assert.deepEqual(await illisibles(z), [], z);
+  for (const v of ['À lancer', 'En attente', 'Plus tard']) { await p.cliquer(`#x-vues [data-vue="${v}"]`); assert.deepEqual((await illisibles('.br-cours')).filter(x => !x.startsWith('trop peu')), [], v); }
+  await p.cliquer('.br-fini .corps'); await p.voir("lecture.open && !!filVu", 'le volet'); assert.deepEqual(await illisibles('#lire'), [], 'le volet'); await p.cliquer('#i-fermer');
+  for (const id of await p.evaluer("[...document.querySelectorAll('.br-appel .corps')].map(b => b.dataset.id)")) { await p.cliquer(`.br-appel .corps[data-id="${id}"]`); await p.voir(`lecture.classList.contains('br-plein') && filDe === '${id}' && !!filVu`, 'en plein écran'); assert.deepEqual(await illisibles('#lire'), [], 'une à la fois'); await p.cliquer('#i-retour'); await p.voir(fermee('lire'), 'le retour'); }
+  await p.evaluer("geste('', 'theme', 'brume')"); await p.voir(habille('brume'), 'retour à Brume'); assert.deepEqual([await page(), await places()], ['light', claires]); await bien('Brume Dark');
 });
 
 test('la fiche se cache dans Projets et revient intacte au bureau', { timeout: 60_000 }, async t => {
