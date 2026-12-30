@@ -2,6 +2,10 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
+## 1.25.1 · 30 décembre 2026
+
+- **La barre d’avancement ne disparaît plus dans les longues conversations.** Après beaucoup de captures d’écran, un agent pouvait perdre sa barre et ses étapes, surtout à l’ouverture de l’app. Elles restent maintenant affichées.
+
 ## 1.25.0 · 30 décembre 2026
 
 - **« Nouvelle tâche » dit où en est la branche du projet.** S’il lui manque des commits, une ligne « Branche » l’indique, à la place du long message et de la liste de dossiers. Un projet à jour n’a pas cette ligne.
