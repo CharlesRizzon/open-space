@@ -252,7 +252,7 @@ function glissade(dt) {
   }
   for (const o of [...bureaux, ...meubles]) if (o.voile !== undefined) { o.voile = fonte(e); if (fini) delete o.voile; }
   for (const o of [...tr.partis.bureaux, ...tr.partis.meubles]) o.voile = 1 - fonte(e); if (vigile?.voile !== undefined) { vigile.voile = fonte(e); if (fini) delete vigile.voile; }
-  if (fini) { tr = null; if (encore) { encore = false; setTimeout(() => placer(aLeurPoste(derniers, lesTaches))); } }
+  if (fini) { jeter(tr.couche?.fond); tr = null; if (encore) { encore = false; setTimeout(() => placer(aLeurPoste(derniers, lesTaches))); } }
 }
 function route(de, vers) { // de et vers : trajets jusqu'au couloir ; on retire le tronçon commun
   const a = [...de], b = [...vers]; const mm = (p, q) => Math.abs(p.x - q.x) < .01 && Math.abs(p.y - q.y) < .01;
@@ -264,13 +264,13 @@ function aller(p, but) {
   p.but = but; p.saut = null; if (CALME) { const f = t[0]; p.x = f.x; p.y = f.y; p.noeud = f; p.route = []; } else p.route = r;
 }
 // La zone AFK est pour ceux qui ont fini, ou dont le travail attend une relecture, jusqu'à ton geste (`reste`, choisi par le serveur). Tous les autres gardent leur poste, même si leur conversation est fermée :
-// en jaune s'il te demande quelque chose ; avec un café s'il attend autre chose (`poste`), si son équipe travaille encore, ou s'il s'est arrêté sans rien dire.
+// en jaune s'il te demande quelque chose ; avec un café s'il attend autre chose (`poste`), si son équipe travaille encore, ou s'il s'est arrêté sans rien dire. Celui que tu as stoppé (`stoppe`) quitte son poste tout de suite.
 function aLeurPoste(agents, taches) {
   // La carte et « Arrêter » sont déjà disponibles. Le personnage entre une seule fois, sous son numéro définitif.
   agents = agents.filter(a => !a.provisoire);
   const demandes = new Map(taches.filter(q => q.type === 'question' && !q.geste).map(q => [q.id, q])), appel = q => ({ etat: 'attend', genre: 'attend', signal: q.coupe ? 'coupe' : q.panne ? 'panne' : q.accord ? 'accord' : 'question', action: q.verification ? 'Vérification bloquée' : q.coupe ? 'Arrêté' : q.panne ? 'En panne' : 'Attend ta réponse', depuis: q.t });
   const cafe = (a, action) => ({ ...a, etat: 'travail', genre: 'cafe', action }), attentes = new Set(taches.filter(q => q.poste).map(q => q.id)), finis = new Set(taches.filter(q => q.type === 'fini' && !q.poste).map(q => q.id));
-  const equipe = a => agents.some(b => (b.chef === a.id || b.parent === a.id) && b.etat !== 'pause'), l = agents.map(a => { if (a.etat === 'attend') return { ...a, signal: a.demande || 'question' }; if (a.etat !== 'pause') return a.genre === 'equipe' && (a.action === 'Attend son équipe' || a.action.startsWith('Délègue') && equipe(a)) ? { ...a, genre: 'cafe' } : a; const q = demandes.get(a.id); return q ? { ...a, ...appel(q) } : equipe(a) ? cafe(a, 'Attend son équipe') : finis.has(a.id) || /^(neuve|envoye|pret)$/.test(a.relais) ? a : cafe(a, attentes.has(a.id) ? 'En attente' : a.action || 'En pause'); }), la = new Set(agents.map(a => a.id));
+  const equipe = a => agents.some(b => (b.chef === a.id || b.parent === a.id) && b.etat !== 'pause'), l = agents.map(a => { if (a.etat === 'attend') return { ...a, signal: a.demande || 'question' }; if (a.etat !== 'pause') return a.genre === 'equipe' && (a.action === 'Attend son équipe' || a.action.startsWith('Délègue') && equipe(a)) ? { ...a, genre: 'cafe' } : a; const q = demandes.get(a.id); return q ? { ...a, ...appel(q) } : equipe(a) ? cafe(a, 'Attend son équipe') : finis.has(a.id) || a.stoppe || /^(neuve|envoye|pret)$/.test(a.relais) ? a : cafe(a, attentes.has(a.id) ? 'En attente' : a.action || 'En pause'); }), la = new Set(agents.map(a => a.id));
   for (const q of demandes.values()) if (!la.has(q.id)) l.push({ id: q.id, equipe: q.equipe, nom: q.nom, projet: q.projet, parent: q.parent, contexte: q.contexte, ...appel(q) });
   for (const q of taches) if (q.reste && !la.has(q.id)) { const a = { id: q.id, equipe: q.equipe, nom: q.nom, projet: q.projet, contexte: q.contexte, etat: 'pause', genre: 'pause', action: 'En pause', depuis: q.t }; l.push(q.poste ? cafe(a, 'En attente') : a); }
   return l;
@@ -397,16 +397,18 @@ function camera(dt) { // rend vrai tant que la caméra n'est pas arrivée
 }
 const decale = v => Math.abs(v.K - K) > 1e-6 || Math.abs(v.CX - CX) > .01 || Math.abs(v.CY - CY) > .01;
 function peindreDecor(w, h, z, x, y) { const c = document.createElement('canvas'); c.width = w; c.height = h; g = c.getContext('2d'); g.setTransform(z, 0, 0, z, x * z, y * z); OX = OY = 0; if (!eteinte) enseignes = new Map(); decor(); g = null; return c; }
-function recadrer() { const v = cadre(); if (v.K !== K) images.clear(); ({ K, CX, CY } = v); fond = peindreDecor(cv.width, cv.height, K * DPR, CX, CY); ancien = null; pannes.clear(); }
+function recadrer(garder) { const v = cadre(), vieux = fond; if (v.K !== K) vider(images); ({ K, CX, CY } = v); fond = peindreDecor(cv.width, cv.height, K * DPR, CX, CY); if (!garder) jeter(vieux); ancien = null; vider(pannes); } // garder : l'ancien décor sert encore, à la transition
 function dimensionner(anime) {
   if (!NX || SERIEUX) return; const w = scene.clientWidth, h = scene.clientHeight; if (!w || !h) return; const avant = fond && { fond, K, CX, CY, DPR, vue: vue || { K, CX, CY } }; DPR = devicePixelRatio || 1;
   const cw = Math.round(w * DPR), ch = Math.round(h * DPR); if (cv.width !== cw) cv.width = cw; if (cv.height !== ch) cv.height = ch; cv.style.width = w + 'px'; cv.style.height = h + 'px';
-  if (!fond) cam.m = marge(); cible.z = Math.min(cible.z, zMax()); apercu = null; images.clear(); recadrer();
+  if (!fond) cam.m = marge(); cible.z = Math.min(cible.z, zMax()); jeter(apercu?.c); apercu = null; vider(images); recadrer(true);
   const d = ciel = toile.createRadialGradient(cw / 2, ch / 2, 0, cw / 2, ch / 2, Math.max(cw, ch) * .7); HABIT.ciel.forEach((k, i) => d.addColorStop(i, selon(...k)));
-  if (HABIT.autour) { const c = document.createElement('canvas'); c.width = cw; c.height = ch; g = c.getContext('2d'); g.fillStyle = d; g.fillRect(0, 0, cw, ch); g.scale(DPR, DPR); HABIT.autour(cw / DPR, ch / DPR); g = null; ciel = toile.createPattern(c, 'no-repeat'); } // ce qu'on voit autour de la pièce
-  if (tr) tr.couche = anime === true && avant && avant.fond.width === cw && avant.fond.height === ch ? avant : null;
+  if (HABIT.autour) { const c = document.createElement('canvas'); c.width = cw; c.height = ch; g = c.getContext('2d'); g.fillStyle = d; g.fillRect(0, 0, cw, ch); g.scale(DPR, DPR); HABIT.autour(cw / DPR, ch / DPR); g = null; ciel = toile.createPattern(c, 'no-repeat'); jeter(c); } // ce qu'on voit autour de la pièce
+  const couche = tr && anime === true && avant && avant.fond.width === cw && avant.fond.height === ch ? avant : null; if (tr) { jeter(tr.couche?.fond); tr.couche = couche; } if (!couche) jeter(avant?.fond);
   av = performance.now(); image_(av); av = performance.now(); // le temps passé à dessiner la nouvelle pièce ne mange pas la transition
 }
+// La fenêtre et la scène annoncent toutes deux un changement de taille : la pièce ne se redessine qu'une fois.
+function suivreTaille() { const d = devicePixelRatio || 1; if (!fond || DPR !== d || cv.width !== Math.round(scene.clientWidth * d) || cv.height !== Math.round(scene.clientHeight * d)) dimensionner(); }
 function trier(o) { // ordre du fond vers l'avant selon les emprises au sol
   const n = o.length, avant = o.map(() => []), vu = new Uint8Array(n), r = [];
   for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
@@ -576,7 +578,7 @@ const FLAMME = 'M1 -13 C3 -7 10 -4 10 3 C10 9 5 12 0 12 C-5 12 -10 9 -10 3 C-10 
 const deborde = (ia, w) => Math.max(0, Math.ceil((ia.w - w) / 2), Math.ceil((ia.wl - w) / 2), ia.coin && ia.wl + ia.coin - w); // les pastilles et l'étiquette peuvent être plus larges que la bulle
 function bulle(p, x, y, vise, saut = 0) {
   const d = p.d, att = d.etat === 'attend', A = enPanne(d) ? PANNE : APPEL, k = att ? A.fond : lisere(d.gardien ? ACIER : teinte(d.projet)), V = verre(), t = taille(), petit = t * .88, [sx, sy] = ecranDe(x, y);
-  const nom = vise ? d.nom : nomCourt(d), sous = d.etat === 'pause' ? `${attentes.has(p.id) ? 'À relire' : absent()} ${duree(heure() - d.depuis)}` : (patience(d, heure()) ? `${duree(heure() - d.depuis).replace('depuis ', '')} · ` : '') + d.action + (vise && d.conso?.quoi ? ` · ${d.conso.quoi}` : ''), long = d.contexte?.niveau || 0;
+  const nom = vise ? d.nom : nomCourt(d), sous = d.etat === 'pause' ? `${attentes.has(p.id) ? 'À relire' : absent(d)} ${duree(heure() - d.depuis)}` : (patience(d, heure()) ? `${duree(heure() - d.depuis).replace('depuis ', '')} · ` : '') + d.action + (vise && d.conso?.quoi ? ` · ${d.conso.quoi}` : ''), long = d.contexte?.niveau || 0;
   const mini = !vise && !att && K < .45; // beaucoup de monde : le nom suffit, l'écran montre l'action
   const cote = t * (mini ? .6 : .8), corps = t * (mini ? 2 : 2.9), max = (vise ? 440 : mini ? 340 * K : Math.max(K < .3 ? 120 : 150, 300 * K)) * DPR - cote * 2;
   const ia = mesurerIA(d, t), { texte: a, largeur: la } = mesurerLigne(nom, 600, t, max);
@@ -584,7 +586,7 @@ function bulle(p, x, y, vise, saut = 0) {
   const av = d.avancement, w = Math.ceil(Math.max(la, lb, av ? t * 5 : 0) + cote * 2), h = Math.round(corps + (av ? t * (mini ? .8 : 1.1) : 0)), r = t * (mini ? .6 : .75);
   let px = Math.round(dedans(sx - w / 2, droite() - w)), py = Math.round(dedans(hautDe(p, sy, h + ia.haut + ia.dessus))) + ia.dessus; const large = deborde(ia, w); if (!vise) { const [a, b] = caser(p, blocsDe(ia, px, py, w, h)); px += a; py += b + Math.round(saut * K * DPR); } const qx = Math.round(ia.w > w ? px + w / 2 : Math.max(px + ia.w / 2, Math.min(px + w - ia.w / 2, sx)));
   const m = Math.ceil(t * 2) + large, cle = [nom, d.equipe, ia.cle, sous, k, vise, w, h, qx - px, t, long, av ? av.fait + '/' + av.total : ''].join('|'); let im = bulles.get(cle); // dessinée une fois, puis reposée : les ombres coûtent cher
-  if (!im) { im = document.createElement('canvas'); im.width = w + m * 2; im.height = h + ia.haut + ia.dessus + m * 2; const c = im.getContext('2d'), ecrit = (g, n) => c.font = `${g} ${n}px ${POLICE}`; c.translate(m - px, m + ia.dessus - py); c.textAlign = 'left'; c.textBaseline = 'middle'; peindre(c, ecrit); etiquetteIA(c, d, ia, qx, py + h, t); pucesConso(c, ia, px, py, w, t); if (bulles.size > 150) bulles.clear(); bulles.set(cle, im); }
+  if (!im) { im = document.createElement('canvas'); im.width = w + m * 2; im.height = h + ia.haut + ia.dessus + m * 2; const c = im.getContext('2d'), ecrit = (g, n) => c.font = `${g} ${n}px ${POLICE}`; c.translate(m - px, m + ia.dessus - py); c.textAlign = 'left'; c.textBaseline = 'middle'; peindre(c, ecrit); etiquetteIA(c, d, ia, qx, py + h, t); pucesConso(c, ia, px, py, w, t); if (bulles.size > 150) vider(bulles); bulles.set(cle, im); }
   poserImage(im, cle, px - m, py - ia.dessus - m);
   function peindre(c, ecrit) {
     const f = new Path2D(); f.roundRect(px, py, w, h, r);
@@ -612,14 +614,14 @@ function barre(p, x, y) {
   if (!im) {
     im = document.createElement('canvas'); im.width = w + m * 2; im.height = h + ia.haut + ia.dessus + m * 2; const c = im.getContext('2d'); c.translate(m, m + ia.dessus); etiquetteIA(c, p.d, ia, w / 2, h, t); pucesConso(c, ia, 0, 0, w, t);
     c.save(); c.shadowColor = verre().ombre; c.shadowBlur = t * .7; c.fillStyle = verre().fond; c.beginPath(); c.roundRect(0, 0, w, h, h / 2); c.fill(); c.restore(); c.strokeStyle = k; c.lineWidth = 1.25 * DPR; c.stroke();
-    progres(c, av, t * .5, w - t * .5, h / 2, n); if (long) aChanger(c, t * .1, t * .05, t * .65, CHARGES[long]); if (bulles.size > 150) bulles.clear(); bulles.set(cle, im);
+    progres(c, av, t * .5, w - t * .5, h / 2, n); if (long) aChanger(c, t * .1, t * .05, t * .65, CHARGES[long]); if (bulles.size > 150) vider(bulles); bulles.set(cle, im);
   }
   const X = Math.round(dedans(sx - w / 2, droite() - w)), Y = Math.round(dedans(hautDe(p, sy, h + ia.haut + ia.dessus))), [a, b] = caser(p, blocsDe(ia, X, Y + ia.dessus, w, h)); poserImage(im, cle, X + a - m, Y + b - m);
 }
 // Petite fenêtre, sans étapes à montrer : l'étiquette, avec ses pastilles s'il y en a.
 function pastille(p, x, y) {
   const long = p.d.contexte?.niveau || 0, t = Math.round(taille()), ia = mesurerIA(p.d, t), large = deborde(ia, ia.w), m = Math.ceil(t * .8) + large, cle = ['pastille', p.d.equipe, ia.cle, long, t].join('|'), [sx, sy] = ecranDe(x, y); let im = bulles.get(cle);
-  if (!im) { im = document.createElement('canvas'); im.width = ia.w + m * 2; im.height = ia.haut + ia.dessus + m * 2; const c = im.getContext('2d'); c.translate(m, m + ia.dessus); etiquetteIA(c, p.d, ia, ia.w / 2, 0, t); pucesConso(c, ia, 0, ia.jeu, ia.w, t); if (long) aChanger(c, t * .1, ia.jeu + t * .05, t * .65, CHARGES[long]); if (bulles.size > 150) bulles.clear(); bulles.set(cle, im); }
+  if (!im) { im = document.createElement('canvas'); im.width = ia.w + m * 2; im.height = ia.haut + ia.dessus + m * 2; const c = im.getContext('2d'); c.translate(m, m + ia.dessus); etiquetteIA(c, p.d, ia, ia.w / 2, 0, t); pucesConso(c, ia, 0, ia.jeu, ia.w, t); if (long) aChanger(c, t * .1, ia.jeu + t * .05, t * .65, CHARGES[long]); if (bulles.size > 150) vider(bulles); bulles.set(cle, im); }
   const X = Math.round(dedans(sx - ia.w / 2, droite() - ia.w)), Y = Math.round(dedans(hautDe(p, sy, ia.haut + ia.dessus))), [a, b] = caser(p, blocsDe(ia, X, Y + ia.dessus, ia.w, 0)); poserImage(im, cle, X + a - m, Y + b - m);
 }
 // Au-dessus de chaque AFK : « C'est fait », « À relire » s'il attend une relecture, sinon son temps d'absence, et « Zzz » dont la lettre n se soulève.
@@ -634,7 +636,7 @@ function afk(p, x, y, n) {
     else if (fini) { c.strokeStyle = verre().fini; c.lineWidth = t * .17; c.lineCap = 'round'; c.beginPath(); c.moveTo(t * .5, bas + h / 2); c.lineTo(t * .74, bas + h / 2 + t * .24); c.lineTo(t * 1.15, bas + h / 2 - t * .26); c.stroke(); }
     if (long) aChanger(c, t * .05, bas + t * .05, t * .65, CHARGES[long]);
     if (!fini && !HABIT.sobre) for (let i = 0; i < 3; i++) { c.font = `italic 800 ${t * (1.5 - i * .27)}px "Trebuchet MS",sans-serif`; const a = w / 2 + t * (-.75 + i * .85), b = haut - t * (.6 + i * .62 + (i === n ? .22 : 0)); c.strokeStyle = 'rgba(11,8,32,.9)'; c.lineWidth = t * .28; c.strokeText(i ? 'z' : 'Z', a, b); c.fillStyle = '#cfe6ff'; c.fillText(i ? 'z' : 'Z', a, b); }
-    if (bulles.size > 150) bulles.clear(); bulles.set(cle, im);
+    if (bulles.size > 150) vider(bulles); bulles.set(cle, im);
   }
   const X = Math.round(sx - w / 2), Y = Math.round(dedans(sy - h - bas - ia.haut)), [a, b] = caser(p, [...blocsDe(ia, X, Y + bas, w, h), ...(fini || HABIT.sobre ? [] : [[X, Y, X + w, Y + haut]])]); poserImage(im, cle, X + a - m - t, Y + b - m); // sans « Zzz », le dessus est libre
 }
@@ -646,11 +648,11 @@ function etiquette(p, x, y) {
     im = document.createElement('canvas'); im.width = w + m * 2; im.height = h + m * 2; const c = im.getContext('2d'); c.translate(m, m);
     c.save(); c.shadowColor = 'rgba(4,3,14,.7)'; c.shadowBlur = t * .7; c.fillStyle = '#26305f'; c.beginPath(); c.roundRect(0, 0, w, h, h / 2); c.fill(); c.restore(); c.strokeStyle = ACIER; c.lineWidth = 1.5 * DPR; c.stroke();
     c.save(); c.translate(h / 2 + t * .05, h / 2); c.scale(t / 34, t / 34); c.fillStyle = '#f1f4ff'; c.fill(new Path2D(ECUSSON)); c.restore(); if (nom) { c.font = `600 ${t}px ${POLICE}`; c.textBaseline = 'middle'; c.fillStyle = '#f1f4ff'; c.fillText(nom, h, h / 2 + t * .05); }
-    if (bulles.size > 150) bulles.clear(); bulles.set(cle, im);
+    if (bulles.size > 150) vider(bulles); bulles.set(cle, im);
   }
   const X = poste_ ? p.but.miroir ? sx - w + h * .9 : sx - h * .9 : sx - w / 2; const L = Math.round(dedans(X, droite() - w)), T = Math.round(dedans(sy - h - t * (poste_ ? .85 : .3))), [a, b] = caser(p, [[L, T, L + w, T + h]]); poserImage(im, cle, L + a - m, T + b - m);
 }
-const absent = () => SERIEUX ? 'En pause' : HABIT.absent;
+const absent = a => a?.stoppe ? 'Arrêté' : SERIEUX ? 'En pause' : HABIT.absent;
 const nomCourt = d => d.nom.replace(/^ÉCHO\s+/i, '');
 const sommet = p => { const q = HABIT.sommet?.(p); if (q) return q; const [x, y] = pos(p.x, p.y, p.saut?.h || 0), pose_ = p.but?.assis && !p.but.dos && !bouge(p) && !p.auBureau; if (p.auBureau && enPanne(p.d)) return [x + (p.but.mi ? 62 : -62), y - look(p.d).haut * .96 - 156]; return [x + (pose_ ? p.but.lit ? 12 : 30 : 0), y - look(p.d).haut * .96 - (p.auBureau ? 188 : p.but?.lit && !bouge(p) ? 128 : p.but?.dos && p.but.assis && !bouge(p) ? 200 : p.but?.assis && !bouge(p) ? 160 : 174)]; };
 
@@ -688,7 +690,7 @@ function fondre(a, e, v) { // image de transition : a est l'ancienne vue, v la v
   ctx = c; for (const o of liste_) o.f(); ctx = toile; toile.setTransform(1, 0, 0, 1, 0, 0); toile.fillStyle = ciel; toile.fillRect(0, 0, w, h); toile.drawImage(tampon, 0, 0);
 }
 function filer(v) { // la caméra bouge : l'aperçu dessous, l'image nette dessus, puis tout ce qui vit
-  const plus = HABIT.depasse?.() || 0; if (apercu?.plus !== plus) { const [bw, bh] = envergure(), z = Math.min(.8, 1800 / bw), CY = HM * U + 30 + plus; apercu = { plus, K: z / DPR, CX: NY * AX + 30, CY, c: peindreDecor(Math.ceil(bw * z), Math.ceil((bh + plus) * z), z, NY * AX + 30, CY) }; }
+  const plus = HABIT.depasse?.() || 0; if (apercu?.plus !== plus) { jeter(apercu?.c); const [bw, bh] = envergure(), z = Math.min(.8, 1800 / bw), CY = HM * U + 30 + plus; apercu = { plus, K: z / DPR, CX: NY * AX + 30, CY, c: peindreDecor(Math.ceil(bw * z), Math.ceil((bh + plus) * z), z, NY * AX + 30, CY) }; }
   const k = v.K * DPR, cadrer = n => { const q = v.K / n.K; toile.setTransform(q, 0, 0, q, (v.CX - n.CX) * k, (v.CY - n.CY) * k); };
   toile.setTransform(1, 0, 0, 1, 0, 0); toile.fillStyle = ciel; toile.fillRect(0, 0, cv.width, cv.height); cadrer(apercu); toile.drawImage(apercu.c, 0, 0); cadrer({ K, CX, CY }); toile.drawImage(fond, 0, 0); for (const o of liste_) o.f(); toile.setTransform(1, 0, 0, 1, 0, 0);
 }
@@ -697,7 +699,7 @@ function image_(t) {
   liste_ = []; decorVivant(t); vivre(t); poserHorloge(); HABIT.auSol?.(t);
   for (const b of bureaux) { const p = b.qui && persos.get(b.qui); if (p?.auBureau && p.d.etat !== 'pause') { voile = presence(p); const v = b.mi ? [b.x + 1.1, b.y] : [b.x, b.y + 1.1]; if (!HABIT.claire) pose(halo(enPanne(p.d) ? PANNE.halo : p.d.etat === 'attend' ? '#a8741c' : melange(teinte(b.equipe), '#241c4c', .5)), ...pos(...v), false, 0, 1, true); const n = feux.get(p.id)?.n || 0; if (!HABIT.claire && n > 1) pose(halo('#c8501c'), ...pos(...v), false, 0, (n - 1) / 2 * (CALME ? .8 : [.65, .85, .75, .95][Math.floor(t / 200) % 4]), true); voile = 1; } }
   for (const o of objets(t)) o.f(); textes(t); papiersEnLair();
-  if (tr?.couche) { fondre(tr.couche, tr.e, vue); ancien = null; return; } tampon = null; if (decale(vue)) { filer(vue); ancien = null; return; }
+  if (tr?.couche) { fondre(tr.couche, tr.e, vue); ancien = null; return; } if (tampon) { jeter(tampon); tampon = null; } if (decale(vue)) { filer(vue); ancien = null; return; }
   const r = ancien ? zones(ancien, liste_) : [[0, 0, cv.width, cv.height]]; ancien = liste_; ctx.setTransform(1, 0, 0, 1, 0, 0);
   for (const [x, y, X, Y] of r) { ctx.save(); ctx.beginPath(); ctx.rect(x, y, X - x, Y - y); ctx.clip(); ctx.fillStyle = ciel; ctx.fillRect(x, y, X - x, Y - y); ctx.drawImage(fond, x, y, X - x, Y - y, x, y, X - x, Y - y); for (const e of liste_) if (e.x < X && e.X > x && e.y < Y && e.Y > y) e.f(); ctx.restore(); }
 }
@@ -804,12 +806,12 @@ function panneau(agents, taches) {
   const chefs = agents.filter(a => !a.chef && a.origine !== 'Sous-agent' && !prises.has(a.id)), aide = id => agents.filter(a => a.chef === id).length, tri = (a, b) => (a.projet < b.projet ? -1 : a.projet > b.projet ? 1 : 0) || (a.nom < b.nom ? -1 : 1), actif = a => a.etat !== 'pause' || agents.some(b => b.chef === a.id || b.parent === a.id && b.etat !== 'pause'), patiente = a => !!a.attente && a.etat === 'travail' && !aide(a.id); // son équipe avance : en cours
   const RANG = ['question', 'cours', 'attente', 'fini', 'tard', 'pause'], etatDe = x => !x.type ? patiente(x) ? 'attente' : actif(x) ? 'cours' : 'pause' : x.geste === 'tard' ? 'tard' : x.type === 'fini' ? x.enCours ? 'cours' : x.attente ? 'attente' : 'fini' : 'question';
   const tache = q => ({ id: q.id, ctx: q.contexte, relais: q.relais, verification: q.verification, k: 'tache ' + (q.attente ? 'attente' : q.type) + (q.panne ? ' panne' : ''), projet: q.projet, equipe: q.equipe, nom: q.nom, mode: q.type === 'question' ? 'appel' : 'content', quand: q.geste === 'tard' ? q.rappel ? 'Revient ' + retourA(q.rappel) : 'Sans rappel' : `${q.verification ? 'Vérification bloquée' : q.panne ? panneDe(q) : q.type === 'question' ? 'Te demande' : q.attente ? 'En attente' : 'Fini'} · ${passe(heure() - q.t)}`, act: q.attente || q.texte, av: q.avancement, gestes: gestesDe(q) });
-  const agent = a => ({ id: a.id, ctx: a.contexte, relais: a.relais, k: a.etat + (patiente(a) ? ' attente' : ''), projet: a.projet, equipe: a.equipe, nom: a.nom, mode: actif(a) ? 'ouverts' : 'fermes', quand: actif(a) ? (nomIA(a.equipe)) : passe(heure() - a.depuis), act: !actif(a) ? absent() : [a.etat === 'pause' ? 'Attend son équipe' : a.action, aide(a.id) && `${aide(a.id)} sous-agent${aide(a.id) > 1 ? 's' : ''}`, (SERIEUX || !vigile?.part) && (g => g && (g.refus ? 'action refusée' : 'surveillé'))((SERIEUX ? veilleVue : vigile?.liste)?.find(s => s.id === a.id))].filter(Boolean).join(' · '), av: a.avancement, gestes: [], ouvre: a.ouvrable, arretable: a.arretable });
+  const agent = a => ({ id: a.id, ctx: a.contexte, relais: a.relais, k: a.etat + (patiente(a) ? ' attente' : ''), projet: a.projet, equipe: a.equipe, nom: a.nom, mode: actif(a) ? 'ouverts' : 'fermes', quand: actif(a) ? (nomIA(a.equipe)) : passe(heure() - a.depuis), act: !actif(a) ? absent(a) : [a.etat === 'pause' ? 'Attend son équipe' : a.action, aide(a.id) && `${aide(a.id)} sous-agent${aide(a.id) > 1 ? 's' : ''}`, (SERIEUX || !vigile?.part) && (g => g && (g.refus ? 'action refusée' : 'surveillé'))((SERIEUX ? veilleVue : vigile?.liste)?.find(s => s.id === a.id))].filter(Boolean).join(' · '), av: a.avancement, gestes: [], ouvre: a.ouvrable, arretable: a.arretable });
   const attendSes = q => ({ ...tache(q), k: 'travail', mode: 'ouverts', quand: nomIA(q.equipe), act: 'Attend son équipe', ...(vise !== q.id && { gestes: [], ouvre: !!q.lien }) });
   const resume = q => [q.attente, q.controles, q.valide ? 'Validé par toi' : !q.attente && 'Travail rendu'].filter(Boolean).join(' · ');
   const fait = q => aAchever.has(q.id) && !q.relais ? { ...tache(q), k: 'tache or', quand: `K.-O. · ${passe(heure() - q.t)}`, gestes: [['coupFinal', coupDe(q)], ['suivre', 'Voir']] } : vise === q.id || /^(envoye|pret)$/.test(q.relais) ? tache(q) : { id: q.id, ctx: q.contexte, k: q.attente ? 'fait attente' : 'fait', projet: q.projet, equipe: q.equipe, nom: q.nom, mode: 'content', quand: passe(heure() - q.t), act: resume(q), gestes: [] };
   const familles = new Map(); for (const x of [...taches, ...chefs]) { const c = x.parent || x.id; if (!familles.has(c)) familles.set(c, []); familles.get(c).push(x); }
-  const statut = x => { const s = etatDe(x); return s === 'question' ? x.verification ? 'Vérification bloquée' : x.panne ? panneDe(x) : 'Te demande' : s === 'cours' ? x.type || x.etat === 'pause' ? 'Attend son équipe' : x.action : s === 'attente' ? x.type ? 'En attente' : x.action : s === 'fini' ? `Fini · ${passe(heure() - x.t)}` : s === 'tard' ? 'Plus tard' : absent(); };
+  const statut = x => { const s = etatDe(x); return s === 'question' ? x.verification ? 'Vérification bloquée' : x.panne ? panneDe(x) : 'Te demande' : s === 'cours' ? x.type || x.etat === 'pause' ? 'Attend son équipe' : x.action : s === 'attente' ? x.type ? 'En attente' : x.action : s === 'fini' ? `Fini · ${passe(heure() - x.t)}` : s === 'tard' ? 'Plus tard' : absent(x); };
   const groupes = [...familles].flatMap(([c, l]) => { // le sujet de la carte : celui que tu as choisi ; sinon la conversation principale, sauf si seule une autre te demande quelque chose
     l.sort((a, b) => RANG.indexOf(etatDe(a)) - RANG.indexOf(etatDe(b)) || (a.t || 0) - (b.t || 0)); const chef = l.find(x => x.id === c), etat = etatDe(l[0]), vif = x => etatDe(x) === 'cours' || !x.type && etatDe(x) === 'attente', vifs = etat === 'question' ? l.filter(vif) : []; // vif : au travail, ou en attente d'un travail
     const carte = (etat, sujets, defaut) => {
@@ -886,7 +888,7 @@ function montrerSons(son = 'windows', nom = '') {
 const boutonsTheme = document.querySelectorAll('[data-theme-choix]'), boutonsMode = document.querySelectorAll('[data-mode-choix]'), modeDe = t => /^(light|dark|brume(-sombre)?)$/.test(t) ? 'serieux' : /^jeu(-clair)?$/.test(t) ? 'jeu' : 'fun';
 function habiller(t) {
   const serieux = modeDe(t) === 'serieux'; if (!serieux && !Object.hasOwn(HABITS, t)) t = 'geek'; const habit = HABITS[t] || HABITS.geek, clair = habit.page === 'claire' || t === 'light' || t === 'brume', racine = document.documentElement; for (const b of boutonsTheme) b.setAttribute('aria-pressed', b.dataset.themeChoix === t); for (const b of boutonsMode) b.setAttribute('aria-pressed', b.dataset.modeChoix === modeDe(t)); const nom = modeDe(t) === 'fun' ? t : modeDe(t), ton = serieux || t === 'jeu-clair' ? t : ''; if (habit === HABIT && serieux === SERIEUX && clair === CLAIR && racine.dataset.theme === nom && (racine.dataset.ton || '') === ton) return;
-  const changer = () => { /* la pièce se refait comme à l'ouverture */ const memePlan = habit.calculer === HABIT.calculer, deJeu = enJeu(), piece = !serieux && !SERIEUX && memePlan, modeChange = serieux !== SERIEUX; HABIT = habit; SERIEUX = serieux; CLAIR = clair; racine.dataset.theme = nom; if (ton) racine.dataset.ton = ton; else delete racine.dataset.ton; for (const m of [looks, portraits, bulles, images]) m.clear(); panneauVu = ''; plier(replie); vetirJeu(nom === 'jeu', deJeu); if (modeChange) ancrerLecture(); if (!piece) { fond = apercu = forme_ = tr = vigile = null; spectres = []; persos.clear(); premier = true; oublierPapiers(); } else if (fond) { dimensionner(); panneau(derniers, lesTaches); } window.suivreAvancement?.(); };
+  const changer = () => { /* la pièce se refait comme à l'ouverture */ const memePlan = habit.calculer === HABIT.calculer, deJeu = enJeu(), piece = !serieux && !SERIEUX && memePlan, modeChange = serieux !== SERIEUX; HABIT = habit; SERIEUX = serieux; CLAIR = clair; racine.dataset.theme = nom; if (ton) racine.dataset.ton = ton; else delete racine.dataset.ton; for (const m of [looks, portraits]) m.clear(); for (const m of [bulles, images]) vider(m); panneauVu = ''; plier(replie); vetirJeu(nom === 'jeu', deJeu); if (modeChange) ancrerLecture(); if (!piece) { for (const c of [fond, apercu?.c, tampon, tr?.couche?.fond]) jeter(c); vider(pannes); fond = apercu = tampon = forme_ = tr = vigile = null; spectres = []; persos.clear(); premier = true; oublierPapiers(); } else if (fond) { dimensionner(); panneau(derniers, lesTaches); } window.suivreAvancement?.(); };
   changer();
 }
 for (const b of boutonsTheme) b.addEventListener('click', () => geste('', 'theme', b.dataset.themeChoix)); for (const b of boutonsMode) b.addEventListener('click', () => geste('', 'mode', b.dataset.modeChoix));
@@ -976,5 +978,5 @@ async function relever() {
   clearTimeout(prochain); prochain = setTimeout(relever, document.hidden ? 10000 : 3000);
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) relever(); }); // de retour : à jour tout de suite
-suivreSoleil(); setInterval(suivreSoleil, 30000); new ResizeObserver(dimensionner).observe(scene); addEventListener('resize', dimensionner);
+suivreSoleil(); setInterval(suivreSoleil, 30000); new ResizeObserver(suivreTaille).observe(scene); addEventListener('resize', suivreTaille);
 relever(); requestAnimationFrame(boucle);

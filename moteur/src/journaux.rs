@@ -225,6 +225,7 @@ pub struct FinClaude {
     pub plan: Plan,
     pub tour: i64,   // heure du dernier pas d'une réponse pas encore finie
     pub muette: i64, // heure d'un message resté sans réponse
+    pub stoppe: bool, // arrêté par l'utilisateur, sans nouvelle depuis
     pub refus: i64,  // heure de la dernière action refusée
     pub fond: Fond,  // ce qu'il a laissé tourner en arrière-plan
     pub dernier: String, // le numéro de son dernier message : la boîte de l'app le cite
@@ -266,7 +267,7 @@ impl Journal for FinClaude {
         plan
     }
     fn analyser(evts: &[Value], complet: bool, prec: Option<&Self>) -> Option<Self> {
-        let mut f = prec.cloned().unwrap_or_else(|| FinClaude { ts: 0, action: ("", String::new()), fini: 0, modele: String::new(), en_cours: vec![], dit: None, demande: 0, ctx: 0, plan: if complet { Plan::Aucun } else { Plan::Inconnu }, tour: 0, muette: 0, refus: 0, fond: Fond::default(), dernier: String::new(), boite: None, mots: vec![] });
+        let mut f = prec.cloned().unwrap_or_else(|| FinClaude { ts: 0, action: ("", String::new()), fini: 0, modele: String::new(), en_cours: vec![], dit: None, demande: 0, ctx: 0, plan: if complet { Plan::Aucun } else { Plan::Inconnu }, tour: 0, muette: 0, stoppe: false, refus: 0, fond: Fond::default(), dernier: String::new(), boite: None, mots: vec![] });
         for e in evts {
             let t = journal::heure(e);
             if t != 0 { f.ts = f.ts.max(t); }
@@ -279,7 +280,7 @@ impl Journal for FinClaude {
                 f.dernier = e["uuid"].texte();
                 let s = m["stop_reason"].s();
                 f.tour = if matches!(s, "" | "tool_use" | "pause_turn") { t } else { 0 };
-                f.muette = 0;
+                (f.muette, f.stoppe) = (0, false);
                 let modele = m["model"].s();
                 if !modele.is_empty() && !modele.starts_with('<') {
                     f.modele = modele.into();
@@ -326,7 +327,8 @@ impl Journal for FinClaude {
                     let quoi = if e["origin"]["kind"] == "task-notification" { "Lit un résultat" } else if e["isCompactSummary"].vrai() { "Réfléchit" } else { "Lit ton message" };
                     (f.action, f.fini) = (("pense", quoi.into()), t);
                     (f.demande, f.muette) = (t, t);
-                    if premier_texte(c).starts_with("[Request interrupted") { (f.tour, f.muette) = (0, 0); } // arrêté par l'utilisateur : rien à lui apprendre
+                    f.stoppe = premier_texte(c).starts_with("[Request interrupted");
+                    if f.stoppe { (f.tour, f.muette) = (0, 0); } // arrêté par l'utilisateur : rien à lui apprendre
                 } else if f.action.0 == "attend" && ouvert(&f.en_cours).is_none() || !resultat && f.action.0 == "parle" { (f.action, f.fini) = (reflechit(), 0); } // sa question a sa réponse, ou un autre agent le relance
             }
         }
@@ -364,6 +366,7 @@ pub struct FinCodex {
     pub limite: i64,
     pub quota: Option<Value>,
     pub arret: i64,
+    pub stoppe: bool, // comme chez Claude
     pub plan: Plan,
     complet: bool,
     pub en_tour: bool,
@@ -411,7 +414,7 @@ impl Journal for FinCodex {
         }
     }
     fn analyser(evts: &[Value], complet: bool, prec: Option<&Self>) -> Option<Self> {
-        let mut f = prec.cloned().unwrap_or_else(|| FinCodex { ts: 0, action_vue: None, action: ("", String::new()), fini: 0, en_cours: vec![], debut: 0, fin: 0, appel: None, cartes: vec![], dit: None, ctx: 0, limite: 0, quota: None, arret: 0, plan: if complet { Plan::Aucun } else { Plan::Inconnu }, complet, en_tour: false, outil: 0, mots: vec![] });
+        let mut f = prec.cloned().unwrap_or_else(|| FinCodex { ts: 0, action_vue: None, action: ("", String::new()), fini: 0, en_cours: vec![], debut: 0, fin: 0, appel: None, cartes: vec![], dit: None, ctx: 0, limite: 0, quota: None, arret: 0, stoppe: false, plan: if complet { Plan::Aucun } else { Plan::Inconnu }, complet, en_tour: false, outil: 0, mots: vec![] });
         // fini : l'heure du geste, si le journal ne l'écrit qu'une fois terminé
         let pose = |f: &mut FinCodex, genre, s: &str, fini: i64| (f.action_vue, f.fini) = (Some((genre, s.to_string())), fini);
         let lance = |f: &mut FinCodex, p: &Value, genre, s: &str| { f.en_cours.push((p["call_id"].texte(), Some((genre, s.to_string())))); (f.action_vue, f.fini) = (Some((genre, s.to_string())), 0); };
@@ -433,11 +436,11 @@ impl Journal for FinCodex {
                     let i = &p["info"];
                     if i["model_context_window"].vrai() && i["last_token_usage"]["total_tokens"].vrai() { (f.ctx, f.limite) = (i["last_token_usage"]["total_tokens"].n(), i["model_context_window"].n()); }
                 }
-                "task_started" => { (f.debut, f.fin, f.appel, f.dit, f.arret) = (t, 0, None, None, 0); f.cartes.clear(); f.en_cours.clear(); pose(&mut f, "pense", "Lit ton message", t); }
+                "task_started" => { (f.debut, f.fin, f.appel, f.dit, f.arret, f.stoppe) = (t, 0, None, None, 0, false); f.cartes.clear(); f.en_cours.clear(); pose(&mut f, "pense", "Lit ton message", t); }
                 "task_complete" | "turn_aborted" | "turn_complete" => {
                     (f.fin, f.appel) = (t, None);
                     f.en_cours.clear();
-                    if sorte == "turn_aborted" { if p["reason"] == "interrupted" { f.dit = None; f.cartes.clear(); } else { f.arret = t } } // « interrupted » : arrêté par l'utilisateur, rien à lui apprendre
+                    if sorte == "turn_aborted" { f.stoppe = p["reason"] == "interrupted"; if f.stoppe { f.dit = None; f.cartes.clear(); } else { f.arret = t } } // « interrupted » : arrêté par l'utilisateur, rien à lui apprendre
                 }
                 "message" if p["role"] == "assistant" => {
                     let texte = p["content"].l().iter().map(|c| c["text"].s()).collect::<Vec<_>>().join("\n");
@@ -586,6 +589,24 @@ mod essais {
         assert_eq!(lu(json!({ "type": "user", "message": { "content": "Vas-y" } })), "Lit ton message");
         assert_eq!(lu(json!({ "type": "user", "origin": { "kind": "task-notification" }, "message": { "content": "<task-notification><task-id>x</task-id></task-notification>" } })), "Lit un résultat");
         assert_eq!(lu(json!({ "type": "user", "isCompactSummary": true, "message": { "content": "Résumé" } })), "Réfléchit");
+    }
+    #[test]
+    fn un_arret_voulu_se_lit_et_s_oublie_a_la_reprise() {
+        let claude = |e: &[Value]| FinClaude::analyser(e, true, None).unwrap().stoppe;
+        let moi = |s: &str| json!({ "type": "user", "timestamp": a(9), "message": { "content": [{ "type": "text", "text": s }] } });
+        let (outil, texte) = (json!({ "type": "assistant", "timestamp": a(1), "message": { "stop_reason": "tool_use", "content": [{ "type": "tool_use", "id": "t", "name": "Bash", "input": {} }] } }), json!({ "type": "assistant", "timestamp": a(10), "message": { "stop_reason": "end_turn", "content": [{ "type": "text", "text": "Fait." }] } }));
+        for s in ["[Request interrupted by user]", "[Request interrupted by user for tool use]"] {
+            assert!(claude(&[outil.clone(), moi(s)]));
+            assert!(claude(&[outil.clone(), moi(s), json!({ "type": "queue-operation", "timestamp": a(9), "content": "<task-notification>" })]), "une simple nouvelle ne le relance pas");
+            assert!(!claude(&[outil.clone(), moi(s), moi("Reprends")]));
+            assert!(!claude(&[outil.clone(), moi(s), texte.clone()]));
+        }
+        assert!(!claude(&[outil]));
+        let e = |sorte: &str, raison: &str| json!({ "timestamp": a(1), "payload": { "type": sorte, "reason": raison } });
+        let codex = |l: &[Value]| FinCodex::analyser(l, true, None).unwrap().stoppe;
+        assert!(codex(&[e("task_started", ""), e("turn_aborted", "interrupted")]));
+        assert!(!codex(&[e("task_started", ""), e("turn_aborted", "budget_limited")]));
+        assert!(!codex(&[e("task_started", ""), e("turn_aborted", "interrupted"), e("task_started", "")]));
     }
     #[test]
     fn codex_dit_ce_que_fait_son_script() {

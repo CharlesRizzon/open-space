@@ -250,7 +250,7 @@ function afficherVie(qui, c, k, x_, y_) {
     im = document.createElement('canvas'); im.width = w + marge_ * 2; im.height = h + marge_ * 2; const x = im.getContext('2d'); x.translate(marge_, marge_); x.save(); x.shadowColor = verre().ombre; x.shadowBlur = T * .7; x.fillStyle = verre().fond; x.beginPath(); x.roundRect(0, 0, w, h, T * .6); x.fill(); x.restore(); x.strokeStyle = k; x.lineWidth = 1.5 * DPR; x.stroke();
     if (!petit) { x.textBaseline = 'middle'; x.font = `700 ${T}px ${POLICE}`; x.fillStyle = verre().texte; x.fillText(nom.texte, T * .7, T * .92); x.textAlign = 'right'; x.font = `700 ${Math.round(T * .92)}px ${POLICE}`; x.fillStyle = c.ko ? k : verre().doux; x.fillText(droit, w - T * .7, T * .92); }
     const g_ = T * (petit ? .3 : .7), L = w - g_ * 2, y = petit ? h * .28 : T * 1.6, e = petit ? h * .44 : T * .42, n = c.total > 24 ? 1 : c.total; x.fillStyle = verre().rail; x.beginPath(); x.roundRect(g_, y, L, e, e / 2); x.fill(); if (c.pv) { x.fillStyle = melange(k, '#ffffff', .1); x.beginPath(); x.roundRect(g_, y, Math.max(e, L * c.pv / c.total), e, e / 2); x.fill(); } x.fillStyle = CLAIR ? '#ffffff' : '#130f2e'; for (let i = 1; i < n; i++) x.fillRect(g_ + L * i / n - DPR * .6, y, DPR * 1.2, e);
-    if (bulles.size > 150) bulles.clear(); bulles.set(cle, im);
+    if (bulles.size > 150) vider(bulles); bulles.set(cle, im);
   }
   const X = Math.round(dedans(sx - w / 2, droite() - w)), Y = Math.round(sy), [a, b] = caser({ route: [] }, [[X, Y, X + w, Y + h]]); poserImage(im, cle, X + a - marge_, Y + b - marge_);
 }

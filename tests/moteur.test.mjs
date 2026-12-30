@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import vm from 'node:vm';
 import { spawn } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as dormir } from 'node:timers/promises';
@@ -88,6 +89,43 @@ test('une conversation archivée quitte le bureau, même si elle s’archive ell
   await jusque(() => annonce('coupe-seul'), 15); assert.ok(annonce('coupe-seul')); assert.equal(annonce('range-seul'), undefined, 'rien à annoncer');
   moteur.kill(); await dormir(500); const garde = JSON.parse(fs.readFileSync(path.join(donnees, 'taches.json'))); assert.ok(garde.faites['claude:range-fini'], 'ce qui est fini reste dans « Où on en est »');
   cx.kill(); await dormir(500); for (const id of Object.keys(l)) { fs.rmSync(journal(id)); fs.rmSync(path.join(claude, 'sessions', l[id].pid + '.json')); fs.rmSync(path.join(boites, `local_${id}.json`)); }
+  for (const f of fs.readdirSync(codex)) fs.rmSync(path.join(codex, f)); fs.rmSync(path.join(donnees, 'taches.json'), { force: true });
+});
+
+test('un agent stoppé se voit arrêté dès le relevé suivant, avec ou sans équipe ni commande de fond', { timeout: 60000 }, async () => {
+  const page = fs.readFileSync(path.join(import.meta.dirname, '..', 'bureau.js'), 'utf8').replaceAll('\r\n', '\n'), aLeurPoste = vm.runInNewContext(page.match(/^function aLeurPoste[\s\S]*?^}/m)[0] + ';aLeurPoste');
+  const base = new DatabaseSync(path.join(codex, 'state_1.sqlite'), { timeout: 5000 }); base.exec('CREATE TABLE threads (id TEXT, rollout_path TEXT, source TEXT, thread_source TEXT, archived INT, updated_at INT, name TEXT, title TEXT, cwd TEXT, model TEXT, originator TEXT, agent_nickname TEXT, agent_path TEXT)');
+  const cx = (id, chef) => { const f = path.join(codex, id + '.jsonl'); ecrire(f, [[60, { type: 'task_started' }], [50, { type: 'message', role: 'assistant', content: [{ text: 'Je regarde.' }] }], [5, { type: 'function_call', name: 'exec', call_id: 'c', input: '' }]].map(([s, payload]) => ({ timestamp: h(s), payload }))); base.prepare('INSERT INTO threads (id, rollout_path, source, archived, updated_at, name, cwd) VALUES (?,?,?,0,?,?,?)').run(id, f, chef ? JSON.stringify({ subagent: { thread_spawn: { parent_thread_id: chef } } }) : 'vscode', Math.floor(Date.now() / 1000), id, projet); };
+  cx('cx-stop'); cx('cx-stop-equipe'); cx('cx-stop-aide', 'cx-stop-equipe'); cx('cx-stop-suit'); cx('cx-stop-suit-aide', 'cx-stop-suit'); base.close();
+  fs.mkdirSync(path.join(D, 'faux2')); fs.copyFileSync(process.execPath, path.join(D, 'faux2', 'codex.exe')); const app = spawn(path.join(D, 'faux2', 'codex.exe'), ['-e', 'setInterval(()=>{},1e9)'], { stdio: 'ignore' }); procs.push(app);
+  const o = outil(50); o.message.content[0].input = { command: 'build.cmd', description: 'Build the game', run_in_background: true };
+  const fond = [o, { type: 'user', timestamp: h(49), toolUseResult: { backgroundTaskId: 'b1' }, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't', content: 'Command running in background with ID: b1.' }] } }], aides = id => path.join(claude, 'projects', 'p', id, 'subagents', `agent-${id.replaceAll('-', '')}.jsonl`);
+  const l = Object.fromEntries(['stop-seul', 'stop-fond', 'stop-equipe', 'attend-fond', 'attend-equipe'].map(id => [id, vivant()]));
+  for (const [id, p] of Object.entries(l)) {
+    ecrire(journal(id), [moi('Vas-y', 60), ...(id.endsWith('fond') ? fond : [outil(5)])]); session(id, p, 'busy'); const s = path.join(claude, 'sessions', p.pid + '.json'); fs.writeFileSync(s, JSON.stringify({ ...JSON.parse(fs.readFileSync(s)), startedAt: Date.now() - 120_000 }));
+    if (id.endsWith('equipe')) { fs.mkdirSync(path.dirname(aides(id)), { recursive: true }); ecrire(aides(id), [moi('Mission', 50), outil(5)]); }
+  }
+  const etat = (id, status) => { const s = path.join(claude, 'sessions', l[id].pid + '.json'); fs.writeFileSync(s, JSON.stringify({ ...JSON.parse(fs.readFileSync(s)), status, statusUpdatedAt: Date.now() })); }, ajouter = (f, ...x) => fs.appendFileSync(f, x.map(e => JSON.stringify(e) + '\n').join(''));
+  fs.writeFileSync(path.join(donnees, 'taches.json'), JSON.stringify({ debut: Date.now() - 3600_000, notif: true })); await demarrer();
+  const voir = async () => { const r = await releve(), piece = aLeurPoste(r.agents, r.taches); return { ...r, lieu: n => { const a = piece.find(a => a.nom === n || a.id === n); return a && [a.etat, a.genre, a.action]; } }; }, stoppes = ['stop-seul', 'stop-fond', 'stop-equipe', 'cx-stop', 'cx-stop-equipe'];
+  let r = await jusque(async () => { const r = await voir(); return r.lieu('cx-stop') && r; }, 10); for (const n of [...stoppes, 'claude:stopequipe', 'codex:cx-stop-aide']) assert.equal(r.lieu(n)?.[0], 'travail', n);
+  // ce que Claude Code 2.1.358 écrit vraiment : le texte commencé et l'arrêt portent parfois la même heure
+  const t = h(), texte = { ...dit('Je commence par', 0, null), timestamp: t }, arret = (quoi = '') => ({ type: 'user', timestamp: t, message: { role: 'user', content: [{ type: 'text', text: `[Request interrupted by user${quoi}]` }] } });
+  ajouter(aides('stop-equipe'), { type: 'user', timestamp: t, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't', is_error: true, content: "The user doesn't want to proceed with this tool use." }] } }, arret(' for tool use'));
+  ajouter(journal('stop-equipe'), { type: 'queue-operation', operation: 'enqueue', timestamp: t, content: '<task-notification>\n<task-id>stopequipe</task-id>\n<status>killed</status>\n</task-notification>' });
+  for (const n of stoppes.slice(0, 3)) { ajouter(journal(n), texte, arret()); etat(n, 'idle'); } for (const n of ['attend-fond', 'attend-equipe']) { ajouter(journal(n), dit('Je te dirai.', 0)); etat(n, 'idle'); }
+  for (const n of ['cx-stop', 'cx-stop-equipe', 'cx-stop-aide', 'cx-stop-suit']) ajouter(path.join(codex, n + '.jsonl'), { timestamp: t, payload: { type: 'turn_aborted', reason: 'interrupted' } });
+  await dormir(1500); r = await voir();
+  assert.deepEqual(stoppes.map(n => [n, ...r.lieu(n) || ['parti'], !!r.agents.find(a => a.nom === n)?.stoppe, r.taches.find(q => q.nom === n)?.type || 'rien à traiter']), stoppes.map(n => [n, 'pause', 'pause', 'En pause', true, 'rien à traiter']));
+  assert.equal(r.lieu('claude:stopequipe'), undefined, "son sous-agent s'est arrêté avec lui"); assert.equal(r.lieu('codex:cx-stop-aide'), undefined);
+  // ceux qui attendent vraiment ne bougent pas
+  assert.deepEqual([r.lieu('attend-fond'), r.lieu('attend-equipe'), r.lieu('cx-stop-suit')], [['travail', 'cafe', 'Attend : Build the game'], ['travail', 'cafe', 'Attend son équipe'], ['travail', 'cafe', 'Attend son équipe']]);
+  await dormir(8000); assert.deepEqual(notifs.flatMap(n => n.taches).map(t => t.titre), [], 'un arrêt voulu ne sonne pas');
+  // la commande de fond survit à l'arrêt : à sa fin, Claude reprend la main tout seul
+  const rendu = '<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n</task-notification>'; ajouter(journal('stop-fond'), { type: 'queue-operation', operation: 'enqueue', timestamp: h(), content: rendu }, { ...moi(rendu, 0), origin: { kind: 'task-notification' } }); etat('stop-fond', 'busy');
+  await dormir(1500); r = await voir(); assert.equal(r.lieu('stop-fond')[0], 'travail', 'il a repris'); assert.ok(!r.agents.find(a => a.nom === 'stop-fond').stoppe);
+  ajouter(journal('stop-fond'), dit('Le build est fini.', 0)); etat('stop-fond', 'idle'); assert.equal((await jusque(() => tache('stop-fond'), 10))?.type, 'fini');
+  moteur.kill(); app.kill(); for (const p of Object.values(l)) p.kill(); await dormir(500); for (const id of Object.keys(l)) { fs.rmSync(journal(id)); fs.rmSync(path.join(claude, 'sessions', l[id].pid + '.json')); fs.rmSync(path.join(claude, 'projects', 'p', id), { recursive: true, force: true }); }
   for (const f of fs.readdirSync(codex)) fs.rmSync(path.join(codex, f)); fs.rmSync(path.join(donnees, 'taches.json'), { force: true });
 });
 

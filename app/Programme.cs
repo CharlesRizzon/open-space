@@ -34,6 +34,7 @@ static class Programme
         if (!premier) { reveil.Set(); return; }
         var temoin = args is ["--apres-maj", var nom] ? nom : null; // première ouverture d'une version qui vient de se poser
         if (temoin == null && !DemoJeu && !DemoVersions && !args.Contains("--sans-maj") && MiseAJour.Lancer()) return; // une version attend : elle se pose, puis rouvre l'app
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => Pannes.Noter("App arrêtée : " + (e.ExceptionObject as Exception)?.GetType().Name);
         Identite.Declarer();
         ApplicationConfiguration.Initialize(); if (temoin != null) Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException); // une panne arrête l'app au lieu d'ouvrir une fenêtre d'erreur : l'ancienne version revient
         using var f = new Fenetre(temoin);
@@ -99,7 +100,7 @@ sealed partial class Fenetre : Form
     void Vivante() { if (temoin == null) return; try { using var e = EventWaitHandle.OpenExisting(temoin); e.Set(); } catch (Exception x) when (x is WaitHandleCannotBeOpenedException or UnauthorizedAccessException or IOException) { /* personne n'attend plus */ } temoin = null; }
     void Renoncer(string message)
     {
-        if (fermeture) return; if (temoin == null && !Discretion.Active) MessageBox.Show(this, message, "Open Space", MessageBoxButtons.OK, MessageBoxIcon.Error); else Environment.ExitCode = MiseAJour.Ratee; Close();
+        if (fermeture) return; if (message != "") Pannes.Noter("L'app se ferme : " + message); if (temoin == null && !Discretion.Active) MessageBox.Show(this, message, "Open Space", MessageBoxButtons.OK, MessageBoxIcon.Error); else Environment.ExitCode = MiseAJour.Ratee; Close();
     }
 
     public Fenetre(string? temoin)
@@ -239,6 +240,7 @@ sealed partial class Fenetre : Form
         p.Exited += (_, _) => SurFenetre(async () =>
         {
             if (fermeture) return; vivants = 0; pageDepuis = 0; long t = Environment.TickCount64; if (t - dernierArret > Oubli) relances = 0; dernierArret = t;
+            string code; try { code = "0x" + p.ExitCode.ToString("X"); } catch (InvalidOperationException) { code = "inconnu"; } Pannes.Noter($"Moteur arrêté, code {code} {erreurs}");
             if (++relances > 3) { Renoncer("Le moteur du bureau s'est arrêté.\n\n" + erreurs); return; }
             await Task.Delay(1000); if (!fermeture) LancerMoteur();
         });

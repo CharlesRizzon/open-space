@@ -15,7 +15,7 @@ function vignette(m, i) {
 const copiable = m => m.type === 'image' && m.visible, COPIE_ICI = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9h11v11H9zM5 15H4V4h11v1"/></svg>', COPIE_OUI = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>', COPIE_NON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>';
 async function enPng(m) {
   const x = new Image(); x.src = adresse(m); await x.decode(); const c = elt('canvas'); c.width = x.naturalWidth; c.height = x.naturalHeight; c.getContext('2d').drawImage(x, 0, 0, c.width, c.height);
-  return new Promise((oui, non) => c.toBlob(b => b ? oui(b) : non(new Error('photo trop grande')), 'image/png'));
+  return new Promise((oui, non) => c.toBlob(b => { c.width = c.height = 0; b ? oui(b) : non(new Error('photo trop grande')); }, 'image/png'));
 }
 async function copierPhoto(m) { try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': enPng(m) })]); return true; } catch { return false; } } // la promesse part telle quelle : attendre avant perdrait le clic, et le droit de copier
 function boutonCopier(m, i) {

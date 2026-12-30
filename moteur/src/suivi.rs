@@ -396,7 +396,7 @@ impl Moteur {
             }
             if let Some(a) = i.map(|i| &mut agents[i]).filter(|a| a.debut <= l.fin && (a.etat != "pause" || a.dit.is_none() || l.echec.is_some())) { // son journal ne dit pas qu'il s'est arrêté ; repris dans l'app, il a un nouveau début
                 a.mettre("pause", "pause", "En pause");
-                (a.depuis, a.dit, a.coupe) = (l.fin, None, (l.etat != "arrete").then(|| Coupe { t: l.fin, texte: l.mot.clone().unwrap_or_default(), muet: false }));
+                (a.depuis, a.dit, a.stoppe, a.coupe) = (l.fin, None, l.etat == "arrete", (l.etat != "arrete").then(|| Coupe { t: l.fin, texte: l.mot.clone().unwrap_or_default(), muet: false }));
             }
         }
     }

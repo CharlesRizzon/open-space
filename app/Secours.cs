@@ -19,11 +19,13 @@ sealed partial class Fenetre
         NoterOuverture(mauvaises + 1);
         c.ProcessFailed += (_, e) =>
         {
+            Pannes.Noter("Affichage : " + Pannes.Raison(e));
             if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited) SurFenetre(Rouvrir);
             else if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited) SurFenetre(() => { if (!secours) Debloquer(); });
         };
         c.NavigationStarting += (_, e) => { if (!e.Cancel) charge = Environment.TickCount64; };
         c.NavigationCompleted += (_, e) => { if (!e.IsSuccess) return; charge = demande = 0; pageDepuis = Environment.TickCount64; numero++; if (debloque != "") { c.PostWebMessageAsString("debloque " + debloque); debloque = ""; } };
+        var releve = new System.Windows.Forms.Timer { Interval = 60_000 }; releve.Tick += (_, _) => { if (fermeture) releve.Dispose(); else Pannes.Relever(c, moteur); }; releve.Start();
         pouls.Tick += async (_, _) => await Pouls(c); pouls.Start();
     }
 
@@ -31,11 +33,11 @@ sealed partial class Fenetre
     {
         long t = Environment.TickCount64; bool dormait = t - tic > 5000; tic = t; // le PC se réveille, ou l'app elle-même était occupée : on laisse sa chance à la page
         if (secours || fermeture) return; if (dormait) { if (demande != 0) demande = t; if (charge != 0) charge = t; }
-        if (charge != 0 && t - charge > Lent) { Debloquer(); return; } if (pageDepuis == 0) return;
-        if (demande != 0) { if (t - demande > (temoin == null && t - pageDepuis < 60_000 ? 8_000 : 20_000)) Debloquer(); return; }
+        if (charge != 0 && t - charge > Lent) { Pannes.Noter("Page pas chargée"); Debloquer(); return; } if (pageDepuis == 0) return;
+        if (demande != 0) { if (t - demande > (temoin == null && t - pageDepuis < 60_000 ? 8_000 : 20_000)) { Pannes.Noter("Page figée"); Debloquer(); } return; }
         demande = t; int moi = ++numero; string r; try { r = await c.ExecuteScriptAsync("typeof etatPage === 'function' ? etatPage() : 0"); } catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException) { return; } // la page s'arrête : ProcessFailed le dira
         if (moi != numero || fermeture) return; demande = 0; if (r != "2") muet = 0; else if (muet == 0) muet = t;
-        if (r == "1") Debloquer(); else if (r == "2") { if (vivants == 0 || t - muet > Patient) RelancerMoteur(); } else if (!saine && t - pageDepuis > Sain) { saine = true; NoterOuverture(0); Vivante(); }
+        if (r == "1") { Pannes.Noter("La page ne se dessine plus"); Debloquer(); } else if (r == "2") { if (vivants == 0 || t - muet > Patient) RelancerMoteur(); } else if (!saine && t - pageDepuis > Sain) { saine = true; NoterOuverture(0); Vivante(); }
     }
 
     async void Debloquer()
@@ -59,7 +61,7 @@ sealed partial class Fenetre
 
     void RelancerMoteur() // il répondait, et ne répond plus : arrêté, il repart (LancerMoteur)
     {
-        long t = Environment.TickCount64; if (dernierMoteur != 0 && t - dernierMoteur < Oubli) return; dernierMoteur = t; pageDepuis = charge = muet = 0;
+        long t = Environment.TickCount64; if (dernierMoteur != 0 && t - dernierMoteur < Oubli) return; dernierMoteur = t; Pannes.Noter("Moteur sans réponse, relancé"); pageDepuis = charge = muet = 0;
         try { moteur?.Kill(); } catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { /* déjà arrêté */ }
     }
 

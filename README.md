@@ -89,7 +89,9 @@ Une conversation archivée dans l'app Claude ou Codex quitte aussi le bureau et 
 
 La zone AFK s'agrandit pour accueillir tous les agents qui ont fini ou qui attendent une relecture. Ceux qui attendent autre chose gardent leur poste. Chaque conversation principale garde son personnage sans limite de durée ni de nombre, même si tu fermes la conversation, sans l'archiver, ou redémarres Open Space. Le choisir ou lire son suivi le laisse en place. Une sous-conversation ou une tâche finie mise dans « Plus tard » part 5 minutes après sa fin.
 
-Un agent arrêté qui attend quelque chose reste à son poste, en jaune, même si sa conversation est fermée, jusqu'à ta réponse ou ton geste (`aLeurPoste`, dans `bureau.js`). « Plus tard » le fait partir tout de suite, et il revient à l'heure du rappel. Un agent dont l'équipe travaille encore reste aussi à son poste, et boit un café en l'attendant. De même pour celui que tu as arrêté sans qu'il ait rien dit : il part 15 minutes après.
+Un agent arrêté qui attend quelque chose reste à son poste, en jaune, même si sa conversation est fermée, jusqu'à ta réponse ou ton geste (`aLeurPoste`, dans `bureau.js`). « Plus tard » le fait partir tout de suite, et il revient à l'heure du rappel. Un agent dont l'équipe travaille encore reste aussi à son poste, et boit un café en l'attendant.
+
+Un agent que tu arrêtes toi-même, chez Claude, Codex ou Antigravity, quitte son poste au relevé suivant. Il va en zone AFK avec « Arrêté », est rangé dans « En pause », et part 15 minutes après. Rien ne sonne. Ses sous-agents arrêtés avec lui partent aussi. Une commande que Claude avait laissée en arrière-plan continue de tourner, mais ne le retient plus : à sa fin, Claude reprend la main tout seul, et l'agent retourne à son poste.
 
 Dans la pièce, chaque blocage a sa pose (`signaux.js`) : la main levée pour une question, une feuille à cocher pour un accord, un plan déroulé pour un plan à valider. Après 10 minutes, l'agent s'impatiente et sa bulle dit depuis quand. Après 30 minutes, il s'endort en tenant toujours sa demande. En rouge, une panne ou un arrêt : il est affalé sur son bureau, avec des croix à la place des yeux, ou le visage éteint si sa conversation s'est coupée. Antigravity ne dit pas s'il attend un accord ou une réponse : il lève la main. Pour tout voir : `?demo=signaux`.
 
@@ -248,6 +250,7 @@ Quatre essais ouvrent la vraie page dans Edge, sans fenêtre ni son. Une erreur 
 - `tests/navigateur.test.mjs` : chaque thème s'affiche, en grand et dans la plus petite fenêtre, même avec des textes très longs ou vides. Chaque vue, rubrique et fenêtre principale s'ouvre à la souris.
 - `tests/boutons.test.mjs` clique sur tous les boutons, en Fun, en Sérieux et en Jeu, puis sur ceux que chaque clic fait apparaître. Un bouton de `index.html` que rien n'atteint le fait échouer. Environ trois minutes.
 - `tests/arrivees.test.mjs` vérifie que la saisie ne fait venir personne et que Claude et Codex apparaissent après l'envoi.
+- `tests/poids.test.mjs` vérifie que la pièce rend la mémoire de ses anciennes images.
 - `tests/vrai.test.mjs` montre de fausses conversations lues par le vrai moteur, dans chaque thème, avec leurs changements, leurs images, la mémoire, la recherche et la semaine d'un projet.
 
 À chaque PR, GitHub lance seulement les règles du moteur et les essais courts (`.github/workflows/essais.yml`), et rien pour du texte seul. Une PR qui touche à la publication fabrique aussi l'app et essaie sa mise à jour. Le parcours complet se lance à la main, sans rien publier (`.github/workflows/fabrication.yml`).
@@ -311,7 +314,7 @@ Le moteur fait un relevé par seconde quand un agent travaille, toutes les cinq 
 - un journal n'est lu que s'il a grandi, et un message déjà analysé ne l'est plus (`extrait`, dans `annonces.rs`) ;
 - la liste des programmes du PC et les conversations archivées sont vérifiées toutes les trois secondes.
 
-La pièce ne repeint que ce qui bouge, dix fois par seconde au repos. Fenêtre réduite, elle s'arrête et rend sa mémoire.
+La pièce ne repeint que ce qui bouge, dix fois par seconde au repos. Fenêtre réduite, elle s'arrête et rend sa mémoire. Une image remplacée, après un zoom, un changement de taille ou de lumière, rend la sienne aussitôt (`jeter`, dans `dessin.js`) : une image gardée dans une `Map` se retire avec `vider`, jamais avec `clear`.
 
 ## Sous-conversations
 
@@ -489,6 +492,8 @@ Elle se débloque seule (`app/Secours.cs`). La fenêtre demande deux fois par se
 
 Les réglages et les tâches ne changent pas, sauf le thème.
 
+Chaque panne laisse une ligne dans `%LOCALAPPDATA%\LeBureau\pannes.txt` (`app/Pannes.cs`) : l'heure, la raison donnée par Windows, la mémoire libre du PC et celle qu'occupait chaque partie de l'app dans la minute d'avant. Rien sur les conversations, et rien ne part du PC. Après un plantage, c'est le fichier à regarder ou à demander.
+
 ## Chercher
 
 « Chercher », ou `Ctrl + K`, cherche dans toutes les conversations de Claude, de Codex et d'Antigravity. L'index, `recherche.sqlite`, reste sur le PC avec les réglages. Il ne garde que les messages, pas les outils, et oublie les conversations supprimées. On peut l'effacer : il se refait tout seul.
@@ -633,7 +638,7 @@ Les fichiers en `.rs` sont ceux du moteur, dans `moteur/`. Les autres sont ceux 
 - `moteur/reseau/src/maj.rs`, `maj.js`, `maj.css` : la mise à jour et la fenêtre « Nouveautés ».
 - `NOUVEAUTES.md` : le numéro de version et les notes.
 - `moteur/CONVENTIONS.md` : comment écrire, compiler et essayer le moteur.
-- `app/Secours.cs` : débloque l'app toute seule.
+- `app/Secours.cs` : débloque l'app toute seule. `app/Pannes.cs` en garde la trace.
 - `app/moteur.mjs` : fabrique le moteur pour l'app, et rassemble ses licences.
 - `app/essayer.mjs` : fabrique une copie de l'app depuis une branche, à essayer à côté de l'app installée.
 - `app/publier.mjs` : fabrique et publie une version. `app/preuve.mjs` retient celle qui vient d'être vérifiée.
