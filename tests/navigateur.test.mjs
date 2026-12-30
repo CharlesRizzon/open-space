@@ -392,7 +392,12 @@ test('en Fun et en Jeu, la fiche prend la place de la liste, suit l’agent choi
     await bien(theme + ' : la fiche');
   }
   await visiter('geek'); await p.evaluer("void suivreAgent(derniers.find(a => mediasDemo(a.id).total > 4).id)"); await p.voir("lecture.open && lectureCorps.querySelectorAll('.medias:not([hidden]) .media').length === 4", 'ses images');
-  await p.cliquer('#i-corps .media'); await p.voir(ouverte('visionneuse'), 'une image en grand'); await p.cliquer('#v-fermer'); await p.voir(fermee('visionneuse') + ' && lecture.open', 'la fiche reste'); await p.cliquer('#i-retour');
+  // copier une photo : depuis sa vignette, avec « Copier », et au clavier. Le presse-papiers du PC n'est pas touché.
+  await p.evaluer("window.copies = []; navigator.clipboard.write = async ([x]) => { const i = await createImageBitmap(await x.getType('image/png')); window.copies.push(x.types + ' ' + i.width + 'x' + i.height); }"); const copies = n => p.voir(`copies.length === ${n} && copies.every(c => c === 'image/png 1600x900')`, `${n} copies, entières`);
+  await p.cliquer('#i-corps .m-copier'); await copies(1); await p.voir("!!lectureCorps.querySelector('.m-copier.dit')", 'la vignette dit que c’est copié'); assert.ok(await p.evaluer("!visionneuse.open"), 'copier n’ouvre pas la photo');
+  await p.cliquer('#i-corps .media'); await p.voir(ouverte('visionneuse'), 'une image en grand'); await p.cliquer('#v-copier'); await copies(2); await p.voir("parId('v-copier').textContent === 'Copié'", 'le bouton le dit'); await p.touche('c', 'KeyC', 2); await copies(3);
+  await p.evaluer('agrandir(2)'); assert.ok(await p.evaluer("parId('v-copier').hidden"), 'rien à copier sans aperçu'); await p.evaluer('agrandir(0)');
+  await p.evaluer("navigator.clipboard.write = async () => { throw new Error('refusé'); }"); await p.cliquer('#v-copier'); await p.voir("parId('v-copier').textContent === 'Réessaie'", 'un refus se voit'); await p.cliquer('#v-fermer'); await p.voir(fermee('visionneuse') + ' && lecture.open', 'la fiche reste'); await p.cliquer('#i-retour');
   // une petite fenêtre : la fiche y tient encore
   await p.envoyer('Emulation.setDeviceMetricsOverride', { width: 400, height: 520, deviceScaleFactor: 1, mobile: false }); await p.evaluer("montrer('demo0')"); await p.voir('lecture.open && !!filVu', 'en petit'); await tient('en petit'); await p.cliquer('#i-large'); await tient('en petit, élargie');
   await bien('la fiche');
