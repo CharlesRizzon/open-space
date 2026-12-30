@@ -451,9 +451,12 @@ Quand Unreal se ferme, la file des tâches se met à jour sans notification Wind
 
 Les photos et vidéos qu'un agent a créées, modifiées ou regardées apparaissent en vignettes dans sa fiche. Sa carte dit combien il y en a. Un clic les ouvre en grand. Flèches pour passer de l'une à l'autre, molette pour zoomer là où pointe la souris, clic gauche maintenu pour déplacer la photo, simple clic pour passer de la taille réelle à la photo entière. Au clavier : `+`, `-` et `0`. « Ouvrir le dossier » montre le fichier dans l'Explorateur.
 
+Pour coller une photo dans Discord ou ailleurs : le bouton de copie, au survol de sa vignette, ou « Copier » et `Ctrl + C` quand elle est ouverte en grand.
+
 - Les chemins viennent du journal : outils et messages de l'agent, et de ses sous-agents. Un fichier vu seulement dans le résultat d'une commande ne compte que s'il a été créé ou modifié pendant la conversation.
 - Un fichier supprimé ou déplacé n'apparaît plus. Une image collée dans la conversation, sans fichier, n'apparaît pas.
 - Les captures du navigateur de l'agent viennent après les vrais fichiers. 60 au plus, les plus récentes.
+- Une photo est copiée entière, en PNG. D'un GIF animé, seule la première image est copiée. Une vidéo ne se copie pas : « Ouvrir le dossier » donne son fichier.
 - PSD, TIFF, HEIC, TGA, EXR et AVI n'ont pas d'aperçu : seulement leur nom et leur dossier.
 - Le journal n'est lu que quand les vignettes sont affichées. La page ne peut demander que les fichiers qu'on lui a montrés.
 
