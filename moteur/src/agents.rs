@@ -108,7 +108,7 @@ impl Moteur {
             agents.push(Agent {
                 id: format!("claude:{id}"), pid: Some(s["pid"].n() as u32), equipe: "claude".into(), nom: if s["name"].vrai() { s["name"].texte() } else { "Session Claude".into() }, etat,
                 genre: if etat != "travail" { etat } else if attend.is_some() { "cafe" } else if genre_vu.is_empty() { "pense" } else { genre_vu },
-                attente: etat == "travail" && (attend.is_some() || fin.is_some_and(|f| patiente_depuis(genre_vu, f.ts, now))),
+                attente: etat == "travail" && (attend.is_some() || fin.is_some_and(|f| patiente_depuis(genre_vu, f.ts, now) || f.attend_equipe(now))),
                 demande: fin.filter(|_| etat == "attend").map(FinClaude::attendu),
                 action, projet: projet(&dossier), modele: fin.map_or(String::new(), |f| f.modele.clone()), origine: origine(entree).into(),
                 depuis: ["statusUpdatedAt", "updatedAt", "startedAt"].iter().map(|c| s[c].n()).find(|t| *t != 0).unwrap_or(0), lance: s["startedAt"].n(),
@@ -193,7 +193,7 @@ impl Moteur {
             agents.push(Agent {
                 equipe: "codex".into(), etat,
                 nom: if !surnom.is_empty() { surnom + &if role.is_empty() { role } else { format!(" · {role}") } } else { court(if titre.is_empty() { "Session Codex" } else { &titre }, 70) },
-                attente: etat == "travail" && patiente_depuis(vue.0, fin.ts, now),
+                attente: etat == "travail" && (patiente_depuis(vue.0, fin.ts, now) || fin.attend_equipe(now)),
                 genre: if etat == "travail" { vue.0 } else { etat },
                 action: match etat { "pause" => "En pause".into(), "attend" if accord.is_some() => AUTORISATION.into(), "attend" => fin.question().unwrap_or("").into(), _ => vue.1 },
                 demande: accord.map(|_| "accord"),
@@ -233,7 +233,7 @@ impl Moteur {
             let vue = if sous { d_un_sous_agent(fin.maintenant(now)) } else { fin.maintenant(now) };
             agents.push(Agent {
                 id: format!("antigravity:{}", c.id), equipe: "antigravity".into(), nom: court(if c.nom.is_empty() { "Session Antigravity" } else { &c.nom }, 70), etat,
-                attente: etat == "travail" && (attend.is_some() || patiente_depuis(vue.0, fin.ts, now)),
+                attente: etat == "travail" && (attend.is_some() || patiente_depuis(vue.0, fin.ts, now) || fin.attend_equipe(now)),
                 genre: if etat != "travail" { etat } else if attend.is_some() { "cafe" } else { vue.0 },
                 action: match (etat, attend) { ("pause", _) => "En pause".into(), ("attend", _) => "Attend ton accord ou ta réponse".into(), (_, Some(a)) => attente(a), _ => vue.1 },
                 projet: projet(&c.cwd), modele: fin.modele.clone(), origine: if sous { "Sous-agent" } else { "Antigravity" }.into(), depuis: if etat == "travail" { 0 } else { fin.ts },

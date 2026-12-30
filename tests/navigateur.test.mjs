@@ -286,14 +286,15 @@ test('qui travaille ou attend son équipe se voit toujours dans la liste', { tim
       d.taches = [q('c1', 'Chef qui attend', { enCours: true }), q('c2', 'Chef et question', { enCours: true }), q('s3', 'Suite qui demande', { type: 'question', texte: 'A ou B ?', parent: 'c2', parentNom: 'Chef et question' }),
         q('c5', 'Chef en attente', { attente: "J'attends l'essai.", poste: true, reste: true }), q('s5', 'Suite arrêtée sur une question', { type: 'question', texte: 'Je commite ?', parent: 'c5', parentNom: 'Chef en attente' })]; demo = () => d; relever(); }`);
     await p.voir("lesTaches.length === 5 && !!document.querySelector('#listes [data-id=c1]')", theme);
-    assert.deepEqual(await noms(cours), ['Chef déjà traité', 'Chef et question', 'Chef qui attend', 'Suite au travail Lance les tests', 'Suite avec équipe Attend son équipe', 'Suite qui patiente Attend : les captures', 'Suite du traité Lance les tests'].sort(), theme + ' : en cours');
+    const vue = v => theme === 'brume' && p.cliquer(`#x-vues [data-vue="${v}"]`), attendent = ['Chef déjà traité', 'Chef en attente', 'Chef et question', 'Chef qui attend', 'Suite avec équipe Attend son équipe', 'Suite qui patiente Attend : les captures'].sort();
+    assert.deepEqual(await noms(cours), ['Suite au travail', 'Suite du traité'], theme + ' : seuls ceux qui travaillent sont en cours');
     assert.deepEqual(await noms('À traiter'), ['Suite arrêtée sur une question', 'Suite qui demande'], theme + ' : une seule demande par groupe');
-    if (theme === 'brume') await p.cliquer('#x-vues [data-vue="En attente"]'); assert.deepEqual(await noms('En attente'), ['Chef en attente'], theme + ' : la principale garde sa ligne, même si une autre du groupe te demande quelque chose'); if (theme === 'brume') await p.cliquer('#x-vues [data-vue="En cours"]'); assert.deepEqual(await noms('En pause'), [], theme);
+    await vue('En attente'); assert.deepEqual(await noms('En attente'), attendent, theme + ' : qui attend son équipe est en attente, et la principale garde sa ligne même si une autre du groupe te demande quelque chose'); assert.deepEqual(await noms('En pause'), [], theme);
     assert.match(await p.evaluer("document.querySelector('#listes li:has(>.corps[data-id=c3]) .act').textContent"), /Attend son équipe/, theme + ' : traité, mais son équipe travaille');
     // une sous-ligne se choisit, et tout le monde reste visible
-    await p.cliquer('#listes .sousconv[data-id=s2]'); await p.voir("lecture.open && filDe === 's2'", theme + ' : sa fiche'); await p.evaluer("montrer('c1')"); await p.voir("lecture.open && filDe === 'c1' && !!filVu", theme); assert.match(await p.evaluer("detailTete.innerText + detailVif.innerText"), /En cours[\s\S]*Attend son équipe/, theme + ' : sa fiche ne le dit pas terminé');
+    await p.cliquer('#listes .sousconv.vue[data-id=s2]'); await p.voir("lecture.open && filDe === 's2'", theme + ' : sa fiche'); await p.evaluer("montrer('c1')"); await p.voir("lecture.open && filDe === 'c1' && !!filVu", theme); assert.match(await p.evaluer("detailTete.innerText + detailVif.innerText"), /En attente[\s\S]*Attend son équipe/, theme + ' : sa fiche ne le dit pas terminé');
     await p.evaluer("montrer('c5')"); await p.voir("lecture.open && filDe === 'c5'", theme); assert.equal(await p.evaluer("document.querySelectorAll('#listes [data-liste=\"À traiter\"] .corps:is([data-id=s3], [data-id=s5])').length"), 2, theme + ' : choisir la principale laisse la question dans « À traiter »');
-    await p.evaluer('fermerLecture()'); if (theme === 'brume') await p.cliquer('#x-vues [data-vue="En cours"]'); assert.equal((await noms(cours)).length, 7, theme); await bien(theme + ' : les équipes');
+    await p.evaluer('fermerLecture()'); await vue('En attente'); assert.deepEqual(await noms('En attente'), attendent, theme); await vue('En cours'); assert.equal((await noms(cours)).length, 2, theme); await bien(theme + ' : les équipes');
   }
 });
 
@@ -456,15 +457,16 @@ test('en Sérieux, un seul panneau à droite suit la ligne choisie, et répond s
   await bien('le panneau de Sérieux');
 });
 
-test('Un agent qui attend la fin d’un travail est dans « En attente »', { timeout: 60_000 }, async () => {
+test('Un agent qui attend son équipe ou la fin d’un travail est dans « En attente »', { timeout: 60_000 }, async () => {
   for (const [theme, cours] of [['geek', 'En cours'], ['dark', 'En cours'], ['jeu', 'Combats en cours']]) {
     await p.aller('about:blank'); await visiter(theme); await p.voir("!!document.querySelector('#listes section')", 'la liste');
     const rangs = await p.evaluer(`(() => {
       const d = demo(), modele = d.agents.find(a => a.etat === 'travail'), a = (id, x) => ({ ...modele, id, nom: id, chef: undefined, parent: undefined, origine: 'Session', genre: 'cafe', action: 'Attend : Build the game', avancement: undefined, ...x });
-      d.taches = []; d.agents = [a('patient', { attente: true }), a('bref'), a('chef', { attente: true }), a('aide', { chef: 'chef', origine: 'Sous-agent', genre: 'code' }), a('code', { genre: 'code', action: 'Écrit a.js' })]; recevoir(d);
-      return Object.fromEntries(['patient', 'bref', 'chef', 'code'].map(id => [id, document.querySelector('#listes .corps[data-id="' + id + '"]')?.closest('section').dataset.liste]));
+      d.taches = []; d.agents = [a('patient', { attente: true }), a('bref'), a('chef', { attente: true }), a('aide', { chef: 'chef', origine: 'Sous-agent', genre: 'code' }), a('repos', { etat: 'pause', genre: 'pause', action: 'En pause' }), a('aide2', { chef: 'repos', origine: 'Sous-agent', genre: 'code' }), a('mene', { genre: 'pense', action: 'Réfléchit' }), a('aide3', { chef: 'mene', origine: 'Sous-agent', genre: 'code' }), a('code', { genre: 'code', action: 'Écrit a.js' })]; recevoir(d);
+      return Object.fromEntries(['patient', 'bref', 'chef', 'repos', 'mene', 'code'].map(id => [id, document.querySelector('#listes .corps[data-id="' + id + '"]')?.closest('section').dataset.liste]));
     })()`);
-    assert.deepEqual(rangs, { patient: 'En attente', bref: cours, chef: cours, code: cours }, theme);
+    assert.deepEqual(rangs, { patient: 'En attente', bref: cours, chef: 'En attente', repos: 'En attente', mene: cours, code: cours }, theme); // « mene » travaille en même temps que son équipe
+    assert.match(await p.evaluer("document.querySelector('#listes .corps[data-id=repos] .act').textContent"), /Attend son équipe · 1 sous-agent/, theme);
   }
 });
 

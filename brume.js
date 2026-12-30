@@ -27,7 +27,7 @@ function rangerBrume(listes) {
   if (centreVu !== milieu) { centreVu = milieu; cours.corps.scrollTop = cours.haut = 0; }
   appel.titrer(urgents.length, urgents.length ? ['à toi', 'de jouer'] : ['Rien ne', "t'attend"]); cours.titrer(nMilieu, MILIEU[milieu](nMilieu)); fini.titrer(aVerifier, aVerifier || !nFaits ? ['à', 'vérifier'] : ['Tout est', 'validé']);
   const vide = (b, n, t) => { b.zone.classList.toggle('vide', !n); const p = b.corps.querySelector('.br-vide'); p.hidden = !!n; p.textContent = t; };
-  vide(appel, urgents.length, 'La prochaine question apparaîtra ici.'); vide(cours, nMilieu, milieu === 'En cours' ? 'Personne ne travaille. « Nouvelle tâche » en lance un.' : 'Rien dans cette liste.'); vide(fini, faits.length, 'Les tâches finies arrivent ici.');
+  vide(appel, urgents.length, 'La prochaine question apparaîtra ici.'); vide(cours, nMilieu, milieu === 'En cours' ? lignes('En attente')[1].length ? 'Personne ici. Les autres sont dans « En attente ».' : 'Personne ne travaille. « Nouvelle tâche » en lance un.' : 'Rien dans cette liste.'); vide(fini, faits.length, 'Les tâches finies arrivent ici.');
   avancerBrume(urgents, lignes('En cours')[1].length, aVerifier);
 }
 // Une demande courte se lit en grand. Plus elle est longue, plus elle se fait petite.
