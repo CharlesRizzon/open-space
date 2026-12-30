@@ -13,8 +13,8 @@ use std::collections::HashSet;
 // ---------- Réglages ----------
 pub const SONS: [&str; 19] = ["windows", "bulle", "verre", "pulse", "neon", "orbite", "declic", "marimba", "bol", "nuage", "vague", "goutte", "carillon", "piano", "harpe", "flute", "hibou", "perso", "aucun"]; // perso : le fichier choisi, copié par l'app dans son dossier de données
 pub const CHATS: [&str; 7] = ["siamois", "roux", "noir", "tigre", "tricolore", "chartreux", "smoking"]; // le chat de la zone AFK ; dessinés dans chats.js
-pub const THEMES: [&str; 14] = ["geek", "office", "taverne", "station", "jardin", "ile", "usine", "labo", "planque", "light", "dark", "brume", "jeu", "jeu-clair"]; // jeu : le mode Jeu en sombre, son nom depuis le début
-pub fn mode_de(theme: &str) -> &'static str { match theme { "light" | "dark" | "brume" => "serieux", "jeu" | "jeu-clair" => "jeu", _ => "fun" } }
+pub const THEMES: [&str; 15] = ["geek", "office", "taverne", "station", "jardin", "ile", "usine", "labo", "planque", "light", "dark", "brume", "brume-sombre", "jeu", "jeu-clair"]; // jeu : le mode Jeu en sombre, son nom depuis le début
+pub fn mode_de(theme: &str) -> &'static str { match theme { "light" | "dark" | "brume" | "brume-sombre" => "serieux", "jeu" | "jeu-clair" => "jeu", _ => "fun" } }
 pub fn habit(t: &str) -> String { match (mode_de(t), t) { ("serieux", _) | (_, "jeu-clair") => format!("data-theme=\"{}\" data-ton=\"{t}\"", mode_de(t)), _ => format!("data-theme=\"{t}\"") } }
 fn lire_theme(t: &str) -> &str { match t { "pro" => "office", "serieux" => "dark", t if THEMES.contains(&t) => t, _ => "geek" } } // « pro » et « serieux » : les noms d'avant les modes
 /// La partie du mode Jeu : { atelier : projet -> { acquis, porte }, l'arme, la coiffe et la tenue, de 1 à 3 ; saison : le décor choisi, absent pour la forêt }. pierres et pris datent de la Vallée : on les garde. Le reste est ignoré.

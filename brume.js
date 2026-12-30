@@ -1,8 +1,8 @@
 'use strict';
-// Thème « Brume » du mode Sérieux : les mêmes listes et les mêmes gestes, rangés en trois temps. À toi de jouer, ce qui avance sans toi, ce qui est à vérifier.
+// Thèmes « Brume » et « Brume Dark » du mode Sérieux : les mêmes listes et les mêmes gestes, rangés en trois temps. À toi de jouer, ce qui avance sans toi, ce qui est à vérifier.
 // Une demande s'ouvre en plein écran, et la suivante arrive dès qu'elle est traitée. Tout autre agent s'ouvre dans un volet à droite.
 // Chargé après serieux.js, qui appelle rangerBrume à chaque dessin des vues. Les couleurs et la mise en page sont dans brume.css.
-const enBrume = () => document.documentElement.dataset.ton === 'brume';
+const enBrume = () => document.documentElement.dataset.ton?.startsWith('brume');
 const MILIEU = { 'En cours': n => n ? [n > 1 ? 'avancent' : 'avance', 'sans toi'] : ['agent', 'au travail'], 'À lancer': () => ['à', 'lancer'], 'En attente': () => ['en', 'attente'], 'Plus tard': () => ['pour', 'plus tard'], 'En pause': () => ['en', 'pause'] };
 const milieuBrume = () => Object.hasOwn(MILIEU, vueListe) ? vueListe : 'En cours'; // la liste montrée au centre
 function blocBrume(cle, nom) {
