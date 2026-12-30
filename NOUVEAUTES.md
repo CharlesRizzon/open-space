@@ -2,6 +2,12 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
+## 1.26.1 · 30 décembre 2026
+
+- **Un agent que tu arrêtes ne paraît plus au travail.** Chez Claude, Codex ou Antigravity, il quitte son poste aussitôt, affiche « Arrêté » et passe dans « En pause ». Ses sous-agents arrêtés avec lui partent aussi. Avant, il pouvait sembler attendre son équipe ou une commande longtemps après.
+- **La pièce libère plus vite la mémoire de ses anciennes images.** Agrandir la fenêtre faisait monter la mémoire graphique bien plus haut que nécessaire, surtout sur un grand écran.
+- **Si l’app plante, elle en note la raison.** Le fichier `pannes.txt`, dans `%LOCALAPPDATA%\LeBureau`, garde l’heure, la cause et la mémoire utilisée. Rien sur tes conversations, et rien ne part de ton PC. La cause des plantages déjà signalés n’est pas encore confirmée : si ça t’arrive, envoie-nous ce fichier.
+
 ## 1.26.0 · 30 décembre 2026
 
 - **Le mode Sérieux a un nouveau thème, Brume Dark.** Ce sont les mêmes blocs et les mêmes gestes que Brume, sur un fond sombre. Choisis-le dans **Réglages**, « Apparence ». Brume ne change pas.

@@ -27,6 +27,7 @@ async function demarrer() {
 }
 const releve = async () => (await fetch(`http://localhost:${port}/api/agents`)).json(), geste = (id, geste, valeur) => fetch(`http://localhost:${port}/api/tache`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: `http://localhost:${port}` }, body: JSON.stringify({ id, geste, valeur }) }).then(r => r.json());
 const tache = async id => (await releve()).taches.find(t => t.nom === id), jusque = async (f, s = 45) => { for (const fin = Date.now() + s * 1000; Date.now() < fin; await dormir(500)) { const r = await f(); if (r) return r; } };
+const viderCodex = () => { for (const f of fs.readdirSync(codex)) fs.rmSync(path.join(codex, f), { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }; // Windows garde parfois un fichier un instant après la fermeture du moteur ; sans « recursive », Node ne réessaie pas
 const annonce = nom => notifs.flatMap(n => n.taches).find(t => t.titre.endsWith('· ' + nom));
 test.after(async () => { for (const p of procs) p.kill(); await dormir(500); fs.rmSync(D, { recursive: true, force: true, maxRetries: 5 }); });
 
@@ -89,7 +90,7 @@ test('une conversation archivée quitte le bureau, même si elle s’archive ell
   await jusque(() => annonce('coupe-seul'), 15); assert.ok(annonce('coupe-seul')); assert.equal(annonce('range-seul'), undefined, 'rien à annoncer');
   moteur.kill(); await dormir(500); const garde = JSON.parse(fs.readFileSync(path.join(donnees, 'taches.json'))); assert.ok(garde.faites['claude:range-fini'], 'ce qui est fini reste dans « Où on en est »');
   cx.kill(); await dormir(500); for (const id of Object.keys(l)) { fs.rmSync(journal(id)); fs.rmSync(path.join(claude, 'sessions', l[id].pid + '.json')); fs.rmSync(path.join(boites, `local_${id}.json`)); }
-  for (const f of fs.readdirSync(codex)) fs.rmSync(path.join(codex, f)); fs.rmSync(path.join(donnees, 'taches.json'), { force: true });
+  viderCodex(); fs.rmSync(path.join(donnees, 'taches.json'), { force: true });
 });
 
 test('un agent stoppé se voit arrêté dès le relevé suivant, avec ou sans équipe ni commande de fond', { timeout: 60000 }, async () => {
@@ -126,7 +127,7 @@ test('un agent stoppé se voit arrêté dès le relevé suivant, avec ou sans é
   await dormir(1500); r = await voir(); assert.equal(r.lieu('stop-fond')[0], 'travail', 'il a repris'); assert.ok(!r.agents.find(a => a.nom === 'stop-fond').stoppe);
   ajouter(journal('stop-fond'), dit('Le build est fini.', 0)); etat('stop-fond', 'idle'); assert.equal((await jusque(() => tache('stop-fond'), 10))?.type, 'fini');
   moteur.kill(); app.kill(); for (const p of Object.values(l)) p.kill(); await dormir(500); for (const id of Object.keys(l)) { fs.rmSync(journal(id)); fs.rmSync(path.join(claude, 'sessions', l[id].pid + '.json')); fs.rmSync(path.join(claude, 'projects', 'p', id), { recursive: true, force: true }); }
-  for (const f of fs.readdirSync(codex)) fs.rmSync(path.join(codex, f)); fs.rmSync(path.join(donnees, 'taches.json'), { force: true });
+  viderCodex(); fs.rmSync(path.join(donnees, 'taches.json'), { force: true });
 });
 
 test('le moteur distingue fin, interruption, erreur et arrêt brutal', { timeout: 240_000 }, async () => {
