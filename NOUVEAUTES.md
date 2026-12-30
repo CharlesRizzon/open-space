@@ -2,6 +2,12 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
+## 1.26.0 · 30 décembre 2026
+
+- **Le mode Sérieux a un nouveau thème, Brume Dark.** Ce sont les mêmes blocs et les mêmes gestes que Brume, sur un fond sombre. Choisis-le dans **Réglages**, « Apparence ». Brume ne change pas.
+- **Les images d’une tâche se copient.** Dans la fiche d’un agent, passe la souris sur une vignette et clique sur le bouton de copie. Quand l’image est ouverte en grand, utilise « Copier » ou `Ctrl + C`. Colle-la ensuite dans Discord ou ailleurs.
+- **L’image est copiée entière, en PNG.** D’un GIF animé, seule la première image est copiée. Une vidéo ne se copie pas : « Ouvrir le dossier » donne son fichier.
+
 ## 1.25.1 · 30 décembre 2026
 
 - **La barre d’avancement ne disparaît plus dans les longues conversations.** Après beaucoup de captures d’écran, un agent pouvait perdre sa barre et ses étapes, surtout à l’ouverture de l’app. Elles restent maintenant affichées.
