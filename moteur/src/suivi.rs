@@ -120,6 +120,7 @@ fn dite(e: &Extrait, t: i64) -> Value {
     if e.promesse { v["promesse"] = true.into(); }
     if let Some(a) = &e.attente { v["attente"] = a.as_str().into(); }
     if let Some(r) = e.relecture { v["relecture"] = r.into(); }
+    if let Some(r) = &e.relaye { v["relaye"] = json!({ "phrase": r.phrase, "liens": r.liens, "demande": r.demande }); }
     v
 }
 /// Une tâche qui t'attend dit où elle en est. `milieu` : il s'est arrêté en plein tour. Sinon, sa dernière étape est finie : l'app ne la coche qu'après lui.

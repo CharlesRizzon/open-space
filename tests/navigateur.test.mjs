@@ -489,6 +489,19 @@ test('Un agent qui attend son équipe ou la fin d’un travail est dans « En at
   }
 });
 
+test('Un sujet relayé à une autre conversation ne te demande rien, et sa ligne y mène', { timeout: 60_000 }, async () => {
+  for (const theme of ['geek', 'jeu', 'dark', 'brume']) {
+    await p.aller('about:blank'); await visiter(theme); await p.voir("!!document.querySelector('#listes section')", 'la liste');
+    await p.evaluer(`{ const d = demo(), m = d.agents.find(a => a.etat === 'travail'), a = (id, nom, x) => ({ ...m, id, nom, projet: 'Demo', contexte: null, relais: undefined, avancement: null, conso: null, logiciels: null, action: 'Lance les tests', ...x }), pause = { etat: 'pause', genre: 'pause', action: 'En pause' };
+      d.vigile = null; d.agents = [a('passe', 'Histoire', pause), a('suite', 'Décor des galeries')]; d.taches = [{ id: 'passe', equipe: 'claude', nom: 'Histoire', projet: 'Demo', type: 'fini', texte: 'Fait.', geste: '', lien: 'demo', t: Date.now() - 60000, reste: true, autrui: true, attente: 'Elle attend ton feu vert.', relaye: { id: 'suite', nom: 'Décor des galeries', etat: 'travail' } }]; demo = () => d; relever(); }`);
+    await p.voir("lesTaches.length === 1 && lesTaches[0].id === 'passe'", theme); if (theme === 'brume') await p.cliquer('#x-vues [data-vue="En attente"]');
+    assert.equal(await p.evaluer("[...document.querySelectorAll('#listes section')].find(s => s.querySelector('.corps[data-id=passe]')).dataset.liste"), 'En attente', theme); assert.equal(await p.evaluer('aTraiter.size'), 0, theme);
+    assert.match(await p.evaluer("document.querySelector('#listes .corps[data-id=passe] .act').textContent"), /Rien à faire ici/, theme); assert.match(await p.evaluer("document.querySelector('#listes .sousconv[data-id=suite]').innerText.replace(/\\s+/g, ' ')"), /^Relayé à « Décor des galeries » au travail$/, theme);
+    if (theme === 'geek' || theme === 'jeu') assert.deepEqual(await p.evaluer("[persos.get('passe').d.action, patienteAuPoste(persos.get('passe').d)]"), ['Relayé à Décor des galeries', true], theme);
+    await p.cliquer('#listes .sousconv[data-id=suite]'); await p.voir("lecture.open && filDe === 'suite'", theme + ' : un clic ouvre sa fiche'); await p.evaluer('fermerLecture()'); await bien(theme + ' : un sujet relayé');
+  }
+});
+
 test('Brume : trois blocs, et une demande à la fois', { timeout: 60_000 }, async t => {
   t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride')); const taille = (width, height) => p.envoyer('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }); await taille(1500, 860);
   await p.aller('about:blank'); await visiter('brume'); await p.voir("!!document.querySelector('#listes > .br-appel')", 'les trois blocs');

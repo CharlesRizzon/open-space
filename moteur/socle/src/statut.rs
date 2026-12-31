@@ -3,7 +3,7 @@
 use crate::motif;
 
 /// La consigne qui la demande. Codex la reçoit quand il part d'ici ; ailleurs, l'utilisateur la met dans son `AGENTS.md` ou son `CLAUDE.md` (le README la donne).
-pub const CONSIGNE: &str = r#"Open Space montre ton statut à l'utilisateur. Quand ton message final ne se termine pas par une question, termine-le par une ligne vide, puis une marque seule sur la dernière ligne, sans la commenter ni la mettre dans un bloc de code. Par exemple : [statut]: # "fini". Quatre valeurs : "fini", tu n'attends plus rien ; "attente", tu attends un travail en cours, une autre session ou un tiers ; "relecture", il ne manque que l'essai ou la relecture de l'utilisateur ; "toi", tu es bloqué sans une réponse ou un geste de l'utilisateur. Si ton message se termine par une question, ne mets pas de marque."#;
+pub const CONSIGNE: &str = r#"Open Space montre ton statut à l'utilisateur. Quand ton message final ne se termine pas par une question, termine-le par une ligne vide, puis une marque seule sur la dernière ligne, sans la commenter ni la mettre dans un bloc de code. Par exemple : [statut]: # "fini". Quatre valeurs : "fini", tu n'attends plus rien ; "attente", tu attends un travail en cours, une autre session ou un tiers ; "relecture", il ne manque que l'essai ou la relecture de l'utilisateur ; "toi", tu es bloqué sans une réponse ou un geste de l'utilisateur. Si c'est une autre session qui attend l'utilisateur, mets "attente", pas "toi" : elle le lui demande elle-même. Si ton message se termine par une question, ne mets pas de marque."#;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Statut { Toi, Relecture, Attente, Fini }
