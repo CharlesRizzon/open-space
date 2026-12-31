@@ -422,7 +422,7 @@ test('un agent qui part emporte sa fiche, sauf si tu y écris', { timeout: 60_00
 test('ouvrir un agent qui a fini le fait partir tout de suite, et « Annuler » le ramène', { timeout: 60_000 }, async () => {
   for (const theme of ['geek', 'light', 'brume']) {
     await p.aller('about:blank'); await visiter(theme);
-    const [fini, question, attente] = await p.evaluer("[q => rendu(q) && !q.attente, q => q.type === 'question' && !q.geste, q => q.type === 'fini' && q.attente].map(f => lesTaches.find(f)?.id)"), la = id => p.evaluer(`lesTaches.some(q => q.id === '${id}') && derniers.some(a => a.id === '${id}')`);
+    const [fini, question, attente] = await p.evaluer("[q => rendu(q) && !q.attente && !q.aVoir, q => q.type === 'question' && !q.geste, q => q.type === 'fini' && (q.attente || q.aVoir)].map(f => lesTaches.find(f)?.id)"), la = id => p.evaluer(`lesTaches.some(q => q.id === '${id}') && derniers.some(a => a.id === '${id}')`);
     for (const id of [question, attente].filter(Boolean)) { await p.evaluer(`geste('${id}', 'ouvrir')`); assert.equal(await la(id), true, theme + ' : il attend quelque chose, il reste'); }
     assert.equal(await p.evaluer('defaire.hidden'), true, theme); await p.evaluer(`geste('${fini}', 'ouvrir')`); assert.equal(await la(fini), false, theme + ' : il part'); assert.equal(await p.evaluer('defaire.checkVisibility()'), true, theme + ' : « Annuler »');
     await p.cliquer('#defaire button'); await p.voir(`lesTaches.some(q => q.id === '${fini}') && derniers.some(a => a.id === '${fini}')`, theme + ' : il revient');

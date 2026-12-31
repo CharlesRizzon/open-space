@@ -399,7 +399,7 @@ impl Moteur {
     /// En Jeu, il attend toujours ta validation : partir lui ferait perdre ses spores.
     fn part_ouvert(&mut self, id: &str, t: &Value) -> bool {
         let Some(q) = self.dernier.taches.iter().find(|q| q["id"] == id && q["t"] == *t) else { return false };
-        let (libre, valide, lu) = (rendu(q) && !q["attente"].vrai(), q["valide"].vrai(), q["aTester"] == false); // aTester absent : son bilan n'est pas lu
+        let (libre, valide, lu) = (rendu(q) && !q["attente"].vrai(), q["valide"].vrai(), q["aTester"] == false && !q["aVoir"].vrai()); // aTester absent : son bilan n'est pas lu ; aVoir : il te reste un essai ou un avis à donner
         let v = &self.s().v;
         libre && !v["relais"][id].vrai() && !v["messages"][id].vrai() && (valide || lu && mode_de(v["theme"].s()) != "jeu")
     }

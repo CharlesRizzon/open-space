@@ -65,10 +65,10 @@ test('les fins et les attentes restent toutes visibles jusqu’au traitement, m�
     assert.equal(visibles.filter(q => q.autrui && q.attente).length, 12); assert.equal(visibles.filter(q => q.aVoir === 'Il reste ton essai.' && !q.attente && !q.autrui).length, 12);
   };
   await demarrer(); verifier(await releve());
-  verifier(await geste('codex:ancien-17', 'ouvrir'));
+  verifier(await geste('codex:ancien-17', 'ouvrir')); // il te reste un essai : l'ouvrir le laisse là
   delete gardees['claude:ancien-8']; verifier(await geste('claude:ancien-8', 'vu'));
   delete gardees['codex:ancien-1']; verifier(await geste('codex:ancien-1', 'ouvrir')); // fini : l'ouvrir le fait partir
-  verifier(await geste('codex:ancien-13', 'ouvrir')); // il attend une relecture : il reste
+  verifier(await geste('codex:ancien-25', 'ouvrir')); // il attend une autre session : il reste
   moteur.kill(); await dormir(500); await demarrer(); verifier(await releve());
   moteur.kill(); p.kill(); await dormir(500);
 });
