@@ -2,6 +2,15 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
+## 1.27.0 · 31 décembre 2026
+
+- **« En attente » accueille aussi les agents qui attendent leur équipe.** Ils quittent « En cours » tout de suite, et les conversations qu’ils ont lancées y ont leur propre ligne. Un agent qui travaille en même temps que son équipe reste « En cours ».
+- **Tu vois dans la pièce ce que chacun attend.** Celui qui attend son équipe ou une commande reste à son poste, avec un café et « En attente » dans sa bulle. Celui qui attend une autre conversation ou une PR va en zone AFK, avec un sablier.
+- **Moins de notifications pour rien.** Un agent qui attend autre chose que toi ne te prévient plus. « J’attendrai ton accord après ton essai » ne le met plus dans « À traiter » tant qu’il attend autre chose. Questions, pannes et tâches finies s’annoncent toujours.
+- **« Ouvrir » ne range plus un agent qui a fini.** Il garde sa place jusqu’à ce que tu cliques sur « Retirer ».
+- **« Zzz » n’apparaît qu’après 15 minutes en zone AFK.** Tous les agents qui s’y trouvent sont concernés, sauf dans le thème Office.
+- **Épingler un critère de réussite est retiré.** La fiche d’un agent ne le propose plus, dans aucun mode. Les critères déjà écrits restent sur ton PC, sans s’afficher.
+
 ## 1.26.1 · 30 décembre 2026
 
 - **Un agent que tu arrêtes ne paraît plus au travail.** Chez Claude, Codex ou Antigravity, il quitte son poste aussitôt, affiche « Arrêté » et passe dans « En pause ». Ses sous-agents arrêtés avec lui partent aussi. Avant, il pouvait sembler attendre son équipe ou une commande longtemps après.
