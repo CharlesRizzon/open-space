@@ -261,11 +261,11 @@ const zoneAbsence = parId('absence'), hm = t => new Date(t).toLocaleTimeString('
 function dessinerAbsence(x) {
   zoneAbsence.hidden = !x; if (!x) { zoneAbsence.replaceChildren(); return; }
   const ok = elt('button', 'rond'); ok.title = "C'est lu"; ok.setAttribute('aria-label', "C'est lu"); ok.dataset.fait = 'absenceVue'; ok.innerHTML = '<svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg>';
-  const veille = new Date(x.de).toDateString() !== new Date().toDateString(), nombres = [['panne', 'panne'], ['question', 'question'], ['fini', 'finie']].flatMap(([etat, mot]) => {
+  const j = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(x.de).setHours(0, 0, 0, 0)) / 864e5), jour = !j ? '' : j === 1 ? 'hier, ' : new Date(x.de).toLocaleDateString('fr-FR', j < 7 ? { weekday: 'long' } : { day: 'numeric', month: 'long' }) + ', ', nombres = [['panne', 'panne'], ['question', 'question'], ['fini', 'finie']].flatMap(([etat, mot]) => {
     const l = x.lignes.filter(l => l.etat === etat); if (!l.length) return [];
     const b = elt('button', etat, `${l.length} ${mot}${l.length > 1 ? 's' : ''}`); b.dataset.id = l[0].id; b.title = l.map(l => l.nom).join('\n'); return [b];
   });
-  zoneAbsence.replaceChildren(elt('p', '', `Depuis ${veille ? 'hier, ' : ''}${hm(x.de)} : `, ...nombres.flatMap((b, i) => i ? [', ', b] : [b])), ok);
+  zoneAbsence.replaceChildren(elt('p', '', `Depuis ${j < 7 ? '' : 'le '}${jour}${hm(x.de)} : `, ...nombres.flatMap((b, i) => i ? [', ', b] : [b])), ok);
 }
 zoneAbsence.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; e.stopPropagation(); b.dataset.fait ? envoyer('absenceVue') : montrer(b.dataset.id); });
 
