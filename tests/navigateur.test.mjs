@@ -426,8 +426,11 @@ test('ouvrir un agent qui a fini le fait partir tout de suite, et « Annuler » 
     for (const id of [question, attente].filter(Boolean)) { await p.evaluer(`geste('${id}', 'ouvrir')`); assert.equal(await la(id), true, theme + ' : il attend quelque chose, il reste'); }
     assert.equal(await p.evaluer('defaire.hidden'), true, theme); await p.evaluer(`geste('${fini}', 'ouvrir')`); assert.equal(await la(fini), false, theme + ' : il part'); assert.equal(await p.evaluer('defaire.checkVisibility()'), true, theme + ' : « Annuler »');
     await p.cliquer('#defaire button'); await p.voir(`lesTaches.some(q => q.id === '${fini}') && derniers.some(a => a.id === '${fini}')`, theme + ' : il revient');
-    // quelque chose à tester : il reste
-    await p.evaluer(`window.vraieDemo4 = demo; demo = () => { const d = vraieDemo4(); for (const q of d.taches) if (q.id === '${fini}') q.aTester = true; return d; }; relever()`); await p.evaluer(`geste('${fini}', 'ouvrir')`); assert.equal(await la(fini), true, theme + ' : à tester, il reste'); await p.evaluer('demo = vraieDemo4; relever()'); await bien(theme);
+    // quelque chose à tester : il reste, et le dit au-dessus de lui avant même que tu l'ouvres
+    const dit = id => p.evaluer(`(() => { const x = persos.get('${id}'), carte = document.querySelector('#listes .corps[data-id="${id}"]')?.textContent || ''; if (SERIEUX) return [carte.includes('À relire')]; const vrai = mesurerLigne, l = []; mesurerLigne = (t, ...a) => { l.push(t); return vrai(t, ...a); }; try { afk(x, ...sommet(x), 1); } finally { mesurerLigne = vrai; } return [carte.includes('À relire'), l.includes('À relire'), l.includes("C'est fait")]; })()`), relit = oui => theme === 'geek' ? [oui, oui, !oui] : [oui];
+    assert.deepEqual(await dit(fini), relit(false), theme + ' : rien à voir, « C’est fait »'); const [essai] = await p.evaluer("[lesTaches.find(q => rendu(q) && q.aVoir)?.id]"); if (essai) assert.deepEqual(await dit(essai), relit(true), theme + ' : il reste ton essai, « À relire »');
+    await p.evaluer(`window.vraieDemo4 = demo; demo = () => { const d = vraieDemo4(); for (const q of d.taches) if (q.id === '${fini}') q.aTester = true; return d; }; relever()`); await p.evaluer(`geste('${fini}', 'ouvrir')`); assert.equal(await la(fini), true, theme + ' : à tester, il reste'); assert.deepEqual(await dit(fini), relit(true), theme + ' : il reste après « Ouvrir », donc « À relire »');
+    await p.evaluer(`demo = () => { const d = vraieDemo4(); for (const q of d.taches) if (q.id === '${fini}') q.aTester = q.valide = true; return d; }; relever()`); assert.deepEqual(await dit(fini), relit(false), theme + ' : validé, plus rien à relire'); await p.evaluer('demo = vraieDemo4; relever()'); await bien(theme);
   }
 });
 
