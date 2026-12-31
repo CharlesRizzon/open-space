@@ -808,6 +808,9 @@ function etapes(av) {
   const l = av.etapes || []; return l.length ? elt('ol', 'etapes', ...l.map(e => { const x = elt('li', e.etat, e.titre); if (e.etat === 'cours') x.setAttribute('aria-current', 'step'); return x; })) : '';
 }
 const relayeDe = x => x.attente && x.relaye, OU_EN_EST = { travail: ['cours', 'au travail'], toi: ['question', 'te demande'], fini: ['fini', 'a fini'] }; // le sujet est chez une autre conversation : sa ligne y mène
+// Tous ceux qu'une liste nomme : le sujet de chaque carte, puis ceux du même état écrits dessous. Dans un groupe, la principale d'abord, puis toujours le même ordre, quel que soit celui que tu as choisi. « À traiter » n'en compte qu'un par groupe.
+const nommes = ([titre, l]) => titre === 'À traiter' ? l : l.flatMap(x => { const chef = y => y === x ? !x.par && !x.sous.some(z => z.chef) : y.chef; return [x, ...x.sous.filter(y => y.vue)].sort((a, b) => chef(b) - chef(a) || (a.id < b.id ? -1 : 1)); });
+const nombreDe = liste => { const [, l, , n = l.length] = liste; return n + nommes(liste).length - l.length; }; // le nombre affiché : « Terminé » compte aussi ses lignes repliées
 function panneau(agents, taches) {
   const jeu = enJeu(), aAchever = new Set(jeu ? rendus(taches).map(q => q.id) : []); // en Jeu : les champignons K.-O. qui attendent ton coup final
   const vise = ligneDe(choisi, agents), neufs = new Set(travailVu.absence?.lignes.map(l => l.id));
@@ -845,8 +848,8 @@ function panneau(agents, taches) {
   const nTitre = nUrgent + aAchever.size, titre_ = nTitre ? `${nTitre} à traiter` : '';
   document.getElementById('bilan').textContent = titre_ || "Rien ne t'attend"; { const d = document.getElementById('deplier'); d.querySelector('span').textContent = titre_ || 'Tâches'; d.classList.toggle('appel', nTitre > 0); } document.title = nUrgent ? `(${nUrgent}) Open Space` : 'Open Space';
   const e = (n, k, t) => { const x = document.createElement(n); x.className = k; if (t !== undefined) x.textContent = t; return x; }, nomme = (k, t, neuf) => { const x = e('span', k, t); if (neuf) x.prepend(e('span', 'neuf', 'Nouveau'), ' '); return x; }, foyer = document.activeElement?.dataset, zone = document.getElementById('listes'); // nouveau : arrivé pendant ton absence
-  zone.replaceChildren(...listes.filter(([, l, k]) => l.length || jeu && k === 'cours' && [...champis.values()].some(c => !c.ko)).map(([titre, l, k, n = l.length]) => {
-    const sec = e('section', k), h2 = e('h2', '', titre), ul = e('ul', ''); h2.append(e('span', '', n || '')); sec.dataset.liste = titre; if (k === 'urgent' && !SERIEUX) sec.setAttribute('aria-label', titre); else sec.append(h2); // le nombre à traiter est déjà en titre
+  zone.replaceChildren(...listes.filter(([, l, k]) => l.length || jeu && k === 'cours' && [...champis.values()].some(c => !c.ko)).map(liste => {
+    const [titre, l, k] = liste, n = nombreDe(liste), sec = e('section', k), h2 = e('h2', '', titre), ul = e('ul', ''); h2.append(e('span', '', n || '')); sec.dataset.liste = titre; if (k === 'urgent' && !SERIEUX) sec.setAttribute('aria-label', titre); else sec.append(h2); // le nombre à traiter est déjà en titre
     ul.append(...l.map(x => {
       const li = e('li', x.k + (vise === x.id ? ' vise' : '') + (lache && (x.id === lache || x.sous.some(y => y.id === lache)) ? ' lache' : '')), b = e('button', 'corps'); li.style.setProperty('--projet', nuance(teinte(x.projet))); b.type = 'button'; b.dataset.id = x.id; b.setAttribute('aria-expanded', vise === x.id);
       const im = e('img', 'tete'), taf = x.gestes.length > 0, longue = !SERIEUX && x.ctx?.niveau > 0 && e('span', 'x-longue n' + x.ctx.niveau, 'Longue'), n = x.sous.length + x.reste, liees = !SERIEUX && n > 0 && e('span', '', `${n} liée${n > 1 ? 's' : ''}`), act = e('span', 'act', taf ? x.act : ''), pr = e('span', 'proj', taf ? `${x.projet} · ${nomIA(x.equipe)}` : x.projet); if (!SERIEUX) im.src = portrait(x); im.alt = '';

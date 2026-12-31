@@ -92,7 +92,7 @@ function mesurer(agents) {
 // Les vues : une par liste, avec son nombre. Celle qu'on choisit cache les autres.
 function dessinerVues(listes = listesVues) {
   const neuves = listes !== listesVues; listesVues = listes; if (neuves) detailler(listes); if (!SERIEUX) return; if (neuves) alleger();
-  const nombres = new Map(listes.map(([t, l, , n = l.length]) => [t, n])); nombres.set('À lancer', travailVu.file.length);
+  const nombres = new Map(listes.map(l => [l[0], nombreDe(l)])); nombres.set('À lancer', travailVu.file.length);
   for (const s of parId('listes').querySelectorAll('section')) s.classList.toggle('x-cache', !!vueListe && (s.id === 'notes' ? 'À lancer' : s.dataset.liste) !== vueListe);
   entetes.hidden = /^À (lancer|traiter)$/.test(vueListe) || !listes.some(([t, l]) => t !== 'À traiter' && l.length); grille.classList.toggle('x-une', !!vueListe); titreVue.hidden = !vueListe; titreVue.replaceChildren(vueListe, elt('span', '', String(nombres.get(vueListe) || '')));
   videVue.hidden = vueListe ? nombres.get(vueListe) > 0 : [...nombres.values()].some(n => n);
