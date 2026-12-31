@@ -284,7 +284,7 @@ test('qui travaille ou attend son équipe se voit toujours dans la liste', { tim
         a('c3', 'Chef déjà traité', pause), a('s4', 'Suite du traité', { parent: 'c3', parentNom: 'Chef déjà traité' }),
         a('c5', 'Chef en attente', pause), a('s5', 'Suite arrêtée sur une question', { ...pause, parent: 'c5', parentNom: 'Chef en attente' })];
       d.taches = [q('c1', 'Chef qui attend', { enCours: true }), q('c2', 'Chef et question', { enCours: true }), q('s3', 'Suite qui demande', { type: 'question', texte: 'A ou B ?', parent: 'c2', parentNom: 'Chef et question' }),
-        q('c5', 'Chef en attente', { attente: "J'attends l'essai.", poste: true, reste: true }), q('s5', 'Suite arrêtée sur une question', { type: 'question', texte: 'Je commite ?', parent: 'c5', parentNom: 'Chef en attente' })]; demo = () => d; relever(); }`);
+        q('c5', 'Chef en attente', { attente: "J'attends l'essai.", autrui: true, reste: true }), q('s5', 'Suite arrêtée sur une question', { type: 'question', texte: 'Je commite ?', parent: 'c5', parentNom: 'Chef en attente' })]; demo = () => d; relever(); }`);
     await p.voir("lesTaches.length === 5 && !!document.querySelector('#listes [data-id=c1]')", theme);
     const vue = v => theme === 'brume' && p.cliquer(`#x-vues [data-vue="${v}"]`), attendent = ['Chef déjà traité', 'Chef en attente', 'Chef et question', 'Chef qui attend', 'Suite avec équipe Attend son équipe', 'Suite qui patiente Attend : les captures'].sort();
     assert.deepEqual(await noms(cours), ['Suite au travail', 'Suite du traité'], theme + ' : seuls ceux qui travaillent sont en cours');
@@ -462,10 +462,11 @@ test('Un agent qui attend son équipe ou la fin d’un travail est dans « En at
     await p.aller('about:blank'); await visiter(theme); await p.voir("!!document.querySelector('#listes section')", 'la liste');
     const rangs = await p.evaluer(`(() => {
       const d = demo(), modele = d.agents.find(a => a.etat === 'travail'), a = (id, x) => ({ ...modele, id, nom: id, chef: undefined, parent: undefined, origine: 'Session', genre: 'cafe', action: 'Attend : Build the game', avancement: undefined, ...x });
-      d.taches = []; d.agents = [a('patient', { attente: true }), a('bref'), a('chef', { attente: true }), a('aide', { chef: 'chef', origine: 'Sous-agent', genre: 'code' }), a('repos', { etat: 'pause', genre: 'pause', action: 'En pause' }), a('aide2', { chef: 'repos', origine: 'Sous-agent', genre: 'code' }), a('mene', { genre: 'pense', action: 'Réfléchit' }), a('aide3', { chef: 'mene', origine: 'Sous-agent', genre: 'code' }), a('code', { genre: 'code', action: 'Écrit a.js' })]; recevoir(d);
-      return Object.fromEntries(['patient', 'bref', 'chef', 'repos', 'mene', 'code'].map(id => [id, document.querySelector('#listes .corps[data-id="' + id + '"]')?.closest('section').dataset.liste]));
+      d.taches = []; d.agents = [a('patient', { attente: true }), a('pr', { attente: true, autrui: Date.now(), action: 'Attend : Wait until PR 12 is merged' }), a('bref'), a('chef', { attente: true }), a('aide', { chef: 'chef', origine: 'Sous-agent', genre: 'code' }), a('repos', { etat: 'pause', genre: 'pause', action: 'En pause' }), a('aide2', { chef: 'repos', origine: 'Sous-agent', genre: 'code' }), a('mene', { genre: 'pense', action: 'Réfléchit' }), a('aide3', { chef: 'mene', origine: 'Sous-agent', genre: 'code' }), a('code', { genre: 'code', action: 'Écrit a.js' })]; recevoir(d);
+      return Object.fromEntries(['patient', 'pr', 'bref', 'chef', 'repos', 'mene', 'code'].map(id => [id, document.querySelector('#listes .corps[data-id="' + id + '"]')?.closest('section').dataset.liste]));
     })()`);
-    assert.deepEqual(rangs, { patient: 'En attente', bref: cours, chef: 'En attente', repos: 'En attente', mene: cours, code: cours }, theme); // « mene » travaille en même temps que son équipe
+    assert.deepEqual(rangs, { patient: 'En attente', pr: 'En attente', bref: cours, chef: 'En attente', repos: 'En attente', mene: cours, code: cours }, theme); // « mene » travaille en même temps que son équipe
+    if (theme !== 'dark') assert.deepEqual(await p.evaluer("['patient', 'pr', 'repos'].map(id => { const { d, but } = persos.get(id); return [d.etat, d.action, bureaux.includes(but), coins.includes(but)]; })"), [['travail', 'En attente : Build the game', true, false], ['pause', 'En attente', false, true], ['travail', 'En attente de son équipe', true, false]], theme + " : seul celui qui attend quelqu'un d'autre va en zone AFK");
     assert.match(await p.evaluer("document.querySelector('#listes .corps[data-id=repos] .act').textContent"), /Attend son équipe · 1 sous-agent/, theme);
   }
 });

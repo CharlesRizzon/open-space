@@ -62,12 +62,13 @@ test('les fins et les attentes restent toutes visibles jusqu’au traitement, m�
   const verifier = r => {
     const visibles = r.taches.filter(q => q.reste);
     assert.deepEqual(visibles.map(q => q.id).sort(), Object.keys(gardees).sort());
-    assert.equal(visibles.filter(q => q.poste).length, 12);
+    assert.equal(visibles.filter(q => q.autrui).length, 12);
   };
   await demarrer(); verifier(await releve());
   verifier(await geste('codex:ancien-17', 'ouvrir'));
   delete gardees['claude:ancien-8']; verifier(await geste('claude:ancien-8', 'vu'));
-  delete gardees['codex:ancien-1']; verifier(await geste('codex:ancien-1', 'ouvrir'));
+  verifier(await geste('codex:ancien-1', 'ouvrir')); // fini : l'ouvrir ne le fait pas partir
+  delete gardees['codex:ancien-1']; verifier(await geste('codex:ancien-1', 'vu'));
   moteur.kill(); await dormir(500); await demarrer(); verifier(await releve());
   moteur.kill(); p.kill(); await dormir(500);
 });
@@ -122,7 +123,7 @@ test('un agent stoppé se voit arrêté dès le relevé suivant, avec ou sans é
   assert.deepEqual(stoppes.map(n => [n, ...r.lieu(n) || ['parti'], !!r.agents.find(a => a.nom === n)?.stoppe, r.taches.find(q => q.nom === n)?.type || 'rien à traiter']), stoppes.map(n => [n, 'pause', 'pause', 'En pause', true, 'rien à traiter']));
   assert.equal(r.lieu('claude:stopequipe'), undefined, "son sous-agent s'est arrêté avec lui"); assert.equal(r.lieu('codex:cx-stop-aide'), undefined);
   // ceux qui attendent vraiment ne bougent pas
-  assert.deepEqual([r.lieu('attend-fond'), r.lieu('attend-equipe'), r.lieu('cx-stop-suit')], [['travail', 'cafe', 'Attend : Build the game'], ['travail', 'cafe', 'Attend son équipe'], ['travail', 'cafe', 'Attend son équipe']]);
+  assert.deepEqual([r.lieu('attend-fond'), r.lieu('attend-equipe'), r.lieu('cx-stop-suit')], [['travail', 'cafe', 'En attente : Build the game'], ['travail', 'cafe', 'En attente de son équipe'], ['travail', 'cafe', 'En attente de son équipe']]);
   await dormir(8000); assert.deepEqual(notifs.flatMap(n => n.taches).map(t => t.titre), [], 'un arrêt voulu ne sonne pas');
   // la commande de fond survit à l'arrêt : à sa fin, Claude reprend la main tout seul
   const rendu = '<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n</task-notification>'; ajouter(journal('stop-fond'), { type: 'queue-operation', operation: 'enqueue', timestamp: h(), content: rendu }, { ...moi(rendu, 0), origin: { kind: 'task-notification' } }); etat('stop-fond', 'busy');
@@ -187,7 +188,7 @@ test('le moteur distingue fin, interruption, erreur et arrêt brutal', { timeout
   // deux conversations se parlent : la page saura qui lance une boule de papier à qui, jamais ce qu'il dit
   { const o = outil(3); o.message.content[0] = { type: 'tool_use', id: 'm', name: 'SendMessage', input: { to: 'local_ecoute', message: 'Un secret' } }; ecrire(journal('parle'), [moi('Vas-y', 60), o]); session('parle', vivant(), 'busy'); ecrire(journal('ecoute'), [moi('Vas-y', 60), outil(30)]); session('ecoute', vivant(), 'busy'); }
   // il a rendu la main, mais un travail tourne en arrière-plan : il l'attend à son bureau. Un serveur laissé allumé, ou une question, ne le retient pas
-  const fond = (quoi, commande, texte) => { const o = outil(50); o.message.content[0].input = { command: commande, description: quoi, run_in_background: true }; return [moi('Vas-y', 60), o, { type: 'user', timestamp: h(49), toolUseResult: { backgroundTaskId: 'b1' }, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't', content: 'Command running in background with ID: b1.' }] } }, dit(texte, 40)]; }, attentes = { patient: fond('Build the game', 'build.cmd', "J'attends la fin du build."), 'patient-coupe': fond('Build the game', 'build.cmd', 'Le build tourne.'), 'patient-serveur': fond('', 'npm run dev', 'Le site est prêt.'), 'patient-question': fond('Build the game', 'build.cmd', 'Je publie ensuite ?'), 'patient-toi': fond('Build the game', 'build.cmd', "J'attends ton accord avant de publier.") }, patients = {}; boite('patient-question', 'Je publie ensuite ?');
+  const fond = (quoi, commande, texte) => { const o = outil(50); o.message.content[0].input = { command: commande, description: quoi, run_in_background: true }; return [moi('Vas-y', 60), o, { type: 'user', timestamp: h(49), toolUseResult: { backgroundTaskId: 'b1' }, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't', content: 'Command running in background with ID: b1.' }] } }, dit(texte, 40)]; }, attentes = { patient: fond('Build the game', 'build.cmd', "J'attends la fin du build."), 'patient-coupe': fond('Build the game', 'build.cmd', 'Le build tourne.'), 'patient-serveur': fond('', 'npm run dev', 'Le site est prêt.'), 'patient-question': fond('Build the game', 'build.cmd', 'Je publie ensuite ?'), 'patient-toi': fond('Build the game', 'build.cmd', "J'attends ton accord avant de publier."), 'patient-pr': fond('Wait until PR 12 is merged', 'guette.cmd', 'Je te dirai.'), 'patient-promesse': fond('Build the game', 'build.cmd', "Le projet commun n'a pas changé, et je ne ferai pas de commit avant ton accord."), 'patient-autre': fond('Build the game', 'build.cmd', "J'attends la réponse de l'autre session.") }, patients = {}; boite('patient-question', 'Je publie ensuite ?');
   for (const [id, l] of Object.entries(attentes)) { const p = patients[id] = vivant(); l.at(-1).uuid = id; ecrire(journal(id), l); session(id, p, 'idle'); const s = path.join(claude, 'sessions', p.pid + '.json'); fs.writeFileSync(s, JSON.stringify({ ...JSON.parse(fs.readFileSync(s)), startedAt: Date.now() - 120_000 })); }
   // après un redémarrage du PC, un autre programme a repris le numéro de cette session : elle n'est pas là
   const repris = vivant(); session('repris', repris, 'busy'); { const s = path.join(claude, 'sessions', repris.pid + '.json'); fs.writeFileSync(s, JSON.stringify({ ...JSON.parse(fs.readFileSync(s)), procStart: String((Date.now() - 3600_000 + 11_644_473_600_000) * 1e4) })); }
@@ -207,10 +208,10 @@ test('le moteur distingue fin, interruption, erreur et arrêt brutal', { timeout
   // il attend autre chose que toi : « En attente », pas « C'est fait ». L'ouvrir ne le retire pas ; sa réponse suivante met le statut à jour
   assert.deepEqual([T('en-attente').attente, T('cx-fini').attente], ["J'attends la réponse de l'autre session.", undefined]);
   assert.deepEqual([T('cx-suite').type, T('cx-suite').attente, T('cx-suite').texte], ['fini', undefined, 'Version validée.']);
-  // bloqué sur autre chose qu'une relecture, il reste à son poste ; fini, ou en attente de relecture, il va en zone AFK
-  assert.deepEqual(['en-attente', 'relecture', 'fini-vieux', 'question'].map(n => [T(n).poste, T(n).reste]), [[true, true], [undefined, true], [undefined, true], [undefined, undefined]]);
+  // bloqué sur autre chose qu'une relecture, il va en zone AFK avec « En attente »
+  assert.deepEqual(['en-attente', 'relecture', 'fini-vieux', 'question'].map(n => [T(n).autrui, T(n).reste]), [[true, true], [undefined, true], [undefined, true], [undefined, undefined]]);
   await geste('claude:en-attente', 'ouvrir'); assert.ok((await tache('en-attente'))?.attente, 'ouvert, il attend toujours');
-  for (const n of ['sans-boutons', 'en-attente']) { fs.appendFileSync(journal(n), [moi('Oui', 0), dit('Publié.', 0)].map(x => JSON.stringify(x) + '\n').join('')); assert.ok(await jusque(async () => { const q = await tache(n); return q?.type === 'fini' && q.texte === 'Publié.' && !q.attente && !q.poste; }, 10), 'il a répondu : fait'); }
+  for (const n of ['sans-boutons', 'en-attente']) { fs.appendFileSync(journal(n), [moi('Oui', 0), dit('Publié.', 0)].map(x => JSON.stringify(x) + '\n').join('')); assert.ok(await jusque(async () => { const q = await tache(n); return q?.type === 'fini' && q.texte === 'Publié.' && !q.attente && !q.autrui; }, 10), 'il a répondu : fait'); }
   for (const n of ['sans-boutons', 'en-attente', 'vieux-boutons', 'bilan-seul', 'bilan-archive', 'archive-boutons', 'bilan-refuse']) await geste('claude:' + n, 'vu'); r = await releve();
   assert.deepEqual(['pose', 'planifie', 'demande', 'refuse'].map(n => { const a = r.agents.find(x => x.nom === n); return [a.etat, a.demande, n === 'refuse' ? '' : a.action]; }), [['attend', 'question', 'Te pose une question'], ['attend', 'plan', 'Attend ta validation du plan'], ['attend', 'accord', 'Attend ton accord'], ['travail', undefined, '']]);
   assert.ok(codexVu, 'Codex lu'); assert.equal(T('cx-fini').type, 'fini'); assert.equal(T('cx-interrompu'), undefined); assert.equal(T('cx-coupe').coupe, true); assert.match(T('cx-muet').texte, /Aucun signe/);
@@ -224,10 +225,10 @@ test('le moteur distingue fin, interruption, erreur et arrêt brutal', { timeout
   const dits = f => f.entrees.filter(e => e.k !== 'fait').map(e => e.texte), pose = await lire('/api/fil?id=claude:question'); assert.deepEqual(dits(pose).slice(-2), ['Vas-y', 'Je publie ?']); assert.equal(pose.tache, dits(pose)[0]); assert.deepEqual(pose.questions.map(q => [q.question, q.choix.map(c => c.nom)]), [['Je publie la version ?', ['Oui', 'Non']]], "les boutons dessinés par l'app"); assert.equal(dits(await lire('/api/fil?id=codex:cx-fini')).at(-1), 'Je regarde les fichiers.'); for (const id of ['claude:inconnu', '', 'claude:../x']) assert.equal(await lire('/api/fil?id=' + id), null);
   // fini : il reste en zone AFK jusqu'au geste, même longtemps après ; une question n'y va pas
   const la = r => r.agents.some(x => x.nom === 'fini-vieux'); assert.ok(la(r));
-  assert.ok(!la(await geste('claude:fini-vieux', 'vu')), 'traité : il part'); assert.ok(la(await geste('claude:fini-vieux', 'annuler')), 'annulé : il revient');
+  assert.ok(la(await geste('claude:fini-vieux', 'ouvrir')), 'ouvert : il reste'); assert.ok(!la(await geste('claude:fini-vieux', 'vu')), 'traité : il part'); assert.ok(la(await geste('claude:fini-vieux', 'annuler')), 'annulé : il revient');
   const lieu = id => r.agents.find(x => x.id === 'claude:' + id).projet; assert.equal(lieu('generale'), 'Hors projet');
   if (!/\\Temp\\/i.test(ici)) { assert.notEqual(lieu('ailleurs'), 'Hors projet'); assert.equal(lieu('aide'), lieu('ailleurs')); assert.equal(lieu('fille'), lieu('ailleurs')); } // le dossier temporaire n'est jamais un projet
-  const V = id => r.agents.find(x => x.id === 'claude:' + id); assert.deepEqual([V('patient').etat, V('patient').genre, V('patient').action, V('patient').attente], ['travail', 'cafe', 'Attend : Build the game', true]); assert.equal(T('patient'), undefined, 'pas terminé'); assert.ok(!('lance' in V('patient')));
+  const V = id => r.agents.find(x => x.id === 'claude:' + id); assert.deepEqual([V('patient').etat, V('patient').genre, V('patient').action, V('patient').attente, V('patient').autrui], ['travail', 'cafe', 'Attend : Build the game', true, undefined]); assert.deepEqual([V('patient-promesse').attente, V('patient-promesse').autrui, T('patient-promesse')], [true, undefined, undefined], 'une promesse pour plus tard ne passe pas avant son travail'); for (const n of ['patient-pr', 'patient-autre']) assert.ok(V(n).attente && V(n).autrui > 0, n + " : il guette quelqu'un d'autre"); assert.equal(T('patient'), undefined, 'pas terminé'); assert.ok(!('lance' in V('patient')));
   assert.equal(T('patient-serveur').type, 'fini'); assert.equal(T('patient-question').type, 'question');
   fs.appendFileSync(journal('patient'), [{ type: 'queue-operation', operation: 'enqueue', timestamp: h(), content: '<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n</task-notification>' }, dit('Le build est bon.', 0)].map(x => JSON.stringify(x) + '\n').join('')); assert.equal((await jusque(() => tache('patient'), 10)).type, 'fini', 'le travail attendu est fini, et il a répondu'); assert.ok(!notifs.flatMap(n => n.taches).some(t => t.titre.endsWith('· patient-coupe')));
   const present = async n => (await releve()).agents.some(x => x.nom === n); assert.ok(await jusque(async () => !await present('repris')), 'numéro repris par un autre programme');
