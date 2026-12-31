@@ -63,7 +63,21 @@ Le dépôt doit être public : sinon GitHub répond qu'il n'y a rien, et personn
 
 ## À traiter ou terminé
 
-Un simple rappel comme « La phase 2 reste en attente de ton feu vert » laisse la tâche dans **Terminé**. Si l’agent demande aussi « Je lance la phase 2 ? » ou écrit « J’attends ton accord pour démarrer », la demande reste dans **À traiter**.
+L'état d'un agent arrêté vient de ce qu'il fait et de ce qu'il déclare. Ses phrases ne servent plus à le deviner, sauf pour un sujet relayé, un essai demandé ou une vérification bloquée. Dans l'ordre :
+
+| Ce que voit Open Space | Liste | Ce qui s'affiche |
+|---|---|---|
+| Une panne, une carte à boutons, une question à la fin du message | À traiter | « Attend ta réponse » |
+| Il déclare `"toi"` | À traiter | « Attend ta réponse », ou « Relayé à… » |
+| Un travail en arrière-plan, son équipe ou une conversation qu'il a lancée travaille | En attente | Un café |
+| Il déclare `"attente"` | En attente | Un café |
+| Il déclare `"relecture"` | Terminé | « À relire » |
+| Il déclare `"fini"` | Terminé | « C'est fait », même s'il a changé des fichiers |
+| Il ne déclare rien, mais pose une question dans ses deux derniers paragraphes | À traiter | « Attend ta réponse » |
+| Il ne déclare rien, et a pu changer des fichiers ou te dit quoi essayer | Terminé | « À relire » |
+| Rien de tout ça | Terminé | « C'est fait » |
+
+Jusqu'à la 1.28, une vingtaine de règles devinaient l'état d'après des mots (« j'attends », « tourne encore », « dis-moi »). Elles se trompaient trop souvent et sont retirées. Un agent sans marque qui écrit « J'attends ton accord » est donc dans « Terminé » : donne-lui la consigne plus bas.
 
 Quand Open Space détecte une vérification bloquée chez Claude ou Codex, la tâche rejoint **À traiter**. Le bilan explique le blocage et garde l’historique des refus. Un autre essai avec un résultat sur la même cible peut lever le blocage. Cette détection dépend du journal disponible et des formulations reconnues dans la réponse finale.
 
@@ -74,13 +88,9 @@ Pour une nouvelle tâche de Claude ou de Codex, le moteur compare le dépôt du 
 
 L'agent part du dossier du projet, sauf si tu choisis dans « Partir d'une autre copie » une des copies Git imbriquées à la révision principale. Une copie qui a changé entre-temps est refusée, jamais remplacée par une autre. Leurs éventuelles modifications locales sont conservées. Pour une copie externe, ajoute son dossier comme projet. Une réponse dans un fil existant reste dans son dossier d’origine.
 
-« À traiter », la pastille et « Rien ne t'attend » tiennent compte des questions, des cartes à boutons, des accords, des pannes et des vérifications bloquées. Les autres tâches restent dans « Terminé » ou « En attente » jusqu'à ce que tu les traites ou que l'agent reprenne. Un message qui finit par une question compte, même sans boutons, chez tous les agents (`question_finale`, dans `moteur/socle/src/annonces.rs`). Une phrase de ses deux derniers paragraphes qui te demande quelque chose compte aussi, même sans point d'interrogation (`demande`, au même endroit) : « J'attends ton retour avant d'aller plus loin », « Dis-moi quand c'est fait ». Une question posée plus haut, ou citée entre guillemets, ne compte pas. Proposer seulement d'archiver sa conversation (`ARCHIVER`, au même endroit : « J'archive cette session ? ») non plus : il a fini. « Je publie et j'archive cette session ? » compte. Un accord déjà donné, une aide facultative (« s'il manque, dis-le-moi ») et une demande qu'une autre conversation te fait elle-même non plus.
+« À traiter », la pastille et « Rien ne t'attend » tiennent compte des questions, des cartes à boutons, des accords, des pannes et des vérifications bloquées. Les autres tâches restent dans « Terminé » ou « En attente » jusqu'à ce que tu les traites ou que l'agent reprenne. Un message qui finit par une question compte, même sans boutons, chez tous les agents (`question_finale`, dans `moteur/socle/src/annonces.rs`). Une question posée plus haut que les deux derniers paragraphes, ou citée entre guillemets, ne compte pas. Proposer seulement d'archiver sa conversation (`ARCHIVER`, au même endroit : « J'archive cette session ? ») non plus : il a fini. « Je publie et j'archive cette session ? » compte. « Tu veux tester ? » (`PROPOSE`) n'est pas une question non plus : il a fini, il est « À relire ».
 
-« En attente » regroupe aussi les agents qui attendent la fin d'un travail (voir plus bas). Pour les tâches rendues, elle est entre les deux : l'agent s'est arrêté et n'attend rien de toi, mais la fin de son message dit qu'il attend un travail, une relecture ou une autre conversation (`ATTENTE`, dans `moteur/socle/src/annonces.rs`), ou qu'un autre agent ait fini sa tâche (`AUTRE`, au même endroit : « mieux vaut attendre que l'autre agent ait commité »). Un conseil pour toi, comme « avant de fermer l'app, attends qu'ils aient fini », n'en est pas une : il a fini. Un agent « En attente » garde son poste, avec un café et « En attente » dans sa bulle, ou « En attente d'une relecture » si quelqu'un d'autre doit relire. Il ne sonne pas et n'est pas compté dans « À traiter ». S'il ne manque que ton essai ou ton avis (`pour_toi`, au même endroit : « il reste ton essai », « dis-moi si ça te va », « Tu veux tester ? »), il a fini : il est dans « Terminé », où sa carte garde cette phrase (`aVoir`), et va en zone AFK avec « À relire ». « Je reprends dès que l'autre session a fini », « je reste en pause » ou « mes essais attendent leur tour » comptent aussi (`REPRISE`, au même endroit), sauf si la suite dépend de toi (« quand tu auras fermé le jeu »). Le statut suit son dernier message : il change dès que l'agent reprend.
-
-Une promesse pour plus tard ne te demande rien tant que l'agent attend autre chose (`PROMESSE`, au même endroit) : « j'attendrai ton accord après ton essai », « aucun commit avant ton accord ». Elle ne compte que s'il s'est vraiment arrêté, sans travail ni équipe en cours. « J'attends ton accord » compte toujours.
-
-Un travail qui tourne encore compte aussi, même sans le mot « attendre » (`EN_COURS`, au même endroit) : « la CI tourne encore », « troisième passage en cours », « il manque toujours la réponse de l'équipe ». Un serveur laissé allumé ou « rien ne tourne plus », non.
+« En attente » regroupe les agents qui attendent la fin d'un travail (voir plus bas) et ceux qui déclarent attendre un tiers ou une autre conversation. Un agent « En attente » garde son poste, avec un café et « En attente » dans sa bulle, ou « En attente d'une relecture » si sa dernière phrase parle d'une relecture. Il ne sonne pas et n'est pas compté dans « À traiter ». S'il ne manque que ton essai ou ton avis, il a fini : il est dans « Terminé », où sa carte garde sa dernière phrase (`aVoir`), et va en zone AFK avec « À relire ». Le statut suit son dernier message : il change dès que l'agent reprend.
 
 ### Un sujet relayé à une autre conversation
 
@@ -94,17 +104,17 @@ S'il te demande aussi quelque chose pour son propre travail, il reste dans « À
 
 ### Le statut déclaré par l'agent
 
-Lire des phrases laisse toujours des cas douteux. Un agent peut donc dire lui-même où il en est, sur la dernière ligne de son message : `[statut]: # "fini"`, `"attente"`, `"relecture"` ou `"toi"` (`moteur/socle/src/statut.rs`). En Markdown, cette ligne ne s'affiche pas si une ligne vide la précède. Open Space la retire de la fiche, du bilan et de la recherche.
+Un agent dit lui-même où il en est, sur la dernière ligne de son message : `[statut]: # "fini"`, `"attente"`, `"relecture"` ou `"toi"` (`moteur/socle/src/statut.rs`). En Markdown, cette ligne ne s'affiche pas si une ligne vide la précède. Open Space la retire de la fiche, du bilan et de la recherche. Sa carte montre alors sa dernière phrase, ou sa question s'il en pose une.
 
-Cette marque passe avant les phrases. Une carte à boutons, une panne, un travail encore en cours et une question à la fin du message passent avant elle : mieux vaut te déranger que manquer une question. Sans marque, les phrases décident, comme avant.
+Une carte à boutons, une panne et une question à la fin du message passent avant elle : mieux vaut te déranger que manquer une question. Un travail encore en cours aussi, sauf s'il a déclaré `"toi"`.
 
 `"fini"` et `"relecture"` l'envoient en zone AFK et dans « Terminé » : dans les deux cas, son travail est fini. `"relecture"` affiche « À relire » au-dessus de lui, et « Ouvrir » le laisse en place. `"attente"` le garde à son poste, dans « En attente ». `"toi"` le met dans « À traiter », sauf si la demande est chez une autre conversation (voir au-dessus).
 
-Codex lancé d'ici reçoit la consigne tout seul, sauf si `developer_instructions` est dans ses réglages. Ailleurs, ajoute-la toi-même dans `~/.claude/CLAUDE.md` ou `~/.codex/AGENTS.md`, car Open Space n'y écrit jamais :
+Sans la consigne, un agent n'écrit pas la marque. Codex lancé d'ici la reçoit tout seul, sauf si `developer_instructions` est dans ses réglages. Ailleurs, ajoute-la toi-même dans `~/.claude/CLAUDE.md` ou `~/.codex/AGENTS.md`, car Open Space n'y écrit jamais :
 
 > Open Space montre ton statut à l'utilisateur. Quand ton message final ne se termine pas par une question, termine-le par une ligne vide, puis une marque seule sur la dernière ligne, sans la commenter ni la mettre dans un bloc de code. Par exemple : [statut]: # "fini". Quatre valeurs : "fini", tu n'attends plus rien ; "attente", tu attends un travail en cours, une autre session ou un tiers ; "relecture", il ne manque que l'essai ou la relecture de l'utilisateur ; "toi", tu es bloqué sans une réponse ou un geste de l'utilisateur. Si c'est une autre session qui attend l'utilisateur, mets "attente", pas "toi" : elle le lui demande elle-même. Si ton message se termine par une question, ne mets pas de marque.
 
-**Une phrase mal classée ?** Ajoute-la, imitée et sans nom réel, au banc `moteur/socle/tests/phrases.txt` avec le bon classement, puis corrige la règle. `cargo test --manifest-path moteur/Cargo.toml -p socle` relit tout le banc et dit lesquelles sont mal classées.
+**Un agent mal classé ?** Regarde d'abord s'il a mis sa marque. Sinon, c'est la consigne qu'il lui manque, pas une règle de plus. Le banc `moteur/socle/tests/phrases.txt` garde un exemple de chaque cas, relu par `cargo test --manifest-path moteur/Cargo.toml -p socle`.
 
 ### Les cartes reconnues
 
@@ -115,7 +125,7 @@ Dans `moteur/socle/src/cartes.rs` :
 
 Un agent traité (« Fait », « Retirer », « Valider », ou « Ouvrir » s'il a terminé et qu'il n'y a rien à tester) quitte le bureau tout de suite, sauf si ses sous-conversations travaillent encore ou si un relais est commencé. « Annuler » le fait revenir.
 
-« Ouvrir » laisse en place celui qui attend quelque chose (ta réponse, ton essai, une autre conversation). Il laisse aussi celui dont le travail est à tester, pour que tu le retrouves après ton essai : depuis ta dernière demande, il a changé des fichiers, une de ses commandes a pu en changer, ou il te dit quoi essayer (`a_tester`, dans `moteur/src/fiches.rs`, et `part_ouvert`, dans `moteur/src/gestes.rs`). Ceux-là affichent « À relire », avec un œil, au-dessus d'eux en zone AFK, dans la liste et dans leur fiche (`aRelire`, dans `bilan.js`). « C'est fait » veut donc dire qu'il n'y a rien à regarder. Ensuite, « Retirer » ou « Valider après essai » le fait partir. En mode Jeu, « Ouvrir » ne fait partir que celui dont tu as validé le travail, pour ne pas perdre ses spores, et « Coup final » le laisse en place. Une conversation ouverte directement dans Claude ou Codex ne se voit pas d'ici : l'agent reste.
+« Ouvrir » laisse en place celui qui attend quelque chose (ta réponse, ton essai, une autre conversation). Il laisse aussi celui dont le travail est à tester, pour que tu le retrouves après ton essai : depuis ta dernière demande, il a changé des fichiers, une de ses commandes a pu en changer, ou il te dit quoi essayer, sauf s'il a déclaré `"fini"` (`a_tester`, dans `moteur/src/fiches.rs`, et `part_ouvert`, dans `moteur/src/gestes.rs`). Ceux-là affichent « À relire », avec un œil, au-dessus d'eux en zone AFK, dans la liste et dans leur fiche (`aRelire`, dans `bilan.js`). « C'est fait » veut donc dire qu'il n'y a rien à regarder. Ensuite, « Retirer » ou « Valider après essai » le fait partir. En mode Jeu, « Ouvrir » ne fait partir que celui dont tu as validé le travail, pour ne pas perdre ses spores, et « Coup final » le laisse en place. Une conversation ouverte directement dans Claude ou Codex ne se voit pas d'ici : l'agent reste.
 
 Une conversation archivée dans l'app Claude ou Codex quitte aussi le bureau et la liste des tâches dès qu'elle se ferme, sauf si un relais est commencé (`ranger_archivees`, dans `moteur/src/suivi.rs`). Ce qu'elle avait fini reste sept jours dans « Où on en est ».
 

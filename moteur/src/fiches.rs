@@ -83,7 +83,7 @@ impl Controle {
         q["prime"] = (if ampleur >= 2 && verifie { 3 } else if ampleur > 0 { 2 } else { 1 }).into();
         q["fichiersQuete"] = fichiers.into();
         q["controlesQuete"] = verifie.into();
-        q["aTester"] = (courant && self.a_tester).into();
+        q["aTester"] = (courant && self.a_tester && !q["finiDeclare"].vrai()).into(); // sa marque « fini » passe avant ses fichiers
     }
 }
 fn controle(b: &Value) -> Controle {

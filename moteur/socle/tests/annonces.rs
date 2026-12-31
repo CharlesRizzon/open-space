@@ -40,13 +40,25 @@ fn reconnait_une_question_une_fin_et_une_panne() {
     assert_eq!(extrait(e, true, None), Extrait { question: true, panne: true, texte: e.into(), ..Default::default() });
 }
 #[test]
-fn ce_qui_depend_de_toi_est_une_question_meme_sans_point_d_interrogation() {
-    for (x, phrase) in [
-        ("J'ai refait la pièce.\n\nJ’attends ton retour sur le rendu et la fluidité avant d’aller plus loin.", "J’attends ton retour sur le rendu et la fluidité avant d’aller plus loin."), ("Le plan est prêt.\n\nJ’attends ton accord avant de supprimer.", "J’attends ton accord avant de supprimer."),
-        ("La version est prête.\n\nJe la fabrique maintenant ? Le reste est fait.", "Je la fabrique maintenant ?"), ("Je publie ?\n\nSinon, tout est prêt.", "Je publie ?"), ("Prêt.\n\nDis-moi quand c'est fermé et je lance le build.", "Dis-moi quand c'est fermé et je lance le build."),
-    ] { assert_eq!(extrait(x, false, None), Extrait { question: true, texte: phrase.into(), ..Default::default() }); }
-    for x in ["J'attends que tu fermes l'éditeur.", "Je m'arrête ici, dans l'attente de ta validation.", "En attente de ton ok.", "La fusion attend ton feu vert.", "À toi de choisir.", "Il me manque ta réponse sur le numéro.", "Je ne fusionne pas sans ton feu vert.", "Avec ton accord, je publie.", "Rien ne part avant ton ok.", "I'm waiting for your decision."] { assert!(extrait(&format!("C'est prêt.\n\n{x}"), false, None).question, "{x}"); }
-    for x in ["Réglé hier, avec ton accord, c'est déjà fait.", "Pour reprendre, dis-moi « reporte la fiche ».", "Je n'y touche pas : si le jeu saccade, dis-le-moi.", "L'autre session attend ton accord.", "Elle attend ton choix chez elle.", "Quand elle aura fini, dis-le-moi et je ferai la fusion.", "Dis-le-moi à ce moment-là : je réglerai les conflits.", "J'attends ta review.", "J'attends la fin des essais avant de te redemander."] { assert!(!extrait(&format!("C'est prêt.\n\n{x}"), false, None).question, "{x}"); }
+fn une_question_compte_dans_les_deux_derniers_paragraphes() {
+    for (x, phrase) in [("La version est prête.\n\nJe la fabrique maintenant ? Le reste est fait.", "Je la fabrique maintenant ?"), ("Je publie ?\n\nSinon, tout est prêt.", "Je publie ?"), ("La CI tourne encore.\n\nJe publie dès qu'elle est verte ?", "Je publie dès qu'elle est verte ?")] {
+        assert_eq!(extrait(x, false, None), Extrait { question: true, texte: phrase.into(), ..Default::default() });
+    }
+}
+// Sans marque, aucune phrase ne décide : le journal dit s'il attend un travail ou s'il a changé des fichiers.
+#[test]
+fn sans_question_ni_marque_ses_phrases_ne_decident_de_rien() {
+    for x in ["J'attends ton accord avant de publier.", "Dis-moi quand c'est fermé et je lance le build.", "À toi de choisir.", "Aucun commit avant ton accord.", "I'm waiting for your decision.", "J'attends la réponse de l'autre session.", "La CI tourne encore.", "Mieux vaut attendre que l'autre agent ait commité.", "Je reprends dès que le paquet existe.", "La PR est en attente de relecture.", "Il reste ton essai.", "Dis-moi si la vitesse te convient."] {
+        assert_eq!(extrait(&format!("C'est prêt.\n\n{x}"), false, None), Extrait { texte: "C'est prêt.".into(), ..Default::default() }, "{x}");
+    }
+}
+#[test]
+fn te_proposer_de_regarder_est_un_essai_a_faire() {
+    for x in ["Tu veux tester ?", "Peux-tu relire la PR ?", "Tu veux tester ? Le lanceur est sur le Bureau."] {
+        let e = extrait(&format!("C'est prêt.\n\n{x}"), false, None);
+        assert!(!e.question && e.relecture == Some(true) && e.attente.as_deref().is_some_and(|a| x.starts_with(a)), "{x} : {e:?}");
+    }
+    assert!(extrait("C'est prêt.\n\nTu veux tester ? Ou je publie ?", false, None).question, "une vraie question passe avant");
 }
 #[test]
 fn proposer_d_archiver_sa_conversation_est_une_fin() {
@@ -54,76 +66,15 @@ fn proposer_d_archiver_sa_conversation_est_une_fin() {
         assert_eq!(extrait(&format!("C'est publié.\n\n{x}"), false, None), Extrait { texte: "C'est publié.".into(), ..Default::default() }, "{x}");
         assert!(!finit_par_question(&format!("C'est publié.\n\n{x}")), "aucun bouton à attendre : {x}");
     }
-    for x in ["Je publie et j'archive cette session ?", "Je publie, puis j'archive cette session ?", "Je publie, j'archive cette session ?", "J'archive cette session ou je publie d'abord ?", "J'archive cette session et je supprime la branche ?", "J'archive les 88 fichiers ?", "Pour la carte, je l'archive ou je la passe en Deploy ?", "Tu veux que j'active l'archivage automatique des sessions ?", "Je publie ? J'archive cette session ?", "J'attends ton accord pour publier. J'archive cette session ?"] {
+    for x in ["Je publie et j'archive cette session ?", "Je publie, puis j'archive cette session ?", "Je publie, j'archive cette session ?", "J'archive cette session ou je publie d'abord ?", "J'archive cette session et je supprime la branche ?", "J'archive les 88 fichiers ?", "Pour la carte, je l'archive ou je la passe en Deploy ?", "Tu veux que j'active l'archivage automatique des sessions ?", "Je publie ? J'archive cette session ?"] {
         assert!(extrait(&format!("C'est prêt.\n\n{x}"), false, None).question, "{x}");
     }
-    assert_eq!(extrait("Fait.\n\nLa PR est en attente de relecture. J'archive cette session ?", false, None).attente.as_deref(), Some("La PR est en attente de relecture."));
 }
 #[test]
-fn un_rappel_sur_la_suite_ne_reclame_pas_de_reponse() {
-    let bilan = "✅ **La version est officiellement validée.**\n\nLe suivi est à jour.\n\nTa sauvegarde est préservée.";
-    for rappel in ["La phase 2 reste en attente de ton feu vert.", "**Étape suivante** : en attente de ta validation.", "La prochaine phase attend ton accord.", "La suite attend ton feu vert."] {
-        let e = extrait(&format!("{bilan} {rappel}"), false, None);
-        assert_eq!(e, Extrait { texte: "✅ La version est officiellement validée.".into(), ..Default::default() }, "{rappel}");
-    }
-
-    let rappel = "La phase 2 reste en attente de ton feu vert.";
-    for demande in ["Je lance la phase 2 ?", "J’attends ton accord pour démarrer la phase 2.", "La fusion attend ton feu vert.", "La phase 2 reste en attente de ton feu vert, confirme ton choix."] {
-        assert_eq!(extrait(&format!("{bilan} {demande}\n\n{rappel}"), false, None).texte, demande);
-        assert!(extrait(&format!("{bilan} {rappel} {demande}"), false, None).question, "{demande}");
-    }
-    let message = format!("{bilan} {rappel}");
-    assert!(extrait(&message, false, Some("Confirmer")).question);
-    assert!(extrait(&message, true, None).panne);
-    assert_eq!(extrait(&format!("{message}\n\nJ’attends ta relecture."), false, None).attente.as_deref(), Some("J’attends ta relecture."));
-}
-#[test]
-fn il_peut_attendre_autre_chose_que_toi() {
-    let a = |x: &str| extrait(x, false, None).attente;
-    for (x, phrase) in [
-        ("C'est prêt.\n\nTu veux tester ?", "Tu veux tester ?"),
-        ("Le message est parti. J'attends la réponse de l'autre session.", "J'attends la réponse de l'autre session."), ("C'est poussé.\n\n- **PR :** en attente de relecture.", "PR : en attente de relecture."),
-        ("Rien ne change.\n\nL'installation attend toujours que son accueil soit fini.", "L'installation attend toujours que son accueil soit fini."),
-    ] { assert_eq!(a(x).as_deref(), Some(phrase)); }
-    for x in ["C'est installé.\n\nDis-moi si la vitesse te convient.", "Il reste à fusionner.\n\nDis-le-moi à ce moment-là : je réglerai les conflits.", "Deux sessions y travaillent.\n\nQuand elles auront fini, dis-le-moi et je ferai la fusion.", "Done.\n\nI'm waiting for the other agent."] { assert!(a(x).is_some(), "{x}"); }
-    for x in ["Les tests passent. Deux fichiers modifiés.", "C'est corrigé.\n\nSi ça ne te plaît pas, dis-moi.", "Le menu demande « Continuer ? » avant de quitter.", "C'est corrigé.\n\nAucun commit sans ton accord.", "Avec ton accord, j'ai publié.", "Tout est dans main, et aucune PR n'est en attente de relecture.", "Je publie ?\n\nFait.\n\nLa version est en ligne.", ""] { assert_eq!(a(x), None, "{x}"); }
-    assert_eq!(extrait("Fait.\n\nJe publie ?", false, Some("Je publie ?")).attente, None, "sa carte le dit déjà");
-}
-#[test]
-fn celui_qui_attend_la_tache_d_un_autre_n_a_pas_fini() {
-    for x in [
-        "Avant de fusionner dans `main`, mieux vaut attendre que l'autre agent ait commité ses modifications dans le dossier principal. Il restera ensuite deux étapes.",
-        "Le plus simple est d'attendre qu'elle ait terminé, puis de tout installer.", "Mieux vaut attendre la fin de ce travail pour réinstaller l'app.", "Il faudra la réinstaller une fois ce travail terminé.",
-        "Une fois l'autre session finie, il faudra refabriquer l'app.", "Je relis son résultat dès qu'elle a fini.", "Je reprends quand la session a fini ses essais.", "Il vaut mieux le faire quand l'autre session aura terminé.", "I'll merge once the other agent is done.",
-    ] { let a = extrait(&format!("C'est commité.\n\n{x}"), false, None).attente; assert!(a.as_deref().is_some_and(|a| !relecture(a)), "{x} : {a:?}"); }
-    for x in ["Quand l'agent a fini, sa bulle dit « C'est fait ».", "Une fois la tâche terminée, l'agent part.", "Une fois ces sessions terminées, j'ai fusionné.", "Tout est poussé, je ne serai pas prévenu quand elle aura fini.", "Quand la 1.2.0 sera publiée, elle se mettra à jour seule.", "Les fichiers des autres agents sont intacts.", "Avant de la fermer, attends que les agents Codex lancés d'ici aient fini, car ça les arrête.", "Fermer l'app arrête les agents lancés d'ici : attends qu'ils aient fini."] { assert_eq!(extrait(&format!("C'est corrigé.\n\n{x}"), false, None).attente, None, "{x}"); }
-}
-// Relevés dans de vraies conversations, les 30 et 31 décembre 2026.
-#[test]
-fn une_promesse_pour_plus_tard_ne_demande_rien_a_celui_qui_attend() {
-    let e = extrait("Merci ! Les mesures de l'autre session viennent de commencer, donc je reste en pause jusqu'à son signal.\n\nEnsuite, je termine les essais restants et je t'envoie le lanceur. Comme tu n'as pas encore pu les essayer en jeu, je ne fais aucun commit pour l'instant : j'attendrai ton accord après ton essai.", false, None);
-    assert!(!e.question && e.attente.as_deref().is_some_and(|a| a.contains("je reste en pause") && !relecture(a)), "{e:?}");
-    // seule, elle compte encore, mais le moteur la fait passer après un travail ou une équipe qui tourne
-    for x in ["Le projet commun n'a pas changé, et je ne ferai pas de commit avant ton accord.", "Aucun commit ni push avant ta validation."] { let e = extrait(&format!("Tout est prêt.\n\n{x}"), false, None); assert!(e.question && e.promesse, "{x}"); }
-    // une vraie demande passe avant, même s'il attend aussi autre chose
-    for x in ["J'attends ton accord avant de publier.", "Je publie ?", "Dis-moi quand c'est fait et je vérifierai le serveur."] { let e = extrait(&format!("Je reprends dès que l'autre session a fini.\n\nAucun commit avant ton accord. {x}"), false, None); assert!(e.question && !e.promesse, "{x}"); }
-}
-#[test]
-fn celui_qui_reprendra_plus_tard_n_a_pas_fini() {
-    for x in ["Je reprends dès que le paquet existe, pour mesurer la fluidité.", "Mes deux essais attendent toujours la fin des mesures de fluidité.", "**À la fin des mesures**, je compile et je joue la série.", "Je relancerai la compilation et les essais quand elle m'aura signalé la fin des mesures.", "La compilation et les essais des textes attendent toujours leur tour, après les autres sessions.", "Ma compilation attend toujours que la machine se libère.", "Je te donne le résultat dès que c'est fini.", "J'ai laissé la place à la session du décor, donc mes essais passeront quand la machine sera libre.", "Je reprends à la fin des captures.", "J'y ajouterai ce changement une fois les essais réussis, puis je te dirai quoi essayer."] {
-        let e = extrait(&format!("Rien n'est commité.\n\n{x}"), false, None); assert!(!e.question && e.attente.as_deref().is_some_and(|a| !relecture(a)), "{x} : {e:?}");
-    }
-    for x in ["La série démarrera quand tu auras fermé Rocket League.", "Quand tu auras joué, je corrigerai le reste.", "Les agents qui attendent la fin d'un travail sont maintenant dans « En attente ».", "J'ai fusionné sans attendre ceux de GitHub, qui étaient encore en file d'attente.", "Un premier tapis apparaît dès que tu prends l'outil.", "Dis « publie » quand tu veux la lancer.", "Rien ne presse, ferme-le quand tu auras fini de jouer.", "Je le garde quand même pour le passer au banc.", "Je pense à un délai trop court quand la machine est chargée, sans l'avoir prouvé.", "Je peux te créer une clé dédiée, à couper quand on veut.", "Quand tu reviens ici, je regarde une fois le résultat de la CI."] { assert_eq!(extrait(&format!("C'est corrigé.\n\n{x}"), false, None).attente, None, "{x}"); }
-}
-#[test]
-fn un_regard_qui_depend_de_toi_n_est_pas_celui_d_un_autre() {
-    for x in ["Il reste ton essai.", "J'attends ta review.", "À toi de tester.", "La correction reste non commitée, en attente de ton essai.", "Dis-moi si la vitesse te convient.", "Dis-moi si tu veux le garder.", "Tu veux tester ?", "I'm waiting for your review."] { assert!(pour_toi(x), "{x}"); }
-    for x in ["", "PR : en attente de relecture.", "La PR attend la relecture de Paul, redemandée après le push.", "La PR attend.", "J'attends la relecture « ton module ».", "J'attends la relecture de l'autre conversation.", "J'attends ton accord avant de supprimer.", "J'attends la réponse de l'autre session."] { assert!(!pour_toi(x), "{x}"); }
-}
-#[test]
-fn une_relecture_n_est_pas_une_autre_attente() {
-    for x in ["PR : en attente de relecture.", "J'attends la relecture de l'autre conversation avant de publier.", "J'attends ta review.", "La PR attend.", "Il reste ton essai.", "À toi de tester.", "Dis-moi si la vitesse te convient.", "Tu veux tester ?", "Peux-tu relire la PR ?", "I'm waiting for your review."] { assert!(relecture(x), "{x}"); }
-    for x in ["Je publie ?", "Je lance la relecture ?", "Veux-tu que j'envoie la branche et que je la fusionne dans main ?", "J’attends ton accord avant de supprimer.", "J'attends la réponse de l'autre session.", "J'attends le test de l'autre session.", "La PR attend ton feu vert.", "Il me manque ton accord pour lancer la review.", "À toi de choisir.", "Regarde si elle attend encore ton choix.", "Dis-le-moi à ce moment-là : je réglerai les conflits."] { assert!(!relecture(x), "{x}"); }
+fn une_tache_gardee_par_une_version_d_avant_se_lit_encore() { // elle a sa phrase, sans `relecture`
+    let vue = |x: &str| a_voir(&json!({ "attente": x }));
+    for x in ["Il reste ton essai.", "J'attends ta review.", "À toi de tester.", "Dis-moi si la vitesse te convient.", "Tu veux tester ?"] { assert!(vue(x), "{x}"); }
+    for x in ["", "PR : en attente de relecture.", "La PR attend la relecture de Paul.", "J'attends la relecture « ton module ».", "J'attends la réponse de l'autre session."] { assert!(!vue(x), "{x}"); }
 }
 #[test]
 fn une_reponse_qui_finit_par_une_question_attend_les_boutons_de_l_app() {

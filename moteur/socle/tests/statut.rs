@@ -1,11 +1,11 @@
-//! Le statut déclaré par l'agent, et le banc des phrases qui prennent le relais quand il l'oublie.
+//! Le statut déclaré par l'agent, et le banc des fins de message, avec et sans marque.
 use serde_json::json;
 use socle::annonces::*;
 use socle::statut::*;
 
 fn classe(texte: &str) -> &'static str {
     let e = extrait(texte, false, None);
-    if e.question { "toi" } else { match &e.attente { None => "fini", Some(a) if e.relecture.unwrap_or_else(|| pour_toi(a)) => "relecture", _ => "attente" } }
+    if e.question { "toi" } else { match &e.attente { None => "fini", Some(_) if e.relecture == Some(true) => "relecture", _ => "attente" } }
 }
 #[test]
 fn le_banc_des_phrases() {
@@ -45,16 +45,18 @@ fn une_carte_ou_une_panne_passe_avant_la_marque() {
 #[test]
 fn ce_qu_il_declare_decide_de_la_notification() {
     let fin = |relire: bool| json!({ "id": "a", "t": 1_800_000_000_000_i64, "type": "fini", "texte": "", "geste": "", "attente": "La copie est prête.", "relecture": relire });
-    assert!(a_relire(&fin(true)) && !a_relire(&fin(false)));
-    assert!(a_relire(&json!({ "attente": "J'attends ta relecture." })), "gardée par une version d'avant");
     assert!(a_voir(&fin(true)) && !a_voir(&fin(false)), "sa marque passe avant sa phrase");
-    assert!(a_voir(&json!({ "attente": "J'attends ta relecture." })) && !a_voir(&json!({ "attente": "La PR attend la relecture de Paul." })), "sans marque, ses phrases décident");
+    assert!(a_voir(&json!({ "attente": "J'attends ta relecture." })) && !a_voir(&json!({ "attente": "La PR attend la relecture de Paul." })), "gardée par une version d'avant");
     for (relire, annonce) in [(true, true), (false, false)] {
         let mut a = Annonceur::default();
         a.annoncer(&[], 1_800_000_000_000 - 1000, false);
         a.annoncer(&[fin(relire)], 1_800_000_000_000, false);
         assert_eq!(a.annoncer(&[fin(relire)], 1_800_000_000_000 + CALME, false).is_some(), annonce);
     }
+}
+#[test]
+fn avoir_fini_se_declare_et_ne_se_devine_pas() {
+    assert!(extrait("Publié.\n\n[statut]: # \"fini\"", false, None).fini && !extrait("Publié.", false, None).fini);
 }
 #[test]
 fn le_readme_donne_la_consigne_exacte() { assert!(include_str!("../../../README.md").contains(CONSIGNE)); }
