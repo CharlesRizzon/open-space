@@ -364,7 +364,7 @@ impl Codex {
         self.appeler(c, "initialize", json!({ "clientInfo": { "name": "open-space", "title": "Open Space", "version": "1" }, "capabilities": { "experimentalApi": true } }))?;
         c.dire(json!({ "method": "initialized" }));
         let mut droits = droits_codex(&e.mode);
-        if !e.consignes { droits["developerInstructions"] = format!("{ETAPES} {EN_CLAIR}").into(); }
+        if !e.consignes { droits["developerInstructions"] = format!("{ETAPES} {EN_CLAIR} {}", socle::statut::CONSIGNE).into(); }
         if e.neuf {
             droits["cwd"] = e.dossier.as_str().into();
             let r = self.appeler(c, "thread/start", droits)?;

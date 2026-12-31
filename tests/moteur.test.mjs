@@ -171,6 +171,9 @@ test('le moteur distingue fin, interruption, erreur et arrêt brutal', { timeout
     for (const [id, texte, l] of [['equipe-question', 'Je publie ?', [outil(20)]], ['equipe-cours', 'Les relecteurs travaillent.', [outil(20)]], ['equipe-rendue', 'Tout est relu.', [rendu, { type: 'user', timestamp: h(44), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't', content: 'ok' }] } }]]]) { ecrire(journal(id), [moi('Vas-y', 60), dit(texte, 40)]); session(id, vivant(), 'idle'); aide(id, [moi('Mission', 50), ...l]); } }
   ecrire(journal('relecture'), [moi('Vas-y', 60), dit("C'est poussé.\n\nLa PR est en attente de relecture.", 50)]); session('relecture', vivant(), 'idle');
   ecrire(journal('ton-essai'), [moi('Vas-y', 60), dit("C'est poussé.\n\nIl reste ton essai.", 50)]); session('ton-essai', vivant(), 'idle');
+  // il déclare lui-même son statut : sa marque décide, ses phrases disent le contraire
+  const declares = { 'dit-attente': ['Tout est prêt.', 'attente'], 'dit-relecture': ["La copie est là.", 'relecture'], 'dit-fini': ["J'attends ton accord avant de publier.", 'fini'], 'dit-toi': ["L'éditeur est resté ouvert.", 'toi'] };
+  for (const [id, [texte, statut]] of Object.entries(declares)) { ecrire(journal(id), [moi('Vas-y', 60), dit(`C'est écrit.\n\n${texte}\n\n[statut]: # "${statut}"`, 50)]); session(id, vivant(), 'idle'); }
   ecrire(journal('fini-vieux'), [moi('Vas-y', 1300), dit('Tout est fait.', 1200)]); session('fini-vieux', vivant(), 'idle');
   // arrêtés sur l'utilisateur : une question, un plan, et une commande qui attend son accord
   for (const [id, nom] of [['pose', 'AskUserQuestion'], ['planifie', 'ExitPlanMode'], ['demande', 'Bash']]) { const o = outil(30); o.message.content[0].name = nom; ecrire(journal(id), [moi('Vas-y', 60), o]); session(id, vivant(), 'waiting'); }
@@ -214,6 +217,10 @@ test('le moteur distingue fin, interruption, erreur et arrêt brutal', { timeout
   assert.deepEqual([T('cx-suite').type, T('cx-suite').attente, T('cx-suite').texte], ['fini', undefined, 'Version validée.']);
   // il attend quelqu'un d'autre, même une relecture : « En attente », à son poste. Il ne manque que ton essai : il a fini
   assert.deepEqual(['en-attente', 'relecture', 'ton-essai', 'fini-vieux', 'question'].map(n => [T(n).autrui, T(n).aVoir, T(n).reste]), [[true, undefined, true], [true, undefined, true], [undefined, 'Il reste ton essai.', true], [undefined, undefined, true], [undefined, undefined, undefined]]);
+  assert.deepEqual(Object.keys(declares).map(n => [T(n).type, T(n).attente, T(n).aVoir, T(n).autrui, T(n).reste]), [['fini', 'Tout est prêt.', undefined, true, true], ['fini', undefined, 'La copie est là.', undefined, true], ['fini', undefined, undefined, undefined, true], ['question', undefined, undefined, undefined, undefined]], 'son statut déclaré passe avant ses phrases');
+  assert.equal(T('dit-toi').texte, "L'éditeur est resté ouvert."); assert.ok(!JSON.stringify(r).includes('[statut]'), 'la marque ne se montre pas');
+  const fiche = JSON.stringify(await (await fetch(`http://localhost:${port}/api/fil?id=claude:dit-attente`)).json()); assert.ok(fiche.includes('Tout est prêt.') && !fiche.includes('[statut]'), 'ni dans la fiche');
+  for (const n of Object.keys(declares)) await geste('claude:' + n, 'vu');
   await geste('claude:en-attente', 'ouvrir'); assert.ok((await tache('en-attente'))?.attente, 'ouvert, il attend toujours');
   for (const n of ['sans-boutons', 'en-attente']) { fs.appendFileSync(journal(n), [moi('Oui', 0), dit('Publié.', 0)].map(x => JSON.stringify(x) + '\n').join('')); assert.ok(await jusque(async () => { const q = await tache(n); return q?.type === 'fini' && q.texte === 'Publié.' && !q.attente && !q.autrui; }, 10), 'il a répondu : fait'); }
   for (const n of ['sans-boutons', 'en-attente', 'vieux-boutons', 'bilan-seul', 'bilan-archive', 'archive-boutons', 'bilan-refuse']) await geste('claude:' + n, 'vu'); r = await releve();

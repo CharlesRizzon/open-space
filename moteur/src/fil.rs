@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use socle::annonces::court;
 use socle::js::{self, Lire, debut, net, nom_de};
 use socle::journal::Ouvert;
-use socle::{antigravity, journal, motif};
+use socle::{antigravity, journal, motif, statut};
 
 const PAS: [u64; 2] = [512 << 10, 8 << 20];
 const MAX: usize = 300;
@@ -22,7 +22,7 @@ impl Fil {
         if !d.is_empty() { self.moi = true; self.l.push(json!({ "k": "moi", "t": t, "texte": d })); }
     }
     fn dit(&mut self, s: &str, panne: bool, t: i64) {
-        let s = journal::sans_collage(s);
+        let s = journal::sans_collage(statut::sans_marque(s));
         if !net(&s).is_empty() { let mut e = json!({ "k": "dit", "t": t, "texte": net(&s) }); if panne { e["etat"] = "rate".into(); } self.l.push(e); }
     }
     fn fait(&mut self, genre: &str, texte: &str, detail: &str, etat: &str, t: i64) {

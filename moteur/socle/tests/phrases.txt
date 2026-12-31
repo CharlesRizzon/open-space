@@ -1,0 +1,90 @@
+# Le banc des phrases : une fin de message par ligne, avec le bon classement.
+# Classements : toi, relecture (la tienne, ou ton essai), attente, fini. « ¶ » sépare deux paragraphes.
+# Une phrase mal classée s'ajoute ici, imitée et sans aucun nom réel, avant de toucher aux règles.
+
+# --- Un travail tourne encore, sans le mot « attendre »
+attente | La correction est envoyée. ¶ La CI tourne encore, sans échec pour l'instant.
+attente | CI lente : 19 min de course, 3 lots de tests encore en cours, 0 échec. Toujours sous surveillance.
+attente | Le ticket est ouvert. ¶ La PR de l'écran a encore 4 contrôles en cours ; il reste dans la même colonne d'ici là.
+attente | Sur GitHub, les deux essais tournent toujours avec la correction, sans résultat pour l'instant.
+attente | Troisième passage en cours, il durera quelques minutes de plus.
+attente | La fabrication de la 0.4.0 tourne en arrière-plan.
+attente | Les vérifications tournent en arrière-plan, sans rien publier : compte cinq à dix minutes.
+attente | Les notes sont prêtes. ¶ La publication est lancée depuis la branche principale.
+attente | La comparaison tourne toujours.
+attente | tsc tourne encore en fond.
+attente | Trois revues sont encore en cours.
+attente | Je surveille en arrière-plan.
+attente | Je surveille la CI. Si elle est rouge, je te le dis.
+attente | Hôte prêt ; l'attente continue.
+attente | Toujours en attente.
+attente | Le banc remesure tout, je continue à son retour.
+attente | Essais lancés sur les 35 premières phrases. Je reprends à leur retour.
+attente | Les trois parties à deux tournent sur la 0.0.3. Je te donne le résultat à la fin.
+attente | La série continue seule, je te donne la synthèse à la fin.
+attente | Pour le cahier de test, il manque toujours la réponse de l'équipe sur le compte à utiliser.
+attente | La compilation attend toujours une place sur la machine.
+attente | La série partira seule dès que les deux éditeurs seront fermés.
+attente | The fix is compiled; I'm rerunning the suite in the background.
+attente | Tests are still running.
+attente | En attente.
+attente | La fusion est faite. Je suis le déploiement en arrière-plan.
+attente | La partie de contrôle est lancée, je te donne le lien et le résultat au retour.
+
+# --- Ces mots-là, mais il a fini
+fini | Tout est commité. ¶ Rien ne tourne plus en arrière-plan.
+fini | Aucun test n'est en cours et le dossier est propre.
+fini | Les serveurs 3000 et 8080 tournent toujours. Le détail est dans le README.
+fini | Tous les essais passent, avec le travail en cours de l'autre agent inclus.
+fini | C'est fusionné. ¶ Les changements en cours sur la page sont intacts.
+fini | Je ne la surveille plus.
+fini | L'app est ouverte dans sa nouvelle version et son moteur tourne.
+fini | Les deux jeux étaient en cours d'utilisation, je n'y ai pas touché.
+fini | La recherche ne voit pas encore les exceptions posées sur une date précise.
+fini | Les tests sont lancés à chaque envoi par le script.
+fini | Une fois la branche envoyée, la CI tourne, puis le robot fusionne.
+fini | Le ticket passe en cours de route tant que la CI tourne.
+fini | Le contrôle des coûts tourne à chaque quart d'heure.
+fini | No editor process is still running.
+fini | Je n'ai modifié ni le prototype ni les essais en cours de l'autre équipe.
+fini | La bulle dit « CI en cours » pendant ce temps.
+
+# --- Il attend quelqu'un d'autre
+attente | Je reprends dès que l'autre session a fini.
+attente | Mieux vaut attendre que l'autre agent ait commité avant de refaire l'app.
+attente | Le message est parti. J'attends la réponse de l'autre session.
+attente | Elle te demandera ton accord chez elle. Réponds-lui là-bas. Je relis le résultat dès qu'elle a fini.
+
+# --- Il t'attend
+toi | La CI tourne encore. ¶ Je publie dès qu'elle est verte ?
+toi | La CI tourne encore. ¶ J'attends ton accord avant de publier.
+toi | Je n'applique rien sans ton feu vert.
+toi | Dis-moi quand c'est fermé et je lance la compilation.
+toi | Le commentaire attend toujours ton accord pour être posté.
+toi | Il me manque ta réponse sur le numéro.
+toi | Réponds par A ou B.
+toi | Tu préfères la version courte ou la longue ?
+
+# --- Il ne manque qu'un regard
+relecture | La copie est prête. ¶ Tu veux tester ?
+attente | C'est envoyé. ¶ La PR est en attente de relecture.
+attente | C'est poussé. ¶ La PR attend la relecture de Paul.
+relecture | C'est prêt. ¶ Il reste ton essai.
+relecture | À toi de tester.
+
+# --- Il a fini
+fini | Les tests passent. Deux fichiers modifiés.
+fini | C'est publié. ¶ J'archive cette session ?
+fini | C'est corrigé. ¶ Si ça ne te plaît pas, dis-moi.
+fini | La version est en ligne. ¶ La phase 2 reste en attente de ton feu vert.
+
+# --- Il l'a déclaré : sa marque passe avant ses phrases
+attente | Appels programmés pour 14 h. ¶ [statut]: # "attente"
+attente | L'étape 2 est partie dans l'autre fenêtre. ¶ [statut]: # "attente"
+attente | Les deux sont prêts, à relire plus tard. ¶ [statut]: # "attente"
+fini | Les essais de nuit tournent en arrière-plan sur le serveur commun, ce n'est pas de mon fait. ¶ [statut]: # "fini"
+fini | J'attends ton retour quand tu veux, rien ne presse. ¶ [statut]: # "fini"
+relecture | La copie est là, avec trois gestes à faire. ¶ [statut]: # "relecture"
+toi | L'éditeur est resté ouvert de ton côté, je ne peux pas compiler. ¶ [statut]: # "toi"
+# Une question à la fin passe quand même avant : mieux vaut te déranger que la manquer.
+toi | Tout est prêt. ¶ Je publie la version ? ¶ [statut]: # "fini"

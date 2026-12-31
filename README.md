@@ -80,7 +80,25 @@ L'agent part du dossier du projet, sauf si tu choisis dans « Partir d'une autre
 
 Une promesse pour plus tard ne te demande rien tant que l'agent attend autre chose (`PROMESSE`, au même endroit) : « j'attendrai ton accord après ton essai », « aucun commit avant ton accord ». Elle ne compte que s'il s'est vraiment arrêté, sans travail ni équipe en cours. « J'attends ton accord » compte toujours.
 
-Les cartes reconnues (`moteur/socle/src/cartes.rs`) :
+Un travail qui tourne encore compte aussi, même sans le mot « attendre » (`EN_COURS`, au même endroit) : « la CI tourne encore », « troisième passage en cours », « il manque toujours la réponse de l'équipe ». Un serveur laissé allumé ou « rien ne tourne plus », non.
+
+### Le statut déclaré par l'agent
+
+Lire des phrases laisse toujours des cas douteux. Un agent peut donc dire lui-même où il en est, sur la dernière ligne de son message : `[statut]: # "fini"`, `"attente"`, `"relecture"` ou `"toi"` (`moteur/socle/src/statut.rs`). En Markdown, cette ligne ne s'affiche pas si une ligne vide la précède. Open Space la retire de la fiche, du bilan et de la recherche.
+
+Cette marque passe avant les phrases. Une carte à boutons, une panne, un travail encore en cours et une question à la fin du message passent avant elle : mieux vaut te déranger que manquer une question. Sans marque, les phrases décident, comme avant.
+
+`"fini"` et `"relecture"` l'envoient en zone AFK et dans « Terminé » : dans les deux cas, son travail est fini, et « Ouvrir » laisse en place celui qui attend ton essai. `"attente"` le garde à son poste, dans « En attente ». `"toi"` le met dans « À traiter ».
+
+Codex lancé d'ici reçoit la consigne tout seul, sauf si `developer_instructions` est dans ses réglages. Ailleurs, ajoute-la toi-même dans `~/.claude/CLAUDE.md` ou `~/.codex/AGENTS.md`, car Open Space n'y écrit jamais :
+
+> Open Space montre ton statut à l'utilisateur. Quand ton message final ne se termine pas par une question, termine-le par une ligne vide, puis une marque seule sur la dernière ligne, sans la commenter ni la mettre dans un bloc de code. Par exemple : [statut]: # "fini". Quatre valeurs : "fini", tu n'attends plus rien ; "attente", tu attends un travail en cours, une autre session ou un tiers ; "relecture", il ne manque que l'essai ou la relecture de l'utilisateur ; "toi", tu es bloqué sans une réponse ou un geste de l'utilisateur. Si ton message se termine par une question, ne mets pas de marque.
+
+**Une phrase mal classée ?** Ajoute-la, imitée et sans nom réel, au banc `moteur/socle/tests/phrases.txt` avec le bon classement, puis corrige la règle. `cargo test --manifest-path moteur/Cargo.toml -p socle` relit tout le banc et dit lesquelles sont mal classées.
+
+### Les cartes reconnues
+
+Dans `moteur/socle/src/cartes.rs` :
 
 - **Claude** : les questions à choix, un plan à valider, et la boîte à boutons sous une réponse. L'app dessine cette boîte trois à quatre secondes après la réponse et la garde dans son fichier de session (`answerBox`, lu par `moteur/src/boites.rs`) : après une réponse qui finit par une question, Open Space l'attend donc 12 secondes avant d'annoncer la question. Une boîte qui propose seulement d'archiver ne compte pas : la tâche est dans « Terminé ».
 - **Codex** : ses questions à choix, même quand il continue à travailler en attendant ta réponse. Et les autorisations que son app te demande, par exemple pour contrôler une fenêtre : la conversation n'en dit rien et se tait, alors Open Space les lit dans le journal de l'app (`moteur/src/demandes.rs`). Elles se donnent là-bas, avec « Ouvrir ».
@@ -278,7 +296,7 @@ Dans Claude et Codex, tu peux écrire ou effacer ton premier message sans faire 
 
 La barre verte au-dessus d'un agent donne la part des étapes finies dans sa liste, lue dans son journal (`update_plan` de l'app Claude, `TaskCreate` de Claude dans un terminal, `update_steps` d'Antigravity). C'est un compte d'étapes, pas une durée. Elle n'apparaît que si l'agent tient une liste, jamais pour les sous-agents. Un nouveau message la cache jusqu'à ce que l'agent reprenne sa liste. Quand l'app s'ouvre, elle retrouve la liste même loin dans le journal, jusqu'à 256 Mo de la fin (`remonter`, dans `moteur/src/journaux.rs`) : quelques captures d'écran suffisent à la repousser de plusieurs mégaoctets.
 
-Codex lancé d'ici reçoit l'outil de liste et la consigne de s'en servir dès trois étapes (`ETAPES`, dans `moteur/machine/src/repondre.rs`). Si `developer_instructions` est dans les réglages de Codex, la consigne n'est pas envoyée, pour ne pas la remplacer.
+Codex lancé d'ici reçoit l'outil de liste et la consigne de s'en servir dès trois étapes (`ETAPES`, dans `moteur/machine/src/repondre.rs`). Si `developer_instructions` est dans les réglages de Codex, la consigne n'est pas envoyée, pour ne pas la remplacer. Celle du statut suit la même règle (voir « Le statut déclaré par l'agent »).
 
 **Codex dans son app** : son outil `update_plan` est coupé par défaut. Pour l'avoir, ajoute `[tools.update_plan]` puis `enabled = true` dans `~/.codex/config.toml`, et la consigne `EN_CLAIR` du même fichier dans `~/.codex/AGENTS.md`. Son journal ne garde que le script qui appelle l'outil : une liste calculée par ce script ne s'affiche pas.
 
@@ -624,6 +642,7 @@ Les fichiers en `.rs` sont ceux du moteur, dans `moteur/`. Les autres sont ceux 
 - `moteur/socle/src/attente.rs` : le travail qu'un agent attend après avoir rendu la main.
 - `moteur/socle/src/annonces.rs` : ce que dit un message, et quand le notifier.
 - `moteur/socle/src/cartes.rs`, `moteur/src/boites.rs` : les cartes à boutons de Claude et de Codex ; `moteur/socle/src/questions.rs` : leurs choix.
+- `moteur/socle/src/statut.rs` : le statut que l'agent déclare lui-même ; `moteur/socle/tests/phrases.txt` : le banc des phrases.
 - `moteur/archives/src/recherche.rs`, `recherche.js` : l'index des conversations et la recherche.
 - `moteur/archives/src/memoire.rs`, `memoire.js` : le sous-onglet « Mémoire » de « Projets ». Lecture seule.
 - `index.html`, `bureau.js`, `dessin.js` : la page et ses dessins.
