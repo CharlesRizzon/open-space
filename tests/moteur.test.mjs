@@ -33,15 +33,17 @@ test.after(async () => { for (const p of procs) p.kill(); await dormir(500); fs.
 
 test('une fin et une question sont annoncées en quelques secondes, même si un autre agent travaille', { timeout: 60000 }, async () => {
   fs.writeFileSync(path.join(donnees, 'taches.json'), JSON.stringify({ notif: true, son: 'bulle' }));
-  const l = ['vite-fini', 'vite-question', 'vite-occupe'].map(id => { const p = vivant(); ecrire(journal(id), [moi('Vas-y', 60), outil(5)]); session(id, p, 'busy'); return [id, p]; });
+  const l = ['vite-fini', 'vite-question', 'vite-occupe', 'vite-attend'].map(id => { const p = vivant(); ecrire(journal(id), [moi('Vas-y', 60), outil(5)]); session(id, p, 'busy'); return [id, p]; });
   await demarrer(); await dormir(6000); assert.deepEqual(notifs, []);
   const arreter = async (i, texte) => {
     const [id, p] = l[i], t = Date.now(); fs.appendFileSync(journal(id), JSON.stringify(dit(texte, 0, 'end_turn', { uuid: id })) + '\n'); session(id, p, 'idle');
     while (!annonce(id) && Date.now() - t < 30000) await dormir(50);
     const s = (Date.now() - t) / 1000; console.log(id, 'annoncé en', s, 's'); assert.ok(s < 6, id + ' : ' + s + ' s');
   };
+  // il attend une autre conversation : dans « En attente », sans notification
+  fs.appendFileSync(journal('vite-attend'), JSON.stringify(dit("J'attends la réponse de l'autre session.", 0, 'end_turn', { uuid: 'vite-attend' })) + '\n'); session('vite-attend', l[3][1], 'idle'); assert.ok((await jusque(() => tache('vite-attend'), 10))?.attente);
   await arreter(0, 'Tout est fait.'); assert.equal(notifs.at(-1).son, 'bulle', 'une fin garde le son choisi même si un autre travaille');
-  await arreter(1, 'Je publie ?'); assert.equal(notifs.at(-1).son, 'bulle');
+  await arreter(1, 'Je publie ?'); assert.equal(notifs.at(-1).son, 'bulle'); assert.equal(annonce('vite-attend'), undefined, 'une attente ne prévient pas');
   moteur.kill(); for (const [id, p] of l) { p.kill(); fs.rmSync(journal(id)); fs.rmSync(path.join(claude, 'sessions', p.pid + '.json')); } await dormir(500); fs.rmSync(path.join(donnees, 'taches.json'), { force: true });
 });
 
