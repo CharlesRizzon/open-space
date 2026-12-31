@@ -88,7 +88,9 @@ Pour une nouvelle tâche de Claude ou de Codex, le moteur compare le dépôt du 
 
 L'agent part du dossier du projet, sauf si tu choisis dans « Partir d'une autre copie » une des copies Git imbriquées à la révision principale. Une copie qui a changé entre-temps est refusée, jamais remplacée par une autre. Leurs éventuelles modifications locales sont conservées. Pour une copie externe, ajoute son dossier comme projet. Une réponse dans un fil existant reste dans son dossier d’origine.
 
-« À traiter », la pastille et « Rien ne t'attend » tiennent compte des questions, des cartes à boutons, des accords, des pannes et des vérifications bloquées. Les autres tâches restent dans « Terminé » ou « En attente » jusqu'à ce que tu les traites ou que l'agent reprenne. Un message qui finit par une question compte, même sans boutons, chez tous les agents (`question_finale`, dans `moteur/socle/src/annonces.rs`). Une question posée plus haut que les deux derniers paragraphes, ou citée entre guillemets, ne compte pas. Proposer seulement d'archiver sa conversation (`ARCHIVER`, au même endroit : « J'archive cette session ? ») non plus : il a fini. « Je publie et j'archive cette session ? » compte. « Tu veux tester ? » (`PROPOSE`) n'est pas une question non plus : il a fini, il est « À relire ».
+« À traiter », la pastille et « Rien ne t'attend » suivent la même décision. Une question à la fin du message compte même sans boutons. Sans marque, Open Space retient la dernière question qui demande une réponse dans les deux derniers paragraphes. Il ignore les questions citées entre guillemets, en citation Markdown ou dans du code. Elles ne retardent pas non plus le classement en attendant les boutons de Claude (`interrogation` dans `moteur/socle/src/annonces.rs`).
+
+« J'archive cette session ? » seul laisse la tâche dans « Terminé ». « Tu veux tester ? » y ajoute « À relire ». Si l'agent demande aussi une décision, comme « Tu veux tester ou je publie maintenant ? », sa carte passe dans « À traiter ».
 
 « En attente » regroupe les agents qui attendent la fin d'un travail (voir plus bas) et ceux qui déclarent attendre un tiers ou une autre conversation. Un agent « En attente » garde son poste, avec un café et « En attente » dans sa bulle, ou « En attente d'une relecture » si sa dernière phrase parle d'une relecture. Il ne sonne pas et n'est pas compté dans « À traiter ». S'il ne manque que ton essai ou ton avis, il a fini : il est dans « Terminé », où sa carte garde sa dernière phrase (`aVoir`), et va en zone AFK avec « À relire ». Le statut suit son dernier message : il change dès que l'agent reprend.
 
@@ -104,7 +106,7 @@ S'il te demande aussi quelque chose pour son propre travail, il reste dans « À
 
 ### Le statut déclaré par l'agent
 
-Un agent dit lui-même où il en est, sur la dernière ligne de son message : `[statut]: # "fini"`, `"attente"`, `"relecture"` ou `"toi"` (`moteur/socle/src/statut.rs`). En Markdown, cette ligne ne s'affiche pas si une ligne vide la précède. Open Space la retire de la fiche, du bilan et de la recherche. Sa carte montre alors sa dernière phrase, ou sa question s'il en pose une.
+Un agent dit lui-même où il en est, sur la dernière ligne de son message : `[statut]: # "fini"`, `"attente"`, `"relecture"` ou `"toi"` (`moteur/socle/src/statut.rs`). En Markdown, cette ligne ne s'affiche pas si une ligne vide la précède. Open Space la retire de la fiche, du bilan et de la recherche. Les références que Codex ajoute après cette ligne ne masquent ni la marque ni la question. La carte montre la dernière phrase ou la question à traiter.
 
 Une carte à boutons, une panne et une question à la fin du message passent avant elle : mieux vaut te déranger que manquer une question. Un travail encore en cours aussi, sauf s'il a déclaré `"toi"`.
 

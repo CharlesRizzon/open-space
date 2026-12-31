@@ -8,6 +8,13 @@ pub const CONSIGNE: &str = r#"Open Space montre ton statut à l'utilisateur. Qua
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Statut { Toi, Relecture, Attente, Fini }
 
+/// Codex peut ajouter ses références après la dernière ligne de la réponse.
+fn sans_references(texte: &str) -> &str {
+    let Some(fin) = texte.trim_end().strip_suffix("</oai-mem-citation>") else { return texte };
+    let Some((avant, _)) = fin.rsplit_once("\n<oai-mem-citation>") else { return texte };
+    avant.trim_end()
+}
+
 /// Seulement sur la dernière ligne : citée plus haut ou dans un bloc de code, elle ne déclare rien.
 fn couper(texte: &str) -> Option<(&str, Statut)> {
     let texte = texte.trim_end();
@@ -16,6 +23,9 @@ fn couper(texte: &str) -> Option<(&str, Statut)> {
     let s = match m.t(1).to_lowercase().as_str() { "toi" => Statut::Toi, "relecture" => Statut::Relecture, "attente" => Statut::Attente, _ => Statut::Fini };
     Some((avant.trim_end(), s))
 }
-pub fn declare(texte: &str) -> Option<Statut> { couper(texte).map(|x| x.1) }
+pub fn declare(texte: &str) -> Option<Statut> { couper(sans_references(texte)).map(|x| x.1) }
 /// Le message tel qu'il se lit, sans sa marque.
-pub fn sans_marque(texte: &str) -> &str { couper(texte).map_or(texte, |x| x.0) }
+pub fn sans_marque(texte: &str) -> &str {
+    let texte = sans_references(texte);
+    couper(texte).map_or(texte, |x| x.0)
+}

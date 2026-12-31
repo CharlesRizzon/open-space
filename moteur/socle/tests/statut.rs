@@ -59,4 +59,26 @@ fn avoir_fini_se_declare_et_ne_se_devine_pas() {
     assert!(extrait("Publié.\n\n[statut]: # \"fini\"", false, None).fini && !extrait("Publié.", false, None).fini);
 }
 #[test]
+fn la_question_et_la_marque_precedent_les_references_de_codex() {
+    let suite = "\r\n\r\n<oai-mem-citation>\n<citation_entries>\nExemple\n</citation_entries>\n</oai-mem-citation>\n";
+    let texte = format!("C'est prêt.\r\n\r\n[statut]: # \"toi\"{suite}");
+    assert_eq!(declare(&texte), Some(Statut::Toi));
+    assert_eq!(sans_marque(&texte), "C'est prêt.");
+    assert!(extrait(&format!("Je publie ?{suite}"), false, None).question);
+    assert_eq!(declare(&format!("{texte}Suite.")), None);
+}
+#[test]
+fn une_citation_ne_retarde_pas_la_fin() {
+    for s in ["Le bouton dit « Publier ? »", "Exemple : `Publier ?`", "C'est fait.\n\n> Je publie ?"] {
+        assert!(!finit_par_question(s), "{s}");
+    }
+}
+#[test]
+fn raccourcir_la_legende_ne_change_pas_le_statut() {
+    let texte = format!("Peux-tu tester {} ?", "le nouveau menu ".repeat(20));
+    assert_eq!(classe(&texte), "relecture");
+    let e = extrait("Je fais la suite ? Je publie ? Sinon, tout est prêt.", false, None);
+    assert_eq!(e.texte, "Je publie ?");
+}
+#[test]
 fn le_readme_donne_la_consigne_exacte() { assert!(include_str!("../../../README.md").contains(CONSIGNE)); }
