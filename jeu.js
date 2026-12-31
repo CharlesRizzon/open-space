@@ -17,7 +17,6 @@ function compter(agents, taches) { // agents : ceux qui sont au travail ou qui t
   const l = new Map(), de = p => l.get(p) || l.set(p, { total: 0, fait: 0, actifs: 0, rendus: 0 }).get(p);
   for (const a of agents) if (a.etat !== 'pause') { const c = de(a.projet), av = a.avancement; c.actifs++; c.total += av?.total || 1; c.fait += av?.fait || 0; }
   for (const q of recents(taches)) { const c = de(q.projet), n = Math.max(1, q.avancement?.total || q.etapesFaites || 1); c.rendus++; c.total += n; c.fait += n; }
-  for (const a of agents) if (a.patiente && l.has(a.projet)) l.get(a.projet).actifs++; // en zone AFK, il attend quelqu'un d'autre : son travail n'est pas fini
   for (const c of l.values()) { if (c.actifs && c.fait >= c.total) c.total = c.fait + 1; c.pv = c.total - c.fait; c.ko = !c.actifs; c.titre = TAILLES.find(([n]) => c.total >= n)[1]; c.roi = c.total >= 12; } // tant qu'on y travaille, il lui reste un cœur
   return l;
 }

@@ -51,7 +51,7 @@ test('les fins et les attentes restent toutes visibles jusqu’au traitement, m�
   const gardees = {}, jour = 864e5, maintenant = Date.now();
   for (let i = 0; i < 36; i++) {
     const equipe = i % 2 ? 'codex' : 'claude', nom = 'ancien-' + i, id = equipe + ':' + nom;
-    const attente = i < 12 ? undefined : i < 24 ? 'En attente de relecture.' : "J'attends la réponse de l'autre session.";
+    const attente = i < 12 ? undefined : i < 24 ? 'Il reste ton essai.' : "J'attends la réponse de l'autre session.";
     gardees[id] = { id, equipe, nom, projet: 'Demo', t: maintenant - (i + 2) * jour, type: 'fini', texte: attente || 'Fini.', attente, lien: equipe + '://secret' };
   }
   // Une session est encore ouverte avec exactement le même dernier message.
@@ -62,7 +62,7 @@ test('les fins et les attentes restent toutes visibles jusqu’au traitement, m�
   const verifier = r => {
     const visibles = r.taches.filter(q => q.reste);
     assert.deepEqual(visibles.map(q => q.id).sort(), Object.keys(gardees).sort());
-    assert.equal(visibles.filter(q => q.autrui).length, 12);
+    assert.equal(visibles.filter(q => q.autrui && q.attente).length, 12); assert.equal(visibles.filter(q => q.aVoir === 'Il reste ton essai.' && !q.attente && !q.autrui).length, 12);
   };
   await demarrer(); verifier(await releve());
   verifier(await geste('codex:ancien-17', 'ouvrir'));
@@ -170,6 +170,7 @@ test('le moteur distingue fin, interruption, erreur et arrêt brutal', { timeout
   { const rendu = outil(45), aide = (id, l) => { const p = path.join(claude, 'projects', 'p', id, 'subagents'); fs.mkdirSync(p, { recursive: true }); ecrire(path.join(p, `agent-${id.replaceAll('-', '')}.jsonl`), l); }; rendu.message.content[0].name = 'StructuredOutput';
     for (const [id, texte, l] of [['equipe-question', 'Je publie ?', [outil(20)]], ['equipe-cours', 'Les relecteurs travaillent.', [outil(20)]], ['equipe-rendue', 'Tout est relu.', [rendu, { type: 'user', timestamp: h(44), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't', content: 'ok' }] } }]]]) { ecrire(journal(id), [moi('Vas-y', 60), dit(texte, 40)]); session(id, vivant(), 'idle'); aide(id, [moi('Mission', 50), ...l]); } }
   ecrire(journal('relecture'), [moi('Vas-y', 60), dit("C'est poussé.\n\nLa PR est en attente de relecture.", 50)]); session('relecture', vivant(), 'idle');
+  ecrire(journal('ton-essai'), [moi('Vas-y', 60), dit("C'est poussé.\n\nIl reste ton essai.", 50)]); session('ton-essai', vivant(), 'idle');
   ecrire(journal('fini-vieux'), [moi('Vas-y', 1300), dit('Tout est fait.', 1200)]); session('fini-vieux', vivant(), 'idle');
   // arrêtés sur l'utilisateur : une question, un plan, et une commande qui attend son accord
   for (const [id, nom] of [['pose', 'AskUserQuestion'], ['planifie', 'ExitPlanMode'], ['demande', 'Bash']]) { const o = outil(30); o.message.content[0].name = nom; ecrire(journal(id), [moi('Vas-y', 60), o]); session(id, vivant(), 'waiting'); }
@@ -208,8 +209,8 @@ test('le moteur distingue fin, interruption, erreur et arrêt brutal', { timeout
   // il attend autre chose que toi : « En attente », pas « C'est fait ». L'ouvrir ne le retire pas ; sa réponse suivante met le statut à jour
   assert.deepEqual([T('en-attente').attente, T('cx-fini').attente], ["J'attends la réponse de l'autre session.", undefined]);
   assert.deepEqual([T('cx-suite').type, T('cx-suite').attente, T('cx-suite').texte], ['fini', undefined, 'Version validée.']);
-  // bloqué sur autre chose qu'une relecture, il va en zone AFK avec « En attente »
-  assert.deepEqual(['en-attente', 'relecture', 'fini-vieux', 'question'].map(n => [T(n).autrui, T(n).reste]), [[true, true], [undefined, true], [undefined, true], [undefined, undefined]]);
+  // il attend quelqu'un d'autre, même une relecture : « En attente », à son poste. Il ne manque que ton essai : il a fini
+  assert.deepEqual(['en-attente', 'relecture', 'ton-essai', 'fini-vieux', 'question'].map(n => [T(n).autrui, T(n).aVoir, T(n).reste]), [[true, undefined, true], [true, undefined, true], [undefined, 'Il reste ton essai.', true], [undefined, undefined, true], [undefined, undefined, undefined]]);
   await geste('claude:en-attente', 'ouvrir'); assert.ok((await tache('en-attente'))?.attente, 'ouvert, il attend toujours');
   for (const n of ['sans-boutons', 'en-attente']) { fs.appendFileSync(journal(n), [moi('Oui', 0), dit('Publié.', 0)].map(x => JSON.stringify(x) + '\n').join('')); assert.ok(await jusque(async () => { const q = await tache(n); return q?.type === 'fini' && q.texte === 'Publié.' && !q.attente && !q.autrui; }, 10), 'il a répondu : fait'); }
   for (const n of ['sans-boutons', 'en-attente', 'vieux-boutons', 'bilan-seul', 'bilan-archive', 'archive-boutons', 'bilan-refuse']) await geste('claude:' + n, 'vu'); r = await releve();
@@ -228,7 +229,7 @@ test('le moteur distingue fin, interruption, erreur et arrêt brutal', { timeout
   assert.ok(la(await geste('claude:fini-vieux', 'ouvrir')), 'ouvert : il reste'); assert.ok(!la(await geste('claude:fini-vieux', 'vu')), 'traité : il part'); assert.ok(la(await geste('claude:fini-vieux', 'annuler')), 'annulé : il revient');
   const lieu = id => r.agents.find(x => x.id === 'claude:' + id).projet; assert.equal(lieu('generale'), 'Hors projet');
   if (!/\\Temp\\/i.test(ici)) { assert.notEqual(lieu('ailleurs'), 'Hors projet'); assert.equal(lieu('aide'), lieu('ailleurs')); assert.equal(lieu('fille'), lieu('ailleurs')); } // le dossier temporaire n'est jamais un projet
-  const V = id => r.agents.find(x => x.id === 'claude:' + id); assert.deepEqual([V('patient').etat, V('patient').genre, V('patient').action, V('patient').attente, V('patient').autrui], ['travail', 'cafe', 'Attend : Build the game', true, undefined]); assert.deepEqual([V('patient-promesse').attente, V('patient-promesse').autrui, T('patient-promesse')], [true, undefined, undefined], 'une promesse pour plus tard ne passe pas avant son travail'); for (const n of ['patient-pr', 'patient-autre']) assert.ok(V(n).attente && V(n).autrui > 0, n + " : il guette quelqu'un d'autre"); assert.equal(T('patient'), undefined, 'pas terminé'); assert.ok(!('lance' in V('patient')));
+  const V = id => r.agents.find(x => x.id === 'claude:' + id); assert.deepEqual([V('patient').etat, V('patient').genre, V('patient').action, V('patient').attente], ['travail', 'cafe', 'Attend : Build the game', true]); assert.deepEqual([V('patient-promesse').attente, T('patient-promesse')], [true, undefined], 'une promesse pour plus tard ne passe pas avant son travail'); for (const n of ['patient-pr', 'patient-autre']) assert.deepEqual([V(n).etat, V(n).attente], ['travail', true], n + " : il guette quelqu'un d'autre"); assert.equal(T('patient'), undefined, 'pas terminé'); assert.ok(!('lance' in V('patient')));
   assert.equal(T('patient-serveur').type, 'fini'); assert.equal(T('patient-question').type, 'question');
   fs.appendFileSync(journal('patient'), [{ type: 'queue-operation', operation: 'enqueue', timestamp: h(), content: '<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n</task-notification>' }, dit('Le build est bon.', 0)].map(x => JSON.stringify(x) + '\n').join('')); assert.equal((await jusque(() => tache('patient'), 10)).type, 'fini', 'le travail attendu est fini, et il a répondu'); assert.ok(!notifs.flatMap(n => n.taches).some(t => t.titre.endsWith('· patient-coupe')));
   const present = async n => (await releve()).agents.some(x => x.nom === n); assert.ok(await jusque(async () => !await present('repris')), 'numéro repris par un autre programme');

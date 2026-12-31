@@ -125,10 +125,9 @@ fn attente(paragraphes: &[String]) -> Option<String> {
 pub fn archivage(question: &str) -> bool { motif!(ARCHIVER, "iu").test(&sans_citation(question)) }
 /// Ce qu'il attend (`attente`) est une relecture : son travail à lui est fini.
 pub fn relecture(attente: &str) -> bool { if attente.ends_with('?') { motif!(PROPOSE, "iu").test(attente) } else { motif!(RELECTURE, "iu").test(attente) } }
-// Une commande qu'il a lancée peut guetter quelqu'un d'autre : « Wait until PR 12 is merged », « Attendre que l'autre session ait fini ». Dans le doute, c'est son propre travail.
-const AUTRUI: &str = r"\b(?:autres?|other|another) (?:sessions?|agents?|conversations?|fils?|chats?|threads?)\b|\b(?:dès que|quand|que) (?:la|cette|ces|les) (?:sessions?|conversations?)\b|\b(?:is|are|be|been|gets?|est|soit|sera|soient|seront) (?:merged|fusionnée?s?)(?!\p{L})|\b(?:for|until) (?:(?:a|the|its|next) )+merge\b(?! commit)|\battend(?:s|re)? (?:la |une |sa |prochaine )+fusion\b|\brobot(?:['’]s)? (?:review|verdict)\b|\b(?:relecture|verdict|avis) du robot\b|\b(?:mon|son|leur) tour\b|\b(?:elles?|ils?|sessions?|agents?) (?:me |m['’](?:aura |ait )?)(?:prévien|écri|confirme|signal|donne|annonce)|\bjusqu['’]à (?:son|leur) signal\b|\b(?:machine|pc|unreal)\b.{0,12}\b(?:se libère|libre|free)\b";
-/// Ce qu'il guette dépend de quelqu'un d'autre, pas de ce qu'il a lancé.
-pub fn autrui(quoi: &str) -> bool { motif!(AUTRUI, "iu").test(&sans_citation(quoi)) }
+const TU: &str = r"(?<!\p{L})(?:ton|ta|tes|tu|toi|moi|your?)(?!\p{L})";
+/// Ce regard-là dépend de toi : « il reste ton essai », « dis-moi si ça te va ». Son travail est fini. « La PR attend la relecture de Paul » : il attend quelqu'un d'autre.
+pub fn pour_toi(attente: &str) -> bool { relecture(attente) && motif!(TU, "iu").test(&sans_citation(attente)) }
 /// Il s'est arrêté pour attendre autre chose que toi, comme une autre conversation : sa ligne « En attente » suffit, sans notification.
 /// Une relecture, un essai ou une question en passant s'annoncent : son travail à lui est fini.
 fn patiente(q: &Value) -> bool { let a = q["attente"].s(); q["type"] == "fini" && !a.is_empty() && !a.ends_with('?') && !relecture(a) }
@@ -192,7 +191,7 @@ impl Annonceur {
         if pretes.is_empty() { return None; }
         for (_, c) in &pretes { if let Some(v) = vues.get_mut(c) { v.dit = now; } }
         self.dernier = Some(now);
-        let son = pretes.iter().any(|(q, _)| !q["attente"].vrai()); // un groupe de simples relectures reste silencieux
+        let son = pretes.iter().any(|(q, _)| !q["attente"].vrai() && !q["aVoir"].vrai()); // un groupe de simples relectures reste silencieux
         Some(Annonce { sorte: Sorte::Fini, son, taches: pretes.into_iter().map(|(q, _)| q.clone()).collect() })
     }
 }
@@ -211,5 +210,6 @@ pub fn phrase(q: &Value, sorte: Sorte, now: i64) -> String {
     if q["coupe"].vrai() { return texte.into(); }
     if q["verification"].vrai() { return format!("Vérification bloquée · {texte}"); }
     if q["attente"].vrai() { return format!("En attente : {}", q["attente"].s()); }
+    if q["aVoir"].vrai() { return format!("C'est fait : {}", q["aVoir"].s()); }
     format!("{} : {texte}", if q["panne"].vrai() { "En panne" } else if q["type"] == "question" { "Te demande" } else { "C'est fait" })
 }
