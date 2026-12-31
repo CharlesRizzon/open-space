@@ -294,7 +294,7 @@ En modes Fun et Jeu, fais glisser le décor pour le déplacer et utilise la mole
 
 ## Ouvrir une conversation
 
-Dans la pièce, un double-clic sur un personnage ouvre sa conversation. Un clic ouvre sa fiche à droite, même si la liste est cachée (`actions.js`). Un clic à côté ramène à la liste. Un sous-agent mène à la conversation de son chef.
+Dans la pièce, un clic sur un personnage ouvre sa fiche à droite, même si la liste est cachée (`actions.js`). Un double-clic ouvre aussi sa conversation dans son app, et la fiche reste, même si l'agent avait fini et quitte la liste. Un clic à côté ou « Toutes les tâches » ramène à la liste. Un sous-agent mène à la conversation de son chef.
 
 Dans la liste, l'agent choisi a la même carte qu'une demande « À traiter », même en cours ou en pause (`enCarte`, dans `bureau.js`). Le mode Sérieux garde sa ligne, avec le panneau de droite. Sur les autres agents en cours ou en pause, « Ouvrir » apparaît au survol, sans rien ranger. Il manque pour les sessions sans lien, comme celles du terminal.
 
