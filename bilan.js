@@ -98,6 +98,11 @@ function quetePrincipale(q) {
 function rendu(q) {
   return q?.type === 'fini' && !q.enCours && !q.autrui && !q.accord && !q.verification && !q.panne && !q.geste;
 }
+// Il a fini, mais il te reste quelque chose à voir : l'essai ou l'avis qu'il te demande (`aVoir`), ou des fichiers qu'il a pu changer (`aTester`).
+// Ce sont ceux qu'« Ouvrir » laisse en place : `part_ouvert`, dans moteur/src/gestes.rs, suit la même règle.
+function aRelire(q) {
+  return rendu(q) && !q.attente && !q.valide && !!(q.aVoir || q.aTester);
+}
 function actionsBilan(d, q, valide) {
   const l = [];
   if (q.motif || !q.lien) l.push(choixReprise(q, () => rafraichirBilans(q.id)));
@@ -122,7 +127,7 @@ function resumerFiche(d) {
 function dessinerFiche(d) {
   if (!d.fil) return resumerFiche(d);
   const q = d.q, b = d.bilan, l = [], simple = s => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(), dit = simple(detailVif.querySelector('.act')?.textContent || ''); const fin = rendu(q) && !b?.bloque?.length, corrigeable = fin || q?.verification || (rendu(q) && b?.bloque?.length);
-  if (fin) l.push(elt('b', '', 'Travail rendu'));
+  if (fin) l.push(elt('b', '', 'Travail rendu' + (aRelire(q) ? ' · À relire' : '')));
   if (b) {
   if (b.ancien) l.push(elt('small', '', 'Changements antérieurs à ta dernière demande'));
   if (b.partiel) l.push(elt('small', '', 'Journal incomplet'));
