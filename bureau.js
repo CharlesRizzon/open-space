@@ -936,7 +936,7 @@ cv.addEventListener('pointermove', e => {
   glisse = true; survol = null; cv.style.cursor = 'grabbing'; prise = { x: e.clientX, y: e.clientY }; ancre = null; cible.z = cam.z; cible.x = cible.y = null; const k = cadre().K; cam.x += dx / k; cam.y += dy / k; bouger();
 });
 for (const n of ['pointerup', 'pointercancel']) cv.addEventListener(n, () => { prise = null; cv.style.cursor = 'grab'; });
-cv.addEventListener('click', e => { if (glisse) { glisse = false; return; } const id = sous(e); if (id && e.detail > 1) return; const lieu = !id && lieuDe(e); if (lieu) return lieu(); cliquerAgent(id); });
+cv.addEventListener('click', e => { if (glisse) { glisse = false; return; } const id = sous(e); if ((id || clique) && e.detail > 1) return; /* la suite d'un double-clic, même si l'agent a bougé entre-temps */ const lieu = !id && lieuDe(e); if (lieu) { clique = null; return lieu(); } cliquerAgent(id); });
 cv.addEventListener('dblclick', e => { clique ? ouvrirAgent(clique) : sous(e) || lieuDe(e) || recentrer(); });
 cv.addEventListener('wheel', e => { e.preventDefault(); const r = cv.getBoundingClientRect(); zoomer(Math.exp(-Math.max(-240, Math.min(240, e.deltaY * (e.deltaMode ? 32 : 1))) * .0016), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
 const bouger = () => { touche = performance.now(); document.getElementById('recentrer').hidden = cible.z === 1 && Math.hypot(cible.x ?? cam.x, cible.y ?? cam.y) < 1; reveiller(); };

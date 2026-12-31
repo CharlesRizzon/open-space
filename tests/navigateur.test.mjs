@@ -354,7 +354,10 @@ test('Jeu : un agent se survole, se clique et s’ouvre comme en Fun', { timeout
     await clic(x, y); await p.voir("choisi === 'demo0' && lecture.open && filDe === 'demo0' && !!filVu", theme + ' : le clic ouvre sa fiche');
     vu[theme] = await p.evaluer("[choisi, document.querySelector('#listes li.vise .corps').dataset.id, document.getElementById('i-titre').textContent, [...lectureGestes.querySelectorAll('button')].map(b => b.textContent).join()].join(' | ')");
     await p.cliquer('#i-retour'); await p.voir(fermee('lire') + ' && choisi === null', theme + ' : retour à la liste');
-    await dormir(600); await clic(x, y, 1); await clic(x, y, 2); await p.voir("ouverts.join() === 'demo0'", theme + ' : le double-clic ouvre son app'); await dormir(400); assert.equal(await p.evaluer(ouverte('lire')), false, theme);
+    await dormir(600); await clic(x, y, 1); await clic(x, y, 2); await p.voir("ouverts.join() === 'demo0'", theme + ' : le double-clic ouvre son app'); await dormir(400); assert.deepEqual(await p.evaluer("[lecture.open, filDe, choisi]"), [true, 'demo0', 'demo0'], theme + ' : sa fiche reste');
+    // le deuxième clic tombe à côté, l'agent a bougé : sa fiche reste aussi
+    await dormir(600); await clic(x, y, 1); await p.evaluer("window.vraiSous = sous; sous = () => null"); await clic(x, y, 2); await p.evaluer("sous = vraiSous"); await p.voir("ouverts.join() === 'demo0,demo0'", theme + ' : ouvert même s’il a bougé'); assert.deepEqual(await p.evaluer("[lecture.open, choisi]"), [true, 'demo0'], theme + ' : sa fiche reste, même s’il a bougé');
+    await p.cliquer('#i-retour'); await p.voir(fermee('lire') + ' && choisi === null', theme + ' : « Toutes les tâches » revient à la liste');
     await dormir(200); await clic(x, y); await p.voir("choisi === 'demo0'", theme + ' : choisi');
     const vide = await p.evaluer("(() => { const r = scene.getBoundingClientRect(); return { x: r.left + 420, y: r.bottom - 90 }; })()"); await dormir(600); await clic(vide.x, vide.y); await p.voir("choisi === null && !lecture.open", theme + ' : un clic à côté revient à la liste');
     await bien(theme + ' : clics');
@@ -385,6 +388,14 @@ test('en Fun et en Jeu, la fiche prend la place de la liste, suit l’agent choi
     await p.evaluer(`cliquerAgent('${autres[0]}')`); await sur(autres[0], theme); await dormir(500); const v = await p.evaluer(vide); await clic(v.x, v.y); await p.voir(fermee('lire') + ' && choisi === null', theme + ' : un clic dans le vide');
     await p.evaluer(`cliquerAgent('${autres[0]}')`); await sur(autres[0], theme); await p.evaluer(`cliquerAgent(null)`); await p.voir(fermee('lire'), theme);
     await p.evaluer(`cliquerAgent('${autres[0]}')`); await sur(autres[0], theme); await p.cliquer('#i-retour'); await p.voir(fermee('lire') + " && parId('panneau').checkVisibility({ visibilityProperty: true })", theme + ' : « Toutes les tâches »');
+    // un double-clic sur un agent qui a fini le range : sa fiche reste quand même, jusqu'à un clic à côté
+    const rendre = "lesTaches.find(q => q.type === 'fini' && q.lien && rendu(q) && !q.attente && !aRelire(q) && derniers.some(a => a.id === q.id))?.id", fini = theme === 'geek' && await p.evaluer(rendre); if (theme === 'geek') assert.ok(fini, 'la démo a un agent qui a fini');
+    if (fini) {
+      const partie = `!lesTaches.some(q => q.id === '${fini}') && !document.querySelector('#listes li.vise')`;
+      await p.evaluer(`cliquerAgent('${fini}')`); await sur(fini, 'fini'); await p.evaluer(`ouvrirAgent('${fini}')`); await p.voir(partie, 'il est rangé'); await dormir(300); assert.deepEqual(await p.evaluer("[lecture.open, filDe, choisi, parId('i-titre').textContent.length > 0]"), [true, fini, fini, true], 'sa fiche reste');
+      await p.evaluer('cliquerAgent(null)'); await p.voir(fermee('lire') + ' && choisi === null', 'un clic à côté revient à la liste');
+      await p.cliquer('#defaire button'); await p.voir(`lesTaches.some(q => q.id === '${fini}')`, 'annulé'); await p.evaluer(`montrer('${fini}')`); await sur(fini, 'de retour'); await p.evaluer("garde = filDe"); await p.cliquer('#i-gestes [data-geste=vu]'); await p.voir(fermee('lire'), 'rangé d’un bouton, sa fiche se ferme'); await p.cliquer('#defaire button');
+    }
     // la liste cachée : la fiche s'ouvre quand même, et ramène à la liste
     await p.evaluer('ranger(true)'); await p.evaluer(`cliquerAgent('${autres[0]}')`); await sur(autres[0], theme + ' : liste cachée'); assert.equal(await p.evaluer('marge()'), marge, theme + ' : la pièce lui laisse la place'); await p.cliquer('#i-retour'); await p.voir(fermee('lire') + ' && !replie', theme + ' : la liste revient');
     // un texte commencé la retient
