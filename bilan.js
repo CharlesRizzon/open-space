@@ -98,7 +98,7 @@ function quetePrincipale(q) {
 function rendu(q) {
   return q?.type === 'fini' && !q.enCours && !q.autrui && !q.accord && !q.verification && !q.panne && !q.geste;
 }
-// Il a fini, mais il te reste quelque chose à voir : l'essai ou l'avis qu'il te demande (`aVoir`), ou des fichiers qu'il a pu changer (`aTester`).
+// Il a fini, mais il te reste quelque chose à voir : l'essai ou l'avis qu'il te demande (`aVoir`), ou des fichiers qu'il a pu changer (`aTester`), sauf s'il a déclaré avoir fini.
 // Ce sont ceux qu'« Ouvrir » laisse en place : `part_ouvert`, dans moteur/src/gestes.rs, suit la même règle.
 function aRelire(q) {
   return rendu(q) && !q.attente && !q.valide && !!(q.aVoir || q.aTester);
