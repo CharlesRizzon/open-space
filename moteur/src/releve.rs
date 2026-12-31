@@ -78,6 +78,7 @@ impl Moteur {
             q["enCours"] = agents.iter().any(|a| a.etat != "pause" && a.parent.as_ref() == Some(&id)).into(); // ses sous-conversations travaillent encore
             if q["enCours"].vrai() && q["promesse"].vrai() { q["type"] = "fini".into(); } // « aucun commit avant ton accord » : d'ici là, il attend son équipe
         }
+        { let s = self.suivi(now); crate::relayes::suivre(&mut a_faire, &agents, |id| s.traite(id)); }
         crate::fiches::signaler_blocages(&mut a_faire);
         // Chaque conversation principale non traitée garde sa place, même fermée.
         // En zone AFK s'il a fini, même s'il te reste un essai ou un avis à donner (`aVoir`) ; à son poste s'il attend autre chose (`autrui`).

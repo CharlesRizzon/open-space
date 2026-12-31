@@ -264,15 +264,15 @@ function aller(p, but) {
   p.but = but; p.saut = null; if (CALME) { const f = t[0]; p.x = f.x; p.y = f.y; p.noeud = f; p.route = []; } else p.route = r;
 }
 // La zone AFK n'est que pour ceux qui ont fini, jusqu'à ton geste (`reste`, choisi par le serveur). Tous les autres gardent leur poste, même si leur conversation est fermée :
-// en jaune s'il te demande quelque chose ; avec un café et « En attente » s'il attend un travail, son équipe ou quelqu'un d'autre (`autrui`) ; avec un café aussi s'il s'est arrêté sans rien dire. Celui que tu as stoppé (`stoppe`) quitte son poste tout de suite.
+// en jaune s'il te demande quelque chose ; avec un café et « En attente » s'il attend un travail, son équipe ou quelqu'un d'autre (`autrui`), ou « Relayé à… » si le sujet est chez une autre conversation (`relaye`) ; avec un café aussi s'il s'est arrêté sans rien dire. Celui que tu as stoppé (`stoppe`) quitte son poste tout de suite.
 function aLeurPoste(agents, taches) {
   // La carte et « Arrêter » sont déjà disponibles. Le personnage entre une seule fois, sous son numéro définitif.
   agents = agents.filter(a => !a.provisoire);
   const demandes = new Map(taches.filter(q => q.type === 'question' && !q.geste).map(q => [q.id, q])), appel = q => ({ etat: 'attend', genre: 'attend', signal: q.coupe ? 'coupe' : q.panne ? 'panne' : q.accord ? 'accord' : 'question', action: q.verification ? 'Vérification bloquée' : q.coupe ? 'Arrêté' : q.panne ? 'En panne' : 'Attend ta réponse', depuis: q.t });
   const SON_EQUIPE = 'En attente de son équipe', DITS = { 'Attend son équipe': SON_EQUIPE, "Attend la fin d'un travail": "En attente de la fin d'un travail", 'Attend avant de reprendre': 'En attente avant de reprendre' };
-  const enAttente = s => DITS[s] || 'En attente : ' + s.replace(/^(?:attend(?:re|s)?(?: :)?|wait(?:ing)? for|await) /i, ''), cafe = (a, action) => ({ ...a, etat: 'travail', genre: 'cafe', action }), patiente = (a, q) => cafe(a, /(?<!\p{L})(?:relecture|review|revue)(?!\p{L})/iu.test(q.attente) ? "En attente d'une relecture" : 'En attente');
-  const autrui = new Map(taches.filter(q => q.autrui).map(q => [q.id, q])), finis = new Set(taches.filter(q => q.type === 'fini' && !q.autrui).map(q => q.id));
-  const equipe = a => agents.some(b => (b.chef === a.id || b.parent === a.id) && b.etat !== 'pause'), l = agents.map(a => { if (a.etat === 'attend') return { ...a, signal: a.demande || 'question' }; if (a.etat !== 'pause') return a.genre === 'equipe' && (a.action === 'Attend son équipe' || a.action.startsWith('Délègue') && equipe(a)) ? cafe(a, a.attente || a.action === 'Attend son équipe' ? SON_EQUIPE : a.action) : a.genre === 'cafe' ? { ...a, action: enAttente(a.action) } : a; const q = demandes.get(a.id); return q ? { ...a, ...appel(q) } : equipe(a) ? cafe(a, SON_EQUIPE) : autrui.has(a.id) ? patiente(a, autrui.get(a.id)) : finis.has(a.id) || a.stoppe || /^(neuve|envoye|pret)$/.test(a.relais) ? a : cafe(a, a.action || 'En pause'); }), la = new Set(agents.map(a => a.id));
+  const enAttente = s => DITS[s] || 'En attente : ' + s.replace(/^(?:attend(?:re|s)?(?: :)?|wait(?:ing)? for|await) /i, ''), cafe = (a, action) => ({ ...a, etat: 'travail', genre: 'cafe', action }), patiente = (a, q) => q.relaye ? { ...cafe(a, 'Relayé à ' + q.relaye.nom), relaye: true } : cafe(a, /(?<!\p{L})(?:relecture|review|revue)(?!\p{L})/iu.test(q.attente) ? "En attente d'une relecture" : 'En attente');
+  const autrui = new Map(taches.filter(q => q.autrui).map(q => [q.id, q])), relayes = new Map(taches.filter(q => q.relaye && q.attente && !q.geste).map(q => [q.id, q])), finis = new Set(taches.filter(q => q.type === 'fini' && !q.autrui).map(q => q.id));
+  const equipe = a => agents.some(b => (b.chef === a.id || b.parent === a.id) && b.etat !== 'pause'), l = agents.map(a => { if (a.etat === 'attend') return { ...a, signal: a.demande || 'question' }; if (a.etat !== 'pause') return a.genre === 'equipe' && (a.action === 'Attend son équipe' || a.action.startsWith('Délègue') && equipe(a)) ? cafe(a, a.attente || a.action === 'Attend son équipe' ? SON_EQUIPE : a.action) : a.genre === 'cafe' ? { ...a, action: enAttente(a.action) } : a; const q = demandes.get(a.id); return q ? { ...a, ...appel(q) } : relayes.has(a.id) ? patiente(a, relayes.get(a.id)) : equipe(a) ? cafe(a, SON_EQUIPE) : autrui.has(a.id) ? patiente(a, autrui.get(a.id)) : finis.has(a.id) || a.stoppe || /^(neuve|envoye|pret)$/.test(a.relais) ? a : cafe(a, a.action || 'En pause'); }), la = new Set(agents.map(a => a.id));
   for (const q of demandes.values()) if (!la.has(q.id)) l.push({ id: q.id, equipe: q.equipe, nom: q.nom, projet: q.projet, parent: q.parent, contexte: q.contexte, ...appel(q) });
   for (const q of taches) if (q.reste && !la.has(q.id)) { const a = { id: q.id, equipe: q.equipe, nom: q.nom, projet: q.projet, contexte: q.contexte, etat: 'pause', genre: 'pause', action: 'En pause', depuis: q.t }; l.push(q.autrui ? patiente(a, q) : a); }
   return l;
@@ -578,14 +578,14 @@ function puce(c, p, x, y, h, t) {
 }
 const FLAMME = 'M1 -13 C3 -7 10 -4 10 3 C10 9 5 12 0 12 C-5 12 -10 9 -10 3 C-10 -1 -7 -3 -6 -7 C-4 -6 -3 -4 -3 -2 C0 -5 1 -9 1 -13Z';
 const deborde = (ia, w) => Math.max(0, Math.ceil((ia.w - w) / 2), Math.ceil((ia.wl - w) / 2), ia.coin && ia.wl + ia.coin - w); // les pastilles et l'étiquette peuvent être plus larges que la bulle
-const patienteAuPoste = d => d.genre === 'cafe' && d.action.startsWith('En attente'); // « En attente » se lit même quand la bulle est réduite
+const patienteAuPoste = d => d.genre === 'cafe' && /^(?:En attente|Relayé à )/.test(d.action); // « En attente » et « Relayé à… » se lisent même quand la bulle est réduite
 function bulle(p, x, y, vise, saut = 0) {
   const d = p.d, att = d.etat === 'attend', A = enPanne(d) ? PANNE : APPEL, k = att ? A.fond : lisere(d.gardien ? ACIER : teinte(d.projet)), V = verre(), t = taille(), petit = t * .88, [sx, sy] = ecranDe(x, y);
   const nom = vise ? d.nom : nomCourt(d), sous = d.etat === 'pause' ? `${relectures.has(p.id) ? 'À relire' : absent(d)} ${duree(heure() - d.depuis)}` : (patience(d, heure()) ? `${duree(heure() - d.depuis).replace('depuis ', '')} · ` : '') + d.action + (vise && d.conso?.quoi ? ` · ${d.conso.quoi}` : ''), long = d.contexte?.niveau || 0;
   const mini = !vise && !att && !patienteAuPoste(d) && K < .45; // beaucoup de monde : le nom suffit, l'écran montre l'action
   const cote = t * (mini ? .6 : .8), corps = t * (mini ? 2 : 2.9), max = (vise ? 440 : mini ? 340 * K : Math.max(K < .3 ? 120 : 150, 300 * K)) * DPR - cote * 2;
   const ia = mesurerIA(d, t), { texte: a, largeur: la } = mesurerLigne(nom, 600, t, max);
-  const { texte: b, largeur: lb } = mesurerLigne(mini ? '' : sous, att ? 600 : 400, petit, max);
+  const boule = d.relaye && !mini ? petit * 1.25 : 0, { texte: b, largeur } = mesurerLigne(mini ? '' : sous, att ? 600 : 400, petit, max - boule), lb = largeur + boule; // boule : la même que celles qu'ils se lancent (papier.js)
   const av = d.avancement, w = Math.ceil(Math.max(la, lb, av ? t * 5 : 0) + cote * 2), h = Math.round(corps + (av ? t * (mini ? .8 : 1.1) : 0)), r = t * (mini ? .6 : .75);
   let px = Math.round(dedans(sx - w / 2, droite() - w)), py = Math.round(dedans(hautDe(p, sy, h + ia.haut + ia.dessus))) + ia.dessus; const large = deborde(ia, w); if (!vise) { const [a, b] = caser(p, blocsDe(ia, px, py, w, h)); px += a; py += b + Math.round(saut * K * DPR); } const qx = Math.round(ia.w > w ? px + w / 2 : Math.max(px + ia.w / 2, Math.min(px + w - ia.w / 2, sx)));
   const m = Math.ceil(t * 2) + large, cle = [nom, d.equipe, ia.cle, sous, k, vise, w, h, qx - px, t, long, av ? av.fait + '/' + av.total : ''].join('|'); let im = bulles.get(cle); // dessinée une fois, puis reposée : les ombres coûtent cher
@@ -597,8 +597,13 @@ function bulle(p, x, y, vise, saut = 0) {
     if (!att) { c.save(); c.globalAlpha = vise ? 1 : .6; c.strokeStyle = k; c.lineWidth = (vise ? 2 : 1.25) * DPR; c.lineJoin = 'round'; c.stroke(f); c.restore(); }
     if (long) aChanger(c, px + t * .15, py + t * .1, t * .72, CHARGES[long]);
     if (av) progres(c, av, px + cote, px + w - cote, py + corps + t * .1, t * (mini ? .72 : .8), att && A);
-    const tx = px + cote; ecrit(600, t); c.fillStyle = att ? A.texte : V.texte; c.fillText(a, tx, py + corps / 2 - (mini ? -t * .05 : t * .56)); if (mini) return; ecrit(att ? 600 : 400, petit); c.fillStyle = att ? A.doux : V.doux; c.fillText(b, tx, py + corps / 2 + t * .62);
+    const tx = px + cote; ecrit(600, t); c.fillStyle = att ? A.texte : V.texte; c.fillText(a, tx, py + corps / 2 - (mini ? -t * .05 : t * .56)); if (mini) return; ecrit(att ? 600 : 400, petit); c.fillStyle = att ? A.doux : V.doux; c.fillText(b, tx + boule, py + corps / 2 + t * .62); if (boule) boulette(c, tx + petit * .48, py + corps / 2 + t * .6, petit * .48, V.doux);
   }
+}
+// Le sujet est parti chez une autre conversation : une petite boule de papier devant « Relayé à… ».
+function boulette(c, x, y, n, couleur) {
+  c.save(); c.translate(x, y); c.scale(n / 22, n / 22); c.strokeStyle = couleur; c.lineWidth = 3.6; c.lineJoin = c.lineCap = 'round';
+  c.stroke(new Path2D('M-20 -9 L-11 -20 L2 -17 L13 -21 L21 -8 L18 4 L22 13 L9 21 L-3 18 L-14 21 L-22 9 L-17 1Z M-11 -20 L-4 -6 L-17 1 M-4 -6 L9 -9 L13 -21 M9 -9 L18 4 L5 8 L-4 -6 M5 8 L9 21')); c.restore();
 }
 // Conversation trop longue : une pastille au coin de la bulle, avec le signe « nouvelle conversation ». Orange, puis rouge.
 function aChanger(c, x, y, n, couleur) {
@@ -802,27 +807,28 @@ const gestesDe = q => q.accord?.questions ? [['repondre', 'Choisir']] : q.accord
 function etapes(av) {
   const l = av.etapes || []; return l.length ? elt('ol', 'etapes', ...l.map(e => { const x = elt('li', e.etat, e.titre); if (e.etat === 'cours') x.setAttribute('aria-current', 'step'); return x; })) : '';
 }
+const relayeDe = x => x.attente && x.relaye, OU_EN_EST = { travail: ['cours', 'au travail'], toi: ['question', 'te demande'], fini: ['fini', 'a fini'] }; // le sujet est chez une autre conversation : sa ligne y mène
 function panneau(agents, taches) {
   const jeu = enJeu(), aAchever = new Set(jeu ? rendus(taches).map(q => q.id) : []); // en Jeu : les champignons K.-O. qui attendent ton coup final
   const vise = ligneDe(choisi, agents), neufs = new Set(travailVu.absence?.lignes.map(l => l.id));
   const prises = new Set(taches.map(q => q.id)); aTraiter = new Set(taches.filter(q => q.geste !== 'tard' && q.type !== 'fini').map(q => q.id)); finis = new Set(taches.filter(q => q.geste !== 'tard' && q.type === 'fini' && !q.enCours).map(q => q.id)); relectures = new Set(taches.filter(aRelire).map(q => q.id));
   const chefs = agents.filter(a => !a.chef && a.origine !== 'Sous-agent' && !prises.has(a.id)), aide = id => agents.filter(a => a.chef === id).length, tri = (a, b) => (a.projet < b.projet ? -1 : a.projet > b.projet ? 1 : 0) || (a.nom < b.nom ? -1 : 1), actif = a => a.etat !== 'pause' || agents.some(b => b.chef === a.id || b.parent === a.id && b.etat !== 'pause'), patiente = a => a.etat === 'pause' ? actif(a) : !!a.attente && a.etat === 'travail'; // il attend son équipe, ou la fin d'un travail
   const RANG = ['question', 'cours', 'attente', 'fini', 'tard', 'pause'], etatDe = x => !x.type ? patiente(x) ? 'attente' : actif(x) ? 'cours' : 'pause' : x.geste === 'tard' ? 'tard' : x.type === 'fini' ? x.enCours || x.attente ? 'attente' : 'fini' : 'question';
-  const tache = q => ({ id: q.id, ctx: q.contexte, relais: q.relais, verification: q.verification, k: 'tache ' + (q.attente ? 'attente' : q.type) + (q.panne ? ' panne' : ''), projet: q.projet, equipe: q.equipe, nom: q.nom, mode: q.type === 'question' ? 'appel' : 'content', quand: q.geste === 'tard' ? q.rappel ? 'Revient ' + retourA(q.rappel) : 'Sans rappel' : `${q.verification ? 'Vérification bloquée' : q.panne ? panneDe(q) : q.type === 'question' ? 'Te demande' : q.attente ? 'En attente' : aRelire(q) ? 'À relire' : 'Fini'} · ${passe(heure() - q.t)}`, act: q.attente || q.aVoir || q.texte, av: q.avancement, gestes: gestesDe(q) });
+  const tache = q => ({ id: q.id, ctx: q.contexte, relais: q.relais, verification: q.verification, k: 'tache ' + (q.attente ? 'attente' : q.type) + (q.panne ? ' panne' : ''), projet: q.projet, equipe: q.equipe, nom: q.nom, mode: q.type === 'question' ? 'appel' : 'content', quand: q.geste === 'tard' ? q.rappel ? 'Revient ' + retourA(q.rappel) : 'Sans rappel' : `${q.verification ? 'Vérification bloquée' : q.panne ? panneDe(q) : q.type === 'question' ? 'Te demande' : q.attente ? 'En attente' : aRelire(q) ? 'À relire' : 'Fini'} · ${passe(heure() - q.t)}`, act: relayeDe(q) ? 'Rien à faire ici' : q.attente || q.aVoir || q.texte, av: q.avancement, gestes: gestesDe(q) });
   const agent = a => ({ id: a.id, ctx: a.contexte, relais: a.relais, k: patiente(a) ? 'travail attente' : a.etat, projet: a.projet, equipe: a.equipe, nom: a.nom, mode: actif(a) ? 'ouverts' : 'fermes', quand: actif(a) ? (nomIA(a.equipe)) : passe(heure() - a.depuis), act: !actif(a) ? absent(a) : [a.etat === 'pause' ? 'Attend son équipe' : a.action, aide(a.id) && `${aide(a.id)} sous-agent${aide(a.id) > 1 ? 's' : ''}`, (SERIEUX || !vigile?.part) && (g => g && (g.refus ? 'action refusée' : 'surveillé'))((SERIEUX ? veilleVue : vigile?.liste)?.find(s => s.id === a.id))].filter(Boolean).join(' · '), av: a.avancement, gestes: [], ouvre: a.ouvrable, arretable: a.arretable });
-  const attendSes = q => ({ ...tache(q), k: 'travail attente', mode: 'ouverts', quand: nomIA(q.equipe), act: 'Attend son équipe', ...(vise !== q.id && { gestes: [], ouvre: !!q.lien }) });
-  const resume = q => [aRelire(q) && 'À relire', q.attente || q.aVoir, q.controles, q.valide ? 'Validé par toi' : !q.attente && !aRelire(q) && 'Travail rendu'].filter(Boolean).join(' · ');
+  const attendSes = q => ({ ...tache(q), k: 'travail attente', mode: 'ouverts', quand: nomIA(q.equipe), act: relayeDe(q) ? 'Rien à faire ici' : 'Attend son équipe', ...(vise !== q.id && { gestes: [], ouvre: !!q.lien }) });
+  const resume = q => [aRelire(q) && 'À relire', relayeDe(q) ? 'Rien à faire ici' : q.attente || q.aVoir, q.controles, q.valide ? 'Validé par toi' : !q.attente && !aRelire(q) && 'Travail rendu'].filter(Boolean).join(' · ');
   const fait = q => aAchever.has(q.id) && !q.relais ? { ...tache(q), k: 'tache or', quand: `K.-O. · ${passe(heure() - q.t)}`, gestes: [['coupFinal', coupDe(q)], ['suivre', 'Voir']] } : vise === q.id || /^(envoye|pret)$/.test(q.relais) ? tache(q) : { id: q.id, ctx: q.contexte, k: q.attente ? 'fait attente' : 'fait', projet: q.projet, equipe: q.equipe, nom: q.nom, mode: 'content', quand: passe(heure() - q.t), act: resume(q), gestes: [] };
   const familles = new Map(); for (const x of [...taches, ...chefs]) { const c = x.parent || x.id; if (!familles.has(c)) familles.set(c, []); familles.get(c).push(x); }
-  const statut = x => { const s = etatDe(x); return s === 'question' ? x.verification ? 'Vérification bloquée' : x.panne ? panneDe(x) : 'Te demande' : s === 'cours' ? x.action : s === 'attente' ? x.enCours || x.etat === 'pause' ? 'Attend son équipe' : x.type ? 'En attente' : x.action : s === 'fini' ? `${aRelire(x) ? 'À relire' : 'Fini'} · ${passe(heure() - x.t)}` : s === 'tard' ? 'Plus tard' : absent(x); };
+  const statut = x => { const s = etatDe(x); return s === 'question' ? x.verification ? 'Vérification bloquée' : x.panne ? panneDe(x) : 'Te demande' : s === 'cours' ? x.action : s === 'attente' ? relayeDe(x) ? 'Relayé à ' + x.relaye.nom : x.enCours || x.etat === 'pause' ? 'Attend son équipe' : x.type ? 'En attente' : x.action : s === 'fini' ? `${aRelire(x) ? 'À relire' : 'Fini'} · ${passe(heure() - x.t)}` : s === 'tard' ? 'Plus tard' : absent(x); };
   const groupes = [...familles].flatMap(([c, l]) => { // le sujet de la carte : celui que tu as choisi ; sinon la conversation principale, sauf si seule une autre te demande quelque chose
     l.sort((a, b) => RANG.indexOf(etatDe(a)) - RANG.indexOf(etatDe(b)) || (a.t || 0) - (b.t || 0)); const chef = l.find(x => x.id === c), etat = etatDe(l[0]), vif = x => etatDe(x) === 'cours' || etatDe(x) === 'attente' && (!x.type || x.enCours), // vif : au travail, ou en attente de son équipe ou d'un travail
       vifs = ['cours', 'attente'].filter(e => e !== etat).map(e => [e, l.filter(x => vif(x) && etatDe(x) === e)]).filter(([, v]) => v.length);
     const carte = (etat, sujets, defaut) => {
       const x = sujets.find(x => x.id === vise) || defaut, vue = y => etatDe(y) === etat && (etat === 'question' || vif(y)); // vue : nommée dans la liste ; les autres, seulement dans la fiche
-      const autres = l.filter(y => y !== x).sort((a, b) => (b.id === c) - (a.id === c)), montres = autres.filter((y, i) => i < 4 || vue(y));
+      const vers = x.geste !== 'tard' && relayeDe(x) || null, autres = l.filter(y => y !== x && y.id !== vers?.id).sort((a, b) => (b.id === c) - (a.id === c)), montres = autres.filter((y, i) => i < 4 || vue(y));
       const ligne = !x.type ? agent(x) : x.type === 'fini' && x.enCours && x.geste !== 'tard' ? attendSes(x) : x.type === 'fini' && x.geste !== 'tard' ? fait(x) : tache(x);
-      return { etat, defaut, ligne: { ...ligne, neuf: neufs.has(x.id), sous: montres.map(y => ({ id: y.id, neuf: neufs.has(y.id), nom: y.nom, etat: etatDe(y), vue: vue(y), statut: statut(y), chef: y.id === c })), reste: autres.length - montres.length, par: chef || !x.parent ? '' : x.parentNom } };
+      return { etat, defaut, ligne: { ...ligne, vers, neuf: neufs.has(x.id), sous: montres.map(y => ({ id: y.id, neuf: neufs.has(y.id), nom: y.nom, etat: etatDe(y), vue: vue(y), statut: statut(y), chef: y.id === c })), reste: autres.length - montres.length, par: chef || !x.parent ? '' : x.parentNom } };
     };
     const seule = etat === 'question' && chef && etatDe(chef) !== 'question' && !vif(chef), restants = l.filter(x => !vifs.some(([, v]) => v.includes(x)) && !(seule && x === chef)); // seule : la principale a sa propre ligne
     const cartes = [carte(etat, restants, restants.includes(chef) ? chef : restants[0])];
@@ -851,8 +857,8 @@ function panneau(agents, taches) {
       if (tardVu === x.id && x.gestes.some(([g]) => g === 'tardVu')) { const d = e('div', 'gestes quand-tard'); d.append(...echeances(heure()).map(([t, a]) => { const y = e('button', '', t); y.type = 'button'; y.dataset.id = x.id; y.dataset.geste = 'tard'; y.dataset.valeur = a; if (a) y.title = 'Revient ' + retourA(a); return y; })); li.append(d); }
       const bouton = x.ouvre ? ['ouvrir', motOuvrir(x.equipe), x.equipe === 'antigravity' ? 'Ouvrir Antigravity' : `Ouvrir ${x.nom}`] : x.arretable && ['arreter', 'Arrêter', `Arrêter ${x.nom}`]; // en cours ou en pause : visible au survol. Démarré d'ici, son app ne peut pas encore l'ouvrir
       if (bouton) { const [g, t, l] = bouton, d = e('div', 'ouvres'), y = e('button', 'ouvre', t); y.type = 'button'; y.dataset.id = x.id; y.dataset.geste = g; y.setAttribute('aria-label', l); d.append(y); li.append(d); }
-      if (x.sous.length || x.par) {
-        const d = e('div', 'sous'); if (x.par) d.append(e('p', '', `Lancée par « ${x.par} »`));
+      if (x.sous.length || x.par || x.vers) {
+        const d = e('div', 'sous'); if (x.vers) { const [k, t] = OU_EN_EST[x.vers.etat], s = e('button', 'sousconv vue ' + k); s.type = 'button'; s.dataset.id = x.vers.id; s.title = 'Voir cette conversation'; s.append(e('span', 's-nom', `Relayé à « ${x.vers.nom} »`), e('span', 's-etat', t)); d.append(s); } if (x.par) d.append(e('p', '', `Lancée par « ${x.par} »`));
         d.append(...x.sous.map(y => { const s = e('button', 'sousconv ' + y.etat + (y.vue ? ' vue' : '')); s.type = 'button'; s.dataset.id = y.id; s.title = y.chef ? 'Conversation principale' : 'Sous-conversation'; s.append(nomme('s-nom', y.chef ? `Lancée par « ${y.nom} »` : y.nom, y.neuf), e('span', 's-etat', y.statut)); return s; })); if (x.reste) d.append(e('p', '', `et ${x.reste} autre${x.reste > 1 ? 's' : ''}`)); li.append(d);
       }
       return li;
@@ -906,7 +912,7 @@ const lacher = li => { if (lache && !li?.classList.contains('lache')) { lache = 
 const choisir = id => { if (retenirLecture()) return; choisi = choisi === id ? null : id; panneau(derniers, lesTaches); };
 // Choisi ailleurs que dans la liste : sa fiche s'ouvre, et la liste défile jusqu'à sa ligne. Un sous-agent mène à celle de son chef.
 function montrer(id) {
-  if (retenirLecture()) return; choisi = id; panneau(derniers, lesTaches); const zone = document.getElementById('projets'), li = document.getElementById('listes').querySelector(`[data-id="${CSS.escape(ligneDe(id, derniers))}"]`)?.closest('li'); if (!li) return; devoiler(li); // le vigile n'a pas de ligne
+  if (retenirLecture()) return; choisi = id; panneau(derniers, lesTaches); const zone = document.getElementById('projets'), cle = `[data-id="${CSS.escape(ligneDe(id, derniers))}"]`, liste = document.getElementById('listes'), li = (liste.querySelector('.corps' + cle) || liste.querySelector(cle))?.closest('li'); if (!li) return; devoiler(li); // le vigile n'a pas de ligne
   const a = li.getBoundingClientRect(), b = zone.getBoundingClientRect(), haut = a.top - b.top - 8, bas = a.bottom - b.bottom + 8, d = haut < 0 ? haut : bas > 0 ? Math.min(bas, haut) : 0;
   zone.scrollTop += d; // sans animation : la liste se redessine souvent, et l'interromprait
 }

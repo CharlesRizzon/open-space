@@ -57,8 +57,24 @@ const PROPOSE: &str = r"\b(?:(?:peux|pourrais|veux)-tu|tu (?:peux|pourrais|veux)
 // Te proposer de ranger sa conversation ne demande rien : son travail est fini. La question entière doit s'y tenir, après au plus un constat (« Tout est terminé ici : … ») : « Je publie et j'archive cette session ? » ou « J'archive ces fichiers ? » restent à traiter.
 const ARCHIVER: &str = r"^(?:(?![^,:;–—]*\b(?:je|on|tu|vous|ou|i|we|you)\b)[^,:;–—?]+[,:;–—]\s*)?(?:(?:est-ce que|(?:veux|voulez|souhaites|souhaitez)-(?:tu|vous)|(?:tu|vous) (?:veux|voulez|souhaites|souhaitez)|dois-je|puis-je|faut-il|(?:est-ce que )?(?:je|on|tu|vous) (?:peux|peut|pouvez)|(?:do you )?want me to|would you like me to|should i|shall i|can i|may i) (?:que |qu['’])?)?(?:(?:j['’]|je |on |tu |vous )?(?:archives?|archiver|archivez)) (?:maintenant |donc |aussi |now )?(?:cette|la|ma|ta|ces|les|mes|tes|this|the|that|these) (?:(?!(?:ou|et)\b)[\p{L}\d]+ )?(?:sessions?|conversations?|discussions?|fils?|chats?)(?!\p{L})(?:(?!(?<!\p{L})(?:ou|et|puis|or|and|then|avant|après|before|after)(?!\p{L}))[^?,:;])*\?$";
 
+// Une autre conversation attend l'utilisateur : « La conversation « Décor » attend encore ton feu vert ». C'est elle qui le lui demande, pas lui.
+const RELAYE: &str = r"(?<!\p{L})(?:sessions?|conversations?)(?!\p{L})[^.]*(?<!\p{L})attend(?:ent)?(?!\p{L})[^.]*(?<!\p{L})(?:ton|ta|tes|toi|que tu)(?!\p{L})";
+// À côté de cette phrase, tout ce qui s'adresse à toi doit renvoyer à l'autre conversation : « Écris-le là-bas, ou ici et je transmets ». Au moindre doute, il te demande vraiment quelque chose.
+const TRANSMET: &str = r"(?<!\p{L})(?:là-bas|je (?:(?:le|la|les|lui|leur) )*(?:transmet|relaie|relaye))|(?<!\p{L})dans (?:sa|leurs?|cette|l['’]autre) (?:session|conversation)";
+const POUR_LUI: &str = r"(?<!\p{L})(?:ton|ta|tes|tu|toi|moi|your?)(?!\p{L})|\bil (?:me |m['’]en )?(?:faut|manque)\b|\bj['’]ai besoin\b|\bje ne (?:peux|sais)\b|(?<!\p{L})bloqué";
+// Il a confié la suite à une autre conversation, nommée par un lien dans la même phrase.
+const CONFIE: &str = r"(?:\bj['’]ai [^.]{0,40}?|(?<!\p{L})(?:conversation|session) (?:est|a été) |\bc['’]est )(?<!\p{L})(?:transmis|relayé|confié|lancé|envoyé)e?s?(?!\p{L})";
+
+/// Le sujet est chez une autre conversation. Où elle en est décide de son statut à lui (`relayes.rs`, dans le moteur).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Relaye {
+    pub phrase: String,     // celle qui le dit
+    pub liens: Vec<String>, // les conversations nommées par un lien : « local_… »
+    pub demande: bool,      // c'est elle qui attend l'utilisateur ; sinon, il lui a seulement confié la suite
+}
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Extrait {
+    pub relaye: Option<Relaye>,
     pub question: bool,
     pub promesse: bool, // sa demande n'est que pour plus tard : elle ne compte pas tant qu'un travail ou son équipe tourne encore
     pub panne: bool,
@@ -89,17 +105,23 @@ pub fn extrait(texte: &str, panne: bool, carte: Option<&str>) -> Extrait {
 }
 const LUS_MAX: usize = 300;
 fn lire_extrait(texte: &str, panne: bool, carte: Option<&str>) -> Extrait {
-    let p = paragraphes(texte);
+    let (p, entier) = (paragraphes(texte), texte);
     let premier = p.first().map_or("", |s| s);
     let panne = panne || motif!(PANNE, "i").test(premier);
     let dit = statut::declare(texte).filter(|_| !panne && carte.is_none() && question_finale(&p).is_none()); // une carte, une panne ou une question à la fin passe avant : mieux vaut te déranger que la manquer
-    if let Some(s) = dit { return declare(s, &p, premier); }
+    if let Some(s) = dit {
+        let e = declare(s, &p, premier);
+        return Extrait { relaye: match s { Statut::Toi => relaye(texte, &p).filter(|_| dernieres(&p[p.len().saturating_sub(1)..]).last().is_some_and(renvoie)), // il finit sur « Ferme l'éditeur » : c'est bien lui qui est bloqué
+             Statut::Attente => relaye(texte, &p).or_else(|| confie(texte)), _ => None }, ..e };
+    }
     let mut promesse = false;
     let finale = if panne || carte.is_some() { None } else { question_finale(&p).or_else(|| demande(&p, false)).or_else(|| demande(&p, true).filter(|_| !dernieres(&p).any(guette)).inspect(|_| promesse = true)) };
     let carte = carte.or(finale.as_deref());
     let texte = if panne && premier.is_empty() { "Claude a renvoyé une erreur." } else if panne { premier } else { carte.unwrap_or(premier) };
     let question = panne || carte.is_some();
-    Extrait { question, promesse, panne, attente: if question { None } else { attente(&p) }, texte: court(texte, 220), relecture: None }
+    let attente = if question { None } else { attente(&p) };
+    let relaye = attente.as_ref().and_then(|_| relaye(entier, &p));
+    Extrait { question, promesse, panne, attente, texte: court(texte, 220), relecture: None, relaye }
 }
 /// Il a déclaré son statut. Ses phrases ne servent plus qu'à montrer la bonne : celle qui le dit, sinon la dernière.
 fn declare(s: Statut, p: &[String], premier: &str) -> Extrait {
@@ -114,6 +136,26 @@ fn declare(s: Statut, p: &[String], premier: &str) -> Extrait {
             Extrait { attente: Some(if a.is_empty() { if relire { "À essayer" } else { "En attente" }.into() } else { a }), relecture: Some(relire), ..e }
         }
     }
+}
+fn liens(texte: &str) -> Vec<String> {
+    let mut l: Vec<String> = vec![];
+    for m in texte.split("](#local_").skip(1).filter_map(|x| x.split_once(')')) { let x = format!("local_{}", m.0); if !l.contains(&x) { l.push(x); } }
+    l
+}
+fn renvoie(s: &str) -> bool { let nu = sans_citation(s); motif!(RELAYE, "iu").test(&nu) || motif!(TRANSMET, "iu").test(&nu) }
+/// Ses deux derniers paragraphes disent qu'une autre conversation attend l'utilisateur, et lui ne demande rien pour son compte.
+fn relaye(texte: &str, p: &[String]) -> Option<Relaye> {
+    let phrase = dernieres(p).find(|s| motif!(RELAYE, "iu").test(&sans_citation(s)))?;
+    if demande(p, false).is_some() || !dernieres(p).all(|s| renvoie(s) || !motif!(POUR_LUI, "iu").test(&sans_citation(s))) { return None; }
+    let blocs = motif!(r"\n\s*\n").coupe(statut::sans_marque(texte).trim_end());
+    Some(Relaye { phrase: court(phrase, 220), liens: liens(&blocs[blocs.len().saturating_sub(2)..].join("\n\n")), demande: true })
+}
+/// « La nouvelle conversation est lancée : [Décor](#local_…) ».
+fn confie(texte: &str) -> Option<Relaye> {
+    let nu = statut::sans_marque(texte);
+    let mut l = phrases(nu).into_iter().filter(|s| motif!(CONFIE, "iu").test(s)).filter_map(|s| { let l = liens(s); (l.len() == 1).then(|| (s, l)) });
+    let (s, l) = l.next()?;
+    Some(Relaye { phrase: court(paragraphes(s).first()?, 220), liens: l, demande: false })
 }
 fn phrases(p: &str) -> Vec<&str> { motif!(r"\n|(?<=[.!?…])\s+(?![\s»”])").coupe(p) }
 fn sans_citation(s: &str) -> String { net(&motif!("«[^»]*»|\"[^\"]*\"|“[^”]*”").remplace(s, |_| String::new())).to_string() }

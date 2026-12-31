@@ -82,17 +82,27 @@ Une promesse pour plus tard ne te demande rien tant que l'agent attend autre cho
 
 Un travail qui tourne encore compte aussi, même sans le mot « attendre » (`EN_COURS`, au même endroit) : « la CI tourne encore », « troisième passage en cours », « il manque toujours la réponse de l'équipe ». Un serveur laissé allumé ou « rien ne tourne plus », non.
 
+### Un sujet relayé à une autre conversation
+
+Une demande n'a qu'une carte, chez l'agent qui en a besoin. Quand un agent écrit qu'une autre conversation attend ton accord (`RELAYE`, dans `moteur/socle/src/annonces.rs`), Open Space regarde où en est celle-ci (`moteur/src/relayes.rs`), même s'il s'est déclaré `"toi"` :
+
+- **Elle travaille ou te demande quelque chose** : lui est « En attente », sans son ni pastille. Sa bulle dit « Relayé à… », avec une petite boule de papier. Dans la liste, un clic sur « Relayé à… » mène à l'autre conversation.
+- **Elle a fini depuis** : lui aussi est dans « Terminé ».
+- **Elle est introuvable, ou les deux se renvoient la demande** : son statut ne change pas. Mieux vaut te déranger que manquer une demande.
+
+S'il te demande aussi quelque chose pour son propre travail, il reste dans « À traiter ». L'autre conversation est reconnue à son lien dans le message, sinon à son nom s'il est le seul. « La nouvelle conversation est lancée : … » (`CONFIE`) affiche aussi « Relayé à… » si l'agent s'est déclaré `"attente"`, mais il reste « En attente » après la fin de l'autre : il peut avoir une suite à faire.
+
 ### Le statut déclaré par l'agent
 
 Lire des phrases laisse toujours des cas douteux. Un agent peut donc dire lui-même où il en est, sur la dernière ligne de son message : `[statut]: # "fini"`, `"attente"`, `"relecture"` ou `"toi"` (`moteur/socle/src/statut.rs`). En Markdown, cette ligne ne s'affiche pas si une ligne vide la précède. Open Space la retire de la fiche, du bilan et de la recherche.
 
 Cette marque passe avant les phrases. Une carte à boutons, une panne, un travail encore en cours et une question à la fin du message passent avant elle : mieux vaut te déranger que manquer une question. Sans marque, les phrases décident, comme avant.
 
-`"fini"` et `"relecture"` l'envoient en zone AFK et dans « Terminé » : dans les deux cas, son travail est fini. `"relecture"` affiche « À relire » au-dessus de lui, et « Ouvrir » le laisse en place. `"attente"` le garde à son poste, dans « En attente ». `"toi"` le met dans « À traiter ».
+`"fini"` et `"relecture"` l'envoient en zone AFK et dans « Terminé » : dans les deux cas, son travail est fini. `"relecture"` affiche « À relire » au-dessus de lui, et « Ouvrir » le laisse en place. `"attente"` le garde à son poste, dans « En attente ». `"toi"` le met dans « À traiter », sauf si la demande est chez une autre conversation (voir au-dessus).
 
 Codex lancé d'ici reçoit la consigne tout seul, sauf si `developer_instructions` est dans ses réglages. Ailleurs, ajoute-la toi-même dans `~/.claude/CLAUDE.md` ou `~/.codex/AGENTS.md`, car Open Space n'y écrit jamais :
 
-> Open Space montre ton statut à l'utilisateur. Quand ton message final ne se termine pas par une question, termine-le par une ligne vide, puis une marque seule sur la dernière ligne, sans la commenter ni la mettre dans un bloc de code. Par exemple : [statut]: # "fini". Quatre valeurs : "fini", tu n'attends plus rien ; "attente", tu attends un travail en cours, une autre session ou un tiers ; "relecture", il ne manque que l'essai ou la relecture de l'utilisateur ; "toi", tu es bloqué sans une réponse ou un geste de l'utilisateur. Si ton message se termine par une question, ne mets pas de marque.
+> Open Space montre ton statut à l'utilisateur. Quand ton message final ne se termine pas par une question, termine-le par une ligne vide, puis une marque seule sur la dernière ligne, sans la commenter ni la mettre dans un bloc de code. Par exemple : [statut]: # "fini". Quatre valeurs : "fini", tu n'attends plus rien ; "attente", tu attends un travail en cours, une autre session ou un tiers ; "relecture", il ne manque que l'essai ou la relecture de l'utilisateur ; "toi", tu es bloqué sans une réponse ou un geste de l'utilisateur. Si c'est une autre session qui attend l'utilisateur, mets "attente", pas "toi" : elle le lui demande elle-même. Si ton message se termine par une question, ne mets pas de marque.
 
 **Une phrase mal classée ?** Ajoute-la, imitée et sans nom réel, au banc `moteur/socle/tests/phrases.txt` avec le bon classement, puis corrige la règle. `cargo test --manifest-path moteur/Cargo.toml -p socle` relit tout le banc et dit lesquelles sont mal classées.
 
@@ -648,6 +658,7 @@ Les fichiers en `.rs` sont ceux du moteur, dans `moteur/`. Les autres sont ceux 
 - `index.html`, `bureau.js`, `dessin.js` : la page et ses dessins.
 - `chats.js` : les chats de Geek, Station, Usine, Labo et Planque, au choix dans les réglages. Le roux dort toujours ; les autres prennent les poses de `vieChat`. En ajouter un : une robe dans `CHATS`, et son nom dans `CHATS` de `moteur/src/suivi.rs`.
 - `papier.js`, `moteur/src/paroles.rs` : les boules de papier, et qui parle à qui.
+- `moteur/src/relayes.rs` : le statut d'un agent dont le sujet est chez une autre conversation.
 - `office.js` : les dessins du thème Office.
 - `habits.js`, `habits.css` : la charpente commune des sept thèmes suivants, et leurs couleurs de page.
 - `neons.js`, `neons.css` : le style de Geek dans les huit autres thèmes Fun.
