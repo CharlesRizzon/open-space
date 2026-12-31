@@ -52,7 +52,7 @@ lecture.addEventListener('keydown', e => { if (e.key !== 'Escape' || e.isComposi
 // En Fun et en Jeu : la place de l'agent dans sa liste, le précédent, le suivant, et la largeur.
 let voisinsFil = [null, null];
 function situerFil(listes = [], id = '') {
-  const l = listes.flatMap(([titre, lignes, , n = lignes.length]) => lignes.map((x, i) => ({ id: x.id, titre, rang: [i + 1, n] }))), i = l.findIndex(x => x.id === id), ici = l[i], z = parId('i-rang');
+  const l = listes.flatMap(liste => nommes(liste).map((x, i) => ({ id: x.id, titre: liste[0], rang: [i + 1, nombreDe(liste)] }))), i = l.findIndex(x => x.id === id), ici = l[i], z = parId('i-rang');
   z.textContent = !ici ? '' : ici.titre === 'À traiter' ? `${ici.rang.join(' sur ')} à traiter` : `${ici.titre} · ${ici.rang.join('/')}`; z.title = z.textContent;
   voisinsFil = [i > 0 ? l[i - 1].id : null, i >= 0 && l[i + 1]?.id || null]; ['i-avant', 'i-apres'].forEach((b, n) => { parId(b).disabled = !voisinsFil[n]; });
 }
