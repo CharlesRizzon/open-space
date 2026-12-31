@@ -170,6 +170,11 @@ fn suivre_taches(plan: Plan, nom: &str, appel: &str, i: &Value) -> Plan {
     }
     Plan::Liste { etapes: e, vieux: false }
 }
+/// `wrap_up` clôt le tour dans l'app Claude, qui coche alors la dernière étape : l'agent n'a pas à le faire lui-même. S'il en reste d'autres à faire, on ne devine pas.
+fn clore(mut plan: Plan) -> Plan {
+    if let Plan::Liste { etapes, .. } = &mut plan && etapes.iter().all(|x| matches!(x.etat.as_str(), "completed" | "in_progress")) { for x in etapes { x.etat = "completed".into(); } }
+    plan
+}
 /// Le numéro d'une tâche n'est donné que dans la réponse à `TaskCreate`.
 fn numeroter(plan: &mut Plan, b: &Value) {
     let Plan::Liste { etapes, .. } = plan else { return };
@@ -251,7 +256,7 @@ impl Journal for FinClaude {
     fn a_chercher(&mut self) -> Option<&mut Plan> { Some(&mut self.plan).filter(|p| **p == Plan::Inconnu) }
     fn touche(l: &[u8]) -> bool {
         let a = |mot| journal::contient(l, mot);
-        ["update_plan\"", "\"TaskCreate\"", "\"TaskUpdate\"", "\"TodoWrite\"", "Task #"].into_iter().any(a) || a("\"type\":\"user\"") && !a("\"tool_result\"")
+        ["update_plan\"", "wrap_up\"", "\"TaskCreate\"", "\"TaskUpdate\"", "\"TodoWrite\"", "Task #"].into_iter().any(a) || a("\"type\":\"user\"") && !a("\"tool_result\"")
     }
     fn suivre(mut plan: Plan, e: &Value) -> Plan {
         let blocs = e["message"]["content"].l();
@@ -259,6 +264,7 @@ impl Journal for FinClaude {
             for b in blocs.iter().filter(|b| b["type"] == "tool_use") {
                 plan = match b["name"].s() {
                     "mcp__ccd_turn__update_plan" => suivre_plan(plan, &b["input"]),
+                    "mcp__ccd_turn__wrap_up" => clore(plan),
                     n @ ("TaskCreate" | "TaskUpdate" | "TodoWrite") => suivre_taches(plan, n, b["id"].s(), &b["input"]),
                     _ => plan,
                 };
@@ -565,6 +571,20 @@ mod essais {
         ecrire(&[codex("task_started", json!({})), codex("custom_tool_call", json!({ "name": "exec", "input": "tools.update_plan({plan:[{step:\"Lire\",status:\"completed\"}]})" })), codex("function_call_output", json!({ "output": "x".repeat(6 << 20) })), codex("reasoning", json!({}))]);
         assert_eq!(vues(&Cache::<FinCodex>::default().lire_fin(f.to_str().unwrap()).unwrap().plan), ["Lire fait"], "Codex aussi");
         let _ = std::fs::remove_dir_all(&dossier);
+    }
+    /// Relancé par la fin d'un travail après avoir bouclé, il affichait encore « 2/3 ».
+    #[test]
+    fn boucler_le_tour_coche_la_derniere_etape() {
+        let outil = |nom: &str, i: Value| json!({ "type": "assistant", "message": { "stop_reason": "tool_use", "content": [{ "type": "tool_use", "id": "p", "name": format!("mcp__ccd_turn__{nom}"), "input": i }] } });
+        let liste = || outil("update_plan", json!({ "items": [{ "content": "Lire", "status": "completed" }, { "content": "Écrire", "status": "in_progress" }, { "content": "Essayer", "status": "pending" }] }));
+        let (moi, reveil) = (json!({ "type": "user", "message": { "content": "Vas-y" } }), json!({ "type": "user", "origin": { "kind": "task-notification" }, "message": { "content": "<task-notification>" } }));
+        let (avance, boucle) = (outil("update_plan", json!({ "advance": true })), outil("wrap_up", json!({ "recap": "Prêt." })));
+        let compte = |l: &[Value]| { let a = FinClaude::analyser(l, true, None).unwrap().plan.avancement(); (a["fait"].n(), a["total"].n()) };
+        assert_eq!(compte(&[moi.clone(), liste(), avance.clone(), boucle.clone(), reveil.clone()]), (3, 3));
+        assert_eq!(compte(&[moi.clone(), liste(), boucle.clone(), reveil]), (1, 3), "il en reste à faire : il n'a pas tout fini");
+        assert!(FinClaude::analyser(&[boucle.clone()], false, None).unwrap().plan == Plan::Inconnu, "le début de la liste est plus haut");
+        assert!(FinClaude::analyser(&[moi.clone(), liste(), avance, moi, boucle], true, None).unwrap().plan.avancement().is_null(), "ton message l'a périmée");
+        assert!(FinClaude::touche(outil("wrap_up", json!({})).to_string().as_bytes()), "retrouvé aussi loin de la fin");
     }
     fn a(s: i64) -> String { format!("2027-01-15T08:{:02}:{:02}.000Z", s / 60, s % 60) }
     #[test]

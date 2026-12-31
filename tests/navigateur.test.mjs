@@ -301,6 +301,32 @@ test('qui travaille ou attend son équipe se voit toujours dans la liste', { tim
   }
 });
 
+test('Le nombre d’une liste compte tous ceux qu’elle nomme, et suit qui change de liste', { timeout: 90_000 }, async t => {
+  t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride')); await p.envoyer('Emulation.setDeviceMetricsOverride', { width: 1500, height: 1400, deviceScaleFactor: 1, mobile: false });
+  for (const theme of ['geek', 'jeu', 'dark', 'brume']) {
+    const cours = theme === 'jeu' ? 'Combats en cours' : 'En cours'; await p.aller('about:blank'); await visiter(theme);
+    await p.evaluer(`{ const d = demo(), m = d.agents.find(a => a.etat === 'travail'), a = (id, nom, x) => ({ ...m, id, nom, projet: 'Essai', contexte: null, relais: undefined, avancement: null, conso: null, logiciels: null, action: 'Lance les tests', ...x }), pause = { etat: 'pause', genre: 'pause', action: 'En pause' }, sous = { parent: 'chef', parentNom: 'Principale' }, q = (id, nom, x) => ({ id, nom, projet: 'Essai', equipe: 'claude', lien: 'demo', t: Date.now() - 60000, texte: 'Fait.', geste: '', type: 'fini', ...x });
+      d.vigile = null; d.agents = [a('chef', 'Principale', pause), a('s1', 'Suite au travail', sous), a('s2', 'Suite qui patiente', { ...sous, attente: true, action: 'Attend : les captures' }), a('seul', 'Seul au travail'), a('attend', 'Seul qui patiente', { attente: true, action: 'Attend : le build' }), a('d', 'Deux questions', pause), a('d1', 'Une question', { ...pause, parent: 'd', parentNom: 'Deux questions' })];
+      d.taches = [q('chef', 'Principale', { enCours: true }), q('d', 'Deux questions', { type: 'question', texte: 'A ?' }), q('d1', 'Une question', { type: 'question', texte: 'B ?', parent: 'd', parentNom: 'Deux questions' })]; demo = () => d; relever(); }`);
+    await p.voir("lesTaches.length === 3 && !!document.querySelector('#listes [data-id=chef]')", theme);
+    const compte = async (attendu, quoi) => {
+      const lu = await p.evaluer(`['${cours}', 'En attente'].map(t => { const s = [...document.querySelectorAll('#listes section')].find(s => s.dataset.liste === t); return [s.querySelectorAll('li > .corps, .sousconv.vue').length, +s.querySelector('h2 span').textContent]; })`);
+      assert.deepEqual(lu, attendu.map(n => [n, n]), `${theme} : ${quoi}`);
+      if (theme === 'dark' || theme === 'brume') assert.deepEqual(await p.evaluer(`['En cours', 'En attente'].map(t => +document.querySelector('#x-vues [data-vue="' + t + '"] b').textContent)`), attendu, `${theme} : ${quoi}, dans les vues`);
+      if (theme === 'brume') assert.equal(await p.evaluer("+blocsBrume.cours.zone.querySelector('strong').textContent"), attendu[0], `${theme} : ${quoi}, dans le bloc`);
+    }, changer = x => p.evaluer(`{ Object.assign(demo().agents.find(a => a.id === 's1'), ${x}); relever(); }`);
+    await compte([2, 3], 'ceux qui sont nommés sous une carte comptent');
+    if (theme !== 'jeu') assert.equal(await p.evaluer("document.getElementById('bilan').textContent"), '1 à traiter', theme + ' : deux questions du même groupe, un seul « à traiter »');
+    await changer("{ attente: true, action: 'Attend : le build' }"); await p.voir("lesTaches.length && derniers.find(a => a.id === 's1').attente && !!document.querySelector('#listes [data-liste=\"En attente\"] [data-id=s1]')", theme); await compte([1, 4], 'il attend à son tour, sous une carte déjà là');
+    if (theme === 'geek') { // dans la fiche, la place et les flèches suivent le même nombre, sans tourner en rond
+      await p.evaluer("montrer(document.querySelector('#listes [data-liste=\"En attente\"] .corps').dataset.id)"); const places = [], vus = new Set();
+      while (places.length < 4) { await p.voir('lecture.open && !!filVu', theme); const [id, place, suivant] = await p.evaluer("[lecture.dataset.agent, parId('i-rang').textContent, voisinsFil[1]]"); vus.add(id); places.push(place); if (places.length < 4) { await p.cliquer('#i-apres'); await p.voir(`lecture.dataset.agent === ${JSON.stringify(suivant)}`, 'le suivant'); } }
+      assert.deepEqual([places, vus.size], [['1/4', '2/4', '3/4', '4/4'].map(x => 'En attente · ' + x), 4]); await p.evaluer('fermerLecture()');
+    }
+    await changer("{ attente: undefined, action: 'Lance les tests' }"); await p.voir("!!document.querySelector('#listes section:not([data-liste=\"En attente\"]) .corps[data-id=s1]')", theme); await compte([2, 3], 'il reprend'); await bien(theme + ' : les nombres');
+  }
+});
+
 test('en Fun et en Jeu, la liste résume et la fiche dit tout, avec les mêmes boutons', { timeout: 90_000 }, async t => {
   t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride')); await p.envoyer('Emulation.setDeviceMetricsOverride', { width: 1500, height: 820, deviceScaleFactor: 1, mobile: false });
   const boutons = () => p.evaluer("[...lectureGestes.querySelectorAll(':scope > button')].map(b => b.dataset.geste).join()"), sur = async id => { await p.evaluer(`montrer('${id}')`); await p.voir(`lecture.open && !!filVu && filDe === '${id}'`, id); };
