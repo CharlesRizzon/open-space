@@ -6,7 +6,7 @@ const PATIENCE = [10, 30].map(m => m * 60000); // il s'impatiente, puis il s'end
 const PANNE = { fond: '#c22c3d', lueur: 'rgba(235,60,80,.55)', texte: '#ffffff', doux: '#ffe3e6', rail: 'rgba(255,255,255,.3)', halo: '#8f1f33' }, APPEL = { fond: JAUNE, lueur: 'rgba(255,200,60,.55)', texte: '#2a1a10', doux: '#5c3a08', rail: 'rgba(42,26,16,.22)' }, ROUGE = '#ff5468'; // les couleurs de leur bulle
 const enPanne = d => d.etat === 'attend' && (d.signal === 'panne' || d.signal === 'coupe');
 const patience = (d, now) => d.etat !== 'attend' || enPanne(d) || !d.depuis ? 0 : PATIENCE.filter(m => now - d.depuis >= m).length;
-const SOMMEIL = 15 * 60000, ronfle = (d, fini, now) => !fini || now - d.depuis >= SOMMEIL; // « Zzz » en zone AFK : tout de suite pour un absent, après 15 minutes pour celui qui a fini ou qui attend
+const SOMMEIL = 15 * 60000, ronfle = (d, fini, now) => !fini || now - d.depuis >= SOMMEIL; // « Zzz » en zone AFK : tout de suite pour un absent, après 15 minutes pour celui qui a fini
 const poseSignal = (d, now, miroir) => [d.signal || 'question', patience(d, now), miroir ? 'm' : ''].join('|');
 
 // Les visages. E : un trait lumineux sur l'écran du visage ; m : l'image sera retournée, le « ? » est donc dessiné à l'envers.

@@ -80,7 +80,7 @@ impl Moteur {
         }
         crate::fiches::signaler_blocages(&mut a_faire);
         // Chaque conversation principale non traitée garde sa place, même fermée.
-        // En zone AFK pour une fin, une relecture, ou s'il attend quelqu'un d'autre (`autrui`).
+        // En zone AFK s'il a fini, même s'il te reste un essai ou un avis à donner (`aVoir`) ; à son poste s'il attend autre chose (`autrui`).
         let mut restent = HashSet::new();
         for q in &mut a_faire {
             // Même après annulation, un bilan plus récent ne peut plus changer la prime du rendu.
@@ -91,7 +91,9 @@ impl Moteur {
                 if let Some(m) = q.as_object_mut() { m.shift_remove("estimationEnCours"); }
             }
             if q["type"] != "fini" || q["geste"].vrai() || q["enCours"].vrai() { continue; }
-            if q["attente"].vrai() && !annonces::relecture(q["attente"].s()) { q["autrui"] = true.into(); }
+            if annonces::pour_toi(q["attente"].s()) {
+                if let Some(a) = q.as_object_mut().and_then(|m| m.shift_remove("attente")) { q["aVoir"] = a; }
+            } else if q["attente"].vrai() { q["autrui"] = true.into(); }
             if crate::suivi::rendu(q) && self.s().v["validations"][q["id"].s()] == q["t"] { q["valide"] = true.into(); }
             if !q["parent"].vrai() {
                 q["reste"] = true.into();

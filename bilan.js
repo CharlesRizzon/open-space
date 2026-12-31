@@ -121,7 +121,7 @@ function resumerFiche(d) {
 function dessinerFiche(d) {
   if (!d.fil) return resumerFiche(d);
   const q = d.q, b = d.bilan, l = [], simple = s => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(), dit = simple(detailVif.querySelector('.act')?.textContent || ''); const fin = rendu(q) && !b?.bloque?.length, corrigeable = fin || q?.verification || (rendu(q) && b?.bloque?.length);
-  if (fin) l.push(elt('b', '', 'Travail rendu' + (q.attente ? ' · À relire' : '')));
+  if (fin) l.push(elt('b', '', 'Travail rendu'));
   if (b) {
   if (b.ancien) l.push(elt('small', '', 'Changements antérieurs à ta dernière demande'));
   if (b.partiel) l.push(elt('small', '', 'Journal incomplet'));

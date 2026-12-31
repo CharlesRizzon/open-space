@@ -116,9 +116,9 @@ fn celui_qui_reprendra_plus_tard_n_a_pas_fini() {
     for x in ["La série démarrera quand tu auras fermé Rocket League.", "Quand tu auras joué, je corrigerai le reste.", "Les agents qui attendent la fin d'un travail sont maintenant dans « En attente ».", "J'ai fusionné sans attendre ceux de GitHub, qui étaient encore en file d'attente.", "Un premier tapis apparaît dès que tu prends l'outil.", "Dis « publie » quand tu veux la lancer.", "Rien ne presse, ferme-le quand tu auras fini de jouer.", "Je le garde quand même pour le passer au banc.", "Je pense à un délai trop court quand la machine est chargée, sans l'avoir prouvé.", "Je peux te créer une clé dédiée, à couper quand on veut.", "Quand tu reviens ici, je regarde une fois le résultat de la CI."] { assert_eq!(extrait(&format!("C'est corrigé.\n\n{x}"), false, None).attente, None, "{x}"); }
 }
 #[test]
-fn une_commande_peut_guetter_quelqu_un_d_autre() {
-    for x in ["Wait until pull request 6094 is merged, then report its state", "Wait for the next merge or conflict, then report", "Wait for a merge, a conflict or the robot's verdict on pull request 6098", "Wait for robot review of ticket 6351", "Attendre que l'autre session ait fini", "Dès que la session a fini, je reprends.", "J'attends la réponse de l'autre conversation.", "Attendre la fusion de la PR 12", "Attendre que la PR soit fusionnée", "J'attends toujours mon tour sur la machine.", "Wait until Unreal is free", "Dès qu'elle me prévient, je lance les deux derniers lots.", "Je reste en pause jusqu'à son signal."] { assert!(autrui(x), "{x}"); }
-    for x in ["", "Build the game", "Attendre la fin du balayage, 10 min de plus", "Wait for PR CI checks to finish", "Wait for main CI and deploy on merge commit", "Wait for the deployment run of the merged commit", "Wait for tsc result", "Attendre que les travaux soient finis", "J'attends la fin du build.", "attente fin specs"] { assert!(!autrui(x), "{x}"); }
+fn un_regard_qui_depend_de_toi_n_est_pas_celui_d_un_autre() {
+    for x in ["Il reste ton essai.", "J'attends ta review.", "À toi de tester.", "La correction reste non commitée, en attente de ton essai.", "Dis-moi si la vitesse te convient.", "Dis-moi si tu veux le garder.", "Tu veux tester ?", "I'm waiting for your review."] { assert!(pour_toi(x), "{x}"); }
+    for x in ["", "PR : en attente de relecture.", "La PR attend la relecture de Paul, redemandée après le push.", "La PR attend.", "J'attends la relecture « ton module ».", "J'attends la relecture de l'autre conversation.", "J'attends ton accord avant de supprimer.", "J'attends la réponse de l'autre session."] { assert!(!pour_toi(x), "{x}"); }
 }
 #[test]
 fn une_relecture_n_est_pas_une_autre_attente() {
@@ -170,7 +170,9 @@ fn un_agent_qui_attend_autre_chose_que_toi_n_est_pas_annonce() {
 #[test]
 fn les_relectures_seules_restent_silencieuses_une_fin_dans_le_groupe_sonne() {
     let attente = avec(fini("a"), "attente", "J’attends ta relecture.");
-    for (l, son) in [(vec![attente.clone()], false), (vec![attente, fini("b")], true)] {
+    let ton_essai = avec(fini("c"), "aVoir", "Il reste ton essai.");
+    assert_eq!(phrase(&ton_essai, Sorte::Fini, T), "C'est fait : Il reste ton essai.");
+    for (l, son) in [(vec![attente.clone()], false), (vec![ton_essai], false), (vec![attente, fini("b")], true)] {
         let mut a = lance();
         a.a(&l, 0);
         let m = a.a(&l, CALME).unwrap();
