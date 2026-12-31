@@ -85,7 +85,9 @@ Les cartes reconnues (`moteur/socle/src/cartes.rs`) :
 - **Claude** : les questions à choix, un plan à valider, et la boîte à boutons sous une réponse. L'app dessine cette boîte trois à quatre secondes après la réponse et la garde dans son fichier de session (`answerBox`, lu par `moteur/src/boites.rs`) : après une réponse qui finit par une question, Open Space l'attend donc 12 secondes avant d'annoncer la question. Une boîte qui propose seulement d'archiver ne compte pas : la tâche est dans « Terminé ».
 - **Codex** : ses questions à choix, même quand il continue à travailler en attendant ta réponse. Et les autorisations que son app te demande, par exemple pour contrôler une fenêtre : la conversation n'en dit rien et se tait, alors Open Space les lit dans le journal de l'app (`moteur/src/demandes.rs`). Elles se donnent là-bas, avec « Ouvrir ».
 
-Un agent traité (« Fait » ou « Retirer ») quitte le bureau tout de suite, sauf si ses sous-conversations travaillent encore ou si un relais est commencé. « Annuler » le fait revenir. « Ouvrir » ne range rien : l'agent garde sa place, même s'il a terminé.
+Un agent traité (« Fait », « Retirer », « Valider », ou « Ouvrir » s'il a terminé et qu'il n'y a rien à tester) quitte le bureau tout de suite, sauf si ses sous-conversations travaillent encore ou si un relais est commencé. « Annuler » le fait revenir.
+
+« Ouvrir » laisse en place celui qui attend quelque chose (ta réponse, ton essai, une autre conversation). Il laisse aussi celui dont le travail est à tester, pour que tu le retrouves après ton essai : depuis ta dernière demande, il a changé des fichiers, une de ses commandes a pu en changer, ou il te dit quoi essayer (`a_tester`, dans `moteur/src/fiches.rs`, et `part_ouvert`, dans `moteur/src/gestes.rs`). Ensuite, « Retirer » ou « Valider après essai » le fait partir. En mode Jeu, « Ouvrir » ne fait partir que celui dont tu as validé le travail, pour ne pas perdre ses spores, et « Coup final » le laisse en place. Une conversation ouverte directement dans Claude ou Codex ne se voit pas d'ici : l'agent reste.
 
 Une conversation archivée dans l'app Claude ou Codex quitte aussi le bureau et la liste des tâches dès qu'elle se ferme, sauf si un relais est commencé (`ranger_archivees`, dans `moteur/src/suivi.rs`). Ce qu'elle avait fini reste sept jours dans « Où on en est ».
 
@@ -109,7 +111,7 @@ Un agent qui attend la fin d'un travail n'a pas terminé : il reste à son burea
 
 Dès la fin, la ligne résume les contrôles repérés. Sur une carte, il tient en quelques mots : tests, fichiers changés, essai à faire. Clique sur la tâche pour lire le bilan entier dans sa fiche. Tu y retrouves la compilation, les tests, les fichiers changés et ce que l’agent te laisse à essayer. Clique sur les fichiers pour les voir, puis sur l’un d’eux pour lire les changements.
 
-- **Travail rendu** indique que l’agent a fini. **Valider après essai** enregistre ton propre avis pour cette réponse seulement. Tu peux l’annuler au même endroit, dans la fiche de l’agent. Ni une lecture, ni un classement, ni la réussite des tests ne valent validation. Une attente de relecture reste visible. Une panne, un blocage ou une question à traiter restent prioritaires.
+- **Travail rendu** indique que l’agent a fini. **Valider après essai** enregistre ton propre avis pour cette réponse seulement. L’agent part aussitôt, sauf en mode Jeu. « Annuler », affiché 8 secondes, le ramène, et sa fiche permet alors d’annuler la validation. Ni une lecture, ni un classement, ni la réussite des tests ne valent validation. Une attente de relecture reste visible. Une panne, un blocage ou une question à traiter restent prioritaires.
 - Pour demander une correction, « Ouvrir » mène à la conversation dans son app. La reprise se marque, avec ou sans motif, dans « Projets », sous-onglet « Conversations », par semaine. Le motif reste dans Open Space. Une reprise déjà marquée se modifie ou se retire aussi dans le bilan.
 - Les contrôles en échec, inconnus ou à relancer passent en tête. Si le journal montre du code modifié sans trace de tests, la fiche le signale même si la compilation a réussi. Le journal peut être incomplet.
 
@@ -266,7 +268,7 @@ En modes Fun et Jeu, fais glisser le décor pour le déplacer et utilise la mole
 
 Dans la pièce, un double-clic sur un personnage ouvre sa conversation. Un clic ouvre sa fiche à droite, même si la liste est cachée (`actions.js`). Un clic à côté ramène à la liste. Un sous-agent mène à la conversation de son chef.
 
-Dans la liste, l'agent choisi a la même carte qu'une demande « À traiter », même en cours ou en pause (`enCarte`, dans `bureau.js`). Le mode Sérieux garde sa ligne, avec le panneau de droite. Sur les autres agents en cours ou en pause, « Ouvrir » apparaît au survol. « Ouvrir » ne range rien. Il manque pour les sessions sans lien, comme celles du terminal.
+Dans la liste, l'agent choisi a la même carte qu'une demande « À traiter », même en cours ou en pause (`enCarte`, dans `bureau.js`). Le mode Sérieux garde sa ligne, avec le panneau de droite. Sur les autres agents en cours ou en pause, « Ouvrir » apparaît au survol, sans rien ranger. Il manque pour les sessions sans lien, comme celles du terminal.
 
 ## Nouvelle conversation
 

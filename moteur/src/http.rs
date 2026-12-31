@@ -144,8 +144,9 @@ pub fn repondre(mut q: Request) {
                 if !connue || debut.elapsed().as_secs() >= 5 { return rendre(q, 409, JSON, "null"); } // jamais lancer après l'expiration de la demande
             }
             if d["geste"] == "validerResultat" && d["valeur"]["oui"] == true {
-                fiches::completer_estimation(d["id"].s(), d["valeur"]["t"].n());
+                fiches::completer_estimation(d["id"].s(), Some(d["valeur"]["t"].n()));
             }
+            if d["geste"] == "ouvrir" { fiches::completer_estimation(d["id"].s(), None); } // a-t-il laissé quelque chose à tester ?
             let (ok, r) = {
                 let mut m = moteur();
                 let ok = m.traiter(&d, js::maintenant(), false);

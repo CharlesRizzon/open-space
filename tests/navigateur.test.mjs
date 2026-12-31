@@ -419,6 +419,18 @@ test('un agent qui part emporte sa fiche, sauf si tu y écris', { timeout: 60_00
   }
 });
 
+test('ouvrir un agent qui a fini le fait partir tout de suite, et « Annuler » le ramène', { timeout: 60_000 }, async () => {
+  for (const theme of ['geek', 'light', 'brume']) {
+    await p.aller('about:blank'); await visiter(theme);
+    const [fini, question, attente] = await p.evaluer("[q => rendu(q) && !q.attente, q => q.type === 'question' && !q.geste, q => q.type === 'fini' && q.attente].map(f => lesTaches.find(f)?.id)"), la = id => p.evaluer(`lesTaches.some(q => q.id === '${id}') && derniers.some(a => a.id === '${id}')`);
+    for (const id of [question, attente].filter(Boolean)) { await p.evaluer(`geste('${id}', 'ouvrir')`); assert.equal(await la(id), true, theme + ' : il attend quelque chose, il reste'); }
+    assert.equal(await p.evaluer('defaire.hidden'), true, theme); await p.evaluer(`geste('${fini}', 'ouvrir')`); assert.equal(await la(fini), false, theme + ' : il part'); assert.equal(await p.evaluer('defaire.checkVisibility()'), true, theme + ' : « Annuler »');
+    await p.cliquer('#defaire button'); await p.voir(`lesTaches.some(q => q.id === '${fini}') && derniers.some(a => a.id === '${fini}')`, theme + ' : il revient');
+    // quelque chose à tester : il reste
+    await p.evaluer(`window.vraieDemo4 = demo; demo = () => { const d = vraieDemo4(); for (const q of d.taches) if (q.id === '${fini}') q.aTester = true; return d; }; relever()`); await p.evaluer(`geste('${fini}', 'ouvrir')`); assert.equal(await la(fini), true, theme + ' : à tester, il reste'); await p.evaluer('demo = vraieDemo4; relever()'); await bien(theme);
+  }
+});
+
 test('en Sérieux, un seul panneau à droite suit la ligne choisie, et répond sur place', { timeout: 60_000 }, async t => {
   t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride')); await p.envoyer('Emulation.setDeviceMetricsOverride', { width: 1500, height: 820, deviceScaleFactor: 1, mobile: false });
   const ligne = id => `#listes .corps[data-id="${id}"]`, sur = id => p.voir(`lecture.open && !!filVu && filDe === '${id}' && choisi === filDe && document.querySelector('#listes li.vise > .corps')?.dataset.id === filDe`, 'le panneau et la ligne : ' + id), lu = () => p.evaluer('lecture.innerText'), choix = async sel => { await p.evaluer(`document.querySelector(${JSON.stringify(sel)}).scrollIntoView({ block: 'center' })`); await p.cliquer(sel); }; // au milieu : l'en-tête du tableau reste en haut
@@ -498,7 +510,7 @@ test('Brume : trois blocs, et une demande à la fois', { timeout: 60_000 }, asyn
   await p.evaluer("document.querySelector('.br-cours li.pause, .br-projet .corps').click()"); await p.voir("lecture.open && !lecture.classList.contains('br-plein') && lecture.offsetWidth < 500 && parId('i-fermer').checkVisibility()", 'le volet'); await p.cliquer('#i-fermer');
   await p.cliquer('#x-vues [data-vue="À lancer"]'); await p.evaluer("montrer(listesVues[1][1].at(-1).id)"); await p.voir("(() => { const r = document.querySelector('.br-cours li.vise')?.getBoundingClientRect(), z = document.querySelector('.br-cours .br-corps').getBoundingClientRect(); return !!r && r.height > 0 && r.top >= z.top - 1 && r.bottom <= z.bottom + 1; })()", 'sa ligne se voit'); await p.cliquer('#i-fermer');
   // une tâche finie se valide depuis sa carte
-  const fini = await p.evaluer("document.querySelector('.br-valider').dataset.id"), n = (await nombres())[2]; await p.cliquer('.br-valider'); await p.voir(`lesTaches.find(q => q.id === '${fini}').valide && !document.querySelector('.br-valider[data-id="${fini}"]')`, 'validée'); assert.equal((await nombres())[2], n - 1); assert.equal(await p.evaluer('lecture.open'), false);
+  const fini = await p.evaluer("document.querySelector('.br-valider').dataset.id"), n = (await nombres())[2]; await p.cliquer('.br-valider'); await p.voir(`!lesTaches.some(q => q.id === '${fini}') && !document.querySelector('.br-valider[data-id="${fini}"]')`, 'validée, elle part'); assert.equal((await nombres())[2], n - 1); assert.equal(await p.evaluer('lecture.open'), false);
   await bien('Brume, les blocs');
   // la question passe devant le reste du message
   await p.evaluer("filFin.replaceChildren(elt('div', 'f-dit', elt('p', '', 'J’ai fini.'), elt('p', '', 'Je garde la version A ?'), elt('p', '', 'Merci.'))); mettreEnAvant()"); assert.equal(await p.evaluer("filFin.querySelector('.br-question').textContent"), 'Je garde la version A ?');
@@ -1051,7 +1063,9 @@ test('le bilan ne propose ni correction ni mission, et une validation s’annule
     const id = await p.evaluer("lesTaches.find(q => rendu(q) && q.lien && quetePrincipale(q) && !q.valide)?.id"); assert.ok(id, `${theme} : un travail rendu, à ouvrir dans son app`);
     await p.evaluer(`montrer('${id}')`); const carte = '#lire', valider = ` .fiche [data-fiche=valider]`;
     await p.voir(`document.querySelector('${carte}${valider}')?.checkVisibility()`, `${theme} : le bilan`); assert.doesNotMatch((await fiche(carte)).join(), interdits, theme);
-    await p.cliquer(carte + valider); await p.voir(`lesTaches.find(q => q.id === '${id}')?.valide && ![...document.querySelectorAll('#listes .fiche [data-fiche=valider]')].some(b => /Annuler/.test(b.textContent))`, `${theme} : validé, sans annulation dans la liste`);
+    await p.cliquer(carte + valider);
+    if (theme !== 'jeu') { await p.voir(`!lesTaches.some(q => q.id === '${id}') && defaire.checkVisibility()`, `${theme} : validé, il part`); await p.cliquer('#defaire button'); await p.voir(`lesTaches.some(q => q.id === '${id}')`, `${theme} : « Annuler » le ramène`); await p.evaluer(`lecture.open && filDe === '${id}' || montrer('${id}')`); }
+    await p.voir(`lesTaches.find(q => q.id === '${id}')?.valide && ![...document.querySelectorAll('#listes .fiche [data-fiche=valider]')].some(b => /Annuler/.test(b.textContent))`, `${theme} : validé, sans annulation dans la liste`);
     assert.doesNotMatch((await fiche(carte)).join(), interdits, theme);
     await p.voir(`document.querySelector('#lire${valider}')?.textContent === 'Annuler ma validation'`, `${theme} : l'annulation est dans la fiche`); assert.doesNotMatch((await fiche('#lire')).join(), interdits, theme);
     await p.cliquer('#lire' + valider); await p.voir(`!lesTaches.find(q => q.id === '${id}')?.valide && document.querySelector('#lire${valider}')?.textContent !== 'Annuler ma validation'`, `${theme} : la validation est annulée`);

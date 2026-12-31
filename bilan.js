@@ -74,6 +74,7 @@ async function noterMission(g, id, valeur) {
   }
   const adieu = g === 'validerResultat' && valeur.oui && preparerAdieu(id), ok = await envoyer(g, id, valeur); if (ok && adieu) adieu(); // en Jeu, le champignon tombe
   if (!ok) signaler("Impossible d’enregistrer ce choix. Vérifie que le rendu est toujours le même.");
+  else if (g === 'validerResultat' && valeur.oui && !enJeu() && !/^(envoye|pret)$/.test(lesTaches.find(q => q.id === id)?.relais)) await geste(id, 'vu'); // testé et validé : il part. « Annuler » le ramène, et sa fiche annule la validation
   return ok;
 }
 function choixReprise(q, apres) {

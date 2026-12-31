@@ -118,7 +118,8 @@ test('un geste refusé se dit, et reste lisible au relevé suivant', async () =>
   const { geste, recevoir } = vm.runInNewContext(`let finSignal = 0; ${bout(/^function signaler.*$/m)}\nfunction recevoir(d) {${bout(/^  if \(Date\.now\(\) >= finSignal\).*$/m)}}\n${bout(/^async function geste[\s\S]*?^}/m)}\n({ geste, recevoir })`, monde);
   await geste('a', 'ouvrir'); assert.equal(defaire.hidden, true, 'pas de « Traité »'); assert.deepEqual([info.hidden, info.textContent], [false, "La conversation n'a pas pu s'ouvrir."]);
   horloge.t += 3000; recevoir(etat); assert.equal(info.hidden, false); horloge.t += 6000; recevoir(etat); assert.equal(info.hidden, true, 'puis il part');
-  await geste('a', 'vu'); assert.equal(info.hidden, false); reponse.ok = true; await geste('a', 'ouvrir'); assert.equal(defaire.hidden, true, "l'ouvrir ne le range pas"); await geste('a', 'vu'); assert.deepEqual([info.hidden, defaire.hidden], [true, false], 'réussi : le refus est oublié');
+  await geste('a', 'vu'); assert.equal(info.hidden, false); reponse.ok = true; await geste('a', 'ouvrir'); assert.equal(defaire.hidden, true, 'il attend encore : l’ouvrir ne le range pas'); await geste('a', 'vu'); assert.deepEqual([info.hidden, defaire.hidden], [true, false], 'réussi : le refus est oublié');
+  defaire.hidden = true; const avant = monde.fetch; monde.fetch = async () => { const r = await avant(); monde.lesTaches = []; return r; }; await geste('a', 'ouvrir'); assert.equal(defaire.hidden, false, 'il avait fini : l’ouvrir le range, et ça s’annule');
 });
 
 test("Entrée n'ouvre jamais un résultat de la recherche d'avant", async () => {

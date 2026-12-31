@@ -394,6 +394,15 @@ impl Moteur {
             _ => false,
         }
     }
+    /// Un agent qui a fini part dès que tu l'ouvres, s'il n'y a rien à tester ou si tu l'as déjà validé.
+    /// Il reste s'il attend encore quelque chose, relecture comprise, si un relais est commencé ou si ton message attend de partir.
+    /// En Jeu, il attend toujours ta validation : partir lui ferait perdre ses spores.
+    fn part_ouvert(&mut self, id: &str, t: &Value) -> bool {
+        let Some(q) = self.dernier.taches.iter().find(|q| q["id"] == id && q["t"] == *t) else { return false };
+        let (libre, valide, lu) = (rendu(q) && !q["attente"].vrai(), q["valide"].vrai(), q["aTester"] == false); // aTester absent : son bilan n'est pas lu
+        let v = &self.s().v;
+        libre && !v["relais"][id].vrai() && !v["messages"][id].vrai() && (valide || lu && mode_de(v["theme"].s()) != "jeu")
+    }
     fn ranger(&mut self, id: &str, geste: &str, valeur: &Value, now: i64) -> bool {
         let q = self.s().v["gardees"][id].clone();
         if !q.vrai() { // en cours ou en pause : on l'ouvre, sans rien ranger
@@ -401,12 +410,14 @@ impl Moteur {
             self.ouvrir_lien(&l);
             return true;
         }
+        let mut geste = geste;
         let a = valeur.as_f64().or_else(|| valeur.s().parse().ok()).map(|a| a as i64).filter(|a| geste == "tard" && *a > now && a - now < OUBLI);
         if geste == "ouvrir" {
             if !q["lien"].vrai() { return false; }
             self.ouvrir_lien(q["lien"].s());
-            // l'ouvrir ne range rien, même s'il a fini : il garde sa place jusqu'à « Fait », « Retirer » ou sa réponse suivante
-        } else {
+            if self.part_ouvert(id, &q["t"]) { geste = "vu"; } // il a fini : l'ouvrir le range, comme « Retirer »
+        }
+        if geste != "ouvrir" {
             // Ranger une conversation range aussi ce que ses sous-conversations avaient dit avant elle : elle en a déjà rendu compte.
             let gardees = self.s().table("gardees").clone();
             let siennes: Vec<&String> = gardees.iter().filter(|(i, s)| *i != id && s["t"].n() <= q["t"].n() && self.tete(i, |x| gardees.contains_key(x)).as_deref() == Some(id)).map(|x| x.0).collect();

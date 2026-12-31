@@ -70,7 +70,7 @@ static BILANS: Mutex<Option<HashMap<String, (String, Value)>>> = Mutex::new(None
 // bilans hors du verrou du moteur, une fois par fin de tour ou nouvel essai.
 type Cle = (String, i64, i64);
 #[derive(Default)]
-struct Controle { bloque: bool, resume: String, fichiers: i64, verifie: bool, debut: i64 }
+struct Controle { bloque: bool, resume: String, fichiers: i64, verifie: bool, a_tester: bool, debut: i64 }
 impl Controle {
     fn estimer(&self, q: &mut Value) {
         // Un bilan plus récent appartient déjà à une autre demande.
@@ -83,6 +83,7 @@ impl Controle {
         q["prime"] = (if ampleur >= 2 && verifie { 3 } else if ampleur > 0 { 2 } else { 1 }).into();
         q["fichiersQuete"] = fichiers.into();
         q["controlesQuete"] = verifie.into();
+        q["aTester"] = (courant && self.a_tester).into();
     }
 }
 fn controle(b: &Value) -> Controle {
@@ -98,7 +99,9 @@ fn controle(b: &Value) -> Controle {
     let actuel = !b["ancien"].vrai();
     let fichiers = if actuel { b["total"].n().max(0) } else { 0 };
     let verifie = actuel && !essais.is_empty() && essais.iter().all(|e| e["etat"] == "reussi" && !e["avant"].vrai());
-    Controle { bloque: !b["bloque"].l().is_empty(), resume: mots.join(" · "), fichiers, verifie, debut: b["tour"].n() }
+    // Il a changé des fichiers, une de ses commandes a pu le faire, ou il te demande d'essayer : l'ouvrir ne le fait pas partir.
+    let a_tester = !b["reste"].l().is_empty() || actuel && (fichiers > 0 || b["flou"].vrai());
+    Controle { bloque: !b["bloque"].l().is_empty(), resume: mots.join(" · "), fichiers, verifie, a_tester, debut: b["tour"].n() }
 }
 static CONTROLES: LazyLock<Mutex<HashMap<Cle, Option<Controle>>>> = LazyLock::new(Default::default);
 static A_LIRE: LazyLock<mpsc::Sender<Cle>> = LazyLock::new(|| {
@@ -139,10 +142,10 @@ pub fn signaler_blocages(taches: &mut [Value]) {
     controles.retain(|c, _| presents.contains(c));
 }
 
-/// Si l'utilisateur valide dès l'ouverture, la file n'a pas toujours fini de lire son bilan.
+/// Si l'utilisateur valide ou ouvre un agent dès l'ouverture de l'app, la file n'a pas toujours fini de lire son bilan.
 /// Lire hors verrou, puis s'assurer que le résultat affiché est toujours le même.
-pub fn completer_estimation(id: &str, t: i64) {
-    let attendu = |q: &Value| q["id"] == id && q["t"].n() == t && q["estimationEnCours"].vrai() && crate::suivi::rendu(q);
+pub fn completer_estimation(id: &str, t: Option<i64>) {
+    let attendu = |q: &Value| q["id"] == id && t.is_none_or(|t| q["t"].n() == t) && q["estimationEnCours"].vrai() && crate::suivi::rendu(q);
     if !moteur().dernier.taches.iter().any(attendu) { return; }
     let c = controle(&bilan_de(id));
     if let Some(q) = moteur().dernier.taches.iter_mut().find(|q| attendu(q)) {

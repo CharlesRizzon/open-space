@@ -67,8 +67,8 @@ test('les fins et les attentes restent toutes visibles jusqu’au traitement, m�
   await demarrer(); verifier(await releve());
   verifier(await geste('codex:ancien-17', 'ouvrir'));
   delete gardees['claude:ancien-8']; verifier(await geste('claude:ancien-8', 'vu'));
-  verifier(await geste('codex:ancien-1', 'ouvrir')); // fini : l'ouvrir ne le fait pas partir
-  delete gardees['codex:ancien-1']; verifier(await geste('codex:ancien-1', 'vu'));
+  delete gardees['codex:ancien-1']; verifier(await geste('codex:ancien-1', 'ouvrir')); // fini : l'ouvrir le fait partir
+  verifier(await geste('codex:ancien-13', 'ouvrir')); // il attend une relecture : il reste
   moteur.kill(); await dormir(500); await demarrer(); verifier(await releve());
   moteur.kill(); p.kill(); await dormir(500);
 });
@@ -184,6 +184,9 @@ test('le moteur distingue fin, interruption, erreur et arrêt brutal', { timeout
   // ses étapes, avec leur titre : au travail, et arrêté sur une question
   for (const [id, etat, fin] of [['etapes', 'busy', []], ['etapes-question', 'idle', [dit('Je publie ?', 50, 'end_turn', { uuid: 'etapes-question' })]]]) { const o = outil(55); o.message.content[0] = { type: 'tool_use', id: 'e', name: 'mcp__ccd_turn__update_plan', input: { items: [{ content: 'Lire', status: 'completed' }, { content: 'Écrire', status: 'in_progress' }, { content: 'Publier', status: 'pending' }] } }; ecrire(journal(id), [moi('Vas-y', 60), o, ...fin]); session(id, vivant(), etat); } boite('etapes-question', 'Je publie ?');
   // une conversation qui a changé un fichier
+  // fini, avec quelque chose à tester : un fichier changé, ou un essai demandé
+  { const o = outil(1250); o.message.content[0] = { type: 'tool_use', id: 't', name: 'Edit', input: { file_path: 'C:\\Projets\\Demo\\menu.js' } }; ecrire(journal('fini-code'), [moi('Corrige', 1300), o, { type: 'user', timestamp: h(1240), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't', content: 'ok' }] } }, dit('Tout est fait.', 1200)]); session('fini-code', vivant(), 'idle'); }
+  ecrire(journal('fini-essai'), [moi('Vas-y', 1300), dit('Le menu est prêt.\n\nEssaie le menu dans le jeu.', 1200)]); session('fini-essai', vivant(), 'idle');
   for (const id of ['duo-un']) { const o = outil(20); o.message.content[0] = { type: 'tool_use', id: 't', name: 'Edit', input: { file_path: 'C:\\Projets\\Demo\\menu.js' } }; ecrire(journal(id), [moi('Vas-y', 60), o, { type: 'user', timestamp: h(19), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't', content: 'ok' }] } }]); session(id, vivant(), 'busy'); }
   // deux conversations se parlent : la page saura qui lance une boule de papier à qui, jamais ce qu'il dit
   { const o = outil(3); o.message.content[0] = { type: 'tool_use', id: 'm', name: 'SendMessage', input: { to: 'local_ecoute', message: 'Un secret' } }; ecrire(journal('parle'), [moi('Vas-y', 60), o]); session('parle', vivant(), 'busy'); ecrire(journal('ecoute'), [moi('Vas-y', 60), outil(30)]); session('ecoute', vivant(), 'busy'); }
@@ -225,7 +228,12 @@ test('le moteur distingue fin, interruption, erreur et arrêt brutal', { timeout
   const dits = f => f.entrees.filter(e => e.k !== 'fait').map(e => e.texte), pose = await lire('/api/fil?id=claude:question'); assert.deepEqual(dits(pose).slice(-2), ['Vas-y', 'Je publie ?']); assert.equal(pose.tache, dits(pose)[0]); assert.deepEqual(pose.questions.map(q => [q.question, q.choix.map(c => c.nom)]), [['Je publie la version ?', ['Oui', 'Non']]], "les boutons dessinés par l'app"); assert.equal(dits(await lire('/api/fil?id=codex:cx-fini')).at(-1), 'Je regarde les fichiers.'); for (const id of ['claude:inconnu', '', 'claude:../x']) assert.equal(await lire('/api/fil?id=' + id), null);
   // fini : il reste en zone AFK jusqu'au geste, même longtemps après ; une question n'y va pas
   const la = r => r.agents.some(x => x.nom === 'fini-vieux'); assert.ok(la(r));
-  assert.ok(la(await geste('claude:fini-vieux', 'ouvrir')), 'ouvert : il reste'); assert.ok(!la(await geste('claude:fini-vieux', 'vu')), 'traité : il part'); assert.ok(la(await geste('claude:fini-vieux', 'annuler')), 'annulé : il revient');
+  for (const g of ['ouvrir', 'vu']) { assert.ok(!la(await geste('claude:fini-vieux', g)), g + ' : il part'); assert.ok(la(await geste('claude:fini-vieux', 'annuler')), 'annulé : il revient'); }
+  // quelque chose à tester : l'ouvrir le laisse là, pour le retrouver après l'essai. Validé, il part.
+  for (const n of ['fini-code', 'fini-essai']) { const id = 'claude:' + n, ici = r => r.agents.some(x => x.nom === n) && r.taches.some(x => x.nom === n); assert.equal((await tache(n)).type, 'fini', n); assert.ok(ici(await geste(id, 'ouvrir')), n + ' : il reste'); await geste(id, 'validerResultat', { t: (await tache(n)).t, oui: true }); await releve(); assert.ok(!ici(await geste(id, 'ouvrir')), n + ' : validé, il part'); }
+  // en Jeu, il attend ta validation : partir lui ferait perdre ses spores
+  await geste('', 'theme', 'jeu'); assert.ok(la(await geste('claude:fini-vieux', 'ouvrir')), 'pas encore validé : il reste'); await geste('claude:fini-vieux', 'validerResultat', { t: T('fini-vieux').t, oui: true }); await releve();
+  assert.ok(!la(await geste('claude:fini-vieux', 'ouvrir')), 'validé : il part'); await geste('claude:fini-vieux', 'annuler'); await geste('claude:fini-vieux', 'validerResultat', { t: T('fini-vieux').t, oui: false }); await geste('', 'theme', 'geek');
   const lieu = id => r.agents.find(x => x.id === 'claude:' + id).projet; assert.equal(lieu('generale'), 'Hors projet');
   if (!/\\Temp\\/i.test(ici)) { assert.notEqual(lieu('ailleurs'), 'Hors projet'); assert.equal(lieu('aide'), lieu('ailleurs')); assert.equal(lieu('fille'), lieu('ailleurs')); } // le dossier temporaire n'est jamais un projet
   const V = id => r.agents.find(x => x.id === 'claude:' + id); assert.deepEqual([V('patient').etat, V('patient').genre, V('patient').action, V('patient').attente, V('patient').autrui], ['travail', 'cafe', 'Attend : Build the game', true, undefined]); assert.deepEqual([V('patient-promesse').attente, V('patient-promesse').autrui, T('patient-promesse')], [true, undefined, undefined], 'une promesse pour plus tard ne passe pas avant son travail'); for (const n of ['patient-pr', 'patient-autre']) assert.ok(V(n).attente && V(n).autrui > 0, n + " : il guette quelqu'un d'autre"); assert.equal(T('patient'), undefined, 'pas terminé'); assert.ok(!('lance' in V('patient')));
