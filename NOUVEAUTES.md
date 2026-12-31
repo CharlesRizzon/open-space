@@ -2,6 +2,11 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
+## 1.28.1 · 31 décembre 2026
+
+- **« À relire » revient, pour les agents dont il te reste le travail à voir.** Ils affichaient « C’est fait », et tu ne découvrais qu’en les ouvrant qu’il y avait quelque chose à tester. L’étiquette, avec un œil, est au-dessus d’eux en zone AFK, dans la liste et dans leur fiche. Elle suit une règle plus fiable qu’avant : l’agent te demande un essai ou un avis, ou il a pu changer des fichiers. Ce sont ceux qu’« Ouvrir » laisse en place.
+- **« C’est fait » veut dire qu’il n’y a rien à regarder.** « Ouvrir » fait partir l’agent, sauf en mode Jeu. Un travail que tu as validé n’est plus « À relire ».
+
 ## 1.28.0 · 31 décembre 2026
 
 - **Un agent peut te dire lui-même où il en est.** Une ligne invisible à la fin de son message indique s’il a fini, s’il attend autre chose, s’il ne manque que ton essai ou s’il est bloqué sans toi. Une question ou une panne passe toujours avant, et sans cette ligne, Open Space lit ses phrases comme avant. Codex lancé d’ici l’écrit tout seul, sauf si tu as déjà tes propres consignes dans ses réglages. Pour Claude et l’app Codex, copie la consigne du README, « Le statut déclaré par l’agent ».
