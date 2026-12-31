@@ -2,6 +2,12 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
+## 1.28.2 · 31 décembre 2026
+
+- **Un sujet passé à une autre conversation ne te réclame plus deux fois.** Un agent qui écrivait « l’autre conversation attend ton feu vert » arrivait dans « À traiter », même si tu avais déjà répondu là-bas. Il est maintenant « En attente » tant que l’autre travaille ou te demande quelque chose, puis dans « Terminé » quand elle a fini. S’il te demande aussi quelque chose pour lui, ou si l’autre conversation est introuvable, il reste dans « À traiter ».
+- **« Relayé à… » te dit où le sujet est parti.** C’est écrit dans la bulle de l’agent, avec une petite boule de papier, et dans la liste. Un clic sur cette ligne mène à l’autre conversation. Un agent qui vient d’en lancer une l’affiche aussi.
+- **La consigne du statut est plus précise.** Si c’est une autre conversation qui t’attend, l’agent met « attente », pas « toi ». Si tu as copié cette consigne pour Claude ou Codex, reprends-la dans le README, « Le statut déclaré par l’agent ».
+
 ## 1.28.1 · 31 décembre 2026
 
 - **« À relire » revient, pour les agents dont il te reste le travail à voir.** Ils affichaient « C’est fait », et tu ne découvrais qu’en les ouvrant qu’il y avait quelque chose à tester. L’étiquette, avec un œil, est au-dessus d’eux en zone AFK, dans la liste et dans leur fiche. Elle suit une règle plus fiable qu’avant : l’agent te demande un essai ou un avis, ou il a pu changer des fichiers. Ce sont ceux qu’« Ouvrir » laisse en place.
