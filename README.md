@@ -454,7 +454,7 @@ Les aperçus sont dans `apercus/`. Quand un thème change, `node app/apercus.mjs
 
 ## Pendant ton absence
 
-Après dix minutes sans clavier ni souris, une ligne apparaît au retour : combien de pannes, de questions et de tâches finies. Un clic sur un nombre mène à la première. Les cartes concernées portent « Nouveau » jusqu'à « C'est lu ». Les nombres baissent à mesure que tu les traites. Dans l'app seulement, pas dans le navigateur.
+Après dix minutes sans clavier ni souris, une ligne apparaît au retour : combien de pannes, de questions et de tâches finies. Un clic sur un nombre mène à la première. Les cartes concernées portent « Nouveau » jusqu'à « C'est lu ». Les nombres baissent à mesure que tu les traites. Une tâche « En attente » n'est pas comptée comme finie. Si tu pars de nouveau sans avoir fermé la ligne, elle ne parle que de ta dernière absence. Elle garde les deux si tu es resté moins de 30 minutes entre elles (`PASSAGE`, dans `moteur/machine/src/travail.rs`). Dans l'app seulement, pas dans le navigateur.
 
 ## Gardien
 
