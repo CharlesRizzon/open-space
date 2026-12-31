@@ -1,11 +1,11 @@
 //! Les agents au travail, relus dans les traces que Claude, Codex et Antigravity laissent sur le disque.
-use crate::journaux::{Action, FinClaude, arrondi, plan_codex};
+use crate::journaux::{Action, Dit, FinClaude, arrondi, plan_codex};
 use crate::lieux::{HORS, net, projet};
 use crate::moteur::*;
 use crate::reglages::*;
 use machine::{quota, repondre};
 use serde_json::{Value, json};
-use socle::annonces::{court, est_panne, extrait, finit_par_question};
+use socle::annonces::{self, court, est_panne, extrait, finit_par_question};
 use socle::attente::Travail;
 use socle::js::{self, Lire};
 use socle::{antigravity, journal, motif};
@@ -27,6 +27,15 @@ fn attente(x: &Travail) -> String {
 }
 /// Au premier plan, une attente courte ne compte pas : il changerait de liste à chaque commande. `vu` : la dernière ligne de son journal.
 fn patiente_depuis(genre: &str, vu: i64, now: i64) -> bool { genre == "cafe" && now - vu >= MIN }
+/// Il attend quelqu'un d'autre, d'après ce qu'il guette ou, s'il a rendu la main (`attend`), d'après son dernier message. `vu` : la dernière ligne de son journal.
+fn autrui(attend: Option<&Travail>, vue: Option<&Action>, dit: Option<&Dit>, vu: i64, now: i64) -> i64 {
+    let oui = match (attend, vue) {
+        (Some(a), _) => annonces::autrui(&a.quoi) || dit.and_then(|d| extrait(&d.texte, d.panne, None).attente).is_some_and(|a| annonces::autrui(&a)),
+        (_, Some(v)) => patiente_depuis(v.0, vu, now) && annonces::autrui(&v.1),
+        _ => false,
+    };
+    if oui { vu } else { 0 }
+}
 /// Un sous-agent reçoit sa consigne de son chef, pas de toi.
 fn d_un_sous_agent(a: Action) -> Action { if a.1 == "Lit ton message" { (a.0, "Lit sa consigne".into()) } else { a } }
 fn origine(s: &str) -> &str { match s { "claude-desktop" => "App Claude", "cli" => "Terminal", "claude-vscode" => "VS Code", "sdk-ts" | "sdk-py" | "sdk-cli" => "SDK Anthropic", "" => "Claude", s => s } }
@@ -91,11 +100,12 @@ impl Moteur {
             let carte = fin.filter(|f| etat == "pause" && f.tour == 0).and_then(|f| f.carte().map(|c| (c, None)).or_else(|| self.boites.question(hote?, &f.dernier).map(|(q, c)| (q, Some(c)))));
             let (carte, choix) = carte.map_or((None, None), |(q, c)| (Some(q), c));
             let panne = dit.as_ref().is_some_and(|d| d.panne || est_panne(&d.texte));
-            let question = || dit.as_ref().is_some_and(|d| extrait(&d.texte, false, None).question);
+            let question = || dit.as_ref().is_some_and(|d| { let e = extrait(&d.texte, false, None); e.question && !e.promesse });
             let bientot = etat == "pause" && hote.is_some() && carte.is_none() && !panne && fin.is_some_and(|f| f.tour == 0) && dit.as_ref().is_some_and(|d| now - d.t < BOITE && finit_par_question(&d.texte)) && !question(); // « Tu veux tester ? » : ni fini, ni en attente, on le saura quand l'app aura dessiné ses boutons. Une vraie question compte sans eux
             let attend = attend.filter(|_| carte.is_none() && !panne && !question());
             if attend.is_some() || bientot { etat = "travail"; }
             self.garder(fin.map_or(0, |f| f.refus), vec![format!("claude:{id}")], now);
+            let autrui = if etat == "travail" { fin.map_or(0, |f| autrui(attend, vue.as_ref(), dit.as_ref(), f.ts, now)) } else { 0 };
             let action = match (etat, attend) {
                 ("pause", _) => "En pause".into(),
                 ("travail", Some(a)) => attente(a),
@@ -109,6 +119,7 @@ impl Moteur {
                 id: format!("claude:{id}"), pid: Some(s["pid"].n() as u32), equipe: "claude".into(), nom: if s["name"].vrai() { s["name"].texte() } else { "Session Claude".into() }, etat,
                 genre: if etat != "travail" { etat } else if attend.is_some() { "cafe" } else if genre_vu.is_empty() { "pense" } else { genre_vu },
                 attente: etat == "travail" && (attend.is_some() || fin.is_some_and(|f| patiente_depuis(genre_vu, f.ts, now) || f.attend_equipe(now))),
+                autrui,
                 demande: fin.filter(|_| etat == "attend").map(FinClaude::attendu),
                 action, projet: projet(&dossier), modele: fin.map_or(String::new(), |f| f.modele.clone()), origine: origine(entree).into(),
                 depuis: ["statusUpdatedAt", "updatedAt", "startedAt"].iter().map(|c| s[c].n()).find(|t| *t != 0).unwrap_or(0), lance: s["startedAt"].n(),
@@ -188,12 +199,14 @@ impl Moteur {
             let etat = if !actif { "pause" } else if accord.is_some() || fin.question().is_some() { "attend" } else { "travail" };
             let vue = if sous { d_un_sous_agent(fin.maintenant(now)) } else { fin.maintenant(now) };
             let plan = repondre::plan(&cle).map_or_else(|| fin.plan.avancement(), |l| plan_codex(&l).avancement()); // lancé d'ici, il l'annonce ; sinon, son journal
+            let autrui = if etat == "travail" { autrui(None, Some(&vue), None, fin.ts, now) } else { 0 };
             let role = chemin.rsplit('/').next().unwrap_or("").replace('_', " ");
             let titre = motif!(r"<([\w-]+)>[\s\S]*?(<\/\1>|$)").remplace(if nom.is_empty() { &titre } else { &nom }, |_| String::new());
             agents.push(Agent {
                 equipe: "codex".into(), etat,
                 nom: if !surnom.is_empty() { surnom + &if role.is_empty() { role } else { format!(" · {role}") } } else { court(if titre.is_empty() { "Session Codex" } else { &titre }, 70) },
                 attente: etat == "travail" && (patiente_depuis(vue.0, fin.ts, now) || fin.attend_equipe(now)),
+                autrui,
                 genre: if etat == "travail" { vue.0 } else { etat },
                 action: match etat { "pause" => "En pause".into(), "attend" if accord.is_some() => AUTORISATION.into(), "attend" => fin.question().unwrap_or("").into(), _ => vue.1 },
                 demande: accord.map(|_| "accord"),
@@ -227,13 +240,15 @@ impl Moteur {
             let actif = milieu && !pose && self.silence(vu, now) < SILENCE_MAX;
             let attend = if !milieu && c.fond { fin.fond.attendu(now, 0) } else { None };
             let demande = fin.dit.clone().filter(|d| d.t >= fin.demande);
-            let etat = if milieu && !pose && pas.attend { "attend" } else if actif || attend.is_some() && !demande.as_ref().is_some_and(|d| extrait(&d.texte, d.panne, None).question) { "travail" } else { "pause" };
+            let etat = if milieu && !pose && pas.attend { "attend" } else if actif || attend.is_some() && !demande.as_ref().is_some_and(|d| { let e = extrait(&d.texte, d.panne, None); e.question && !e.promesse }) { "travail" } else { "pause" };
             if sous && etat == "pause" { continue; } // un sous-agent qui a fini rentre chez lui
             let panne = etat == "pause" && !pas.erreur.is_empty();
             let vue = if sous { d_un_sous_agent(fin.maintenant(now)) } else { fin.maintenant(now) };
+            let autrui = if etat == "travail" { autrui(attend, Some(&vue), demande.as_ref(), fin.ts, now) } else { 0 };
             agents.push(Agent {
                 id: format!("antigravity:{}", c.id), equipe: "antigravity".into(), nom: court(if c.nom.is_empty() { "Session Antigravity" } else { &c.nom }, 70), etat,
                 attente: etat == "travail" && (attend.is_some() || patiente_depuis(vue.0, fin.ts, now) || fin.attend_equipe(now)),
+                autrui,
                 genre: if etat != "travail" { etat } else if attend.is_some() { "cafe" } else { vue.0 },
                 action: match (etat, attend) { ("pause", _) => "En pause".into(), ("attend", _) => "Attend ton accord ou ta réponse".into(), (_, Some(a)) => attente(a), _ => vue.1 },
                 projet: projet(&c.cwd), modele: fin.modele.clone(), origine: if sous { "Sous-agent" } else { "Antigravity" }.into(), depuis: if etat == "travail" { 0 } else { fin.ts },

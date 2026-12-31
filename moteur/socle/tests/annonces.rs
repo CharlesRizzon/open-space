@@ -37,7 +37,7 @@ fn reconnait_une_question_une_fin_et_une_panne() {
     assert_eq!(extrait("**Fait.**\n\nTout marche.", false, None).texte, "Fait.");
     assert!(extrait("API Error: 500", false, Some("Et ?")).panne);
     let e = "Failed to authenticate: OAuth session expired."; // signalée par Claude, quelle que soit la phrase
-    assert_eq!(extrait(e, true, None), Extrait { question: true, panne: true, texte: e.into(), attente: None });
+    assert_eq!(extrait(e, true, None), Extrait { question: true, panne: true, texte: e.into(), ..Default::default() });
 }
 #[test]
 fn ce_qui_depend_de_toi_est_une_question_meme_sans_point_d_interrogation() {
@@ -97,6 +97,28 @@ fn celui_qui_attend_la_tache_d_un_autre_n_a_pas_fini() {
         "Une fois l'autre session finie, il faudra refabriquer l'app.", "Je relis son résultat dès qu'elle a fini.", "Je reprends quand la session a fini ses essais.", "Il vaut mieux le faire quand l'autre session aura terminé.", "I'll merge once the other agent is done.",
     ] { let a = extrait(&format!("C'est commité.\n\n{x}"), false, None).attente; assert!(a.as_deref().is_some_and(|a| !relecture(a)), "{x} : {a:?}"); }
     for x in ["Quand l'agent a fini, sa bulle dit « C'est fait ».", "Une fois la tâche terminée, l'agent part.", "Une fois ces sessions terminées, j'ai fusionné.", "Tout est poussé, je ne serai pas prévenu quand elle aura fini.", "Quand la 1.2.0 sera publiée, elle se mettra à jour seule.", "Les fichiers des autres agents sont intacts.", "Avant de la fermer, attends que les agents Codex lancés d'ici aient fini, car ça les arrête.", "Fermer l'app arrête les agents lancés d'ici : attends qu'ils aient fini."] { assert_eq!(extrait(&format!("C'est corrigé.\n\n{x}"), false, None).attente, None, "{x}"); }
+}
+// Relevés dans de vraies conversations, les 30 et 31 décembre 2026.
+#[test]
+fn une_promesse_pour_plus_tard_ne_demande_rien_a_celui_qui_attend() {
+    let e = extrait("Merci ! Les mesures de l'autre session viennent de commencer, donc je reste en pause jusqu'à son signal.\n\nEnsuite, je termine les essais restants et je t'envoie le lanceur. Comme tu n'as pas encore pu les essayer en jeu, je ne fais aucun commit pour l'instant : j'attendrai ton accord après ton essai.", false, None);
+    assert!(!e.question && e.attente.as_deref().is_some_and(|a| a.contains("je reste en pause") && !relecture(a)), "{e:?}");
+    // seule, elle compte encore, mais le moteur la fait passer après un travail ou une équipe qui tourne
+    for x in ["Le projet commun n'a pas changé, et je ne ferai pas de commit avant ton accord.", "Aucun commit ni push avant ta validation."] { let e = extrait(&format!("Tout est prêt.\n\n{x}"), false, None); assert!(e.question && e.promesse, "{x}"); }
+    // une vraie demande passe avant, même s'il attend aussi autre chose
+    for x in ["J'attends ton accord avant de publier.", "Je publie ?", "Dis-moi quand c'est fait et je vérifierai le serveur."] { let e = extrait(&format!("Je reprends dès que l'autre session a fini.\n\nAucun commit avant ton accord. {x}"), false, None); assert!(e.question && !e.promesse, "{x}"); }
+}
+#[test]
+fn celui_qui_reprendra_plus_tard_n_a_pas_fini() {
+    for x in ["Je reprends dès que le paquet existe, pour mesurer la fluidité.", "Mes deux essais attendent toujours la fin des mesures de fluidité.", "**À la fin des mesures**, je compile et je joue la série.", "Je relancerai la compilation et les essais quand elle m'aura signalé la fin des mesures.", "La compilation et les essais des textes attendent toujours leur tour, après les autres sessions.", "Ma compilation attend toujours que la machine se libère.", "Je te donne le résultat dès que c'est fini.", "J'ai laissé la place à la session du décor, donc mes essais passeront quand la machine sera libre.", "Je reprends à la fin des captures.", "J'y ajouterai ce changement une fois les essais réussis, puis je te dirai quoi essayer."] {
+        let e = extrait(&format!("Rien n'est commité.\n\n{x}"), false, None); assert!(!e.question && e.attente.as_deref().is_some_and(|a| !relecture(a)), "{x} : {e:?}");
+    }
+    for x in ["La série démarrera quand tu auras fermé Rocket League.", "Quand tu auras joué, je corrigerai le reste.", "Les agents qui attendent la fin d'un travail sont maintenant dans « En attente ».", "J'ai fusionné sans attendre ceux de GitHub, qui étaient encore en file d'attente.", "Un premier tapis apparaît dès que tu prends l'outil.", "Dis « publie » quand tu veux la lancer.", "Rien ne presse, ferme-le quand tu auras fini de jouer.", "Je le garde quand même pour le passer au banc.", "Je pense à un délai trop court quand la machine est chargée, sans l'avoir prouvé.", "Je peux te créer une clé dédiée, à couper quand on veut.", "Quand tu reviens ici, je regarde une fois le résultat de la CI."] { assert_eq!(extrait(&format!("C'est corrigé.\n\n{x}"), false, None).attente, None, "{x}"); }
+}
+#[test]
+fn une_commande_peut_guetter_quelqu_un_d_autre() {
+    for x in ["Wait until pull request 6094 is merged, then report its state", "Wait for the next merge or conflict, then report", "Wait for a merge, a conflict or the robot's verdict on pull request 6098", "Wait for robot review of ticket 6351", "Attendre que l'autre session ait fini", "Dès que la session a fini, je reprends.", "J'attends la réponse de l'autre conversation.", "Attendre la fusion de la PR 12", "Attendre que la PR soit fusionnée", "J'attends toujours mon tour sur la machine.", "Wait until Unreal is free", "Dès qu'elle me prévient, je lance les deux derniers lots.", "Je reste en pause jusqu'à son signal."] { assert!(autrui(x), "{x}"); }
+    for x in ["", "Build the game", "Attendre la fin du balayage, 10 min de plus", "Wait for PR CI checks to finish", "Wait for main CI and deploy on merge commit", "Wait for the deployment run of the merged commit", "Wait for tsc result", "Attendre que les travaux soient finis", "J'attends la fin du build.", "attente fin specs"] { assert!(!autrui(x), "{x}"); }
 }
 #[test]
 fn une_relecture_n_est_pas_une_autre_attente() {

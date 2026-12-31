@@ -111,12 +111,13 @@ pub fn exploits(v: &Value, now: i64) -> Value {
 
 /// Seule une fin ou une demande de relecture peut être validée après essai.
 pub fn rendu(q: &Value) -> bool {
-    q["type"] == "fini" && !["enCours", "poste", "accord", "verification", "panne", "geste"].iter().any(|k| q[*k].vrai())
+    q["type"] == "fini" && !["enCours", "autrui", "accord", "verification", "panne", "geste"].iter().any(|k| q[*k].vrai())
 }
 /// Ce qu'il a dit en rendant la main ; `panne` et `attente` ne sont écrits que s'il y en a une.
 fn dite(e: &Extrait, t: i64) -> Value {
     let mut v = json!({ "type": if e.question { "question" } else { "fini" }, "t": t, "texte": e.texte });
     if e.panne { v["panne"] = true.into(); }
+    if e.promesse { v["promesse"] = true.into(); }
     if let Some(a) = &e.attente { v["attente"] = a.as_str().into(); }
     v
 }
@@ -303,7 +304,7 @@ impl Moteur {
                     let gardee = &s.v["gardees"][&a.id];
                     a.dit.as_ref().filter(|d| frais(d.t) || gardee["type"] == "fini" && gardee["t"].n() == d.t)
                         .map(|d| { let e = extrait(&d.texte, d.panne, a.carte.as_deref()); avec(base(), dite(&e, d.t)) })
-                        .filter(|q| q["type"] == "question" || !chefs.contains(a.id.as_str())) // rien n'est fini tant que ses sous-agents travaillent, mais sa question n'attend pas
+                        .filter(|q| q["type"] == "question" && !q["promesse"].vrai() || !chefs.contains(a.id.as_str())) // rien n'est fini tant que ses sous-agents travaillent, mais sa question n'attend pas, sauf si elle n'est que pour plus tard
                 };
             match a.journal.as_ref().filter(|_| a.etat == "travail") {
                 Some(j) => { let x = json!({ "nom": a.nom, "projet": a.projet, "equipe": a.equipe, "lien": a.lien, "journal": j, "lance": a.lance }); s.table("actifs").insert(a.id.clone(), x); }

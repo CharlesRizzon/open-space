@@ -77,10 +77,11 @@ impl Moteur {
             let cle = format!("{}|{id}", archives::semaine::bornes(0, q["t"].n()).de);
             if v["reprises"][&cle].is_string() { q["motif"] = v["reprises"][&cle].clone(); }
             q["enCours"] = agents.iter().any(|a| a.etat != "pause" && a.parent.as_ref() == Some(&id)).into(); // ses sous-conversations travaillent encore
+            if q["enCours"].vrai() && q["promesse"].vrai() { q["type"] = "fini".into(); } // « aucun commit avant ton accord » : d'ici là, il attend son équipe
         }
         crate::fiches::signaler_blocages(&mut a_faire);
         // Chaque conversation principale non traitée garde sa place, même fermée.
-        // En zone AFK pour une fin ou une relecture, au poste pour les autres attentes.
+        // En zone AFK pour une fin, une relecture, ou s'il attend quelqu'un d'autre (`autrui`).
         let mut restent = HashSet::new();
         for q in &mut a_faire {
             // Même après annulation, un bilan plus récent ne peut plus changer la prime du rendu.
@@ -91,7 +92,7 @@ impl Moteur {
                 if let Some(m) = q.as_object_mut() { m.shift_remove("estimationEnCours"); }
             }
             if q["type"] != "fini" || q["geste"].vrai() || q["enCours"].vrai() { continue; }
-            if q["attente"].vrai() && !annonces::relecture(q["attente"].s()) { q["poste"] = true.into(); }
+            if q["attente"].vrai() && !annonces::relecture(q["attente"].s()) { q["autrui"] = true.into(); }
             if crate::suivi::rendu(q) && self.s().v["validations"][q["id"].s()] == q["t"] { q["valide"] = true.into(); }
             if !q["parent"].vrai() {
                 q["reste"] = true.into();
