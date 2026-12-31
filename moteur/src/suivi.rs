@@ -119,6 +119,7 @@ fn dite(e: &Extrait, t: i64) -> Value {
     if e.panne { v["panne"] = true.into(); }
     if e.promesse { v["promesse"] = true.into(); }
     if let Some(a) = &e.attente { v["attente"] = a.as_str().into(); }
+    if let Some(r) = e.relecture { v["relecture"] = r.into(); }
     v
 }
 /// Une tâche qui t'attend dit où elle en est. `milieu` : il s'est arrêté en plein tour. Sinon, sa dernière étape est finie : l'app ne la coche qu'après lui.
@@ -436,7 +437,7 @@ impl Moteur {
         let mut change = false;
         for (id, r) in s.table("relais").iter_mut() {
             let Some(d) = agents.iter().find(|a| a.id == *id && a.etat == "pause").and_then(|a| a.dit.as_ref()).filter(|d| d.t > r["t"].n()) else { continue };
-            if let Some(t) = travail::resume_de(&d.texte).filter(|t| r["resume"] != t.as_str()) { r["resume"] = t.into(); change = true; }
+            if let Some(t) = travail::resume_de(socle::statut::sans_marque(&d.texte)).filter(|t| r["resume"] != t.as_str()) { r["resume"] = t.into(); change = true; }
         }
         if change { s.ecrire(); }
     }
@@ -445,7 +446,7 @@ impl Moteur {
     fn passation(&mut self, id: &str, equipe: &str) -> Option<String> {
         let n = id.split_once(':')?.1;
         let journal = if equipe == "codex" { let _ = self.ouvrir_codex(); self.fil_codex(n, ["rollout_path"]).map(|[j]| j).filter(|j| !j.is_empty()) } else { self.journal_claude(n) }?;
-        let dit = self.journaux.fin(equipe, &journal).and_then(|f| f.dit).map_or(String::new(), |d| d.texte);
+        let dit = self.journaux.fin(equipe, &journal).and_then(|f| f.dit).map_or(String::new(), |d| socle::statut::sans_marque(&d.texte).into());
         let nom = self.dernier.agents.iter().find(|a| a.id == id).map_or(String::new(), |a| a.nom.clone());
         Some(travail::passation(&nom, &journal, &dit))
     }

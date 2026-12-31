@@ -7,6 +7,7 @@ use rusqlite::{Connection, OpenFlags, OptionalExtension, Row, params};
 use serde_json::{Value, json};
 use socle::antigravity::{LIEN, conversations, traduire};
 use socle::js::{self, Lire};
+use socle::statut::sans_marque;
 use socle::journal::{heure, reel, sans_collage, sans_rappels, suite};
 use socle::motif;
 use std::collections::{HashMap, HashSet};
@@ -413,7 +414,7 @@ fn lire_claude(l: &[u8], j: &mut Suivi) -> Option<Ecrit> {
     let toi = match e["type"].s() { "user" => true, "assistant" => false, _ => return None };
     let c = &e["message"]["content"];
     let t = c.as_str().map_or_else(|| textes(c.l()), String::from);
-    Some(Ecrit { toi, t: heure(&e), texte: if toi { sans_rappels(&t) } else { js::net(&sans_collage(&t)).into() } })
+    Some(Ecrit { toi, t: heure(&e), texte: if toi { sans_rappels(&t) } else { js::net(&sans_collage(sans_marque(&t))).into() } })
 }
 fn lire_codex(l: &[u8], j: &mut Suivi) -> Option<Ecrit> {
     let tete = &l[..l.len().min(400)];
@@ -426,7 +427,7 @@ fn lire_codex(l: &[u8], j: &mut Suivi) -> Option<Ecrit> {
     let mut t = p["content"].l().iter().map(|c| if c["text"].vrai() { c["text"].texte() } else { String::new() }).collect::<Vec<_>>().join("\n");
     if toi { t = sans_rappels(&t); if t.starts_with("# AGENTS.md") { return None; } }
     if t.starts_with("[external_agent") { return None; } // un outil de Claude, recopié
-    Some(Ecrit { toi, t: heure(&e), texte: js::net(&sans_collage(&t)).into() })
+    Some(Ecrit { toi, t: heure(&e), texte: js::net(&sans_collage(sans_marque(&t))).into() })
 }
 fn lire_antigravity(l: &[u8], _: &mut Suivi) -> Option<Ecrit> {
     if !contient(l, r#""type":"USER_INPUT""#) && !(contient(l, r#""type":"PLANNER_RESPONSE""#) && contient(l, r#""content":"#)) { return None; }

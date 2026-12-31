@@ -5,7 +5,7 @@ use serde_json::{Map, Value, json};
 use sha1::{Digest, Sha1};
 use socle::annonces::court;
 use socle::js::{self, Lire, Motif, longueur, net};
-use socle::{antigravity, journal, motif};
+use socle::{antigravity, journal, motif, statut};
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::PathBuf;
@@ -537,7 +537,7 @@ fn lire_claude(evts: &[Value]) -> Tour {
                 if b["type"] == "tool_use" {
                     outils.insert(b["id"].s(), b);
                     if b["name"] == "mcp__ccd_turn__wrap_up" { r.recap = b["input"]["recap"].texte(); }
-                } else if b["type"] == "text" && !net(b["text"].s()).is_empty() { r.texte = b["text"].s().into(); }
+                } else if b["type"] == "text" && !net(b["text"].s()).is_empty() { r.texte = statut::sans_marque(b["text"].s()).into(); }
             }
             continue;
         }
@@ -605,7 +605,7 @@ fn lire_codex(evts: &[Value]) -> Tour {
         r.t = t;
         if p["type"] == "task_started" { avant = Some(std::mem::replace(&mut r, Tour::depuis_le(t))); }
         else if i["type"] == "UserMessage" || p["type"] == "user_message" { if let Some(a) = avant.take() { cumuler(&mut plein, a); } entier = true; }
-        else if p["type"] == "message" && p["role"] == "assistant" { let s = en_texte(&p["content"]); if !net(&s).is_empty() { r.texte = s; } }
+        else if p["type"] == "message" && p["role"] == "assistant" { let s = en_texte(&p["content"]); if !net(&s).is_empty() { r.texte = statut::sans_marque(&s).into(); } }
         else if i["type"] == "FileChange" && i["status"] == "completed" {
             let changes: Vec<(&str, &Value)> = match &i["changes"] { Value::Array(l) => l.iter().map(|c| (c["path"].s(), c)).collect(), Value::Object(o) => o.iter().map(|(k, c)| (&k[..], c)).collect(), _ => vec![] };
             for (f, c) in changes {

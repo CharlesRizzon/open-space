@@ -91,7 +91,7 @@ impl Moteur {
                 if let Some(m) = q.as_object_mut() { m.shift_remove("estimationEnCours"); }
             }
             if q["type"] != "fini" || q["geste"].vrai() || q["enCours"].vrai() { continue; }
-            if annonces::pour_toi(q["attente"].s()) {
+            if q["attente"].vrai() && annonces::a_voir(q) {
                 if let Some(a) = q.as_object_mut().and_then(|m| m.shift_remove("attente")) { q["aVoir"] = a; }
             } else if q["attente"].vrai() { q["autrui"] = true.into(); }
             if crate::suivi::rendu(q) && self.s().v["validations"][q["id"].s()] == q["t"] { q["valide"] = true.into(); }

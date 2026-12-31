@@ -7,3 +7,4 @@ pub mod cartes;
 pub mod js;
 pub mod journal;
 pub mod questions;
+pub mod statut;
