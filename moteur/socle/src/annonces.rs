@@ -50,6 +50,8 @@ pub struct Extrait {
 }
 fn paragraphes(texte: &str) -> Vec<String> {
     let sans_code = motif!(r"```[\s\S]*?(```|$)").remplace(statut::sans_marque(texte), |_| String::new());
+    // Garder les commandes lisibles comme citations. Une ligne citée n'est pas la voix de l'agent.
+    let sans_code = motif!(r"^[ \t]*>.*|`([^`\n]*)`", "m").remplace(&sans_code, |m| m.g(1).map_or_else(String::new, |s| format!("«{s}»")));
     motif!(r"\n\s*\n").coupe(&sans_code).into_iter().map(|p| {
         let p = motif!(r"!?\[([^\]]*)\]\([^)]*\)").remplace(p, |m| m.t(1).into());
         let p = motif!(r"^\s*(#+|[-*>]|\d+\.)\s+", "m").remplace(&p, |_| String::new());
@@ -73,30 +75,46 @@ const LUS_MAX: usize = 300;
 fn lire_extrait(texte: &str, panne: bool, carte: Option<&str>) -> Extrait {
     let p = paragraphes(texte);
     let premier = p.first().map_or("", |s| s);
-    let panne = panne || motif!(PANNE, "i").test(premier);
-    let dit = statut::declare(texte).filter(|_| !panne && carte.is_none() && question_finale(&p).is_none()); // une carte, une panne ou une question à la fin passe avant : mieux vaut te déranger que la manquer
-    if let Some(s) = dit {
-        let e = declare(s, &p, premier);
-        return Extrait { relaye: match s { Statut::Toi => relaye(texte, &p).filter(|_| dernieres(&p[p.len().saturating_sub(1)..]).last().is_some_and(renvoie)), // il finit sur « Ferme l'éditeur » : c'est bien lui qui est bloqué
-             Statut::Attente => relaye(texte, &p).or_else(|| confie(texte)), _ => None }, ..e };
+    let e = Extrait { texte: court(premier, 220), ..Default::default() };
+    if panne || motif!(PANNE, "i").test(premier) {
+        let raison = if premier.is_empty() { "Claude a renvoyé une erreur." } else { premier };
+        return Extrait { question: true, panne: true, texte: court(raison, 220), ..e };
     }
-    if panne { return Extrait { question: true, panne, texte: court(if premier.is_empty() { "Claude a renvoyé une erreur." } else { premier }, 220), ..Default::default() }; }
-    if let Some(q) = carte.map(String::from).or_else(|| question_finale(&p)).or_else(|| question(&p)) { return Extrait { question: true, texte: court(&q, 220), ..Default::default() }; }
-    let e = Extrait { texte: court(premier, 220), ..Default::default() };
-    if let Some(r) = relaye(texte, &p) { return Extrait { attente: Some(r.phrase.clone()), relecture: Some(false), relaye: Some(r), ..e }; }
-    let essai = dernieres(&p).find(|s| propose(s)).map(|s| court(s, 220)); // « Tu veux tester ? »
-    Extrait { relecture: essai.as_ref().map(|_| true), attente: essai, ..e }
-}
-/// Il a déclaré son statut. On montre sa question s'il en pose une, sinon sa dernière phrase.
-fn declare(s: Statut, p: &[String], premier: &str) -> Extrait {
-    let derniere = || court(&p.last().and_then(|p| phrases(p).last().map(|s| net(s).to_string())).unwrap_or_default(), 220);
-    let e = Extrait { texte: court(premier, 220), ..Default::default() };
-    match s {
-        Statut::Toi => Extrait { question: true, texte: question(p).map_or_else(derniere, |q| court(&q, 220)), ..e },
-        Statut::Fini => Extrait { fini: true, ..e },
-        s => {
-            let (relire, d) = (s == Statut::Relecture, derniere());
-            Extrait { attente: Some(if d.is_empty() { if relire { "À essayer" } else { "En attente" }.into() } else { d }), relecture: Some(relire), ..e }
+    let demande = |s: &str| Extrait { question: true, texte: court(s, 220), ..Default::default() };
+    if let Some(q) = carte { return demande(q); }
+
+    // Sur les deux derniers paragraphes, retenir la dernière question de chaque sorte.
+    let (mut fin, mut question, mut essai) = ("", None, None);
+    for s in dernieres(&p) {
+        fin = s;
+        match interrogation(s) {
+            Some(Question::Reponse) => question = Some(s),
+            Some(Question::Essai) => essai = Some(s),
+            None => (),
+        }
+    }
+    let dit = statut::declare(texte);
+    if let Some(q) = question.filter(|q| *q == fin || dit.is_none()) { return demande(q); }
+
+    let relais = || if question.is_none() { relaye(texte, &p) } else { None };
+    match dit {
+        Some(Statut::Fini) => Extrait { fini: true, ..e },
+        Some(Statut::Toi) => Extrait {
+            relaye: if renvoie(fin) { relais() } else { None },
+            ..demande(question.unwrap_or(if fin.is_empty() { "Attend ta réponse" } else { fin }))
+        },
+        Some(Statut::Attente | Statut::Relecture) => {
+            let relire = dit == Some(Statut::Relecture);
+            let defaut = if relire { "À essayer" } else { "En attente" };
+            let attente = court(if fin.is_empty() { defaut } else { fin }, 220);
+            let relaye = if relire { None } else { relais().or_else(|| confie(texte)) };
+            Extrait { attente: Some(attente), relecture: Some(relire), relaye, ..e }
+        }
+        None => {
+            if let Some(r) = relais() {
+                return Extrait { attente: Some(r.phrase.clone()), relecture: Some(false), relaye: Some(r), ..e };
+            }
+            Extrait { relecture: essai.map(|_| true), attente: essai.map(|s| court(s, 220)), ..e }
         }
     }
 }
@@ -109,7 +127,7 @@ fn renvoie(s: &str) -> bool { let nu = sans_citation(s); motif!(RELAYE, "iu").te
 /// Ses deux derniers paragraphes disent qu'une autre conversation attend l'utilisateur, et lui ne demande rien pour son compte.
 fn relaye(texte: &str, p: &[String]) -> Option<Relaye> {
     let phrase = dernieres(p).find(|s| motif!(RELAYE, "iu").test(&sans_citation(s)))?;
-    if question(p).is_some() || !dernieres(p).all(|s| renvoie(s) || !motif!(POUR_LUI, "iu").test(&sans_citation(s))) { return None; }
+    if !dernieres(p).all(|s| renvoie(s) || !motif!(POUR_LUI, "iu").test(&sans_citation(s))) { return None; }
     let blocs = motif!(r"\n\s*\n").coupe(statut::sans_marque(texte).trim_end());
     Some(Relaye { phrase: court(phrase, 220), liens: liens(&blocs[blocs.len().saturating_sub(2)..].join("\n\n")), demande: true })
 }
@@ -122,17 +140,20 @@ fn confie(texte: &str) -> Option<Relaye> {
 }
 fn phrases(p: &str) -> Vec<&str> { motif!(r"\n|(?<=[.!?…])\s+(?![\s»”])").coupe(p) }
 fn sans_citation(s: &str) -> String { net(&motif!("«[^»]*»|\"[^\"]*\"|“[^”]*”").remplace(s, |_| String::new())).to_string() }
-/// La question sur laquelle il s'arrête. Te proposer de relire, d'essayer ou d'archiver n'en est pas une : son travail est fini (`propose`, `archivage`).
-fn question_finale(paragraphes: &[String]) -> Option<String> {
-    let s = net(phrases(paragraphes.last()?).last()?).to_string();
-    demande(&s).then_some(s)
+// Même critère pour la carte, le statut et les boutons de Claude.
+enum Question { Reponse, Essai }
+fn interrogation(phrase: &str) -> Option<Question> {
+    let nu = sans_citation(phrase);
+    let s = nu.trim_end_matches([')', ' ']);
+    if !s.ends_with('?') || motif!(ARCHIVER, "iu").test(s) { return None; }
+    // « Tu veux tester ou je publie ? » demande une décision, même si on y propose un essai.
+    let choix = motif!(r"\bou\b|\bet (?:me |tu |je |\p{L}+er\b)", "iu").test(s);
+    Some(if !choix && motif!(PROPOSE, "iu").test(s) { Question::Essai } else { Question::Reponse })
 }
-fn dernieres(paragraphes: &[String]) -> impl Iterator<Item = &str> { paragraphes.iter().rev().take(2).flat_map(|p| phrases(p)) }
-fn demande(phrase: &str) -> bool { sans_citation(phrase).trim_end_matches([')', ' ']).ends_with('?') && !propose(phrase) && !archivage(phrase) }
-/// Une question dans ses deux derniers paragraphes, suivie d'un simple rappel : « Je publie ? Sinon, tout est prêt. »
-fn question(paragraphes: &[String]) -> Option<String> { dernieres(paragraphes).find(|s| demande(s)).map(|s| net(s).into()) }
-/// « Tu veux tester ? », « Peux-tu relire la PR ? »
-fn propose(phrase: &str) -> bool { let nu = sans_citation(phrase); nu.trim_end_matches([')', ' ']).ends_with('?') && motif!(PROPOSE, "iu").test(&nu) }
+fn dernieres(p: &[String]) -> impl Iterator<Item = &str> {
+    p[p.len().saturating_sub(2)..].iter().flat_map(|p| phrases(p)).map(net).filter(|s| !s.is_empty())
+}
+fn propose(phrase: &str) -> bool { matches!(interrogation(phrase), Some(Question::Essai)) }
 /// Il te propose seulement d'archiver sa conversation : il a fini.
 pub fn archivage(question: &str) -> bool { motif!(ARCHIVER, "iu").test(&sans_citation(question)) }
 /// Une tâche gardée par une version d'avant n'a pas `relecture` : sa phrase le dit encore.
@@ -143,7 +164,7 @@ pub fn a_voir(q: &Value) -> bool { q["relecture"].as_bool().unwrap_or_else(|| { 
 /// Ton essai ou ton avis s'annoncent : son travail à lui est fini.
 fn patiente(q: &Value) -> bool { let a = q["attente"].s(); q["type"] == "fini" && !a.is_empty() && !a_voir(q) }
 /// L'app Claude dessine ses boutons sous une réponse qui finit par une question, quelques secondes après elle. Rien à attendre s'il propose seulement d'archiver.
-pub fn finit_par_question(texte: &str) -> bool { paragraphes(texte).last().is_some_and(|p| motif!(r"\?[\s»”\x22)]*$").test(p) && !phrases(p).last().is_some_and(|s| archivage(net(s)))) }
+pub fn finit_par_question(texte: &str) -> bool { dernieres(&paragraphes(texte)).last().and_then(interrogation).is_some() }
 /// `extrait(texte, …).panne`, sans lire tout le message quand aucune panne n'y est nommée.
 pub fn est_panne(texte: &str) -> bool {
     motif!(r"API Error|(?:hit|reached) your|usage limit|Prompt is too long|Credit balance|Invalid API key|\/login", "i").test(texte) && extrait(texte, false, None).panne
