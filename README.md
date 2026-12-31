@@ -216,7 +216,8 @@ Dans « Projets », le sous-onglet « Mémoire » montre ce que Claude et Codex 
 ## Notifications
 
 - Une question, un accord, une panne ou une fin : deux à trois secondes après l'arrêt de l'agent, le temps de voir s'il repart tout seul.
-- Les questions et les fins de tâche gardent le son choisi, même si d’autres agents travaillent ou qu’Open Space est au premier plan. Les fins qui suivent une alerte dans les 15 secondes se regroupent dans une seule notification. Les simples attentes restent silencieuses.
+- Les questions et les fins de tâche gardent le son choisi, même si d’autres agents travaillent ou qu’Open Space est au premier plan. Les fins qui suivent une alerte dans les 15 secondes se regroupent dans une seule notification.
+- Un agent qui s’arrête pour attendre autre chose que toi, comme une autre conversation, ne prévient pas : il est dans « En attente ». S’il attend ta relecture ou ton essai, la notification s’affiche sans son.
 - Si Claude finit par « Tu veux tester ? », jusqu'à 15 secondes : son app peut encore dessiner des boutons, et ce serait alors une question.
 - Un rappel, un seul, après 30 minutes sans réponse. Pendant une absence, il attend ton retour.
 - Une tâche mise dans « Plus tard » : à l'heure choisie.

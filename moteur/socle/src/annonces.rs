@@ -111,6 +111,9 @@ fn attente(paragraphes: &[String]) -> Option<String> {
 pub fn archivage(question: &str) -> bool { motif!(ARCHIVER, "iu").test(&sans_citation(question)) }
 /// Ce qu'il attend (`attente`) est une relecture : son travail à lui est fini.
 pub fn relecture(attente: &str) -> bool { if attente.ends_with('?') { motif!(PROPOSE, "iu").test(attente) } else { motif!(RELECTURE, "iu").test(attente) } }
+/// Il s'est arrêté pour attendre autre chose que toi, comme une autre conversation : sa ligne « En attente » suffit, sans notification.
+/// Une relecture, un essai ou une question en passant s'annoncent : son travail à lui est fini.
+fn patiente(q: &Value) -> bool { let a = q["attente"].s(); q["type"] == "fini" && !a.is_empty() && !a.ends_with('?') && !relecture(a) }
 /// L'app Claude dessine ses boutons sous une réponse qui finit par une question, quelques secondes après elle. Rien à attendre s'il propose seulement d'archiver.
 pub fn finit_par_question(texte: &str) -> bool { paragraphes(texte).last().is_some_and(|p| motif!(r"\?[\s»”\x22)]*$").test(p) && !phrases(p).last().is_some_and(|s| archivage(net(s)))) }
 /// `extrait(texte, …).panne`, sans lire tout le message quand aucune panne n'y est nommée.
@@ -152,6 +155,7 @@ impl Annonceur {
             cles.insert(cle.clone());
             if type_fini && q["enCours"].vrai() { vues.remove(&cle); continue; } // rien n'est fini tant que ses sous-conversations travaillent
             if q["geste"].vrai() { vues.insert(cle, Vue { vu: 0, dit: now, rappele: true }); continue; }
+            if patiente(q) && !q["revenu"].vrai() && q["relais"] != "pret" { vues.remove(&cle); continue; } // oublié, pas « dit » : si cette fin devient une question, elle s'annonce
             let v = vues.entry(cle.clone()).or_insert(if premier || type_fini && q["parent"].vrai() { Vue { vu: 0, dit: t, rappele: now - t >= RAPPEL } } else { Vue { vu: now, dit: 0, rappele: false } }); // au lancement, la liste suffit
             if q["revenu"].vrai() { if !absent { rappels.push((q, cle)); } }
             else if v.dit == 0 {
@@ -170,7 +174,7 @@ impl Annonceur {
         if pretes.is_empty() { return None; }
         for (_, c) in &pretes { if let Some(v) = vues.get_mut(c) { v.dit = now; } }
         self.dernier = Some(now);
-        let son = pretes.iter().any(|(q, _)| !q["attente"].vrai()); // un groupe de simples attentes reste silencieux
+        let son = pretes.iter().any(|(q, _)| !q["attente"].vrai()); // un groupe de simples relectures reste silencieux
         Some(Annonce { sorte: Sorte::Fini, son, taches: pretes.into_iter().map(|(q, _)| q.clone()).collect() })
     }
 }

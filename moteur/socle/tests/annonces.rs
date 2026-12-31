@@ -131,8 +131,23 @@ fn une_fin_part_aussitot_avec_le_son_et_les_suivantes_se_groupent() {
     assert_eq!(a.a(&l, 10 * 60_000), None);
 }
 #[test]
-fn les_attentes_seules_restent_silencieuses_une_fin_dans_le_groupe_sonne() {
-    let attente = avec(fini("a"), "attente", "J’attends un autre agent.");
+fn un_agent_qui_attend_autre_chose_que_toi_n_est_pas_annonce() {
+    let attend = avec(fini("a"), "attente", "J'attends la réponse de l'autre session.");
+    let mut a = lance();
+    for dt in [0, CALME, CALME + ECART, 3 * RAPPEL] { assert_eq!(a.a(&[attend.clone()], dt), None); assert!(!a.en_suspens()); }
+    let mut a = lance();
+    let l = [attend.clone(), fini("b")];
+    a.a(&l, 0); assert_eq!(ids(a.a(&l, CALME)), ["b"], "une fin part sans lui");
+    // la même fin devient une question (vérification bloquée) : elle s'annonce
+    let l = [question("a"), fini("b")];
+    a.a(&l, 60_000); let m = a.a(&l, 60_000 + CALME).unwrap(); assert_eq!((m.sorte, ids(Some(m))), (Sorte::Urgent, vec!["a".into()]));
+    // un résumé prêt ou un rappel que tu as demandé s'annoncent
+    let mut a = lance(); let l = [avec(attend.clone(), "relais", "pret")]; a.a(&l, 0); assert_eq!(ids(a.a(&l, CALME)), ["a"]);
+    assert_eq!(ids(lance().a(&[avec(attend, "revenu", true)], 0)), ["a"]);
+}
+#[test]
+fn les_relectures_seules_restent_silencieuses_une_fin_dans_le_groupe_sonne() {
+    let attente = avec(fini("a"), "attente", "J’attends ta relecture.");
     for (l, son) in [(vec![attente.clone()], false), (vec![attente, fini("b")], true)] {
         let mut a = lance();
         a.a(&l, 0);
