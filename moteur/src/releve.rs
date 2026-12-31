@@ -76,7 +76,6 @@ impl Moteur {
             let cle = format!("{}|{id}", archives::semaine::bornes(0, q["t"].n()).de);
             if v["reprises"][&cle].is_string() { q["motif"] = v["reprises"][&cle].clone(); }
             q["enCours"] = agents.iter().any(|a| a.etat != "pause" && a.parent.as_ref() == Some(&id)).into(); // ses sous-conversations travaillent encore
-            if q["enCours"].vrai() && q["promesse"].vrai() { q["type"] = "fini".into(); } // « aucun commit avant ton accord » : d'ici là, il attend son équipe
         }
         { let s = self.suivi(now); crate::relayes::suivre(&mut a_faire, &agents, |id| s.traite(id)); }
         crate::fiches::signaler_blocages(&mut a_faire);

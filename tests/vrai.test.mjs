@@ -66,6 +66,10 @@ test('changements, images, mémoire, recherche et semaine, avec la vraie page', 
   await p.cliquer('#ouvrir-recherche'); await p.envoyer('Input.insertText', { text: 'version' }); await p.voir("document.getElementById('r-liste').innerText.includes('tu préfères la B')", 'la recherche trouve la conversation', 30_000); await p.cliquer('#r-fermer'); await bien('fenêtres');
 });
 
+test("le bandeau d'absence nomme le bon jour", { timeout: 60_000 }, async () => {
+  await ouvrir(); const dit = j => p.evaluer(`(() => { const d = new Date(); d.setDate(d.getDate() - ${j}); d.setHours(5, 20, 0, 0); dessinerAbsence({ de: +d, lignes: [{ id: 'x', nom: 'x', etat: 'fini' }] }); const t = zoneAbsence.innerText.trim(); dessinerAbsence(null); return [t, d.toLocaleDateString('fr-FR', { weekday: 'long' })]; })()`);
+  assert.match((await dit(0))[0], /^Depuis 05:20 : 1 finie/); assert.match((await dit(1))[0], /^Depuis hier, 05:20 : 1 finie/); const [t, jour] = await dit(3); assert.ok(t.startsWith(`Depuis ${jour}, 05:20 : 1 finie`), t);
+});
 test('notes, absence, barre cachée : ce que tu fais reste après une réouverture', { timeout: 60_000 }, async () => {
   const note = { texte: 'une note', projet: '', equipe: 'claude' }, textes = r => r.file.map(x => x.texte); let r = await geste('noter', note); assert.deepEqual(textes(r), ['une note']); const id = r.file[0].id;
   assert.deepEqual(textes(await geste('oublierNote', undefined, id)), []); assert.deepEqual(textes(await geste('remettreNote', undefined, id)), ['une note']); await geste('oublierNote', undefined, 'inconnue', 400);

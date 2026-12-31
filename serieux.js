@@ -34,6 +34,7 @@ detailTete.id = 'x-tete'; detailInfo.id = 'x-projet'; detailVif.id = 'x-vif'; de
 parId('i-titre').before(detailTete); parId('i-info').after(detailInfo);
 function detailler(listes) {
   const zone = parId('listes'), li = zone.querySelector('li.vise'), id = li?.querySelector(':scope > .corps').dataset.id, x = id && listes.flatMap(l => l[1]).find(x => x.id === id);
+  if (!x && lecture.open && choisi && choisi !== vigile?.id && filDe === garde) return; // ouvert d'un double-clic, puis rangé : sa fiche reste telle quelle
   const etat = x && etatLigne(x); for (const e in ETATS) lecture.classList.toggle('e-' + e, e === etat); situerFil(enBrume() ? listes.filter(l => l[1].some(x => x.id === id)) : listes, id); // en Brume, « Suivante » reste dans la même liste
   if (!x) {
     lecture.classList.remove('x-ligne'); delete lecture.dataset.agent; for (const z of [detailTete, detailInfo, detailVif, detailLong, detailSuite]) z.replaceChildren();

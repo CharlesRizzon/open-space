@@ -91,7 +91,7 @@ impl Moteur {
             let carte = fin.filter(|f| etat == "pause" && f.tour == 0).and_then(|f| f.carte().map(|c| (c, None)).or_else(|| self.boites.question(hote?, &f.dernier).map(|(q, c)| (q, Some(c)))));
             let (carte, choix) = carte.map_or((None, None), |(q, c)| (Some(q), c));
             let panne = dit.as_ref().is_some_and(|d| d.panne || est_panne(&d.texte));
-            let question = || dit.as_ref().is_some_and(|d| { let e = extrait(&d.texte, false, None); e.question && !e.promesse });
+            let question = || dit.as_ref().is_some_and(|d| extrait(&d.texte, false, None).question);
             let bientot = etat == "pause" && hote.is_some() && carte.is_none() && !panne && fin.is_some_and(|f| f.tour == 0) && dit.as_ref().is_some_and(|d| now - d.t < BOITE && finit_par_question(&d.texte)) && !question(); // « Tu veux tester ? » : ni fini, ni en attente, on le saura quand l'app aura dessiné ses boutons. Une vraie question compte sans eux
             let attend = attend.filter(|_| carte.is_none() && !panne && !question());
             if attend.is_some() || bientot { etat = "travail"; }
@@ -227,7 +227,7 @@ impl Moteur {
             let actif = milieu && !pose && self.silence(vu, now) < SILENCE_MAX;
             let attend = if !milieu && c.fond { fin.fond.attendu(now, 0) } else { None };
             let demande = fin.dit.clone().filter(|d| d.t >= fin.demande);
-            let etat = if milieu && !pose && pas.attend { "attend" } else if actif || attend.is_some() && !demande.as_ref().is_some_and(|d| { let e = extrait(&d.texte, d.panne, None); e.question && !e.promesse }) { "travail" } else { "pause" };
+            let etat = if milieu && !pose && pas.attend { "attend" } else if actif || attend.is_some() && !demande.as_ref().is_some_and(|d| extrait(&d.texte, d.panne, None).question) { "travail" } else { "pause" };
             if sous && etat == "pause" { continue; } // un sous-agent qui a fini rentre chez lui
             let panne = etat == "pause" && !pas.erreur.is_empty();
             let vue = if sous { d_un_sous_agent(fin.maintenant(now)) } else { fin.maintenant(now) };
