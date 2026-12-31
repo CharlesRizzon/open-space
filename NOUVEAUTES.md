@@ -2,6 +2,15 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
+## 1.28.0 · 31 décembre 2026
+
+- **Un agent peut te dire lui-même où il en est.** Une ligne invisible à la fin de son message indique s’il a fini, s’il attend autre chose, s’il ne manque que ton essai ou s’il est bloqué sans toi. Une question ou une panne passe toujours avant, et sans cette ligne, Open Space lit ses phrases comme avant. Codex lancé d’ici l’écrit tout seul, sauf si tu as déjà tes propres consignes dans ses réglages. Pour Claude et l’app Codex, copie la consigne du README, « Le statut déclaré par l’agent ».
+- **« Ouvrir » range de nouveau un agent qui a fini, s’il n’y a rien à tester.** La 1.27.0 le laissait toujours en place. Il reste s’il a pu changer des fichiers ou s’il te dit quoi essayer : tu le retrouves après ton essai. « Annuler » le ramène pendant 8 secondes. En mode Jeu, il reste tant que tu n’as pas validé son travail, pour garder tes spores.
+- **« Valider après essai » fait partir l’agent.** « Annuler » le ramène aussi. En mode Jeu, il reste en place après le coup final, comme avant.
+- **La zone AFK est réservée aux agents qui ont fini.** Celui qui attend une relecture, une autre conversation ou une PR reste à son poste, avec un café et « En attente ».
+- **L’étiquette « À relire » est retirée.** Elle se trompait souvent. S’il ne manque que ton essai ou ton avis, le travail est dans « Terminé » et sa carte garde la phrase de l’agent.
+- **Un travail qui tourne encore est mieux reconnu.** « La CI tourne encore » met l’agent dans « En attente », même s’il n’écrit pas qu’il attend.
+
 ## 1.27.0 · 31 décembre 2026
 
 - **« En attente » accueille aussi les agents qui attendent leur équipe.** Ils quittent « En cours » tout de suite, et les conversations qu’ils ont lancées y ont leur propre ligne. Un agent qui travaille en même temps que son équipe reste « En cours ».
