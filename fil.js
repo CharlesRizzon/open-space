@@ -87,7 +87,7 @@ async function suivreAgent(id, connu = null, relayer = false, discret = false) {
   if (lecture.open && filDe === id && relayer === filRelais) { (zoneReponse.hidden ? lectureCorps : champReponse).focus({ preventScroll: true }); return; }
   filRelais = relayer;
   const a = derniers.find(a => a.id === id), q = lesTaches.find(q => q.id === id), n = ++filN;
-  filDe = lue = id; filConnu = connu; filVu = null; filEchos = []; filGestes = ''; lectureTard = false; for (const z of [filTache, filEtapes, filFin, filBilan]) { z.replaceChildren(); delete z.dataset.vu; } filNote.hidden = false; filNote.textContent = 'Lecture…';
+  garde = ''; filDe = lue = id; filConnu = connu; filVu = null; filEchos = []; filGestes = ''; lectureTard = false; for (const z of [filTache, filEtapes, filFin, filBilan]) { z.replaceChildren(); delete z.dataset.vu; } filNote.hidden = false; filNote.textContent = 'Lecture…';
   lecture.style.setProperty('--projet', nuance(teinte((a || q || connu)?.projet || ''))); parId('i-titre').textContent = (a || q || connu)?.nom || 'Nouvel agent'; parId('i-info').textContent = ''; ficheFil = null; rangerFil(); bandeFil = nouvelleBande(); filMedias.replaceChildren(bandeFil.bande); lectureGestes.hidden = true;
   montrerLecture(discret); poserReponse(); if (!discret && choisi !== id) { choisi = id; panneau(derniers, lesTaches); }
   let premier = true, rates = 0;
@@ -104,7 +104,7 @@ async function suivreAgent(id, connu = null, relayer = false, discret = false) {
 }
 // Un texte commencé la retient sur son agent. Les choix des cartes, eux, sont gardés.
 const filRetenu = () => envoiReponse || filEchos.length > 0 || filRelais && champReponse.value !== DEMANDE;
-const quitterFil = () => { filN++; filDe = ''; filVu = null; filRelais = false; };
+const quitterFil = () => { garde = ''; filN++; filDe = ''; filVu = null; filRelais = false; };
 // Après un départ d'ici, sa fenêtre s'ouvre. Vrai si un agent est bien parti.
 function suivreDepart() { const id = suiteFil; suiteFil = ''; if (id) suivreAgent(id); return !!id; }
 
