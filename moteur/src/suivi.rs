@@ -156,7 +156,7 @@ impl Suivi {
             "accueilVu": !ecrit.is_empty() && j["accueilVu"] != false, "versionVue": if motif!(r"^\d+\.\d+\.\d+$").test(j["versionVue"].s()) { j["versionVue"].s() } else { version }, "debut": if debut != 0 { debut } else { now - 24 * 60 * MIN },
             "notif": j["notif"] != false, "panneau": j["panneau"] != false, "theme": lire_theme(j["theme"].s()), "themes": themes, "son": if SONS.contains(&j["son"].s()) { j["son"].s() } else { "windows" }, "nomSon": j["nomSon"].s(), "chat": if CHATS.contains(&j["chat"].s()) { j["chat"].s() } else { CHATS[0] },
             "gestes": objet(&j["gestes"]), "gardees": objet(&j["gardees"]), "actifs": objet(&j["actifs"]), "relais": relais, "messages": messages, "faites": objet(&j["faites"]), "jeu": lire_jeu(&j["jeu"]), "fenetre": lire_fenetre(&j["fenetre"]),
-            "criteres": objet(&j["criteres"]), "validations": objet(&j["validations"]), "reprises": objet(&j["reprises"]), "villages": lire_villages(&j["villages"]),
+            "criteres": objet(&j["criteres"]), "validations": objet(&j["validations"]), "reprises": objet(&j["reprises"]), "villages": lire_villages(&j["villages"]), // criteres : retirés de la fiche, on garde ceux déjà écrits
             "registreValidations": lire_registre(&j),
             "echeanceVersion": objet(&j["echeanceVersion"]),
         });

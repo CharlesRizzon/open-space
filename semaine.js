@@ -11,7 +11,7 @@ const semaineProjets = (() => {
   const VUS = 4, PROJETS_COPIES = 8;
   const conseils = {
     test: 'Dès le départ, indique le geste à tester et demande le résultat après le dernier changement.',
-    objectif: 'Donne un exemple du résultat attendu et épingle-le comme critère de réussite.',
+    objectif: 'Donne dès le départ un exemple du résultat attendu.',
     regression: 'Précise ce qui doit continuer à fonctionner et demande un test qui le vérifie.',
     autre: 'Décris ce qui a manqué avec un exemple avant de relancer la tâche.'
   };

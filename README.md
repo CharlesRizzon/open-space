@@ -107,7 +107,7 @@ Un agent qui attend la fin d'un travail n'a pas terminé : il reste à son burea
 
 ## Bilan de fin de tâche
 
-Dès la fin, la ligne résume les contrôles repérés. Sur une carte, il tient en quelques mots : tests, fichiers changés, essai à faire. Clique sur la tâche pour lire le bilan entier dans sa fiche. Tu y retrouves ton critère, la compilation, les tests, les fichiers changés et ce que l’agent te laisse à essayer. Clique sur les fichiers pour les voir, puis sur l’un d’eux pour lire les changements.
+Dès la fin, la ligne résume les contrôles repérés. Sur une carte, il tient en quelques mots : tests, fichiers changés, essai à faire. Clique sur la tâche pour lire le bilan entier dans sa fiche. Tu y retrouves la compilation, les tests, les fichiers changés et ce que l’agent te laisse à essayer. Clique sur les fichiers pour les voir, puis sur l’un d’eux pour lire les changements.
 
 - **Travail rendu** indique que l’agent a fini. **Valider après essai** enregistre ton propre avis pour cette réponse seulement. Tu peux l’annuler au même endroit, dans la fiche de l’agent. Ni une lecture, ni un classement, ni la réussite des tests ne valent validation. Une attente de relecture reste visible. Une panne, un blocage ou une question à traiter restent prioritaires.
 - Pour demander une correction, « Ouvrir » mène à la conversation dans son app. La reprise se marque, avec ou sans motif, dans « Projets », sous-onglet « Conversations », par semaine. Le motif reste dans Open Space. Une reprise déjà marquée se modifie ou se retire aussi dans le bilan.
@@ -145,9 +145,9 @@ Les règles sont en haut de `moteur/fiche/src/relance.rs`.
 
 ## La tâche d'un agent
 
-Clique sur un personnage ou sur sa ligne : sa fiche s’ouvre à droite. Elle réunit tout ce qu’Open Space sait de lui : son état, ce qu’il fait ou ce qu’il te demande, ses étapes, ta demande de départ, ton critère, son bilan, ses photos et vidéos, la longueur de la conversation et les conversations liées. Ses boutons restent visibles. Elle montre aussi ta dernière précision distincte trouvée dans la fin du journal, en écartant les simples acquiescements et les commandes de réglage reconnues. Le fil complet reste dans l’app de l’agent.
+Clique sur un personnage ou sur sa ligne : sa fiche s’ouvre à droite. Elle réunit tout ce qu’Open Space sait de lui : son état, ce qu’il fait ou ce qu’il te demande, ses étapes, ta demande de départ, son bilan, ses photos et vidéos, la longueur de la conversation et les conversations liées. Ses boutons restent visibles. Elle montre aussi ta dernière précision distincte trouvée dans la fin du journal, en écartant les simples acquiescements et les commandes de réglage reconnues. Le fil complet reste dans l’app de l’agent.
 
-**Épingler un critère de réussite** garde ce que tu veux vérifier pour cette conversation. Tu peux le modifier ou le retirer. Il reste sur ce PC, dans les données d’Open Space, sans être envoyé à l’agent. À la fin, le bilan apparaît dans la même fiche.
+À la fin, le bilan apparaît dans la même fiche.
 
 - **En Fun et en Jeu, elle prend la place de la liste.** « Toutes les tâches », Échap ou un clic dans le vide ramènent à la liste. Les flèches passent à l’agent précédent ou suivant, dans l’ordre de la liste. Le bouton à leur droite élargit la fiche (`situerFil`, dans `lire.js`). Si la liste était cachée, la fiche s’ouvre quand même.
 - **En mode Sérieux, elle est à droite du tableau.** Un second clic sur la ligne, la croix ou Échap la ferme. Ses boutons sont en haut.

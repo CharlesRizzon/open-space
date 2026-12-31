@@ -345,15 +345,9 @@ impl Moteur {
                 if geste == "retour" { self.absent = false; } // les rappels attendent le retour
                 self.organiser(id, geste, valeur, now)
             }
-            "critere" | "motifReprise" | "validerResultat" | "corriger" if !app => {
+            "motifReprise" | "validerResultat" | "corriger" if !app => {
                 if !motif!(r"^(?:claude|codex|antigravity):[\w-]{1,160}$").test(id) { return false; }
                 match geste {
-                    "critere" => {
-                        let Some(texte) = valeur.as_str().map(str::trim) else { return false };
-                        if js::longueur(texte) > 500 { return false; }
-                        if texte.is_empty() { self.s().retirer("criteres", id); }
-                        else { self.s().table("criteres").insert(id.clone(), texte.into()); }
-                    }
                     "motifReprise" => {
                         let Some(motif) = valeur["motif"].as_str() else { return false };
                         let t = valeur["t"].n();

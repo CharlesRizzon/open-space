@@ -73,7 +73,6 @@ impl Moteur {
                 q["brouillon"] = self.s().v["messages"][&id]["texte"].clone();
             }
             let v = &self.s().v;
-            if v["criteres"][&id].is_string() { q["critere"] = v["criteres"][&id].clone(); }
             let cle = format!("{}|{id}", archives::semaine::bornes(0, q["t"].n()).de);
             if v["reprises"][&cle].is_string() { q["motif"] = v["reprises"][&cle].clone(); }
             q["enCours"] = agents.iter().any(|a| a.etat != "pause" && a.parent.as_ref() == Some(&id)).into(); // ses sous-conversations travaillent encore
