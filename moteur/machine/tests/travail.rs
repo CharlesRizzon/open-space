@@ -77,6 +77,27 @@ fn l_absence_se_resume_les_pannes_d_abord() {
     assert_eq!(r["lignes"].as_array().unwrap().iter().map(|n| n["id"].as_str().unwrap()).collect::<String>(), "pqf");
     assert!(absence(&mut s, &[], 100).is_null() && !s["absence"].is_null() && absence(&mut s, &[], 86_400_000).is_null() && s["absence"].is_null());
 }
+// Le bandeau restait sur « Depuis hier, 05:20 » : chaque absence prolongeait la première, même après des heures de travail.
+#[test]
+fn une_nouvelle_absence_remplace_la_precedente_si_tu_as_travaille_entre_les_deux() {
+    const MIN: i64 = 60_000;
+    let mut s = json!({ "absence": null });
+    assert!(retour(&mut s, &json!({ "de": 10 * MIN, "a": 60 * MIN }), 60 * MIN));
+    assert!(retour(&mut s, &json!({ "de": 65 * MIN, "a": 90 * MIN }), 90 * MIN));
+    assert_eq!(s["absence"], json!({ "de": 10 * MIN, "a": 90 * MIN }), "cinq minutes devant l'écran : le résumé n'a pas été lu, il se prolonge");
+    assert!(retour(&mut s, &json!({ "de": 200 * MIN, "a": 220 * MIN }), 220 * MIN));
+    assert_eq!(s["absence"], json!({ "de": 200 * MIN, "a": 220 * MIN }), "près de deux heures de travail : seule la dernière absence compte");
+}
+#[test]
+fn le_resume_ne_compte_pas_comme_finie_une_tache_en_attente() {
+    let mut s = json!({ "absence": { "de": 10, "a": 90 } });
+    let q = |id: &str| json!({ "id": id, "nom": id, "projet": "P", "type": "fini", "t": 40, "texte": "x", "lien": "" });
+    let mut attend = q("attend");
+    attend["attente"] = json!("J'attends la fin de l'autre conversation.");
+    let r = absence(&mut s, &[attend.clone(), q("finie")], 100);
+    assert_eq!(r["lignes"].as_array().unwrap().iter().map(|n| n["id"].as_str().unwrap()).collect::<Vec<_>>(), ["finie"]);
+    assert!(absence(&mut s, &[attend], 100).is_null());
+}
 #[test]
 fn les_liens_vers_antigravity_et_gemini() {
     let lien = |equipe, texte, numero| lien_neuf(Neuf { equipe, texte, numero, ..Default::default() });

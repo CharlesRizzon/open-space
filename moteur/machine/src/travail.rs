@@ -12,6 +12,7 @@ use std::sync::{Arc, LazyLock, Mutex};
 
 const MIN: i64 = 60_000;
 const JOURNEE: i64 = 12 * 60 * MIN;
+const PASSAGE: i64 = 30 * MIN; // moins que ça entre deux absences : tu n'as fait que passer, le résumé se prolonge
 
 // ---------- Projets où lancer une conversation ----------
 // La destination vient toujours des traces des logiciels ou du sélecteur de Windows.
@@ -204,7 +205,7 @@ pub fn retour(s: &mut Value, v: &Value, now: i64) -> bool {
     let (de, a) = (en_nombre(&v["de"]), en_nombre(&v["a"]));
     if !(de > 0. && a > de && a <= (now + MIN) as f64) { return false; }
     let x = &s["absence"];
-    let de = if x.vrai() && now as f64 - en_nombre(&x["a"]) < JOURNEE as f64 { en_nombre(&x["de"]).min(de) } else { de }; // un résumé pas encore lu est prolongé
+    let de = if x.vrai() && de - en_nombre(&x["a"]) < PASSAGE as f64 { en_nombre(&x["de"]).min(de) } else { de }; // après un vrai temps de travail, seule la dernière absence compte
     s["absence"] = json!({ "de": nombre(de), "a": nombre(a) });
     true
 }
@@ -216,7 +217,7 @@ pub fn absence(s: &mut Value, taches: &[Value], now: i64) -> Value {
     if now as f64 - a > JOURNEE as f64 { s["absence"] = Value::Null; return Value::Null; }
     let t = |q: &Value| en_nombre(&q["t"]);
     let rang = |q: &Value| if q["panne"].vrai() { 0 } else if q["type"] == "question" { 1 } else { 2 };
-    let mut l: Vec<_> = taches.iter().filter(|q| t(q) >= de && t(q) <= a && q["geste"] != "tard" && !(q["type"] == "fini" && (q["parent"].vrai() || q["enCours"].vrai()))).collect();
+    let mut l: Vec<_> = taches.iter().filter(|q| t(q) >= de && t(q) <= a && q["geste"] != "tard" && !(q["type"] == "fini" && (q["parent"].vrai() || q["enCours"].vrai() || q["attente"].vrai()))).collect(); // celle qui attend autre chose est dans « En attente » : elle n'est pas finie
     if l.is_empty() { return Value::Null; }
     l.sort_by(|p, q| rang(p).cmp(&rang(q)).then(t(q).total_cmp(&t(p))));
     let lignes = l.into_iter().map(|q| {
