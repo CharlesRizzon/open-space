@@ -37,7 +37,7 @@ test('Le résumé copié tient en dix lignes et ne répète pas un commit', () =
   assert.equal(semaine.texte([{ ...projet('Seul', 1), commits: [] }], 0, 'Seul').split('\n').length, 2);
 });
 
-test('Critère local, validation limitée au rendu et reprises distinctes par semaine', { timeout: 60000 }, async t => {
+test('Validation limitée au rendu et reprises distinctes par semaine', { timeout: 60000 }, async t => {
   const racine = fs.mkdtempSync(path.join(os.homedir(), '.open-space-mission-')); // pas dans Temp : « Semaine » n'y compte pas les essais jetables
   const d = (...p) => path.join(racine, ...p), id = 'claude:menu', fin = Date.now() - 15000;
   const donnees = d('donnees'), journal = d('claude', 'projects', 'p', 'menu.jsonl'), fichier = d('donnees', 'taches.json');
@@ -48,7 +48,7 @@ test('Critère local, validation limitée au rendu et reprises distinctes par se
     const cle = 'claude:' + nom;
     gardees[cle] = { ...gardee, id: cle, ...champs };
   }
-  fs.writeFileSync(fichier, JSON.stringify({ gardees, validations: { 'claude:ancien': fin } }));
+  fs.writeFileSync(fichier, JSON.stringify({ gardees, validations: { 'claude:ancien': fin }, criteres: { [id]: 'Start ouvre le menu' } }));
   const lignes = ['Corrige le menu', 'Garde la manette', 'OK merci !'].map((content, i) => JSON.stringify({ type: 'user', timestamp: new Date(fin + i).toISOString(), cwd: racine, message: { role: 'user', content } })).join('\n') + '\n';
   fs.writeFileSync(journal, lignes);
   let moteur, url, sortie;
@@ -74,8 +74,8 @@ test('Critère local, validation limitée au rendu et reprises distinctes par se
   assert.deepEqual(await exploits(), {});
   assert.equal((await q()).valide, undefined);
   assert.equal((await lire('fil?id=' + id)).precision, 'Garde la manette');
-  await agir('critere', 'x'.repeat(501), id, 400);
-  await agir('critere', 'Premier'); await agir('critere', 'Start ouvre le menu');
+  await agir('critere', 'Un critère', id, 400); // retiré : un ancien critère reste dans les données, sans s'afficher
+  assert.deepEqual([(await q()).critere, (await lire('fil?id=' + id)).critere], [undefined, undefined]);
   await agir('validerResultat', { t: fin, oui: true }, 'claude:attente', 400);
   await agir('validerResultat', { t: fin - 1, oui: true }, id, 400);
   assert.equal((await agir('corriger', { t: fin })).valide, undefined);
@@ -100,7 +100,7 @@ test('Critère local, validation limitée au rendu et reprises distinctes par se
   const apres = await q();
   primeFixee(apres, 1);
   assert.deepEqual(await exploits(), { Demo: un });
-  assert.deepEqual([apres.valide, apres.critere, apres.motif], [true, 'Start ouvre le menu', 'objectif']);
+  assert.deepEqual([apres.valide, apres.motif], [true, 'objectif']);
   const semaine = async () => (await lire('semaine?decalage=' + (new Date(fin).getDay() === 0 && new Date().getDay() === 1 ? -1 : 0))).projets.flatMap(p => p.conversations).find(c => c.id === id);
   for (let i = 0; i < 50 && !await semaine(); i++) await dormir(200);
   assert.equal((await semaine()).motif, 'objectif');
@@ -122,17 +122,17 @@ test('Critère local, validation limitée au rendu et reprises distinctes par se
   assert.deepEqual(await exploits(), { Demo: annule });
   primeFixee(await agir('validerResultat', { t: fin, oui: true, prime: 3 }), 1);
   assert.deepEqual(await exploits(), { Demo: un });
-  await agir('critere', ''); await agir('motifReprise', { t: fin, motif: '' });
+  await agir('motifReprise', { t: fin, motif: '' });
   assert.equal((await semaine()).motif, undefined);
   await arreter();
   const suivi = JSON.parse(fs.readFileSync(fichier));
   assert.deepEqual(suivi.villages, { Demo: village });
   assert.equal(Object.keys(suivi.reprises).length, 1);
+  assert.deepEqual(suivi.criteres, { [id]: 'Start ouvre le menu' });
   suivi.gardees[id].t += 1000;
   fs.writeFileSync(fichier, JSON.stringify(suivi));
   await demarrer();
   assert.equal((await q()).valide, undefined);
-  assert.equal((await lire('fil?id=' + id)).critere, undefined);
   primeFixee(await agir('validerResultat', { t: fin + 1000, oui: true, prime: 1 }), 2);
   await agir('validerResultat', { t: fin, oui: true }, 'claude:sans');
   const deux = { valides: 2, aujourdhui: 2, coffres: 3, points: 3, degats: 3 };

@@ -61,7 +61,7 @@ function ancrerLecture() {
 // Un texte commencé dans le panneau le garde sur son agent, et la ligne choisie aussi : les deux montrent toujours le même.
 function retenirLecture() {
   if (!lecture.open || !filRetenu()) return false;
-  signaler("Tu as un texte en cours dans le panneau. Enregistre-le, annule-le, ou ferme le panneau."); (filCritere.querySelector('textarea') || (zoneReponse.hidden ? lectureCorps : champReponse)).focus({ preventScroll: true }); return true;
+  signaler("Tu as un texte en cours dans le panneau. Envoie-le ou ferme le panneau."); (zoneReponse.hidden ? lectureCorps : champReponse).focus({ preventScroll: true }); return true;
 }
 function fermerLecture() { // la croix, « Toutes les tâches », Échap, et un relais parti
   choisi = null; lecture.close(); panneau(derniers, lesTaches);

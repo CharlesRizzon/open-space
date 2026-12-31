@@ -4,7 +4,7 @@
 let filConnu = null, filDe = '', filVu = null, filN = 0, filGestes = '', suiteFil = '';
 let bandeFil = null; // ses photos et vidéos (medias.js)
 let filEchos = []; // messages retirés de l’ancienne file, consultables jusqu’à la fermeture du fil
-const filNote = elt('p', 'i-note'), filTache = elt('div'), filCritere = elt('div', 'f-critere'), filBilan = elt('div', 'f-bilan'), filMedias = elt('div', 'f-medias'), filEtapes = elt('div'), filFin = elt('div', 'f-fin');
+const filNote = elt('p', 'i-note'), filTache = elt('div'), filBilan = elt('div', 'f-bilan'), filMedias = elt('div', 'f-medias'), filEtapes = elt('div'), filFin = elt('div', 'f-fin');
 
 // Ce qui se lit dans la fenêtre. tache : la demande qui l'a mis au travail ; message : le sien, seulement quand tu as à y répondre. Si ses choix ne peuvent se faire que dans son app, il ne reste que ses questions.
 function contenuFil(f, q, actif, relais) {
@@ -24,34 +24,8 @@ function listeEtapes(av) {
   const n = av.etapes.findIndex(e => e.etat === 'cours'), j = elt('i'); j.style.setProperty('--part', av.pct + '%');
   return [elt('p', 'f-etapes', elt('b', '', n < 0 ? `${av.fait} étapes sur ${av.total}` : `Étape ${n + 1} sur ${av.total}`), j), etapes(av)];
 }
-function montrerCritere(id, texte, edition = false) {
-  const action = (nom, clic) => { const b = elt('button', '', nom); b.addEventListener('click', clic); return b; };
-  const garder = async valeur => {
-    const n = filN;
-    if (!await noterMission('critere', id, valeur) || n !== filN) return;
-    rafraichirBilans(filDe);
-    filVu.critere = valeur;
-    montrerCritere(filDe, valeur);
-  };
-  filCritere.dataset.vu = texte;
-  const titre = elt('b', '', 'Critère de réussite');
-  if (edition) {
-    const champ = elt('textarea'); champ.value = texte; champ.maxLength = 500; champ.rows = 2;
-    champ.setAttribute('aria-label', titre.textContent); champ.placeholder = 'Quel résultat veux-tu pouvoir vérifier ?';
-    const annuler = () => montrerCritere(filDe, texte);
-    const ok = action(texte ? 'Enregistrer' : 'Épingler', () => garder(champ.value.trim()));
-    const verifier = () => { ok.disabled = !champ.value.trim(); };
-    champ.addEventListener('input', verifier); verifier();
-    champ.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.isComposing) { e.stopPropagation(); annuler(); } });
-    filCritere.replaceChildren(titre, champ, elt('div', 'f-actions', ok, action('Annuler', annuler), elt('small', '', 'Gardé ici, sans envoi à l’agent.')));
-    champ.focus();
-  } else {
-    const modifier = action(texte ? 'Modifier' : 'Épingler un critère de réussite', () => montrerCritere(filDe, texte, true));
-    filCritere.replaceChildren(...(texte ? [titre, texteTache(texte)] : []), elt('div', 'f-actions', modifier, texte && action('Retirer', () => garder(''))));
-  }
-}
 // L'ordre de lecture : d'abord ce qu'il fait ou ce qu'il te demande. En Fun et en Jeu, les étapes viennent avant la demande, et le bilan remonte quand il a fini (fil.css).
-function rangerFil() { const l = SERIEUX ? [filNote, detailVif, filFin, detailLong, filTache, filCritere, filEtapes, filBilan, filMedias, detailSuite] : [filNote, detailVif, filFin, filEtapes, filTache, filCritere, filBilan, filMedias, detailLong, detailSuite]; if (l.length !== lectureCorps.children.length || l.some((z, i) => z !== lectureCorps.children[i])) lectureCorps.replaceChildren(...l); }
+function rangerFil() { const l = SERIEUX ? [filNote, detailVif, filFin, detailLong, filTache, filEtapes, filBilan, filMedias, detailSuite] : [filNote, detailVif, filFin, filEtapes, filTache, filBilan, filMedias, detailLong, detailSuite]; if (l.length !== lectureCorps.children.length || l.some((z, i) => z !== lectureCorps.children[i])) lectureCorps.replaceChildren(...l); }
 function dessinerFil() {
   const f = filVu, q = lesTaches.find(q => q.id === filDe), posees = !filRelais && f.accord?.questions, cle = f.accord?.cle, a = derniers.find(a => a.id === filDe), actif = f.ici || a && a.etat !== 'pause';
   parId('i-info').replaceChildren(elt('span', 'proj', a?.projet || q?.projet || filConnu?.projet || ''), ` · ${nomIA(filDe.split(':')[0])} · ${f.accord?.questions ? 'Te pose une question' : f.accord ? 'Attend ton accord' : actif ? a?.etat === 'travail' && a.genre !== 'cafe' ? 'Au travail' : a?.action || 'Démarre' : q ? `${q.verification ? 'Vérification bloquée' : q.panne ? panneDe(q) : q.type === 'question' ? 'Te demande' : q.attente ? 'En attente' : 'Travail rendu'} · ${passe(heure() - q.t)}` : filConnu ? `Fini · ${passe(heure() - filConnu.t)}` : 'En pause'}`);
@@ -62,8 +36,6 @@ function dessinerFil() {
     ...(tache ? [elt('b', '', 'Demande de départ'), texteTache(tache)] : []),
     ...(f.precision ? [elt('h4', '', 'Ta dernière précision'), texteTache(f.precision)] : [])
   ]);
-  filCritere.hidden = !!a?.provisoire;
-  if (filCritere.dataset.vu !== (f.critere || '') && !filCritere.querySelector('textarea')) montrerCritere(filDe, f.critere || '');
   if (q && !filRelais && lecture.dataset.tache) { // une question garde son bilan : sa carte n'en montre qu'un résumé
     if (ficheFil?.id !== filDe) {
       ficheFil = nouvelleFiche(filDe, true); filBilan.replaceChildren(elt('h4', '', 'Bilan'), ficheFil.zone);
@@ -115,7 +87,7 @@ async function suivreAgent(id, connu = null, relayer = false, discret = false) {
   if (lecture.open && filDe === id && relayer === filRelais) { (zoneReponse.hidden ? lectureCorps : champReponse).focus({ preventScroll: true }); return; }
   filRelais = relayer;
   const a = derniers.find(a => a.id === id), q = lesTaches.find(q => q.id === id), n = ++filN;
-  filDe = lue = id; filConnu = connu; filVu = null; filEchos = []; filGestes = ''; lectureTard = false; for (const z of [filTache, filCritere, filEtapes, filFin, filBilan]) { z.replaceChildren(); delete z.dataset.vu; } filNote.hidden = false; filNote.textContent = 'Lecture…';
+  filDe = lue = id; filConnu = connu; filVu = null; filEchos = []; filGestes = ''; lectureTard = false; for (const z of [filTache, filEtapes, filFin, filBilan]) { z.replaceChildren(); delete z.dataset.vu; } filNote.hidden = false; filNote.textContent = 'Lecture…';
   lecture.style.setProperty('--projet', nuance(teinte((a || q || connu)?.projet || ''))); parId('i-titre').textContent = (a || q || connu)?.nom || 'Nouvel agent'; parId('i-info').textContent = ''; ficheFil = null; rangerFil(); bandeFil = nouvelleBande(); filMedias.replaceChildren(bandeFil.bande); lectureGestes.hidden = true;
   montrerLecture(discret); poserReponse(); if (!discret && choisi !== id) { choisi = id; panneau(derniers, lesTaches); }
   let premier = true, rates = 0;
@@ -131,7 +103,7 @@ async function suivreAgent(id, connu = null, relayer = false, discret = false) {
   }
 }
 // Un texte commencé la retient sur son agent. Les choix des cartes, eux, sont gardés.
-const filRetenu = () => { const critere = filCritere.querySelector('textarea'); return envoiReponse || filEchos.length > 0 || filRelais && champReponse.value !== DEMANDE || !!critere && critere.value.trim() !== (filVu?.critere || ''); };
+const filRetenu = () => envoiReponse || filEchos.length > 0 || filRelais && champReponse.value !== DEMANDE;
 const quitterFil = () => { filN++; filDe = ''; filVu = null; filRelais = false; };
 // Après un départ d'ici, sa fenêtre s'ouvre. Vrai si un agent est bien parti.
 function suivreDepart() { const id = suiteFil; suiteFil = ''; if (id) suivreAgent(id); return !!id; }

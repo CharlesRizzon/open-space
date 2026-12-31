@@ -202,7 +202,6 @@ pub fn fil_de(id: &str) -> Value {
     crate::fil::completer(&mut r, &gestes);
     let mut m = moteur();
     let v = &m.s().v;
-    if v["criteres"][id].is_string() { r["critere"] = v["criteres"][id].clone(); }
     if v["validations"][id].is_i64() { r["validation"] = v["validations"][id].clone(); }
     drop(m);
     let dernier = |k: &str| r["entrees"].l().iter().rev().filter(|e| e["k"] == k).take(3).map(|e| e["texte"].texte()).collect::<Vec<_>>();

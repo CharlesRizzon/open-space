@@ -24,6 +24,9 @@ const ouverte = id => `document.getElementById('${id}').open`, fermee = id => `!
 // Une erreur pendant un relevé n'arrive pas jusqu'à la console : la page dit seulement qu'elle a perdu la connexion.
 const habille = t => /^(light|dark|brume(-sombre)?|jeu-clair)$/.test(t) ? `document.documentElement.dataset.ton === '${t}'` : `document.documentElement.dataset.theme === '${t}'`;
 const bien = async ou => { p.sain(ou); assert.equal(await p.evaluer(`document.getElementById('info').hidden ? '' : document.getElementById('info').textContent`), '', ou); };
+// Un texte commencé dans la fiche : la demande de relais, modifiée puis remise comme elle était.
+const commencerTexte = async () => { await p.evaluer('void suivreAgent(filDe, null, true)'); await p.voir('filRelais && !!filVu && !zoneReponse.hidden', 'la demande de relais'); await p.evaluer("champReponse.value = 'Un texte commencé'; champReponse.focus()"); };
+const finirTexte = async () => { await p.evaluer('champReponse.value = DEMANDE; void suivreAgent(filDe)'); await p.voir('!filRelais && !!filVu', 'la fiche sans relais'); };
 async function visiter(theme) {
   await p.aller(`http://localhost:${port}/?demo&theme=${theme}`);
   await p.voir(`${habille(theme)} && !!document.querySelector('#listes li')`, `${theme} : la liste des agents`);
@@ -310,7 +313,7 @@ test('en Fun et en Jeu, la liste résume et la fiche dit tout, avec les mêmes b
     await p.voir(`/fichier/.test(document.querySelector('${carte} .bref').innerText)`, theme + ' : le bilan en bref'); const bref = await p.evaluer(`document.querySelector('${carte} .bref').innerText`); for (const mot of [/Tests|Contrôle|Compilation|test/, /± \d+ fichier/, /Longue/, /1 liée/]) assert.match(bref, mot, theme);
     assert.match(await p.evaluer(`document.querySelector('${ligne}').innerText`), /Claude · [\s\S]*1\/3/, theme + ' : son IA, sa durée et ses étapes');
     // la fiche : tout ce que disaient la carte et la fenêtre
-    await sur(q); await p.voir("!!lecture.querySelector('.fiche:not([hidden])')", theme + ' : le bilan'); let texte = await p.evaluer('lecture.innerText'); for (const mot of [/Toutes les tâches/, /1 sur 1 à traiter/, /Te demande/, /Demande de départ/, /Ta dernière précision/, /Épingler un critère/, /Bilan/, /fichiers? changés?/, /Conversations liées/, /La suite/]) assert.match(texte, mot, theme);
+    await sur(q); await p.voir("!!lecture.querySelector('.fiche:not([hidden])')", theme + ' : le bilan'); let texte = await p.evaluer('lecture.innerText'); for (const mot of [/Toutes les tâches/, /1 sur 1 à traiter/, /Te demande/, /Demande de départ/, /Ta dernière précision/, /Bilan/, /fichiers? changés?/, /Conversations liées/, /La suite/]) assert.match(texte, mot, theme); assert.doesNotMatch(texte, /critère de réussite/i, theme);
     assert.ok(await p.evaluer("!!detailLong.querySelector('.ctx, [data-geste=relais]')"), theme + ' : la conversation longue'); assert.equal(await boutons(), 'ouvrir,tardVu,vu', theme);
     await sur(a); texte = await p.evaluer('lecture.innerText'); for (const mot of [/En cours/, /Unreal/, /CPU 12 %/, /Étape 2 sur 3/, /Essayer/]) assert.match(texte, mot, theme);
     for (const [id, attendus] of [[a, 'ouvrir'], ['pause1', 'ouvrir'], ['ici1', 'arreter']]) { await sur(id); assert.equal(await boutons(), attendus, `${theme} : les boutons de ${id}`); }
@@ -385,8 +388,8 @@ test('en Fun et en Jeu, la fiche prend la place de la liste, suit l’agent choi
     // la liste cachée : la fiche s'ouvre quand même, et ramène à la liste
     await p.evaluer('ranger(true)'); await p.evaluer(`cliquerAgent('${autres[0]}')`); await sur(autres[0], theme + ' : liste cachée'); assert.equal(await p.evaluer('marge()'), marge, theme + ' : la pièce lui laisse la place'); await p.cliquer('#i-retour'); await p.voir(fermee('lire') + ' && !replie', theme + ' : la liste revient');
     // un texte commencé la retient
-    await p.evaluer(`montrer('${autres[1]}')`); await sur(autres[1], theme); await p.evaluer("montrerCritere(filDe, '', true); filCritere.querySelector('textarea').value = 'Un texte commencé'"); await p.evaluer(`cliquerAgent('${autres[0]}')`); await p.evaluer('cliquerAgent(null)'); await p.cliquer('#i-avant'); await dormir(200); assert.deepEqual(await p.evaluer("[lecture.open, filDe, choisi, filCritere.querySelector('textarea')?.value]"), [true, autres[1], autres[1], 'Un texte commencé'], theme + ' : un texte commencé la retient');
-    await p.evaluer("montrerCritere(filDe, ''); info.hidden = true; finSignal = 0");
+    await p.evaluer(`montrer('${autres[1]}')`); await sur(autres[1], theme); await commencerTexte(); await p.evaluer(`cliquerAgent('${autres[0]}')`); await p.evaluer('cliquerAgent(null)'); await p.cliquer('#i-avant'); await dormir(200); assert.deepEqual(await p.evaluer("[lecture.open, filDe, choisi, champReponse.value]"), [true, autres[1], autres[1], 'Un texte commencé'], theme + ' : un texte commencé la retient');
+    await finirTexte(); await p.evaluer("info.hidden = true; finSignal = 0");
     // « Plus tard » ramène à la liste ; Échap ferme d'abord les échéances
     const question = await p.evaluer("lesTaches.find(q => q.type === 'question' && !q.panne && q.geste !== 'tard').id"); await p.evaluer(`montrer('${question}')`); await sur(question, theme); await p.cliquer('#i-gestes [data-geste=tardVu]'); await p.touche('Escape', 'Escape'); assert.deepEqual(await p.evaluer("[lecture.open, lectureGestes.querySelectorAll('[data-geste=tard]').length]"), [true, 0], theme);
     await p.cliquer('#i-gestes [data-geste=tardVu]'); await p.cliquer('#i-gestes [data-geste=tard]'); await p.voir(fermee('lire') + ` && lesTaches.find(q => q.id === '${question}').geste === 'tard'`, theme + ' : « Plus tard » ramène à la liste');
@@ -425,15 +428,15 @@ test('en Sérieux, un seul panneau à droite suit la ligne choisie, et répond s
     assert.equal(await p.evaluer("document.querySelectorAll('[data-geste=suivre]').length"), 0, theme + ' : plus de « Suivi »');
     await choix(ligne(cours)); await sur(cours); assert.equal(await p.evaluer('document.activeElement.dataset.id'), cours, theme + ' : le clavier reste dans la liste');
     const cadre = await p.evaluer("(() => { const r = lecture.getBoundingClientRect(), l = parId('panneau').getBoundingClientRect(); return [Math.round(innerWidth - r.right), Math.round(innerHeight - r.bottom), Math.round(r.left - l.right), Math.round(r.top - document.body.getBoundingClientRect().top)]; })()"); assert.deepEqual(cadre, [0, 0, 0, 0], theme + ' : ancré à droite, à côté du tableau');
-    const texte = await lu(); for (const mot of [/En cours/, /Demande de départ/, /Épingler un critère/, /Étape \d+ sur \d+/, /Ouvrir/]) assert.match(texte, mot, theme);
+    const texte = await lu(); for (const mot of [/En cours/, /Demande de départ/, /Étape \d+ sur \d+/, /Ouvrir/]) assert.match(texte, mot, theme); assert.doesNotMatch(texte, /critère de réussite/i, theme);
     await choix(ligne(autre)); await sur(autre);
     // sa question, son bilan et ses boutons sont au même endroit
     await choix(ligne(question)); await sur(question); assert.deepEqual(await p.evaluer("[...lectureGestes.querySelectorAll('button')].map(b => b.textContent)"), ['Ouvrir', 'Plus tard', 'Fait']);
     await p.cliquer('#i-gestes [data-geste=tardVu]'); await p.voir("lectureGestes.querySelectorAll('[data-geste=tard]').length > 2", 'les échéances'); await p.touche('Escape', 'Escape'); assert.deepEqual(await p.evaluer("[lecture.open, lectureGestes.querySelectorAll('[data-geste=tard]').length]"), [true, 0], theme + ' : Échap ferme d’abord les échéances');
     // un texte commencé garde le panneau et la ligne sur le même agent
-    await p.evaluer("montrerCritere(filDe, '', true); filCritere.querySelector('textarea').value = 'Un texte commencé'"); await choix(ligne(autre)); await p.evaluer(`montrer('${cours}')`); await p.cliquer('#x-vues [data-vue="Terminé"]'); await dormir(200);
-    assert.deepEqual(await p.evaluer("[lecture.open, filDe, choisi, vueListe, filCritere.querySelector('textarea')?.value]"), [true, question, question, '', 'Un texte commencé'], theme + ' : rien ne bouge');
-    await p.evaluer("montrerCritere(filDe, '')"); await p.evaluer("info.hidden = true; finSignal = 0");
+    await commencerTexte(); await choix(ligne(autre)); await p.evaluer(`montrer('${cours}')`); await p.cliquer('#x-vues [data-vue="Terminé"]'); await dormir(200);
+    assert.deepEqual(await p.evaluer("[lecture.open, filDe, choisi, vueListe, champReponse.value]"), [true, question, question, '', 'Un texte commencé'], theme + ' : rien ne bouge');
+    await finirTexte(); await p.evaluer("info.hidden = true; finSignal = 0");
     await choix(ligne(question)); await p.voir(fermee('lire') + ' && choisi === null', theme + ' : un second clic le ferme');
     await choix(ligne(fini)); await sur(fini); await p.voir("lecture.querySelector('[data-fiche=valider]')?.checkVisibility()", theme + ' : le bilan'); await p.touche('Escape', 'Escape'); await p.voir(fermee('lire') + ' && choisi === null', theme + ' : Échap le ferme');
     await choix(ligne(cours)); await sur(cours); await p.cliquer('#i-fermer'); await p.voir(fermee('lire') + ' && choisi === null', theme + ' : la croix aussi');
@@ -488,7 +491,7 @@ test('Brume : trois blocs, et une demande à la fois', { timeout: 60_000 }, asyn
   await p.touche('p', 'KeyP'); await p.voir("document.activeElement.dataset.geste === 'tard'", 'les échéances'); await p.touche('Escape', 'Escape'); assert.equal(await p.evaluer("lecture.open && !lectureTard"), true, 'Échap ferme d’abord les échéances');
   await p.evaluer('lectureCorps.focus()'); await p.touche('p', 'KeyP'); await p.evaluer('document.activeElement.click()'); await plein(b); await p.touche('t', 'KeyT'); await plein(c);
   // un texte commencé garde ses touches, et la demande
-  await p.evaluer("montrerCritere(filDe, '', true)"); await p.touche('t', 'KeyT'); await p.touche('ArrowLeft', 'ArrowLeft'); assert.deepEqual(await p.evaluer("[filDe, gestes.length]"), [c, 3]); await p.evaluer("montrerCritere(filDe, ''); lectureCorps.focus()");
+  await commencerTexte(); await p.touche('t', 'KeyT'); await p.touche('ArrowLeft', 'ArrowLeft'); assert.deepEqual(await p.evaluer("[filDe, gestes.length]"), [c, 3]); await finirTexte(); await p.evaluer('lectureCorps.focus()');
   await p.touche('t', 'KeyT'); await p.voir(fermee('lire') + " && document.querySelector('.br-appel').classList.contains('vide')", 'plus rien à traiter'); assert.equal(await p.evaluer("document.querySelector('.br-appel .br-vide').checkVisibility()"), true); assert.deepEqual(await p.evaluer('gestes'), [[a, 'ouvrir'], [a, 'tard'], [b, 'vu'], [c, 'vu']]);
   await bien('Brume, une à la fois');
   // un agent en cours s'ouvre à droite, sans cacher les demandes ; choisi ailleurs, sa liste revient au centre
@@ -531,13 +534,13 @@ test('Brume Dark : les mêmes blocs que Brume, sombres et lisibles', { timeout: 
 
 test('la fiche se cache dans Projets et revient intacte au bureau', { timeout: 60_000 }, async t => {
   t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride')); await p.envoyer('Emulation.setDeviceMetricsOverride', { width: 1500, height: 820, deviceScaleFactor: 1, mobile: false });
-  const visible = "lecture.checkVisibility({ visibilityProperty: true })", etat = () => p.evaluer("(() => { const r = lecture.getBoundingClientRect(); return [lecture.open, filDe, filCritere.querySelector('textarea')?.value, Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)]; })()");
+  const visible = "lecture.checkVisibility({ visibilityProperty: true })", etat = () => p.evaluer("(() => { const r = lecture.getBoundingClientRect(); return [lecture.open, filDe, champReponse.value, Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)]; })()");
   for (const theme of ['geek', 'jeu', 'light']) for (const large of theme === 'light' ? [false] : [false, true]) {
     const ou = theme + (large ? ', élargie' : '');
     await p.aller('about:blank'); await visiter(theme); await dormir(500);
     await p.evaluer("void suivreAgent('demo0')"); await p.voir(`lecture.open && !!filVu && ${visible}`, ou + ' : ouverte');
     if (large) await p.cliquer('#i-large');
-    await p.evaluer("montrerCritere(filDe, '', true); filCritere.querySelector('textarea').value = 'Un texte commencé'"); const avant = await etat();
+    await commencerTexte(); const avant = await etat();
     await p.cliquer('#ouvrir-avancement'); await p.voir("!parId('avancement').hidden", ou + ' : Projets'); await dormir(300);
     assert.equal(await p.evaluer(visible), false, ou + ' : cachée dans Projets');
     assert.equal(await p.evaluer("lecture.contains(document.activeElement)"), false, ou + ' : le clavier n’y reste pas');

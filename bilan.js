@@ -68,7 +68,6 @@ function lundiDe(t) {
 async function noterMission(g, id, valeur) {
   if (DEMO) {
     const m = missionsDemo.get(id) || {};
-    if (g === 'critere') m.critere = valeur;
     if (g === 'validerResultat') m.valide = valeur.oui;
     if (g === 'motifReprise') reprisesDemo.set(lundiDe(valeur.t) + '|' + id, valeur.motif);
     missionsDemo.set(id, m);
@@ -186,7 +185,7 @@ function nouvelleFiche(id, fil = false) {
   return d;
 }
 function actualiserFiche(d, q) {
-  const tour = DEMO ? q.id : q.t, vue = JSON.stringify([enJeu(), tour, q.type, q.verification, q.attente, q.autrui, q.geste, q.enCours, q.valide, q.prime, q.primeFixee, q.estimationEnCours, q.etapesFaites, q.fichiersQuete, q.controlesQuete, q.critere, q.motif, q.accord, q.panne, q.lien]);
+  const tour = DEMO ? q.id : q.t, vue = JSON.stringify([enJeu(), tour, q.type, q.verification, q.attente, q.autrui, q.geste, q.enCours, q.valide, q.prime, q.primeFixee, q.estimationEnCours, q.etapesFaites, q.fichiersQuete, q.controlesQuete, q.motif, q.accord, q.panne, q.lien]);
   if (d.tour !== tour) {
     d.zone.hidden = true; d.zone.replaceChildren();
     Object.assign(d, { tour, t: 0, vu: '', bilan: null, ouverte: false, sortie: '', details: '', tous: false });
