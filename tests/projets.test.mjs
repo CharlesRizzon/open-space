@@ -92,6 +92,13 @@ test('disponibilité par dossier, retrait dans Codex et nouvelle vérification a
   assert.deepEqual(chez(l, x), [false, true], 'inscrit même sans conversation');
   assert.deepEqual(chez(l, deux), [true, true], 'sous-dossier Claude et autre casse Codex');
   assert.deepEqual(chez(l, inconnu), [false, false], 'homonyme ajouté à la main');
+  const idee = { texte: 'Mon idée', projet: l.find(p => p.dossier === inconnu).nom, dossier: inconnu, equipe: '' };
+  for (const v of [{ ...idee, dossier: deux }, { ...idee, texte: ' ' }]) assert.equal((await page('', 'noter', v)).status, 400);
+  const gardee = (await (await page('', 'noter', idee)).json()).file.find(n => n.texte === idee.texte);
+  assert.equal(gardee.equipe, '');
+  assert.equal((await page(gardee.id, 'lancerNote')).status, 400, 'aucune IA choisie par défaut au lancement');
+  assert.equal((await page('', 'lancer', idee)).status, 400);
+  assert.ok((await lire('agents')).file.some(n => n.id === gardee.id));
   const sous = dossier('Clients', 'Claude', 'Sous-projet');
   await app(sous); trace('sous', sous);
   const garde = await page('', 'noter', { texte: '', projet: 'Sous-projet', dossier: sous, equipe: 'claude' });

@@ -398,7 +398,19 @@ Ces liens n'envoient rien. Liens utilisés : `claude://code/new?q=…&folder=…
 
 ## Nouvelle tâche et file d'attente
 
-« Nouvelle tâche », en bas à droite même quand la barre est cachée, ou `Ctrl + Alt + N` depuis n'importe quelle app, demande deux choses : le projet, et l'IA avec qui travailler. « Ouvrir dans… », ou Entrée, ouvre une conversation vide dans son app, dans ce projet : la demande s'écrit là-bas. « Garder pour plus tard », ou `Ctrl + Entrée`, la met dans « À lancer ». La première de chaque projet passe à « Projet libre » quand plus aucun agent n'y travaille, et la notification de fin la rappelle. « À lancer » vient après « En cours » : une carte pour les tâches prêtes, une ligne pour les autres, qui se déplie d'un clic.
+Ouvre « Nouvelle tâche » en bas à droite, même quand la barre est cachée, ou avec `Ctrl + Alt + N` depuis une autre app. Choisis le projet et l’IA, puis ouvre la conversation ou garde la tâche pour plus tard.
+
+Le champ **Idée** est visible dès l’ouverture. Clique directement sur **Dicter** ou écris ton idée. Entrée passe à la ligne. Le projet consulté ou celui de l’agent sélectionné est présélectionné, sinon le dernier projet utilisé. Au-delà de six projets, tu peux chercher un nom. Tu peux changer de projet après avoir dicté. Fermer la fenêtre conserve le brouillon d’une nouvelle idée tant que l’app reste ouverte.
+
+**Dicter** ouvre la saisie vocale de Windows au curseur. Il faut Internet et un micro. Windows transmet la voix à Microsoft pour la transcription. Open Space reçoit uniquement le texte et n’installe aucun modèle. Attends « Écoute », parle, puis dis « Arrêter la dictée » ou coupe le micro dans la barre Windows avant de relire et garder l’idée. Si la barre ne s’ouvre pas, clique dans le champ et appuie sur `Win + H`. La langue dépend du clavier sélectionné dans Windows.
+
+- **Garder pour plus tard** (`Ctrl + Entrée`) ajoute l’idée à « À lancer » et ferme la fenêtre.
+- **Garder et continuer** (`Ctrl + Maj + Entrée`) garde le projet et l’IA sélectionnés pour noter la suivante.
+- **Idées en attente** affiche à droite les notes du projet choisi, les plus récentes en premier, avec leur date et leur IA. Dans une petite fenêtre, la liste passe sous le formulaire. Clique sur une idée pour la relire, la modifier ou changer d’IA, puis sur « Enregistrer ». Garde ton brouillon avant d’ouvrir une autre idée.
+
+Enregistrer ne démarre aucun agent. Si aucune IA activée ne connaît encore le projet, tu peux quand même écrire et garder une idée. « Reprendre l’idée » permet de choisir l’IA une fois le dossier ouvert dans son app.
+
+« À lancer », après « En cours », regroupe tous les projets. Clique sur une ligne pour la déplier ou sur le texte d’une carte prête pour la modifier. La première idée de chaque projet passe à « Projet libre » quand plus aucun agent n’y travaille. La notification de fin la rappelle. C’est toi qui décides quand la lancer.
 
 **Sans projet** reste sélectionné à la prochaine ouverture, même si un agent du projet précédent est encore sélectionné. Une tâche gardée sans projet reste sans dossier quand tu l'ouvres depuis « À lancer ». Tu peux ensuite choisir un projet en cliquant sur sa pastille.
 
@@ -406,9 +418,9 @@ Dans l'app Windows, Open Space choisit « Partir de zéro » dans le menu du dos
 
 Dans l'app Windows, une nouvelle tâche vide sans projet utilise la commande de conversation indépendante de Codex (`Ctrl + Alt + O`). Le lien ordinaire peut reprendre le dernier dossier. Si Open Space ne reconnaît pas la fenêtre de Codex au premier plan, il t'indique le raccourci à utiliser. Depuis un navigateur, fais ce raccourci toi-même dans Codex.
 
-### Les tâches gardées avant la 1.4.3
+### Reprendre une idée
 
-Elles ont encore leur texte. Il est déjà écrit dans la conversation qui s'ouvre. Avec un projet et Codex, « Lancer avec Codex » fait partir l'agent sans ouvrir son app, et sa fiche s'ouvre (« La tâche d'un agent »). Une « tâche lourde » attend toujours qu'Unreal ait fini, quel que soit le projet : elle passe alors à « PC libre » dans la file.
+« Ouvrir dans… » prépare la conversation avec le texte à envoyer. Dans Gemini, colle-le avec `Ctrl + V`. Dans « À lancer », si « Lancer avec Codex » est proposé, ce bouton démarre directement l’agent et affiche sa fiche (« La tâche d’un agent »). Les anciennes tâches gardent leur texte. Une ancienne « tâche lourde » attend toujours qu’Unreal ait fini, quel que soit le projet. Elle passe alors à « PC libre » dans la file.
 
 - **Autorisations** : il part avec le mode choisi dans son app, relu à chaque départ (`moteur/src/modes.rs`). En automatique, rien ne t'est demandé d'habitude ; en accès complet, il n'a pas de limites ici non plus. C'est le mode de son app, sinon celui de `config.toml`. Sans choix, il modifie le dossier du projet et demande ton accord pour le reste. Ses serveurs MCP et ses extensions ne restent qu'en automatique et en accès complet.
 - **Pendant qu'il travaille** : « Arrêter » remplace « Ouvrir ». Ce qu'il a déjà modifié reste.

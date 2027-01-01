@@ -2,6 +2,8 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
+**À venir** — Dans « Nouvelle tâche », le champ « Idée » et le bouton « Dicter » remplacent le rappel des raccourcis clavier. Les raccourcis restent actifs. Le panneau « Idées en attente » rassemble les notes du projet choisi.
+
 ## 1.29.0 · 1er janvier 2027
 
 - **Iris et Nacre, deux nouveaux thèmes du mode Sérieux.** Un tableau sombre ou clair met en grand la demande la plus ancienne, avec les cartes de tes agents et un raccourci vers chaque projet. Choisis-les dans « Réglages » → « Apparence » → « Sérieux ».

@@ -128,7 +128,7 @@ pub fn resume_de(t: &str) -> Option<String> {
 }
 
 // ---------- File d'attente ----------
-// Une note est une tâche gardée mais pas lancée : un projet et une IA. Celles d'avant la 1.4.3 ont aussi un texte, et parfois « lourd ». La première d'un projet est proposée dès que plus aucun agent n'y travaille.
+// Une idée peut attendre que le projet soit connu d'une IA. Les anciennes tâches peuvent être sans texte ou porter « lourd ».
 static RETIREE: Mutex<Option<(usize, Value)>> = Mutex::new(None); // la dernière note retirée, pour « Annuler »
 #[derive(Clone, Debug, PartialEq)]
 pub struct Note {
@@ -155,7 +155,9 @@ fn base36(mut n: u64) -> String {
 }
 pub fn noter(s: &mut Value, v: &Value, now: i64) -> bool {
     let (Some(n), Some(file)) = (propre(v), s["file"].as_array_mut()) else { return false };
-    let champs = [("texte", json!(n.texte)), ("projet", json!(n.projet)), ("equipe", json!(n.equipe)), ("lourd", json!(n.lourd))];
+    // Une équipe explicitement vide réserve la note pour plus tard. Un champ absent garde le défaut historique.
+    let equipe = if v["equipe"] == "" { "" } else { &n.equipe };
+    let champs = [("texte", json!(n.texte)), ("projet", json!(n.projet)), ("equipe", json!(equipe)), ("lourd", json!(n.lourd))];
     let i = match file.iter().position(|x| !v["id"].is_null() && x["id"] == v["id"]) {
         Some(i) => i,
         None if file.len() >= 200 => return false,

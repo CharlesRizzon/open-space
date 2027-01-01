@@ -157,6 +157,51 @@ dialog{top:var(--haut);width:min(560px,calc(100vw - 32px));max-height:calc(100vh
 #i-reponse{flex:none;padding:12px 0 0;border-top:1px solid var(--trait)}#i-reponse[hidden]{display:none}#i-reponse:has(+#i-gestes[hidden]){padding-bottom:20px}#i-reponse:not([hidden])+#i-gestes{border-top:0}#i-reponse:not([hidden])+#i-gestes [data-geste=ouvrir]{flex:none;background:var(--bouton);color:var(--bouton-texte)}#i-reponse:not([hidden])+#i-gestes [data-geste=ouvrir]:hover{background:var(--bouton-survol)}#i-saisie{margin:0 20px;border-radius:16px;border:1px solid var(--trait);background:var(--carte);cursor:text}#i-saisie:focus-within{outline:2px solid var(--inter-on);outline-offset:-1px}#i-texte{display:block;width:100%;max-height:30vh;padding:11px 14px 4px;border:0;outline:0;background:none;color:var(--texte);font:inherit;font-size:14.5px;line-height:1.45;resize:none;field-sizing:content;min-height:56px}#i-texte::placeholder{color:var(--pale)}#i-saisie>div{display:flex;justify-content:flex-end;align-items:center;gap:6px;padding:0 8px 8px}#i-envoyer{height:34px;padding:0 16px;border-radius:11px;font-weight:600;font-size:13.5px;background:var(--fort);color:var(--fort-texte)}#i-envoyer:hover{background:var(--fort-survol)}#i-erreur,#i-aide{margin:8px 20px 0;font-size:13px}#i-erreur{color:var(--texte-n2);font-weight:600}#i-aide{color:var(--doux)}#i-erreur:empty,#i-aide:empty{display:none}.i-cartes{margin-top:16px}.i-questions{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}.i-questions button{height:30px;padding:0 13px;border-radius:15px;background:var(--bouton);color:var(--bouton-texte);font-size:13px}.i-questions button:hover{background:var(--bouton-survol)}.i-questions [aria-current]{box-shadow:inset 0 0 0 2px var(--inter-on)}.i-questions .faite::after{content:" ✓"}#i-corps .i-question{margin-bottom:8px;color:var(--texte);font-weight:600;font-size:15.5px;white-space:pre-wrap}.i-choix{display:grid;gap:8px;margin-bottom:10px}:root #i-corps .i-choix .i-carte{display:flex;gap:12px;width:100%;height:auto;padding:12px 14px;border-radius:14px;border:1px solid var(--trait);background:var(--carte);color:var(--texte2);font:inherit;font-size:14px;line-height:1.45;text-align:left;white-space:normal}:root #i-corps .i-choix .i-carte:hover:enabled{background:var(--survol)}.i-carte:disabled{cursor:default;opacity:.65}:root #i-corps .i-choix .i-carte[aria-pressed=true]{border-color:var(--inter-on);box-shadow:inset 0 0 0 1px var(--inter-on)}.i-carte>i{flex:none;width:18px;height:18px;margin-top:1px;border-radius:50%;border:2px solid var(--rail)}.plusieurs .i-carte>i{border-radius:5px}.i-carte[aria-pressed=true]>i{border-color:var(--inter-on);background:var(--inter-on);box-shadow:inset 0 0 0 3px var(--carte)}.i-carte>span{display:grid;flex:1;gap:2px;min-width:0}#i-corps .i-carte pre{margin:8px 0 2px;max-height:220px;overflow:auto}#i-corps .i-ailleurs:empty{display:none}#i-corps .i-accord{font-weight:600;color:var(--texte)}#i-corps .i-accord+pre{white-space:pre-wrap;overflow-wrap:anywhere}.gestes :is([data-geste=accepter],[data-geste=repondre]:only-child){flex:1;background:var(--fort);color:var(--fort-texte)}.gestes :is([data-geste=accepter],[data-geste=repondre]:only-child):hover{background:var(--fort-survol)}
 #i-gestes{flex:none;flex-wrap:wrap;padding:12px 20px 16px;border-top:1px solid var(--trait)}#i-gestes[hidden]{display:none}#i-gestes>.quand-tard{flex-basis:100%;margin:0;padding:0}
 #lanceur .l-bas{justify-content:flex-end;margin-top:10px;padding-top:14px;border-top:1px solid var(--trait)}#lanceur #l-lancer{flex:none}@media(max-width:560px){.l-rang{grid-template-columns:1fr}.l-rang>span{line-height:24px}#lanceur .l-bas button{flex:1 1 auto}}
+#l-destinations{min-width:0}
+#l-filtre{display:block;width:calc(100% - 6px);margin:0 3px 6px;border:1px solid var(--trait);background:var(--fond);font:inherit;color:var(--texte);padding:7px 12px;border-radius:10px}
+#l-projet p{color:var(--doux);margin:6px}
+#l-carnet{margin-inline:3px;min-width:0}
+#l-zone{border:1px solid color-mix(in srgb,var(--trait),var(--inter-on) 28%);border-radius:15px;background:var(--fond)}
+#l-zone:focus-within{border-color:var(--inter-on)}
+#l-idee{display:block;width:100%;padding:12px 15px;border:0;outline:0;background:transparent;color:var(--texte);font:inherit;font-size:15px;line-height:22px;resize:none;min-height:84px;max-height:30vh;field-sizing:content}
+#l-idee::placeholder{color:var(--doux)}
+#l-voix{display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;padding:8px 12px 12px;color:var(--doux);font-size:12px}
+#l-confidentialite{flex:1 1 175px}
+#l-dicter{display:inline-flex;align-items:center;gap:8px;padding:0 16px;height:39px;border-radius:22px;background:color-mix(in srgb,var(--inter-on) 17%,var(--fond));color:var(--texte);border:1px solid color-mix(in srgb,var(--inter-on) 35%,var(--fond));font-size:14px;font-weight:600}
+#l-dicter:hover:enabled{background:color-mix(in srgb,var(--inter-on) 30%,var(--fond))}
+#l-dicter:disabled{opacity:.55;cursor:default}
+#l-dicter svg,#l-garder svg,#l-attente svg,#l-liste button>svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#l-dicter svg,#l-attente svg{color:var(--inter-on)}
+#l-garder{display:inline-flex;gap:7px;align-items:center;justify-content:center}
+#lanceur .l-bas #l-suite{margin-right:auto}
+#l-idees{display:flex;flex-direction:column;min-width:0;background:color-mix(in srgb,var(--fond) 52%,var(--carte));padding:20px;border-top:1px solid var(--trait)}
+#l-attente{display:flex;align-items:center;gap:10px;font-size:16px;font-weight:600;margin:0}
+#l-nombre{margin-left:auto;line-height:22px;min-width:24px;padding:0 6px;background:color-mix(in srgb,var(--inter-on) 16%,var(--carte));font-size:12px;border-radius:8px;text-align:center}
+#l-pour{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--texte2);margin:12px 0 16px;overflow-wrap:anywhere}
+#l-pour::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--projet);flex:none}
+#l-liste{display:grid;align-content:start;gap:10px;overflow:auto;scrollbar-width:thin;max-height:40vh;scrollbar-color:var(--rail) transparent}
+#l-liste button{display:grid;align-items:center;grid-template-columns:auto minmax(0,1fr) 16px;gap:10px 12px;padding:13px 15px;min-width:0;text-align:left;border:1px solid var(--trait);background:var(--carte);border-radius:13px;font-size:14px;color:var(--texte)}
+#l-liste button:focus-visible{outline-offset:-3px}
+#l-liste button:hover:enabled{background:var(--survol)}
+#l-liste button[aria-current]{border-color:var(--inter-on);background:var(--rangee);opacity:1}
+#l-liste button:disabled{cursor:default}
+#l-liste .l-texte{grid-column:1/3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;font-weight:600;line-height:21px}
+#l-liste button>svg{grid-column:3;grid-row:1;color:var(--doux);width:16px}
+#l-liste small,#l-liste time{color:var(--doux);font-size:12px;font-weight:400}
+#l-liste small{display:flex;align-items:center;gap:6px;min-height:22px}
+#l-liste time{grid-column:2/-1;text-align:right}
+#l-vide{color:var(--doux);font-size:14px;margin:0;line-height:1.5;padding:20px 12px;text-align:center;border:1px dashed var(--trait);border-radius:13px}
+@media(min-width:940px){
+  #lanceur{width:min(1020px,calc(100vw - 32px))}
+  #l-contenu{display:grid;grid-template-columns:minmax(0,1fr) 34%}
+  #l-edition{min-width:0}
+  #l-idees{contain:size;border-top:0;border-left:1px solid var(--trait);padding:24px 20px;overflow:auto}
+  #l-liste{max-height:none}
+}
+@media(max-height:620px){#l-idee{min-height:46px}#l-voix{padding-block:3px 8px}}
+#lanceur .l-bas button:disabled{opacity:.45;cursor:default}
+#lanceur.avec-idee #l-garder{background:var(--fort);color:var(--fort-texte)}#lanceur.avec-idee #l-garder:hover{background:var(--fort-survol)}
+#lanceur.avec-idee #l-lancer{background:var(--bouton);color:var(--bouton-texte)}#lanceur.avec-idee #l-lancer:enabled:hover{background:var(--bouton-survol)}
 @media(max-width:640px){#barre :is(#onglets,#ouvrir-recherche) span{display:none}#barre :is(#onglets button,#ouvrir-recherche){padding:0 10px}}
 .medias{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:0 14px 10px}li:not(.tache)>.medias{padding:2px 10px 9px 66px}.medias[hidden]{display:none}
 .media{position:relative;aspect-ratio:4/3;overflow:hidden;border-radius:9px;background:var(--bouton);color:var(--bouton-texte)}.media :is(img,video){display:block;width:100%;height:100%;object-fit:cover;pointer-events:none}.media:hover{box-shadow:0 0 0 2px var(--texte)}.media.video::after{content:"";position:absolute;left:7px;bottom:7px;border:solid transparent;border-width:6px 0 6px 10px;border-left-color:#fff;filter:drop-shadow(0 1px 2px #000)}.m-case{position:relative;min-width:0}.m-case>.media{display:block;width:100%}.m-copier{position:absolute;top:5px;right:5px;display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:rgba(8,5,24,.72);color:#fff;opacity:0}.m-copier:hover{background:rgba(8,5,24,.92)}.m-case:hover>.m-copier,.m-copier:focus-visible,.m-copier.dit{opacity:1}.m-copier svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.m-ext{display:grid;place-items:center;height:100%;font-size:12px;font-weight:600}.m-reste{position:absolute;inset:0;display:grid;place-items:center;background:rgba(8,5,24,.66);color:#fff;font-weight:600}
@@ -228,13 +273,24 @@ dialog{top:var(--haut);width:min(560px,calc(100vw - 32px));max-height:calc(100vh
 </div><article id="m-fiche" aria-label="Fiche" hidden></article></div>
 <dialog id="lanceur" aria-labelledby="l-titre"><form id="l-form">
 <div class="d-tete"><h2 id="l-titre">Nouvelle tâche</h2><button class="rond" id="l-fermer" type="button" title="Fermer (Échap)" aria-label="Fermer"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div>
-<div class="l-rang"><span aria-hidden="true">Projet</span><div id="l-projet" role="radiogroup" aria-label="Projet"></div></div>
+<div id="l-contenu"><div id="l-edition">
+<div class="l-rang"><span aria-hidden="true">Projet</span><div id="l-destinations"><input id="l-filtre" type="search" aria-label="Chercher un projet" placeholder="Chercher un projet" autocomplete="off" hidden><div id="l-projet" role="radiogroup" aria-label="Projet"></div></div></div>
 <div class="l-rang" id="l-avec"><span aria-hidden="true">Avec</span><div class="l-ia" role="group" aria-label="Avec qui"><button type="button" data-equipe="claude" aria-pressed="true">Claude</button><button type="button" data-equipe="codex" aria-pressed="false">Codex</button><button type="button" data-equipe="antigravity" aria-pressed="false" hidden>Antigravity</button><button type="button" data-equipe="gemini" aria-pressed="false" hidden>Gemini</button></div></div>
 <div class="l-rang" id="l-base" hidden><span aria-hidden="true">Branche</span><div id="l-branche" role="group" aria-label="Branche du projet"></div></div>
-<div class="l-rang" id="ir-clavier"><span>Clavier</span><div><span><kbd>Tab</kbd> Naviguer</span><span><kbd>Ctrl + Entrée</kbd> Garder la tâche</span><span><kbd>Échap</kbd> Fermer</span></div></div>
+<div class="l-rang" id="l-saisie"><span><label for="l-idee">Idée</label></span><div id="l-carnet">
+<div id="l-zone"><textarea id="l-idee" rows="1" placeholder="Dicte ou écris une idée pour ce projet…"></textarea>
+<div id="l-voix"><button type="button" id="l-dicter" aria-describedby="l-confidentialite" title="Saisie vocale Windows (Win + H)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="2" width="8" height="13" rx="4"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6"/></svg>Dicter</button><span id="l-confidentialite">Dictée Windows · Audio transmis à Microsoft</span></div>
+</div></div></div>
 <p id="l-erreur" role="alert"></p>
-<div class="l-bas"><button type="button" id="l-garder" title="Ctrl + Entrée">Garder pour plus tard</button><button type="submit" id="l-lancer" title="Entrée">Ouvrir dans Claude</button></div>
+<div class="l-bas"><button type="button" id="l-suite" title="Ctrl + Maj + Entrée" hidden>Garder et continuer</button><button type="button" id="l-garder" title="Ctrl + Entrée"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4Q6 3 8 3H16Q18 3 18 5V21L12 17L6 21Z"/></svg><span>Garder pour plus tard</span></button><button type="submit" id="l-lancer" title="Entrée">Ouvrir dans Claude</button></div>
 <p class="d-aide" id="l-aide" aria-live="polite"></p>
+</div>
+<aside id="l-idees" aria-labelledby="l-attente">
+<h3 id="l-attente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5H20V15H4ZM6 18H18M8 21H16"/></svg>Idées en attente<strong id="l-nombre">0</strong></h3>
+<div id="l-pour"></div>
+<div id="l-liste"></div>
+<p id="l-vide">Aucune idée en attente pour ce projet.</p>
+</aside></div>
 </form></dialog>
 <dialog id="accueil" aria-labelledby="b-titre"><div class="d-tete"><h2 id="b-titre"></h2><div id="b-pas" role="img"></div><button class="rond" id="b-x" type="button" title="Passer l'accueil (Échap)" aria-label="Passer l'accueil"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div>
 <div id="b-corps">

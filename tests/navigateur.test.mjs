@@ -60,6 +60,118 @@ test('Nouvelle tâche adapte les IA au projet et écarte un choix mémorisé ind
   await p.cliquer('#l-fermer'); await bien('Nouvelle tâche');
 });
 
+test('Idées en attente : enchaîner, retrouver par projet et modifier sans lancer un agent', async () => {
+  await visiter('iris');
+  await p.evaluer("window.gestesIdees = []; window.gesteInitial = envoyer; envoyer = (...args) => { gestesIdees.push(args[0]); return gesteInitial(...args); }");
+  await p.cliquer('#nouvelle'); await p.cliquer('#l-projet label:has(input[value="Projet A"])');
+  await p.cliquer('#l-avec [data-equipe=codex]');
+  const saisir = text => p.envoyer('Input.insertText', { text }), premiere = 'Revoir la carte\nAfficher les chemins découverts', seconde = 'Tester la météo';
+  const notes = () => p.evaluer("fileDemo.slice(-2).map(n => [n.projet, n.equipe, n.texte])");
+  assert.ok(await p.evaluer("idee.checkVisibility() && parId('l-dicter').checkVisibility() && !document.querySelector('#l-noter,#ir-clavier') && !parId('l-avec').hidden && parId('l-lancer').innerText === 'Ouvrir dans Codex' && getComputedStyle(choixProjet).display === 'flex'"));
+  await p.cliquer('#l-idee'); await saisir(premiere);
+  assert.equal(await p.evaluer("getComputedStyle(parId('l-lancer')).backgroundImage"), 'none', 'quand on écrit une idée, ouvrir est secondaire');
+  await p.cliquer('#l-suite');
+  await p.voir("lanceur.open && document.activeElement === idee && !idee.value && carnet.checkVisibility()", 'prêt à noter la suite');
+  assert.equal(await p.evaluer('listeIdees.firstChild.firstChild.textContent'), premiere);
+  await saisir(seconde); await p.touche('Enter', 'Enter', 2); await p.voir(fermee('lanceur'), 'Ctrl + Entrée garde et ferme');
+  assert.deepEqual(await notes(), [premiere, seconde].map(t => ['Projet A', 'codex', t]));
+  await p.cliquer('#nouvelle'); await p.cliquer('#l-projet label:has(input[value="Projet B"])');
+  assert.ok(await p.evaluer("!listeIdees.textContent.includes('météo') && listeIdees.textContent.includes('sauvegarde')"));
+  await p.cliquer('#l-projet label:has(input[value="Projet A"])');
+  assert.deepEqual(await p.evaluer("[parId('l-nombre').innerText, parId('l-pour').innerText, listeIdees.firstChild.querySelector('small').innerText.trim(), listeIdees.firstChild.querySelector('time').innerText]"), ['4','Projet A','Codex','À l’instant']);
+  await p.cliquer('#l-liste button:first-child'); await p.voir("idee.value === 'Tester la météo' && equipeChoisie() === 'codex'", 'reprise');
+  await p.evaluer('idee.select()'); await saisir('Ajouter du brouillard');
+  await p.evaluer('envoyer = async () => false'); await p.cliquer('#l-garder');
+  await p.voir("lanceur.open && erreurLanceur.textContent && idee.value === 'Ajouter du brouillard'", 'texte intact après échec');
+  await p.evaluer('envoyer = (...args) => { gestesIdees.push(args[0]); return gesteInitial(...args); }');
+  await p.cliquer('#l-garder'); await p.voir(fermee('lanceur'), 'modification enregistrée');
+  assert.deepEqual(await notes(), [premiere, 'Ajouter du brouillard'].map(t => ['Projet A', 'codex', t]));
+  assert.deepEqual(await p.evaluer('gestesIdees'), ['noter', 'noter', 'noter']);
+  await bien('idées en attente');
+});
+
+test('Idées en attente : liste longue, anciens formats et brouillon protégé', async t => {
+  t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride'));
+  await p.envoyer('Emulation.setDeviceMetricsOverride', { width: 1100, height: 800, deviceScaleFactor: 1, mobile: false });
+  await visiter('light');
+  await p.cliquer('#nouvelle');
+  await p.voir("projetsLanceur.size && !parId('l-garder').disabled", 'dossiers chargés');
+  await p.evaluer("travailVu.file = Array.from({length: 40}, (_,i) => ({id:'exemple' + i, texte:'A'.repeat(300), projet:projetChoisi(), equipe:'codex'})); montrerIdees()");
+  assert.ok(await p.evaluer("listeIdees.children.length === 40 && listeIdees.scrollHeight > listeIdees.clientHeight && listeIdees.scrollWidth <= listeIdees.clientWidth && !listeIdees.querySelector('time').textContent && !listeIdees.querySelector('.ir-portrait').checkVisibility()"));
+  await p.cliquer('#l-idee'); await p.envoyer('Input.insertText', {text:'Ne pas perdre cette idée'});
+  assert.ok(await p.evaluer("[...listeIdees.children].every(b => b.disabled) && !parId('l-garder').disabled && idee.value === 'Ne pas perdre cette idée'"));
+  await p.cliquer('#l-fermer'); await bien('liste longue');
+});
+
+test('Nouvelle tâche : projet consulté, dictée explicite et reclassement sans perte', async () => {
+  await visiter('iris');
+  await p.evaluer("window.ordresNote = []; window.chrome.webview = {postMessage: m => ordresNote.push(m)}; choisi = derniers.find(a => a.projet === 'Projet B').id");
+  const cible = "projetChoisi()";
+  assert.ok(await p.evaluer("!document.querySelector('#noter-idee,#note-rapide')"));
+  await p.evaluer("iaDemo.forEach(ia => ia.active = false)");
+  await p.cliquer('#nouvelle');
+  await p.voir(cible + " === 'Projet B'", 'agent sélectionné');
+  await p.evaluer("parId('l-dicter').click()");
+  assert.deepEqual(await p.evaluer("ordresNote"), []);
+  await p.cliquer('#l-dicter');
+  assert.deepEqual(await p.evaluer("[ordresNote, document.activeElement.id]"), [['dicterIdee'], 'l-idee']);
+  await p.envoyer('Input.insertText', {text:'Retrouver sa route'});
+  await p.cliquer('#l-projet label:has(input[value="Projet A"])');
+  await p.evaluer('choisi = null');
+  await p.cliquer('#l-fermer'); await p.cliquer('#nouvelle');
+  await p.voir(cible + " === 'Projet A' && idee.value === 'Retrouver sa route'", 'brouillon');
+  await p.evaluer("window.sauverNote = envoyer; envoyer = async () => false");
+  await p.cliquer('#l-garder');
+  await p.voir("lanceur.open && parId('l-erreur').textContent && idee.value === 'Retrouver sa route'", 'brouillon conservé en échec');
+  await p.evaluer('envoyer = sauverNote');
+  await p.cliquer('#l-garder'); await p.voir(fermee('lanceur'), 'note gardée');
+  assert.deepEqual(await p.evaluer("[fileDemo.at(-1).projet,fileDemo.at(-1).texte,fileDemo.at(-1).equipe,ordresNote]"), ['Projet A','Retrouver sa route','',['dicterIdee']]);
+  await p.cliquer('#nouvelle');
+  await p.voir("lanceur.open && !idee.value && parId('l-garder').textContent === 'Garder pour plus tard'", 'brouillon vidé après enregistrement');
+  p.sain('nouvelle tâche');
+});
+
+test('Nouvelle tâche : recherche parmi les projets, accents et vue Projets', async () => {
+  await visiter('nacre');
+  await p.evaluer("allerOnglet('avancement'); afficherProjet('Projet B')");
+  await p.voir("fichesProjets.nom === 'Projet B' && suiviLu", 'suivi des projets chargé');
+  await p.evaluer("for (let i=0;i<8;i++) suiviProjets.set('Étage ' + i, [])");
+  // Depuis Projets, l’app peut ouvrir Nouvelle tâche par le raccourci global.
+  await p.evaluer('ouvrirLanceur()');
+  await p.voir("projetChoisi() === 'Projet B' && !parId('l-filtre').hidden && choixProjet.querySelector('label input')?.value === projetsLanceur.keys().next().value", 'fiche sélectionnée sans changer l’ordre');
+  await p.cliquer('#l-filtre');
+  await p.envoyer('Input.insertText', { text:'etage 7' });
+  assert.ok(await p.evaluer("parId('l-dicter').disabled && choixProjet.querySelectorAll('label:not([hidden])').length === 1 && choixProjet.querySelector('label:not([hidden]) input').value === 'Étage 7'"));
+  await p.cliquer('#l-projet label:not([hidden])');
+  assert.ok(await p.evaluer("projetChoisi() === 'Étage 7' && idee.placeholder.includes('Étage 7') && parId('l-garder').textContent === 'Garder pour plus tard' && !parId('l-dicter').disabled"));
+  await p.cliquer('#l-fermer'); await bien('recherche de projet');
+});
+
+test('Dictée sans fenêtre native : curseur dans l’idée et raccourci Windows', async () => {
+  await visiter('iris'); await p.cliquer('#nouvelle');
+  await p.voir("!parId('l-garder').disabled", 'prêt');
+  assert.match(await p.evaluer("parId('l-voix').innerText"), /Microsoft/);
+  await p.cliquer('#l-dicter');
+  assert.ok(await p.evaluer("document.activeElement === idee && aideDictee.innerText.includes('Win + H')"));
+  await p.cliquer('#l-fermer'); await bien('dictée');
+});
+
+test('Idées en attente : sans IA disponible, seule la prise de notes est possible', async () => {
+  await visiter('geek'); await p.cliquer('#nouvelle');
+  await p.evaluer("iaActives = []; choisirEquipe();");
+  await p.cliquer('#l-idee'); await p.envoyer('Input.insertText', { text: 'Prévoir une carte' });
+  assert.ok(await p.evaluer("parId('l-lancer').disabled && !parId('l-garder').disabled"));
+  await p.cliquer('#l-garder'); await p.voir(fermee('lanceur'), 'gardée sans IA');
+  assert.deepEqual(await p.evaluer("[fileDemo.at(-1).equipe, fileDemo.at(-1).texte]"), ['', 'Prévoir une carte']);
+  await p.evaluer('notesToutes = true; dessinerNotes()');
+  const id = await p.evaluer('fileDemo.at(-1).id');
+  await p.cliquer(`#notes .n-corps[data-note="${id}"]`);
+  assert.ok(await p.evaluer(`!zoneNotes.querySelector('[data-fait=lancerNote][data-note="${id}"]')`));
+  await p.cliquer(`#notes .gestes [data-fait=modifier][data-note="${id}"]`);
+  await p.voir("idee.value === 'Prévoir une carte' && !!equipeChoisie()", 'reprise avec une IA disponible');
+  await p.cliquer('#l-fermer'); await bien('idée sans IA');
+});
+
 test('Nouvelle tâche met à jour la branche principale, et confie une autre branche à un agent', async () => {
   await visiter('light');
   const [principal, travail] = await p.evaluer("gitVu.filter(g => g.retard).map(g => g.projet)"), choisir = nom => p.cliquer(`#l-projet label:has(input[value="${nom}"])`), lire = () => p.evaluer("parId('l-base').hidden ? '' : parId('l-branche').innerText.replace(/\\s+/g, ' ').trim()");
@@ -868,14 +980,18 @@ test('Iris et Nacre : le lanceur et la fiche suivent les choix et la progression
     await p.voir("document.activeElement.matches('#l-projet input:checked') && lanceur.querySelector('canvas').checkVisibility()", 'choix au clavier et bandeau');
     await p.cliquer('#l-avec [data-equipe=codex]');
     assert.equal(await p.evaluer("lanceur.querySelector('[aria-pressed=true] .ir-portrait').checkVisibility() && parId('l-lancer').textContent === 'Ouvrir dans Codex'"), true);
-    const positions = () => p.evaluer("['#l-projet', '#l-avec', '#l-lancer'].map(s => document.querySelector(s).getBoundingClientRect().top)");
+    const positions = () => p.evaluer("['#l-projet', '#l-avec', '#l-dicter', '#l-lancer'].map(s => document.querySelector(s).getBoundingClientRect().top)");
     await p.voir("!parId('l-base').hidden", 'la branche du projet A');
+    assert.ok(await p.evaluer("carnet.getBoundingClientRect().left >= parId('l-edition').getBoundingClientRect().right && listeIdees.firstChild.checkVisibility()"));
+    assert.ok(await p.evaluer("idee.checkVisibility() && parId('l-dicter').checkVisibility() && !parId('l-dicter').disabled"));
     const avant = await positions();
     await p.cliquer('#l-projet label:has(input[value="Projet C"])');
-    await p.voir("parId('ir-clavier').checkVisibility()", 'aide au clavier quand le projet n’a pas de branche à afficher');
+    await p.voir("parId('l-base').hidden && !document.querySelector('#ir-clavier,#l-noter') && idee.checkVisibility() && parId('l-dicter').checkVisibility()", 'saisie directe aussi quand le projet n’a pas de branche à afficher');
     assert.deepEqual(await positions(), avant, 'les commandes restent en place');
+    assert.ok(await p.evaluer("parId('l-vide').checkVisibility() && parId('l-nombre').innerText === '0' && parId('l-pour').innerText === 'Projet C'"));
     for (const largeur of [744, 480]) {
       await taille(largeur, 512);
+      assert.ok(await p.evaluer("carnet.getBoundingClientRect().top >= parId('l-edition').getBoundingClientRect().bottom"), 'le carnet passe sous les commandes');
       assert.ok(await p.evaluer("lanceur.scrollWidth <= lanceur.clientWidth && parId('l-form').scrollWidth <= lanceur.clientWidth && parId('l-lancer').checkVisibility()"), 'lanceur à ' + largeur);
     }
     await p.touche('Escape', 'Escape');
