@@ -294,7 +294,7 @@ Le lanceur compile le moteur de la branche quand un essai en a besoin. La premi�
 
 Quatre essais ouvrent la vraie page dans Edge, sans fenêtre ni son. Une erreur dans la page, une page figée, un fichier absent ou un bouton recouvert les fait échouer.
 
-- `tests/navigateur.test.mjs` : chaque thème s'affiche, en grand et dans la plus petite fenêtre, même avec des textes très longs ou vides. Chaque vue, rubrique et fenêtre principale s'ouvre à la souris.
+- `tests/navigateur.test.mjs` : chaque thème s'affiche, en grand et dans la plus petite fenêtre, même avec des textes très longs ou vides. Chaque vue, rubrique et fenêtre principale s'ouvre à la souris. Dans Iris et Nacre, le menu « Plus tard » est vérifié à 16 h 59 et à 17 h pour couvrir le retrait de « Ce soir ».
 - `tests/boutons.test.mjs` clique sur tous les boutons, en Fun, en Sérieux et en Jeu, puis sur ceux que chaque clic fait apparaître. Un bouton de `index.html` que rien n'atteint le fait échouer. Environ trois minutes.
 - `tests/arrivees.test.mjs` vérifie que la saisie ne fait venir personne et que Claude et Codex apparaissent après l'envoi.
 - `tests/poids.test.mjs` vérifie que la pièce rend la mémoire de ses anciennes images.

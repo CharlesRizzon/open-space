@@ -2,7 +2,10 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
-**À venir** — Dans « Nouvelle tâche », le champ « Idée » et le bouton « Dicter » remplacent le rappel des raccourcis clavier. Les raccourcis restent actifs. Le panneau « Idées en attente » rassemble les notes du projet choisi.
+## 1.30.0 · 2 janvier 2027
+
+- **Note tes idées par projet.** Dans « Nouvelle tâche », écris une idée ou clique sur « Dicter » pour utiliser la saisie vocale de Windows. « Garder et continuer » permet d’en noter plusieurs de suite sans lancer d’agent. Retrouve et modifie les notes du projet dans « Idées en attente ». Le champ « Idée » et le bouton « Dicter » remplacent le rappel des raccourcis clavier. Les raccourcis restent actifs.
+- **Les tâches s’affichent plus en douceur.** Quand la lecture prend du temps, des silhouettes réservent la place des cartes, de la demande, du bilan et des photos ou vidéos. Les étapes déjà connues s’affichent dès l’ouverture de la fiche. Les informations restent visibles pendant les actualisations.
 
 ## 1.29.0 · 1er janvier 2027
 
