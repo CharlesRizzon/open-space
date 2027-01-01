@@ -537,6 +537,21 @@ test('Un sujet relayé à une autre conversation ne te demande rien, et sa ligne
     assert.match(await p.evaluer("document.querySelector('#listes .corps[data-id=passe] .act').textContent"), /Rien à faire ici/, theme); assert.match(await p.evaluer("document.querySelector('#listes .sousconv[data-id=suite]').innerText.replace(/\\s+/g, ' ')"), /^Relayé à « Décor des galeries » au travail$/, theme);
     if (theme === 'geek' || theme === 'jeu') assert.deepEqual(await p.evaluer("[persos.get('passe').d.action, patienteAuPoste(persos.get('passe').d)]"), ['Relayé à Décor des galeries', true], theme);
     await p.cliquer('#listes .sousconv[data-id=suite]'); await p.voir("lecture.open && filDe === 'suite'", theme + ' : un clic ouvre sa fiche'); await p.evaluer('fermerLecture()'); await bien(theme + ' : un sujet relayé');
+    // elle est du même groupe et attend elle-même un travail : une seule ligne, avec son vrai état, et le nombre la compte
+    await p.evaluer(`{ const d = demo(); Object.assign(d.agents[1], { parent: 'passe', parentNom: 'Histoire', genre: 'cafe', attente: true, action: 'Attend : le build' }); d.taches[0].enCours = true; demo = () => d; relever(); }`); await p.voir("document.querySelectorAll('#listes .sousconv[data-id=suite]').length === 1 && document.querySelector('#listes .sousconv[data-id=suite] .s-etat').textContent === 'Attend : le build'", theme + ' : son vrai état');
+    assert.deepEqual(await p.evaluer("[document.querySelector('#listes .sousconv[data-id=suite] .s-nom').textContent, nombreDe(listesVues.find(l => l[0] === 'En attente'))]"), ['Relayé à « Décor des galeries »', 2], theme);
+  }
+});
+
+// Chaque carte est un calque à part : le menu de la première passait sous celles d'« En cours ».
+test('Iris et Nacre : tous les choix de « Plus tard » se cliquent', { timeout: 60_000 }, async t => {
+  t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride'));
+  for (const theme of ['iris', 'nacre']) for (const [width, height] of [[1480, 860], [744, 512]]) {
+    const ou = `${theme} ${width}`; await p.envoyer('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }); await visiter(theme);
+    await p.evaluer("{ const d = demo(); d.taches = [{ ...d.taches.find(q => q.panne), accord: null }]; demo = () => d; relever(); }"); await p.voir('lesTaches.length === 1', ou);
+    await p.cliquer('#ir-focus [data-geste=tardVu]'); await p.voir("document.querySelectorAll('#ir-focus .quand-tard button').length === 4", ou + ' : le menu');
+    assert.deepEqual(await p.evaluer("[...document.querySelectorAll('#ir-focus .quand-tard button')].filter(b => { b.scrollIntoView({ block: 'nearest' }); const r = b.getBoundingClientRect(); return !b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }).map(b => b.textContent)"), [], ou + ' : recouverts');
+    await p.cliquer('#ir-focus .quand-tard button:last-child'); await p.voir("gestesDemo.get(lesTaches[0].id) === 'tard'", ou + ' : mise de côté'); await bien(ou);
   }
 });
 
@@ -1367,6 +1382,7 @@ test('Sérieux : Projets a les titres, les marges et les couleurs du bureau, en 
   const projets = cadre => mesurer('#avancement', '#a-titre', '#a-filtre', cadre, '#a-projets [aria-pressed=true]', '#a-projets button:not(:first-child)');
   for (const [width, height] of [[1500, 860], [744, 512]]) for (const theme of ['light', 'dark']) {
     const ou = `${theme} ${width}`; await p.envoyer('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }); await visiter(theme);
+    await p.voir('!document.getAnimations().some(a => a.transitionProperty)', `${ou} : les couleurs sont posées`); // la page arrive avec le dernier thème enregistré, puis passe à celui-ci en 0,12 s
     const bureau = await mesurer('#panneau', '#panneau h1', '#x-chercher', '#listes .urgent li', '#x-vues [aria-pressed=true]', '#projets .proj');
     assert.ok(new Set(Object.values(bureau.couleurs)).size > 2, `${ou} : le bureau montre plusieurs projets`);
     await p.cliquer('#ouvrir-avancement');

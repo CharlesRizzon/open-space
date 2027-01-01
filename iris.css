@@ -207,6 +207,7 @@
     &:hover::before,&:hover::after{opacity:1}
     .x-avance i{background-image:linear-gradient(var(--ir-ton),var(--ir-ton));position:relative}
     .x-info{overflow:hidden}
+    &:has(>.quand-tard){z-index:3} /* son menu passe devant les cartes du dessous */
   }
   #listes>section li.ir-carte{
     display:flex;flex-direction:column;border:1px solid var(--ir-cadre);border-radius:18px;background:var(--ir-surface);
