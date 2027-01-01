@@ -829,9 +829,10 @@ function panneau(agents, taches) {
       vifs = ['cours', 'attente'].filter(e => e !== etat).map(e => [e, l.filter(x => vif(x) && etatDe(x) === e)]).filter(([, v]) => v.length);
     const carte = (etat, sujets, defaut) => {
       const x = sujets.find(x => x.id === vise) || defaut, vue = y => etatDe(y) === etat && (etat === 'question' || vif(y)); // vue : nommée dans la liste ; les autres, seulement dans la fiche
-      const vers = x.geste !== 'tard' && relayeDe(x) || null, autres = l.filter(y => y !== x && y.id !== vers?.id).sort((a, b) => (b.id === c) - (a.id === c)), montres = autres.filter((y, i) => i < 4 || vue(y));
+      const cible = x.geste !== 'tard' && relayeDe(x) || null, nommee = l.some(y => y !== x && y.id === cible?.id && vue(y)), vers = nommee ? null : cible, autres = l.filter(y => y !== x && y.id !== vers?.id).sort((a, b) => (b.id === c) - (a.id === c)), montres = autres.filter((y, i) => i < 4 || vue(y));
       const ligne = !x.type ? agent(x) : x.type === 'fini' && x.enCours && x.geste !== 'tard' ? attendSes(x) : x.type === 'fini' && x.geste !== 'tard' ? fait(x) : tache(x);
-      return { etat, defaut, ligne: { ...ligne, vers, neuf: neufs.has(x.id), sous: montres.map(y => ({ id: y.id, neuf: neufs.has(y.id), nom: y.nom, etat: etatDe(y), vue: vue(y), statut: statut(y), chef: y.id === c })), reste: autres.length - montres.length, par: chef || !x.parent ? '' : x.parentNom } };
+      return { etat, defaut, ligne: { ...ligne, vers, neuf: neufs.has(x.id), sous: montres.map(y => ({ id: y.id, relaye: nommee && y.id === cible.id, // du même groupe et dans la même liste : une seule ligne, avec son vrai état, comptée comme les autres
+         neuf: neufs.has(y.id), nom: y.nom, etat: etatDe(y), vue: vue(y), statut: statut(y), chef: y.id === c })), reste: autres.length - montres.length, par: chef || !x.parent ? '' : x.parentNom } };
     };
     const seule = etat === 'question' && chef && etatDe(chef) !== 'question' && !vif(chef), restants = l.filter(x => !vifs.some(([, v]) => v.includes(x)) && !(seule && x === chef)); // seule : la principale a sa propre ligne
     const cartes = [carte(etat, restants, restants.includes(chef) ? chef : restants[0])];
@@ -862,7 +863,7 @@ function panneau(agents, taches) {
       if (bouton) { const [g, t, l] = bouton, d = e('div', 'ouvres'), y = e('button', 'ouvre', t); y.type = 'button'; y.dataset.id = x.id; y.dataset.geste = g; y.setAttribute('aria-label', l); d.append(y); li.append(d); }
       if (x.sous.length || x.par || x.vers) {
         const d = e('div', 'sous'); if (x.vers) { const [k, t] = OU_EN_EST[x.vers.etat], s = e('button', 'sousconv vue ' + k); s.type = 'button'; s.dataset.id = x.vers.id; s.title = 'Voir cette conversation'; s.append(e('span', 's-nom', `Relayé à « ${x.vers.nom} »`), e('span', 's-etat', t)); d.append(s); } if (x.par) d.append(e('p', '', `Lancée par « ${x.par} »`));
-        d.append(...x.sous.map(y => { const s = e('button', 'sousconv ' + y.etat + (y.vue ? ' vue' : '')); s.type = 'button'; s.dataset.id = y.id; s.title = y.chef ? 'Conversation principale' : 'Sous-conversation'; s.append(nomme('s-nom', y.chef ? `Lancée par « ${y.nom} »` : y.nom, y.neuf), e('span', 's-etat', y.statut)); return s; })); if (x.reste) d.append(e('p', '', `et ${x.reste} autre${x.reste > 1 ? 's' : ''}`)); li.append(d);
+        d.append(...x.sous.map(y => { const s = e('button', 'sousconv ' + y.etat + (y.vue ? ' vue' : '')); s.type = 'button'; s.dataset.id = y.id; s.title = y.chef ? 'Conversation principale' : 'Sous-conversation'; s.append(nomme('s-nom', y.relaye ? `Relayé à « ${y.nom} »` : y.chef ? `Lancée par « ${y.nom} »` : y.nom, y.neuf), e('span', 's-etat', y.statut)); return s; })); if (x.reste) d.append(e('p', '', `et ${x.reste} autre${x.reste > 1 ? 's' : ''}`)); li.append(d);
       }
       return li;
     })); if (jeu && k === 'cours') rangerCombats(ul, l); sec.append(ul); if (k === 'faits' && (toutFini ? n > 3 : n > finiVus)) { const r = n - finiVus, b = e('button', 'plus', toutFini ? 'Réduire' : r > 1 ? `Voir les ${r} autres` : "Voir l'autre"); b.type = 'button'; b.dataset.id = '+'; b.dataset.geste = 'toutFini'; sec.append(b); } return sec;

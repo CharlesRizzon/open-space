@@ -2,11 +2,17 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
-## 1.28.2 · 31 décembre 2026
+## 1.29.0 · 31 décembre 2026
 
 - **Un sujet passé à une autre conversation ne te réclame plus deux fois.** Un agent qui écrivait « l’autre conversation attend ton feu vert » arrivait dans « À traiter », même si tu avais déjà répondu là-bas. Il est maintenant « En attente » tant que l’autre travaille ou te demande quelque chose, puis dans « Terminé » quand elle a fini. S’il te demande aussi quelque chose pour lui, ou si l’autre conversation est introuvable, il reste dans « À traiter ».
 - **« Relayé à… » te dit où le sujet est parti.** C’est écrit dans la bulle de l’agent, avec une petite boule de papier, et dans la liste. Un clic sur cette ligne mène à l’autre conversation. Un agent qui vient d’en lancer une l’affiche aussi.
 - **La consigne du statut est plus précise.** Si c’est une autre conversation qui t’attend, l’agent met « attente », pas « toi ». Si tu as copié cette consigne pour Claude ou Codex, reprends-la dans le README, « Le statut déclaré par l’agent ».
+- **L’état d’un agent ne se devine plus d’après ses phrases.** Ses questions, son travail en cours et le statut qu’il déclare décident. Un agent qui déclare avoir fini affiche « C’est fait », même s’il a changé des fichiers.
+- **Retiré : une vingtaine de règles sur les mots, qui se trompaient trop souvent.** Un agent qui écrit « J’attends ton accord » ou « La CI tourne encore » sans déclarer son statut passe donc dans « Terminé ». Une question dans ses deux derniers paragraphes reste dans « À traiter ». Pour que tes agents déclarent leur statut, copie la consigne du README, « Le statut déclaré par l’agent ».
+- **Un double-clic sur un agent garde sa fiche ouverte.** Sa conversation s’ouvre dans Claude ou Codex, et la fiche reste à droite, même s’il avait fini. Un clic à côté, « Toutes les tâches » ou Échap ramène à la liste.
+- **Le bandeau « Depuis… » ne parle que de ta dernière absence.** Tant que tu ne le fermais pas, chaque absence prolongeait la première. Il garde les deux si tu es resté moins de 30 minutes entre elles. Il ne compte plus une tâche « En attente » comme finie, et donne le bon jour au lieu de toujours dire « hier ».
+- **Le nombre à côté de « En cours » et « En attente » suit chaque agent.** Il compte toutes les conversations nommées dans la liste, et plus seulement les cartes. « À traiter » compte toujours une seule demande par groupe.
+- **La dernière étape d’un agent Claude se coche quand il a fini son tour.** Sa liste ne reste plus à « 2/3 ». S’il lui reste d’autres étapes, rien ne change.
 
 ## 1.28.1 · 31 décembre 2026
 

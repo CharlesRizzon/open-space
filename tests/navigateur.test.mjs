@@ -536,6 +536,9 @@ test('Un sujet relayé à une autre conversation ne te demande rien, et sa ligne
     assert.match(await p.evaluer("document.querySelector('#listes .corps[data-id=passe] .act').textContent"), /Rien à faire ici/, theme); assert.match(await p.evaluer("document.querySelector('#listes .sousconv[data-id=suite]').innerText.replace(/\\s+/g, ' ')"), /^Relayé à « Décor des galeries » au travail$/, theme);
     if (theme === 'geek' || theme === 'jeu') assert.deepEqual(await p.evaluer("[persos.get('passe').d.action, patienteAuPoste(persos.get('passe').d)]"), ['Relayé à Décor des galeries', true], theme);
     await p.cliquer('#listes .sousconv[data-id=suite]'); await p.voir("lecture.open && filDe === 'suite'", theme + ' : un clic ouvre sa fiche'); await p.evaluer('fermerLecture()'); await bien(theme + ' : un sujet relayé');
+    // elle est du même groupe et attend elle-même un travail : une seule ligne, avec son vrai état, et le nombre la compte
+    await p.evaluer(`{ const d = demo(); Object.assign(d.agents[1], { parent: 'passe', parentNom: 'Histoire', genre: 'cafe', attente: true, action: 'Attend : le build' }); d.taches[0].enCours = true; demo = () => d; relever(); }`); await p.voir("document.querySelectorAll('#listes .sousconv[data-id=suite]').length === 1 && document.querySelector('#listes .sousconv[data-id=suite] .s-etat').textContent === 'Attend : le build'", theme + ' : son vrai état');
+    assert.deepEqual(await p.evaluer("[document.querySelector('#listes .sousconv[data-id=suite] .s-nom').textContent, nombreDe(listesVues.find(l => l[0] === 'En attente'))]"), ['Relayé à « Décor des galeries »', 2], theme);
   }
 });
 
