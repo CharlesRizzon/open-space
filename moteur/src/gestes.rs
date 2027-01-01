@@ -164,6 +164,7 @@ impl Moteur {
 
     // ---------- Lancer ----------
     fn lancer(&mut self, v: &Value) -> bool {
+        if v["equipe"] == "" { return false; }
         let Some(n) = travail::propre(v) else { return false };
         if !self.projet_disponible(v) { return false; }
         let p = self.destination(&n.projet, v);
@@ -174,7 +175,7 @@ impl Moteur {
         true
     }
     fn choisir(&mut self, n: &Note) { let s = self.s(); s.v["dernierProjet"] = n.projet.as_str().into(); s.table("choix").insert(n.projet.clone(), n.equipe.as_str().into()); }
-    /// Peut-il partir d'ici ? Codex seulement, avec un projet, un texte (les tâches gardées avant la 1.4.3) et son programme installé et connecté.
+    /// Peut-il partir d'ici ? Codex seulement, avec un projet, un texte et son programme installé et connecté.
     pub fn demarrable(&self, n: &Value) -> bool { n["projet"].vrai() && n["texte"].vrai() && n["equipe"] == "codex" && !depart::codex(&CODEX).is_empty() }
     fn demarrer(&mut self, v: &Value) -> bool { // sans ouvrir d'app, avec le mode choisi dans la sienne. Un projet est obligatoire : c'est là qu'il travaille
         let Some(n) = travail::propre(v).filter(|n| n.equipe == "codex" && !n.texte.is_empty()) else { return false };
@@ -267,9 +268,18 @@ impl Moteur {
         let ok = match geste {
             "lancer" | "demarrer" => { let ok = if geste == "lancer" { self.lancer(v) } else { self.demarrer(v) }; if ok && v["id"].vrai() { travail::retirer(&mut self.s().v, &v["id"].texte()); } ok }
             "noter" => {
-                if !self.projet_disponible(v) { return false; }
+                let sans_ia = v["equipe"] == "";
+                if sans_ia {
+                    // Même contrôle du dossier que pour une tâche, sans exiger une première conversation.
+                    travail::oublier_projets();
+                    let Some(p) = self.projet_nomme(v["projet"].s()) else { return false };
+                    if js::net(v["texte"].s()).is_empty() || p.dossier.to_lowercase() != net(v["dossier"].s()).to_lowercase() { return false; }
+                } else if !self.projet_disponible(v) { return false; }
                 let ok = travail::noter(&mut self.s().v, v, now);
-                if ok { let s = self.s(); s.v["dernierProjet"] = v["projet"].texte().into(); s.table("choix").insert(v["projet"].texte(), travail::equipe_de(v["equipe"].s()).into()); }
+                if ok {
+                    let s = self.s(); s.v["dernierProjet"] = v["projet"].texte().into();
+                    if !sans_ia { s.table("choix").insert(v["projet"].texte(), travail::equipe_de(v["equipe"].s()).into()); }
+                }
                 ok
             }
             "lancerNote" => { let n = self.s().v["file"].l().iter().find(|n| n["id"] == id).cloned(); let ok = n.is_some_and(|n| if self.demarrable(&n) { self.demarrer(&n) } else { self.lancer(&n) }); if ok { travail::retirer(&mut self.s().v, id); } ok }

@@ -210,7 +210,13 @@ sealed partial class Fenetre : Form
         c.NavigationStarting += (_, e) => { if (origine == "" || !e.Uri.StartsWith(origine, StringComparison.Ordinal)) e.Cancel = true; };
         c.DocumentTitleChanged += (_, _) => Titre(c.DocumentTitle);
         c.NavigationCompleted += (_, e) => { if (e.IsSuccess && raccourci) c.PostWebMessageAsString("raccourci Ctrl + Alt + N"); };
-        c.WebMessageReceived += (_, e) => { if (!e.Source.StartsWith(origine, StringComparison.Ordinal)) return; var m = e.TryGetWebMessageAsString(); if (m == "fini") Rendre(); };
+        c.WebMessageReceived += (_, e) =>
+        {
+            if (origine == "" || !e.Source.StartsWith(origine, StringComparison.Ordinal)) return;
+            var m = e.TryGetWebMessageAsString();
+            if (m == "fini") Rendre();
+            else if (m == "dicterIdee" && !DicterIdee()) c.PostWebMessageAsString("dicteeManuelle");
+        };
         c.ContainsFullScreenElementChanged += (_, _) => PleinEcran(c.ContainsFullScreenElement);
         Surveiller(c); LancerMoteur();
     }
@@ -372,6 +378,28 @@ sealed partial class Fenetre : Form
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
     bool raccourci, reduite; IntPtr precedente;
+
+    // INPUT et sa variante clavier sur Windows x64. Un seul raccourci, jamais de touches fournies par la page.
+    [StructLayout(LayoutKind.Explicit, Size = 40)]
+    struct EntreeClavier
+    {
+        [FieldOffset(0)] public uint type;
+        [FieldOffset(8)] public ushort touche;
+        [FieldOffset(12)] public uint drapeaux;
+    }
+    [DllImport("user32.dll")] static extern uint SendInput(uint nombre, EntreeClavier[] entrees, int taille);
+    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int touche);
+    bool DicterIdee()
+    {
+        if (Discretion.Active || fermeture || ModifierKeys != Keys.None || GetForegroundWindow() != Handle) return false;
+        if (GetAsyncKeyState((int)Keys.LWin) < 0 || GetAsyncKeyState((int)Keys.RWin) < 0 || GetAsyncKeyState((int)Keys.H) < 0) return false;
+        static EntreeClavier Touche(Keys touche, bool relacher = false) => new()
+        {
+            type = 1, touche = (ushort)touche, drapeaux = (touche == Keys.LWin ? 1u : 0u) | (relacher ? 2u : 0u)
+        };
+        EntreeClavier[] touches = [Touche(Keys.LWin), Touche(Keys.H), Touche(Keys.H, true), Touche(Keys.LWin, true)];
+        return SendInput((uint)touches.Length, touches, Marshal.SizeOf<EntreeClavier>()) == touches.Length;
+    }
 
     void NouvelleTache()
     {

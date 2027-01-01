@@ -59,6 +59,23 @@ test('accueil, notifications coupées, remarques sur les changements', { timeout
     await ouvrir('&maj=echec'); await clic('#regler', '#g-o-notifs', '#g-notifs .interrupteur', '#g-o-aide', '#g-page', '#g-fermer', '#muet'); await p.voir("document.getElementById('muet').hidden", 'les notifications reviennent');
     await clic('#regler', '#g-o-aide', '#g-accueil'); for (let i = 0; i < 12 && await p.evaluer("document.getElementById('b-tache').hidden"); i++) { if (await p.evaluer("document.getElementById('b-ajouter').checkVisibility()")) await clic('#b-ajouter'); await clic('#b-suite'); await dormir(100); }
     await clic('#b-tache'); await p.voir("document.getElementById('lanceur').open", "l'accueil mène à une première tâche");
+    // Fenêtre simulée : la dictée écrit à la sélection, aucun micro ni agent réel.
+    assert.ok(await p.evaluer("idee.checkVisibility() && parId('l-dicter').checkVisibility()"));
+    await p.voir('!parId("l-garder").disabled', 'projet prêt');
+    await p.evaluer("window.voix = []; window.chrome.webview.postMessage = m => voix.push(m); idee.value = 'Créer une carte'; idee.setSelectionRange(10, 15); parId('l-dicter').click()");
+    assert.deepEqual(await p.evaluer('voix'), [], 'pas de dictée sur un clic de script');
+    const avant = await p.evaluer('fileDemo.length');
+    await clic('#l-dicter');
+    assert.deepEqual(await p.evaluer('[voix, document.activeElement === idee, idee.selectionStart, idee.selectionEnd]'), [['dicterIdee'], true, 10, 15]);
+    await p.envoyer('Input.insertText', { text: 'boussole' });
+    assert.deepEqual(await p.evaluer('[idee.value, fileDemo.length]'), ['Créer une boussole', avant]);
+    await clic('#l-suite'); await p.voir("idee.value === '' && fileDemo.at(-1).texte === 'Créer une boussole'", 'idée gardée');
+    assert.deepEqual(await p.evaluer('voix'), ['dicterIdee'], 'aucun redémarrage du micro');
+    await clic('#l-fermer', '#nouvelle', '#l-dicter');
+    assert.deepEqual(await p.evaluer("voix"), ['dicterIdee', 'dicterIdee']);
+    await p.envoyer('Input.insertText', { text: 'Afficher une boussole' });
+    await clic('#l-garder');
+    await p.voir("!lanceur.open && fileDemo.at(-1).texte === 'Afficher une boussole'", 'garder pour plus tard');
     await ouvrir(''); await clic('#listes .urgent .corps'); await p.voir("!!(window.ch = [...lecture.querySelectorAll('.fiche button')].find(b => /fichiers? changés?/.test(b.textContent)))", 'le bilan'); await p.evaluer("ch.dataset.essai = 'ch'"); await clic('[data-essai=ch]', '#lire [data-fiche=voir]'); await p.voir("document.getElementById('changements').open && document.querySelectorAll('#c-feuille button, #c-feuille [data-rang]').length > 0", 'les changements');
     const remarque = async () => { await clic('#c-feuille [data-rang]'); await p.voir("!!document.querySelector('.c-saisie textarea')", 'la remarque'); await p.envoyer('Input.insertText', { text: 'À revoir' }); await clic('.c-saisie .oui'); };
     await remarque(); await clic('#c-copier', '#c-effacer'); await p.voir("document.getElementById('c-effacer').hidden", 'les remarques sont effacées'); await remarque();

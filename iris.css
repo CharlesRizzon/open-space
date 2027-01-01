@@ -358,8 +358,7 @@
 }
 
 /* Nouvelle tâche et fiche. Le tableau a une colonne de plus pour son robot. */
-#ir-clavier{display:none}
-:root:not([data-sillage]) :is(.ir-insigne,.ir-plus,.ir-paysage,#l-avec .ir-portrait,#l-base>svg),
+:root:not([data-sillage]) :is(.ir-insigne,.ir-plus,.ir-paysage,#l-avec .ir-portrait,#l-liste .ir-portrait,#l-base>svg),
 #lire:not(.x-ligne) .ir-insigne{display:none}
 :root[data-sillage]{
   :is(#l-avec,#g-liste-ia,#b-ia) button{
@@ -399,16 +398,16 @@
     /* La ligne de branche peut arriver après le choix du projet. Les actions gardent leur place. */
     @media(min-width:640px) and (min-height:621px){
       #l-branche{min-height:56px}
-      #l-base[hidden]+#ir-clavier{display:grid;align-items:center}
-      #ir-clavier>div{display:flex;align-items:center;justify-content:space-evenly;flex-wrap:wrap;gap:6px;min-height:56px;margin-inline:3px;
-        border:1px solid var(--trait);background:var(--fond);border-radius:12px;color:var(--doux);font-size:12.5px}
-      #ir-clavier kbd{padding:3px 6px;margin-right:4px;font:inherit;color:var(--texte2);background:var(--carte);border:1px solid var(--trait);border-radius:6px}
+      /* Sans branche, le champ récupère ses 56 px et les deux marges de 9 px. */
+      #l-idee{min-height:46px}
+      #l-base[hidden]+#l-saisie #l-idee{min-height:calc(46px + 56px + 2 * 9px)}
     }
     #l-base{position:relative;align-items:center}
     #l-base>svg{position:absolute;grid-column:2;grid-row:1;left:15px;width:18px;height:18px;color:var(--inter-on);pointer-events:none}
     #l-branche{margin-inline:3px;padding:8px 10px 8px 40px;border-radius:12px;background:var(--fond);box-shadow:inset 0 0 0 1px var(--trait)}
     .l-bas{padding-top:18px;gap:10px}
     .l-bas button{border-radius:11px}
+    #l-liste .ir-portrait{width:22px;height:22px;border-radius:7px;overflow:hidden}
     #l-lancer{min-width:210px}
     #l-aide{line-height:19px;min-height:38px}
     @media(max-width:560px){
@@ -472,7 +471,7 @@
       #i-gestes{padding-block:8px}
     }
   }
-  #lanceur #l-lancer,#lire #i-gestes>:is([data-geste=ouvrir],[data-geste=accepter]):first-child{
+  #lanceur:not(.avec-idee) #l-lancer,#lire #i-gestes>:is([data-geste=ouvrir],[data-geste=accepter]):first-child{
     background:linear-gradient(115deg,var(--fort),var(--fort-survol))!important;
     &:enabled:hover{box-shadow:0 3px 18px color-mix(in srgb,var(--marque) 28%,transparent);background:var(--fort-survol)!important}
   }
