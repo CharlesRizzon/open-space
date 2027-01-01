@@ -2,7 +2,7 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
-## 1.29.0 · 31 décembre 2026
+## 1.29.0 · 1er janvier 2027
 
 - **Iris et Nacre, deux nouveaux thèmes du mode Sérieux.** Un tableau sombre ou clair met en grand la demande la plus ancienne, avec les cartes de tes agents et un raccourci vers chaque projet. Choisis-les dans « Réglages » → « Apparence » → « Sérieux ».
 - **Les cartes et les fenêtres du mode Fun changent d’allure.** Les cartes, la fiche et la recherche reprennent le visage de chaque robot. Une onde signale un changement de statut. Les neuf pièces ne changent pas.
