@@ -14,7 +14,12 @@ parId('g-menu').addEventListener('keydown', e => {
 });
 
 async function dessinerReglagesIA() {
-  const erreur = parId('g-erreur-ia'); erreur.textContent = ''; try { dessinerIA(parId('g-liste-ia'), (await lireProjets()).ia, erreur, 'g-rang'); } catch { erreur.textContent = "Tes IA n'ont pas pu être lues. Ferme et réessaie."; }
+  const erreur = parId('g-erreur-ia'), liste = parId('g-liste-ia');
+  erreur.textContent = '';
+  try {
+    dessinerIA(liste, (await lireProjets()).ia, erreur, 'g-rang');
+    if (enSillage()) illustrerIAIris(liste);
+  } catch { erreur.textContent = "Tes IA n'ont pas pu être lues. Ferme et réessaie."; }
 }
 async function dessinerReglagesProjets() {
   const liste = parId('g-projets'); let l;

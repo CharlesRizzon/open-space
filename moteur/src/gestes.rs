@@ -322,6 +322,16 @@ impl Moteur {
                 let ok = self.s().garder_villages(valeur);
                 garder(self, ok)
             }
+            "bandeau" => {
+                if !BANDEAUX.contains(&valeur.s()) { return false; }
+                self.s().v["bandeau"] = valeur.s().into();
+                garder(self, true)
+            }
+            "vitesseBandeau" => {
+                if !VITESSES_BANDEAU.contains(&valeur.s()) { return false; }
+                self.s().v["vitesseBandeau"] = valeur.s().into();
+                garder(self, true)
+            }
             "chat" => {
                 if !CHATS.contains(&valeur.s()) { return false; }
                 self.s().v["chat"] = valeur.s().into();

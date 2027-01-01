@@ -12,9 +12,11 @@ use std::collections::HashSet;
 
 // ---------- Réglages ----------
 pub const SONS: [&str; 19] = ["windows", "bulle", "verre", "pulse", "neon", "orbite", "declic", "marimba", "bol", "nuage", "vague", "goutte", "carillon", "piano", "harpe", "flute", "hibou", "perso", "aucun"]; // perso : le fichier choisi, copié par l'app dans son dossier de données
+pub const BANDEAUX: [&str; 4] = ["aurore", "lac", "voile", "opaline"];
+pub const VITESSES_BANDEAU: [&str; 2] = ["tres-lent", "lent"];
 pub const CHATS: [&str; 7] = ["siamois", "roux", "noir", "tigre", "tricolore", "chartreux", "smoking"]; // le chat de la zone AFK ; dessinés dans chats.js
-pub const THEMES: [&str; 15] = ["geek", "office", "taverne", "station", "jardin", "ile", "usine", "labo", "planque", "light", "dark", "brume", "brume-sombre", "jeu", "jeu-clair"]; // jeu : le mode Jeu en sombre, son nom depuis le début
-pub fn mode_de(theme: &str) -> &'static str { match theme { "light" | "dark" | "brume" | "brume-sombre" => "serieux", "jeu" | "jeu-clair" => "jeu", _ => "fun" } }
+pub const THEMES: [&str; 17] = ["geek", "office", "taverne", "station", "jardin", "ile", "usine", "labo", "planque", "light", "dark", "brume", "brume-sombre", "iris", "nacre", "jeu", "jeu-clair"]; // jeu : le mode Jeu en sombre, son nom depuis le début
+pub fn mode_de(theme: &str) -> &'static str { match theme { "light" | "dark" | "brume" | "brume-sombre" | "iris" | "nacre" => "serieux", "jeu" | "jeu-clair" => "jeu", _ => "fun" } }
 pub fn habit(t: &str) -> String { match (mode_de(t), t) { ("serieux", _) | (_, "jeu-clair") => format!("data-theme=\"{}\" data-ton=\"{t}\"", mode_de(t)), _ => format!("data-theme=\"{t}\"") } }
 fn lire_theme(t: &str) -> &str { match t { "pro" => "office", "serieux" => "dark", t if THEMES.contains(&t) => t, _ => "geek" } } // « pro » et « serieux » : les noms d'avant les modes
 /// La partie du mode Jeu : { atelier : projet -> { acquis, porte }, l'arme, la coiffe et la tenue, de 1 à 3 ; saison : le décor choisi, absent pour la forêt }. pierres et pris datent de la Vallée : on les garde. Le reste est ignoré.
@@ -156,7 +158,9 @@ impl Suivi {
             "file": j["file"].l().iter().filter(|n| n["id"].vrai() && n["texte"].is_string()).collect::<Vec<_>>(), "absence": ou(&j["absence"]), "quota": ou(&j["quota"]), "quotaClaude": ou(&j["quotaClaude"]),
             "choix": objet(&j["choix"]), "dernierProjet": j["dernierProjet"].texte(), "ia": objet(&j["ia"]), "ajoutes": [], "departs": [], "trouves": objet(&j["trouves"]),
             "accueilVu": !ecrit.is_empty() && j["accueilVu"] != false, "versionVue": if motif!(r"^\d+\.\d+\.\d+$").test(j["versionVue"].s()) { j["versionVue"].s() } else { version }, "debut": if debut != 0 { debut } else { now - 24 * 60 * MIN },
-            "notif": j["notif"] != false, "panneau": j["panneau"] != false, "theme": lire_theme(j["theme"].s()), "themes": themes, "son": if SONS.contains(&j["son"].s()) { j["son"].s() } else { "windows" }, "nomSon": j["nomSon"].s(), "chat": if CHATS.contains(&j["chat"].s()) { j["chat"].s() } else { CHATS[0] },
+            "notif": j["notif"] != false, "panneau": j["panneau"] != false, "theme": lire_theme(j["theme"].s()), "themes": themes, "son": if SONS.contains(&j["son"].s()) { j["son"].s() } else { "windows" }, "nomSon": j["nomSon"].s(), "bandeau": if BANDEAUX.contains(&j["bandeau"].s()) { j["bandeau"].s() } else { BANDEAUX[0] },
+            "vitesseBandeau": if VITESSES_BANDEAU.contains(&j["vitesseBandeau"].s()) { j["vitesseBandeau"].s() } else { VITESSES_BANDEAU[0] },
+            "chat": if CHATS.contains(&j["chat"].s()) { j["chat"].s() } else { CHATS[0] },
             "gestes": objet(&j["gestes"]), "gardees": objet(&j["gardees"]), "actifs": objet(&j["actifs"]), "relais": relais, "messages": messages, "faites": objet(&j["faites"]), "jeu": lire_jeu(&j["jeu"]), "fenetre": lire_fenetre(&j["fenetre"]),
             "criteres": objet(&j["criteres"]), "validations": objet(&j["validations"]), "reprises": objet(&j["reprises"]), "villages": lire_villages(&j["villages"]), // criteres : retirés de la fiche, on garde ceux déjà écrits
             "registreValidations": lire_registre(&j),
@@ -488,6 +492,14 @@ pub fn avec(mut a: Value, b: Value) -> Value { if let (Value::Object(a), Value::
 mod essais {
     use super::*;
     use machine::mesure::{EPOQUE, Programme};
+    #[test]
+    fn iris_et_nacre_restent_en_mode_serieux_au_demarrage() {
+        for t in ["iris", "nacre"] {
+            assert_eq!(lire_theme(t), t);
+            assert_eq!(mode_de(t), "serieux");
+            assert_eq!(habit(t), format!(r#"data-theme="serieux" data-ton="{t}""#));
+        }
+    }
     #[test]
     fn place_de_la_fenetre() {
         for v in [json!({"cote":"droite","x":396,"y":16}), json!({"cote":"gauche","x":-120,"y":0})] { assert_eq!(lire_fenetre(&v), v); }

@@ -54,7 +54,7 @@ sealed partial class Fenetre
     // Un thème sans pièce ni carte, ou l'inverse si c'est lui qui bloque. Le choix d'avant reste dans les réglages.
     async Task Sobre()
     {
-        var choix = theme is "light" or "dark" or "brume" or "brume-sombre" ? "geek" : "light"; Dire("theme", choix); Dire("majVerifier", null);
+        var choix = theme is "light" or "dark" or "brume" or "brume-sombre" or "iris" or "nacre" ? "geek" : "light"; Dire("theme", choix); Dire("majVerifier", null);
         for (int i = 0; i < 40 && theme != choix; i++) await Task.Delay(50); debloque = choix;
     }
     void Dire(string geste, string? valeur) { try { moteur?.StandardInput.WriteLine(System.Text.Json.JsonSerializer.Serialize(new { geste, valeur })); moteur?.StandardInput.Flush(); } catch (Exception e) when (e is IOException or InvalidOperationException) { /* il s'arrête : l'app le relance */ } }

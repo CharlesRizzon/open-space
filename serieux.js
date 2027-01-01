@@ -48,6 +48,7 @@ function detailler(listes) {
   const mot = elt('p', 'x-etat e-' + etat, elt('span', '', etat === 'panne' || x.verification && etat === 'question' ? x.quand.split(' · ')[0] : ETATS[etat][0]), depuis(x, etat));
   if (SERIEUX) { detailTete.replaceChildren(motIcone(etat, 'x-icone'), mot); detailInfo.replaceChildren(elt('span', 'proj', x.projet), elt('span', '', nomIA(x.equipe))); }
   else { const im = elt('img', 'tete'); im.src = portrait(x); im.alt = ''; detailTete.replaceChildren(im, elt('p', 'i-qui', elt('span', 'proj', `${x.projet} · ${nomIA(x.equipe)}`), x.neuf && elt('span', 'neuf', 'Nouveau')), mot); detailInfo.replaceChildren(); }
+  presenterAgentIris(id, etat);
   detailVif.classList.toggle('repond', /^(question|panne)$/.test(etat)); // son message est alors plus bas, mis en forme, avec de quoi répondre
   detailVif.replaceChildren(...[activite({ ...x, quand: etat === 'panne' ? '' : x.quand }, etat === 'panne' ? '' : etat), elt('div', 'x-mesure')]); detailLong.replaceChildren(...(long ? [long] : []));
   detailSuite.replaceChildren(...(liees ? [elt('h4', '', 'Conversations liées'), liees] : []));
@@ -97,8 +98,9 @@ function dessinerVues(listes = listesVues) {
   for (const s of parId('listes').querySelectorAll('section')) s.classList.toggle('x-cache', !!vueListe && (s.id === 'notes' ? 'À lancer' : s.dataset.liste) !== vueListe);
   entetes.hidden = /^À (lancer|traiter)$/.test(vueListe) || !listes.some(([t, l]) => t !== 'À traiter' && l.length); grille.classList.toggle('x-une', !!vueListe); titreVue.hidden = !vueListe; titreVue.replaceChildren(vueListe, elt('span', '', String(nombres.get(vueListe) || '')));
   videVue.hidden = vueListe ? nombres.get(vueListe) > 0 : [...nombres.values()].some(n => n);
-  rangerBrume(listes); const active = enBrume() ? milieuBrume() : vueListe, cle = JSON.stringify([active, [...nombres]]); if (cle === vuesDessinees) return; vuesDessinees = cle; const foyer = navVues.contains(document.activeElement) && document.activeElement.dataset.vue;
-  navVues.replaceChildren(...['', ...VUES].map(t => { const b = elt('button', t === 'À traiter' && nombres.get(t) ? 'appel' : '', dessinIcone(ICONES_VUES[t]), elt('span', '', t || 'Tout'), t && elt('b', '', String(nombres.get(t) || ''))); b.dataset.vue = t; b.setAttribute('aria-pressed', t === active); return b; }));
+  rangerBrume(listes); if (enIris()) rangerIris(nombres);
+  const active = enBrume() ? milieuBrume() : vueListe, cle = JSON.stringify([active, enIris(), [...nombres]]); if (cle === vuesDessinees) return; vuesDessinees = cle; const foyer = navVues.contains(document.activeElement) && document.activeElement.dataset.vue;
+  navVues.replaceChildren(...['', ...VUES].map(t => { const b = elt('button', t === 'À traiter' && nombres.get(t) ? 'appel' : '', dessinIcone(ICONES_VUES[t]), elt('span', '', t || (enIris() ? 'Vue d’ensemble' : 'Tout')), t && elt('b', '', String(nombres.get(t) || ''))); b.dataset.vue = t; b.setAttribute('aria-pressed', t === active); return b; }));
   if (foyer !== false) navVues.querySelector(`[data-vue="${foyer}"]`)?.focus();
 }
 function voirListe(t) { if (retenirLecture()) return; vueListe = t; choisi = null; if (t === 'Terminé') toutFini = true; dessinerNotes(); panneau(derniers, lesTaches); dessinerVues(); parId('projets').scrollTop = 0; }
