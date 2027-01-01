@@ -26,7 +26,11 @@ Télécharger `Open-Space.zip` sur la [page des versions](https://github.com/Cha
 
 ## Mises à jour
 
-L'app regarde la dernière version publiée sur GitHub 30 secondes après son ouverture, puis toutes les quatre heures. Une nouvelle version est téléchargée en silence et vérifiée avec l'empreinte donnée par GitHub (`moteur/reseau/src/maj.rs`). « Mettre à jour » apparaît alors dans la barre du haut : il montre les nouveautés et redémarre l'app. Sinon, la version se pose à la prochaine ouverture. Ensuite, une fenêtre dit ce qui a changé. Tout se retrouve dans Réglages, « Aide ».
+L'app regarde la dernière version publiée sur GitHub 30 secondes après son ouverture, puis toutes les quatre heures. Une nouvelle version est téléchargée en silence et vérifiée avec l'empreinte donnée par GitHub (`moteur/reseau/src/maj.rs`).
+
+« Mettre à jour » vérifie qu’il s’agit toujours de la dernière version, puis regroupe les nouveautés de toutes les versions depuis celle installée, de la plus récente à la plus ancienne. Si une autre version paraît pendant la lecture, le clic sur « Redémarrer et mettre à jour » affiche les notes actualisées avant de demander à nouveau ton accord. Un seul redémarrage suffit. Après l’installation, la fenêtre récapitule les changements. Tout se retrouve dans Réglages, « Aide ».
+
+Si une mise à jour attend à l’ouverture, Open Space vérifie aussi la dernière publication et remplace au besoin le téléchargement en attente. Si GitHub est inaccessible ou si l’opération prend plus de douze secondes, l’app démarre avec la version installée et reprend la recherche en arrière-plan.
 
 - La nouvelle version se pose elle-même (`MiseAJour`, dans `app/Programme.cs`). Si un fichier refuse, si la nouvelle s'arrête trop tôt, se fige, ou si sa page n'a pas répondu dix secondes de suite en 90 secondes, l'ancienne revient entière, seule, et l'app ne réessaie que sur un clic.
 - Les réglages et les autres fichiers du dossier ne sont pas touchés. Un nouveau dessin d'icône n'arrive sur le raccourci du Bureau qu'avec `installer.ps1`.
@@ -553,7 +557,7 @@ Elle se débloque seule (`app/Secours.cs`). La fenêtre demande deux fois par se
 - **Page plantée** : elle revient, avec le même thème.
 - **Moteur arrêté ou bloqué**. L’app relance un moteur arrêté. Avant même de lancer un agent, le moteur prévient la fenêtre. S’il cesse de répondre pendant le travail, elle lui laisse deux minutes de plus pour reprendre avant de le relancer, car une relance arrêterait les agents. Dès que le dernier agent a fini, le délai habituel s’applique à nouveau.
 - **Juste après une mise à jour** : l'ancienne version revient.
-- **Une mise à jour est déjà prête** : elle est posée, elle corrige peut-être la panne.
+- **Une mise à jour est déjà prête** : l’app vérifie la dernière publication avant de l’installer, elle corrige peut-être la panne.
 
 Les réglages et les tâches ne changent pas, sauf le thème.
 
@@ -575,7 +579,7 @@ Dans Fun, Iris et Nacre, les flèches du clavier permettent de passer d’une ru
 
 Dans « Réglages » → « Aide » → « Nouveautés », Fun, Iris et Nacre affichent un sommaire quand plusieurs versions sont disponibles. Clique sur un numéro pour rejoindre ses notes. Dans le sommaire, les flèches changent de version, Début et Fin rejoignent la première et la dernière. Le repère suit aussi le défilement du texte.
 
-Si une mise à jour est prête, la fenêtre présente ses changements avant le redémarrage. Après la mise à jour, elle affiche seulement les nouveautés depuis la version précédente.
+Si une mise à jour est prête, la fenêtre présente tous les changements depuis la version installée, y compris ceux des versions intermédiaires. Le même récapitulatif s’affiche après le redémarrage.
 
 ## Thèmes
 

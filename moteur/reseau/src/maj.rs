@@ -100,14 +100,24 @@ impl MiseAJour {
         let neuve = if !s.etape.is_empty() { s.neuve.as_ref().map_or(String::new(), |n| n.version.clone()) } else if p.is_empty() { e } else { p };
         json!({ "version": i.version, "actif": i.actif, "etat": etat, "neuve": neuve, "pct": s.pct, "erreur": s.erreur, "vue": s.vue })
     }
+    /// La présence de prete.txt seule ne garantit pas que la publication soit encore la dernière.
+    pub fn confirmee(&self) -> Option<String> {
+        let v = self.prete();
+        let e = verrou(&self.0.etat);
+        (e.en_cours.is_none() && e.erreur.is_empty() && e.neuve.as_ref().is_some_and(|n| n.version == v)).then_some(v)
+    }
     pub fn notes(&self) -> Value {
         let (i, v) = (&self.0, self.0.prete());
+        let note = |n: &Note| json!({ "version": n.version, "date": n.date, "texte": n.texte });
         let neuve = (!v.is_empty()).then(|| {
             let du_site = verrou(&i.etat).neuve.as_ref().filter(|n| n.version == v && !n.texte.is_empty()).map(|n| n.texte.clone());
-            let texte = du_site.unwrap_or_else(|| lire_notes(&lire(&i.d.join(&v).join("Open Space").join("moteur").join("NOUVEAUTES.md"))).into_iter().next().map_or(String::new(), |n| n.texte));
-            json!({ "version": v, "texte": texte })
+            let toutes = lire_notes(&lire(&i.d.join(&v).join("Open Space").join("moteur").join("NOUVEAUTES.md")));
+            let derniere = toutes.iter().find(|n| n.version == v);
+            let texte = du_site.or_else(|| derniere.map(|n| n.texte.clone())).unwrap_or_default();
+            let entre = toutes.iter().filter(|n| i.plus_recente(&n.version) && comparer(&n.version, &v).is_lt()).map(note).collect::<Vec<_>>();
+            json!({ "version": v, "date": derniere.map(|n| &n.date), "texte": texte, "entre": entre })
         });
-        json!({ "version": i.version, "notes": i.notes.iter().map(|n| json!({ "version": n.version, "date": n.date, "texte": n.texte })).collect::<Vec<_>>(), "neuve": neuve })
+        json!({ "version": i.version, "notes": i.notes.iter().map(note).collect::<Vec<_>>(), "neuve": neuve })
     }
     /// Vérifie dans un fil à part ; une seule vérification à la fois. `encore` : retenter une version que l'app n'a pas réussi à poser.
     pub fn verifier(&self, encore: bool) -> Attente {
@@ -161,12 +171,15 @@ impl Interieur {
         const MUET: &str = "GitHub ne répond pas";
         let disque = |e: std::io::Error| e.to_string();
         let mut r = client(|c| c.timeout_global(Some(Duration::from_secs(20))).user_agent("Open-Space")).get(&self.api).header("Accept", "application/vnd.github+json").call().map_err(|e| dire(e, MUET))?;
-        if r.status() == 404 { let mut e = verrou(&self.etat); (e.neuve, e.vue) = (None, js::maintenant()); return Ok(()); } // rien de publié
+        if r.status() == 404 {
+            effacer(&self.d.join("prete.txt")).map_err(disque)?;
+            let mut e = verrou(&self.etat); (e.neuve, e.vue) = (None, js::maintenant()); return Ok(());
+        }
         if !r.status().is_success() { return Err(format!("GitHub a répondu {}", r.status().as_u16())); }
         let j = js::json(&r.body_mut().read_to_vec().map_err(|e| dire(e, MUET))?).ok_or("la réponse de GitHub est illisible")?;
-        let publiee = lire_publication(&j, &self.base);
-        let retiree = publiee.as_ref().is_some_and(|p| comparer(&p.version, &self.prete()).is_lt()); // la version prête n'est plus sur GitHub : elle ne se posera pas
-        let neuve = publiee.filter(|p| comparer(&p.version, &self.version).is_gt());
+        let publiee = lire_publication(&j, &self.base).ok_or("la publication de GitHub est incomplète")?;
+        let retiree = publiee.version != self.prete();
+        let neuve = Some(publiee).filter(|p| comparer(&p.version, &self.version).is_gt());
         { let mut e = verrou(&self.etat); (e.vue, e.neuve) = (js::maintenant(), neuve.clone()); }
         if encore { effacer(&self.d.join("echec.txt")).map_err(disque)?; }
         if retiree { effacer(&self.d.join("prete.txt")).map_err(disque)?; }
@@ -235,7 +248,8 @@ mod essais {
             effacer(&s).unwrap();
             ecrire(s.join("Open Space.exe"), v);
             if complet { ecrire(s.join("moteur").join("moteur.exe"), v); }
-            ecrire(s.join("moteur").join("NOUVEAUTES.md"), &format!("## {v}\n\nNotes {v}\n"));
+            let suite = if v == "1.2.0" { "\n## 1.1.1 · Hier\n\nCorrectif\n\n## 1.1.0\n\nFonction\n\n## 1.0.0\n\nAvant\n" } else { "" };
+            ecrire(s.join("moteur").join("NOUVEAUTES.md"), &format!("## {v}\n\nNotes {v}\n{suite}"));
             let zip = t.0.join(format!("{v}.zip"));
             lancer(Command::new(systeme("tar.exe")).arg("-a").arg("-cf").arg(&zip).arg("Open Space").current_dir(s.parent().unwrap())).unwrap();
             fs::read(zip).unwrap()
@@ -286,6 +300,18 @@ mod essais {
         verifier(false);
         assert_eq!(m.prete(), "1.2.0");
         assert_eq!(noms(&m_), ["1.2.0", "prete.txt"], "la version dépassée est effacée");
+        assert_eq!(m.confirmee().as_deref(), Some("1.2.0"));
+        assert_eq!(m.notes()["neuve"]["entre"], json!([
+            {"version":"1.1.1","date":"Hier","texte":"Correctif"},
+            {"version":"1.1.0","date":"","texte":"Fonction"}
+        ]));
+        assert_eq!(m.notes()["neuve"]["texte"], "Du site 1.2.0");
+        let reprise = mise_a_jour(donnees, ou, options.clone());
+        assert_eq!(reprise.confirmee(), None, "après redémarrage, revérifier avant de poser");
+        assert_eq!(reprise.notes()["neuve"]["entre"], m.notes()["neuve"]["entre"]);
+        verrou(&faux).reponse = Some(json!({}));
+        verifier(false);
+        assert_eq!(m.confirmee(), None, "une réponse invalide ne confirme pas le cache");
         // retirée de GitHub avant d'être posée : elle ne se pose plus, puis revient si elle est republiée
         publier("1.0.0", zipper("1.0.0", true), None);
         verifier(false);

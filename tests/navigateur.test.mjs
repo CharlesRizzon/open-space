@@ -1337,6 +1337,33 @@ test('Iris et Nacre : le sommaire des nouveautés suit le clavier et le défilem
   }
 });
 
+test('Mise à jour : une publication pendant la lecture exige de revoir les nouveautés avant de redémarrer', async () => {
+  await p.aller(`http://localhost:${port}/?demo=charge&replie&theme=iris&maj=prete`);
+  await p.cliquer('#maj');
+  await p.voir("nouveautes.open && redemarrerMaj.dataset.version === '1.1.0'", 'la première version');
+  await p.evaluer(`{
+    window.installations = [];
+    envoyer = async (g, id, v) => { if (g === 'majInstaller') installations.push(v); return true; };
+    lireNouveautes = async verifier => verifier ? { version:'1.0.0', neuve:{ version:'1.3.0', texte:'Trois',
+      entre:[{version:'1.2.0', texte:'Deux'}, {version:'1.1.0', texte:'Un'}] } } : notesDemo();
+  }`);
+  await p.cliquer('#n-redemarrer');
+  await p.voir("redemarrerMaj.dataset.version === '1.3.0'", 'la nouvelle cible');
+  assert.deepEqual(await p.evaluer('installations'), []);
+  assert.deepEqual(await p.evaluer("[...document.querySelectorAll('#n-corps h3')].map(e => e.textContent)"), ['Version 1.3.0', 'Version 1.2.0', 'Version 1.1.0']);
+  assert.equal(await p.evaluer("parId('n-index').childElementCount"), 3);
+  assert.ok(await p.evaluer("parId('n-bas').clientWidth === nouveautes.clientWidth && redemarrerMaj.getBoundingClientRect().right <= nouveautes.getBoundingClientRect().right"), 'le pied de fenêtre occupe les deux colonnes');
+  await p.cliquer('#n-redemarrer');
+  await p.voir("installations.length === 1", 'une seule installation');
+  assert.deepEqual(await p.evaluer('installations'), ['1.3.0']);
+  await p.evaluer("lireNouveautes = async () => ({ erreur: 'Hors ligne' })");
+  await p.cliquer('#n-redemarrer');
+  await p.voir("infoMaj.textContent === 'Hors ligne' && !redemarrerMaj.dataset.version", 'le cache ne suffit pas');
+  assert.deepEqual(await p.evaluer('installations'), ['1.3.0']);
+  await p.cliquer('#n-fermer');
+  await bien('mise à jour cumulée');
+});
+
 test('Iris et Nacre : les nouveautés avant et après une mise à jour simulée', async t => {
   t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride'));
   await p.envoyer('Emulation.setDeviceMetricsOverride', { width: 400, height: 512, deviceScaleFactor: 1, mobile: false });
