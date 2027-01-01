@@ -96,6 +96,38 @@ test('une conversation archivée quitte le bureau, même si elle s’archive ell
   viderCodex(); fs.rmSync(path.join(donnees, 'taches.json'), { force: true });
 });
 
+test('le bureau suit les suppressions et désarchivages sans classer une tâche ni perdre un brouillon', { timeout: 45000 }, async () => {
+  const b = new DatabaseSync(path.join(codex, 'state_1.sqlite'), { timeout: 5000 });
+  b.exec("CREATE TABLE threads (id TEXT, archived INT, source TEXT, thread_source TEXT, updated_at INT, cwd TEXT); INSERT INTO threads VALUES ('retour', 0, 'vscode', '', 1, ''), ('efface', 0, 'vscode', '', 1, '')");
+  const t = Date.now() - 60000, gardees = {};
+  for (const nom of ['retour', 'efface', 'relais', 'brouillon', 'echec']) {
+    const id = 'codex:' + nom;
+    gardees[id] = { id, equipe: 'codex', nom, projet: 'Demo', t, type: 'fini', texte: 'Fini.', lien: nom === 'echec' ? '' : 'codex://threads/' + nom };
+  }
+  const fichier = path.join(donnees, 'taches.json');
+  fs.writeFileSync(fichier, JSON.stringify({ debut: t - 60000, notif: false, gardees,
+    relais: { 'codex:relais': { direct: true, t } }, messages: { 'codex:brouillon': { rate: true, texte: 'À envoyer', t } } }));
+  const p = vivant(), boite = path.join(boites, 'local_ouverte.json');
+  session('ouverte', p, 'idle'); ecrire(journal('ouverte'), [moi('Vas-y', 60), dit('Fini.', 50)]);
+  const archiver = isArchived => fs.writeFileSync(boite, JSON.stringify({ isArchived }));
+  archiver(false);
+  const noms = async () => (await releve()).taches.map(q => q.nom).sort().join();
+  await demarrer();
+  assert.equal(await noms(), 'brouillon,echec,efface,ouverte,relais,retour');
+  b.exec("UPDATE threads SET archived=1 WHERE id='retour'; DELETE FROM threads WHERE id='efface'");
+  archiver(true);
+  assert.ok(await jusque(async () => await noms() === 'brouillon,echec,relais', 10), 'archivées ou supprimées, même si Claude tourne encore');
+  assert.ok(!(await releve()).agents.some(a => a.nom === 'ouverte'));
+  b.exec("UPDATE threads SET archived=0 WHERE id='retour'");
+  archiver(false);
+  assert.ok(await jusque(async () => await noms() === 'brouillon,echec,ouverte,relais,retour', 10), 'le même échange revient après désarchivage');
+  fs.rmSync(boite);
+  assert.ok(await jusque(async () => await noms() === 'brouillon,echec,relais,retour', 12), 'session Claude supprimée dans un dossier toujours accessible');
+  assert.equal(JSON.parse(fs.readFileSync(fichier)).gestes['codex:retour'], undefined);
+  b.close(); moteur.kill(); p.kill(); await dormir(500);
+  fs.rmSync(journal('ouverte')); fs.rmSync(path.join(claude, 'sessions', p.pid + '.json')); viderCodex(); fs.rmSync(fichier, { force: true });
+});
+
 test('un agent stoppé se voit arrêté dès le relevé suivant, avec ou sans équipe ni commande de fond', { timeout: 60000 }, async () => {
   const page = fs.readFileSync(path.join(import.meta.dirname, '..', 'bureau.js'), 'utf8').replaceAll('\r\n', '\n'), aLeurPoste = vm.runInNewContext(page.match(/^function aLeurPoste[\s\S]*?^}/m)[0] + ';aLeurPoste');
   const base = new DatabaseSync(path.join(codex, 'state_1.sqlite'), { timeout: 5000 }); base.exec('CREATE TABLE threads (id TEXT, rollout_path TEXT, source TEXT, thread_source TEXT, archived INT, updated_at INT, name TEXT, title TEXT, cwd TEXT, model TEXT, originator TEXT, agent_nickname TEXT, agent_path TEXT)');

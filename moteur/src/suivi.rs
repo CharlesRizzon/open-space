@@ -255,23 +255,38 @@ impl Moteur {
     // ---------- Tâches ----------
     // Une tâche demande ton attention quand son agent pose une question ou a fini. Elle reste dans la liste tant que tu ne l'as pas traitée,
     // même si l'agent a quitté le bureau. Lui répondre la retire toute seule.
-    /// Archivée dans son app, par toi ou par l'agent lui-même : il n'y a plus rien à en attendre.
-    fn archivee(&mut self, id: &str, lien: &str) -> bool {
+    /// Une lecture impossible ne dit rien de l'état de la conversation.
+    fn archivee(&mut self, id: &str, lien: &str) -> Option<bool> {
         if let Some(n) = id.strip_prefix("codex:") {
-            if let Some(a) = self.vu_codex.archives.get(n) { return *a; }
-            let Some(a) = self.fil_codex(n, ["CAST(archived AS TEXT)"]).map(|[a]| a == "1") else { return false };
+            if let Some(a) = self.vu_codex.archives.get(n) { return Some(*a); }
+            // Une tâche lancée ici peut échouer avant même d'avoir une conversation chez Codex.
+            let a = {
+                let mut q = self.ouvrir_codex().ok()??.prepare_cached("SELECT archived FROM threads WHERE id=?").ok()?;
+                match q.query_row([n], |l| l.get::<_, bool>(0)) {
+                    Ok(a) => a,
+                    Err(rusqlite::Error::QueryReturnedNoRows) if lien.strip_prefix("codex://threads/") == Some(n) => true,
+                    _ => return None,
+                }
+            };
             self.vu_codex.archives.insert(n.into(), a);
-            return a;
+            return Some(a);
         }
-        id.starts_with("claude:") && lien.strip_prefix("claude://claude.ai/epitaxy/").is_some_and(|s| self.boites.archivee(s))
+        if id.starts_with("claude:") { self.boites.archivee(lien.strip_prefix("claude://claude.ai/epitaxy/")?) } else { None }
     }
-    /// Une conversation archivée quitte le bureau, comme après « Fait ». Un relais commencé la retient.
+    /// Une conversation rangée quitte le bureau sans marquer la tâche « Fait ». Elle peut être désarchivée.
     /// Il faut regarder un fichier par conversation : toutes les trois secondes, le rythme de la page.
     fn ranger_archivees(&mut self, presents: &HashSet<String>, now: i64) {
         if (0..2900).contains(&(now - self.archives_vues)) { return; }
         self.archives_vues = now;
         let absentes: Vec<(String, String)> = self.suivi(now).table("gardees").iter().filter(|(id, _)| !presents.contains(*id)).map(|(id, q)| (id.clone(), q["lien"].texte())).collect();
-        for (id, lien) in absentes { if !self.s().v["relais"][&id].vrai() && self.archivee(&id, &lien) { self.s().geste(&id, now, "vu", None); } }
+        for (id, lien) in absentes {
+            let s = self.s();
+            if s.v["relais"][&id].vrai() || s.v["messages"][&id].vrai() || s.depart(&id).is_some_and(|l| tenir(l).texte.is_some()) { continue; }
+            let Some(rangee) = self.archivee(&id, &lien) else { continue };
+            if let Some(q) = self.s().table("gardees").get_mut(&id).and_then(Value::as_object_mut) {
+                if rangee { q.insert("rangee".into(), true.into()); } else { q.shift_remove("rangee"); }
+            }
+        }
     }
     /// Une session au travail qui disparaît, app fermée, plantage ou PC redémarré, ne dira plus rien : son journal montre si elle avait fini.
     fn chercher_disparus(&mut self, presents: &HashSet<String>, now: i64) {
@@ -279,7 +294,7 @@ impl Moteur {
         self.disparus.retain(|id, _| !presents.contains(id) && actifs.contains_key(id));
         for (id, a) in actifs {
             if presents.contains(&id) { continue; }
-            if self.archivee(&id, a["lien"].s()) { self.s().retirer("actifs", &id); continue; } // l'archivage ferme la conversation avant la fin du tour : ce n'est pas une coupure
+            if self.archivee(&id, a["lien"].s()) == Some(true) { self.s().retirer("actifs", &id); continue; } // l'archivage ferme la conversation avant la fin du tour : ce n'est pas une coupure
             if now - *self.disparus.entry(id.clone()).or_insert(now) < DISPARU { continue; }
             let equipe = a["equipe"].s();
             let fin = self.journaux.fin(equipe, a["journal"].s());
@@ -323,16 +338,18 @@ impl Moteur {
         self.retenir_faites(now);
         let gardees: Vec<(String, i64, bool)> = self.suivi(now).table("gardees").iter().map(|(id, q)| (id.clone(), q["t"].n(), q["type"] == "fini")).collect();
         for (id, t, fini) in gardees {
-            let g = &self.s().v["gestes"][&id];
+            let s = self.s();
+            let g = &s.v["gestes"][&id];
             // Un geste sur le message précédent ne classe pas la nouvelle réponse.
             let geste = if g["t"].n() >= t { g["geste"].s() } else { "" };
-            let expire = now - t > OUBLI && (!fini || !geste.is_empty());
+            let expire = now - t > OUBLI && (!fini || !geste.is_empty() || s.v["gardees"][&id]["rangee"].vrai());
             if expire || !presents.contains(&id) && (geste == "vu" || self.importe(&id)) { self.s().retirer("gardees", &id); }
         }
         let s = self.s();
         for m in ["gestes", "relais", "messages"] { s.table(m).retain(|_, g| now - g["t"].n() <= OUBLI); }
         s.ecrire();
         s.v["gardees"].as_object().into_iter().flat_map(|m| m.values()).filter_map(|q| {
+            if q["rangee"].vrai() { return None; }
             let (g, mut q) = (&s.v["gestes"][q["id"].s()], q.clone());
             if !g.vrai() || g["t"].n() < q["t"].n() { q["geste"] = "".into(); return Some(q); }
             let (tard, a) = (g["geste"] == "tard", g["a"].n());

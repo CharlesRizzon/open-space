@@ -73,6 +73,8 @@ impl Moteur {
             let Some(s) = lire_json(&dir.join(n)) else { continue };
             let id = s["sessionId"].texte();
             if id.is_empty() || vus.contains(&id) || !self.pid_vivant(&s) || quota::est_releve(s["pid"].n() as u32) { continue; }
+            let hote = Some(s["hostSessionId"].s()).filter(|h| s["entrypoint"] == "claude-desktop" && motif!(r"^local_[\w-]+$").test(h));
+            if hote.is_some_and(|h| self.boites.archivee(h) == Some(true)) { continue; }
             vus.insert(id.clone());
             let (journal, statut) = (self.journal_claude(&id), s["status"].s());
             let fin = journal.as_ref().and_then(|j| self.journaux.claude.lire_fin(j));
@@ -87,7 +89,6 @@ impl Moteur {
             // Arrêté par l'utilisateur, il n'attend plus rien, même si ce travail tourne encore. À sa fin, Claude reprend la main et sa fiche le dit.
             let attend = fin.filter(|f| etat == "pause" && f.tour == 0 && !f.stoppe).and_then(|f| f.fond.attendu(now, s["startedAt"].n()));
             let dit = fin.filter(|f| !f.stoppe).and_then(|f| f.dit.clone().filter(|d| d.t >= f.demande)); // le texte coupé par l'arrêt peut porter la même heure que lui
-            let hote = Some(s["hostSessionId"].s()).filter(|h| s["entrypoint"] == "claude-desktop" && motif!(r"^local_[\w-]+$").test(h));
             let carte = fin.filter(|f| etat == "pause" && f.tour == 0).and_then(|f| f.carte().map(|c| (c, None)).or_else(|| self.boites.question(hote?, &f.dernier).map(|(q, c)| (q, Some(c)))));
             let (carte, choix) = carte.map_or((None, None), |(q, c)| (Some(q), c));
             let panne = dit.as_ref().is_some_and(|d| d.panne || est_panne(&d.texte));

@@ -46,6 +46,7 @@ const fichesProjets = (() => {
   const actif = () => !parId('avancement').hidden && !document.hidden;
   // En cas d’échec de la première lecture, le suivi Git reste accessible.
   const disponibles = () => projets ?? (panne ? suiviProjets : new Set());
+  const ordre = () => projets ? classerProjets(projets.values()).map(p => p.nom) : [...disponibles().keys()];
   const redessiner = () => { revision++; if (actif()) suivreAvancement(); };
   const date = t => t ? new Date(t).toLocaleDateString('fr-FR', {day:'numeric', month:'short', year:new Date(t).getFullYear() === new Date().getFullYear() ? undefined : 'numeric'}) : '';
   const bouton = (texte, classe, action) => {
@@ -68,7 +69,7 @@ const fichesProjets = (() => {
         semaine && (DEMO ? semaineProjets.demo(decalage) : lire('semaine?decalage=' + decalage, 40000))
       ]);
       if (n !== numero) return;
-      projets = new Set(r.projets.map(p => p.nom));
+      projets = new Map(r.projets.map(p => [p.nom, p]));
       if (nom && !projets.has(nom)) return afficherProjet('');
       fils = r;
       if (s) {
@@ -263,32 +264,33 @@ const fichesProjets = (() => {
     return elt('div','vs-ligne vs-haut',elt('h2','vs-ligne',titre,compteur),
       elt('div','vs-ligne', v?.perimee ? 'À vérifier' : v?.heure ? 'Vérifié ' + majAge(v.heure) : '', actualiser));
   }
-  function bilan() {
-    const liste = elt('div','a-bilan');
-    const presents = disponibles();
-    for (const [projet, depots] of suiviProjets) {
-      if (!depots.length || !presents.has(projet)) continue;
+  function bilan(noms) {
+    const liste = elt('div','a-bilan'), lignes = [];
+    for (const projet of noms) {
+      const depots = suiviProjets.get(projet);
+      if (!depots?.length) continue;
       const b = elt('button','',elt('b','',projet),elt('span','',...etatsProjet(depots,gitVu.find(g=>g.projet===projet))),elt('span','','›'));
       b.dataset.bilan = projet;
       b.style.setProperty('--projet', couleurProjet(projet));
       b.onclick = () => afficherProjet(projet);
-      liste.append(b);
+      lignes.push(b);
     }
+    liste.append(...regrouperProjets('a-autres-versions', lignes));
     return liste.childElementCount ? [entete('Versions des projets'),liste] : [];
   }
   let dernier = '', details = false;
-  function montrer() {
+  function montrer(noms = ordre()) {
     const versions = parId('a-versions'), historique = parId('a-historique'), bureau = parId('a-bureau');
     const liste = suiviProjets.get(nom) || [];
     // Le moteur n’affiche ce module qu’après vérification du dépôt « Open Space ».
     const special = nom === 'Open Space' && !parId('versions').hidden;
-    const cle = JSON.stringify([revision,CLAIR,nom,special,suiviLu,nom ? liste : [...suiviProjets],gitVu]);
+    const cle = JSON.stringify([revision,CLAIR,nom,special,suiviLu,nom ? liste : [noms, ...suiviProjets],gitVu]);
     if (cle === dernier) return;
     if (document.activeElement?.matches('#a-historique .motif-reprise')) return; // une liste ouverte ne se referme pas toute seule
     dernier = cle;
     const focus = document.activeElement?.dataset.fiche;
     const avant = parId('a-fiche').querySelector('.a-journal'), position = avant?.scrollTop;
-    const resumes = nom ? [] : bilan(), lectureSuivi = !nom && !resumes.length && !(suiviLu && (projets || panne));
+    const resumes = nom ? [] : bilan(noms), lectureSuivi = !nom && !resumes.length && !(suiviLu && (projets || panne));
     const avecVersions = special || !!liste.length || !!resumes.length || lectureSuivi;
     const vu = sousOnglet === 'versions' && !avecVersions ? 'conversations' : sousOnglet;
     for (const b of parId('a-sous-onglets').children) {
@@ -297,7 +299,7 @@ const fichesProjets = (() => {
     }
     bureau.hidden = !special || vu !== 'versions';
     historique.hidden = vu !== 'conversations';
-    memoiresProjets.montrer(vu === 'memoire');
+    memoiresProjets.montrer(vu === 'memoire', noms);
     if (special && !window.versionsBureau?.initialise) window.versionsBureau?.ouvrir();
     montrerSemaine(vu === 'conversations');
     historique.replaceChildren(listeFils());
@@ -394,7 +396,7 @@ const fichesProjets = (() => {
     catch { b.textContent = 'Réessaie'; }
     setTimeout(() => { b.textContent = 'Copier'; }, 2500);
   });
-  return { ouvrir, montrer, get nom() { return nom; }, changerDepots, get projets() { return disponibles().keys(); } };
+  return { ouvrir, montrer, get nom() { return nom; }, changerDepots, get projets() { return ordre(); } };
 
   // La démonstration n'ouvre aucun logiciel et ne lit aucun dépôt.
   function filsDemo(projet, page) {

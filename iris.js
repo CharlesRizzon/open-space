@@ -18,7 +18,7 @@ const rangerIris = (() => {
   palette.addEventListener('click', () => geste('', 'theme', CLAIR ? 'iris' : 'nacre'));
   const projets = elt('div'); projets.id = 'ir-projets'; navVues.after(projets);
   projets.addEventListener('click', e => {
-    const b = e.target.closest('button');
+    const b = e.target.closest('button[data-projet]');
     if (b) { allerOnglet('avancement'); afficherProjet(b.dataset.projet); }
   });
 
@@ -27,16 +27,19 @@ const rangerIris = (() => {
     const compte = new Map();
     for (const a of [...derniers, ...lesTaches]) {
       if (!a.projet || a.projet === 'Hors projet') continue;
-      if (!compte.has(a.projet)) compte.set(a.projet, new Set());
-      compte.get(a.projet).add(a.id);
+      if (!compte.has(a.projet)) compte.set(a.projet, { nom: a.projet, ids: new Set(), t: 0 });
+      const p = compte.get(a.projet);
+      p.ids.add(a.id);
+      p.t = Math.max(p.t, a.t || a.depuis || 0);
     }
-    const noms = [...compte].map(([nom, ids]) => [nom, ids.size, nuance(teinte(nom))]).sort(([a],[b]) => a.localeCompare(b, 'fr'));
+    const noms = classerProjets(compte.values()).map(({ nom, ids }) => [nom, ids.size, nuance(teinte(nom))]);
     const cle = JSON.stringify(noms); if (dernierMenu === cle) return; dernierMenu = cle;
     projets.hidden = !noms.length;
-    projets.replaceChildren(elt('p', '', 'Projets'), ...noms.map(([nom, n, couleur]) => {
+    const lignes = noms.map(([nom, n, couleur]) => {
       const b = elt('button', '', dessinIcone('M2 6Q2 4 4 4H9L12 7H20Q22 7 22 9V18Q22 20 20 20H4Q2 20 2 18Z'), elt('span', '', nom), elt('b', '', String(n)));
       b.dataset.projet = nom; b.title = 'Voir le projet ' + nom; b.style.setProperty('--projet', couleur); return b;
-    }));
+    });
+    projets.replaceChildren(elt('p', '', 'Projets'), ...regrouperProjets('ir-autres', lignes));
   }
 
   // Une seule question locale tient dans la carte. Pour un questionnaire complet,
