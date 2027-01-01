@@ -52,7 +52,17 @@ function detailler(listes) {
   detailVif.classList.toggle('repond', /^(question|panne)$/.test(etat)); // son message est alors plus bas, mis en forme, avec de quoi répondre
   detailVif.replaceChildren(...[activite({ ...x, quand: etat === 'panne' ? '' : x.quand }, etat === 'panne' ? '' : etat), elt('div', 'x-mesure')]); detailLong.replaceChildren(...(long ? [long] : []));
   detailSuite.replaceChildren(...(liees ? [elt('h4', '', 'Conversations liées'), liees] : []));
-  filVu ? dessinerFil() : dessinerGestes(); mesurer(derniers);
+  if (filVu) dessinerFil();
+  else {
+    dessinerGestes();
+    // Une tâche déjà identifiée peut charger son bilan et ses photos sans attendre le journal.
+    const q = lesTaches.find(q => q.id === id);
+    if (q && !filRelais && lecture.dataset.tache) {
+      poserBilanFil(q);
+      chargerMedias(id, bandeFil);
+    }
+  }
+  mesurer(derniers);
   if (foyer) queueMicrotask(() => (detailLong.querySelector(`[data-geste="${foyer}"]`) || lectureCorps).focus({ preventScroll: true })); // bureau.js rend d'abord le focus à la liste
 }
 for (const z of [detailLong, detailSuite]) z.addEventListener('click', e => { const b = e.target.closest('button'); if (b) b.dataset.geste ? geste(b.dataset.id, b.dataset.geste) : choisir(b.dataset.id); });

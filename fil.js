@@ -6,6 +6,24 @@ let bandeFil = null; // ses photos et vidéos (medias.js)
 let filEchos = []; // messages retirés de l’ancienne file, consultables jusqu’à la fermeture du fil
 const filNote = elt('p', 'i-note'), filTache = elt('div'), filBilan = elt('div', 'f-bilan'), filMedias = elt('div', 'f-medias'), filEtapes = elt('div'), filFin = elt('div', 'f-fin');
 
+// Réserver la place dès la première lecture. Un relevé de fond garde le contenu déjà lisible.
+function poserSquelette(zone, forme, nombre = 1) {
+  const dessin = elt('span', 'squelette ' + forme, ...Array.from({ length: nombre }, () => elt('span')));
+  dessin.dataset.debut = performance.now();
+  dessin.setAttribute('aria-hidden', 'true');
+  zone.setAttribute('aria-busy', 'true');
+  zone.replaceChildren(dessin);
+  zone.hidden = false;
+}
+function retirerSquelette(zone) {
+  const dessin = zone.firstElementChild;
+  if (!dessin?.classList.contains('squelette')) return;
+  zone.removeAttribute('aria-busy');
+  dessin.remove();
+  if (performance.now() - dessin.dataset.debut > 100 && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+    zone.animate([{ opacity: .4 }, { opacity: 1 }], { duration: 170, easing: 'ease-out' });
+}
+
 // Ce qui se lit dans la fenêtre. tache : la demande qui l'a mis au travail ; message : le sien, seulement quand tu as à y répondre. Si ses choix ne peuvent se faire que dans son app, il ne reste que ses questions.
 function contenuFil(f, q, actif, relais) {
   const ailleurs = f.questions && !f.accord && !f.repondre && !q?.repondre;
@@ -24,6 +42,19 @@ function listeEtapes(av) {
   const n = av.etapes.findIndex(e => e.etat === 'cours'), j = elt('i'); j.style.setProperty('--part', av.pct + '%');
   return [elt('p', 'f-etapes', elt('b', '', n < 0 ? `${av.fait} étapes sur ${av.total}` : `Étape ${n + 1} sur ${av.total}`), j), etapes(av)];
 }
+function poserEtapesFil(av) {
+  poserFil(filEtapes, av?.etapes?.length ? JSON.stringify(av) : '', () => av?.etapes?.length ? listeEtapes(av) : []);
+}
+function poserBilanFil(q) {
+  if (ficheFil?.id !== filDe) {
+    ficheFil = nouvelleFiche(filDe, true); filBilan.replaceChildren(elt('h4', '', 'Bilan'), ficheFil.zone);
+  }
+  actualiserFiche(ficheFil, q);
+}
+function preparerMediasFil() {
+  bandeFil = nouvelleBande();
+  filMedias.replaceChildren(bandeFil.bande);
+}
 // L'ordre de lecture : d'abord ce qu'il fait ou ce qu'il te demande. En Fun et en Jeu, les étapes viennent avant la demande, et le bilan remonte quand il a fini (fil.css).
 function rangerFil() { const l = SERIEUX ? [filNote, detailVif, filFin, detailLong, filTache, filEtapes, filBilan, filMedias, detailSuite] : [filNote, detailVif, filFin, filEtapes, filTache, filBilan, filMedias, detailLong, detailSuite]; if (l.length !== lectureCorps.children.length || l.some((z, i) => z !== lectureCorps.children[i])) lectureCorps.replaceChildren(...l); }
 function dessinerFil() {
@@ -37,16 +68,13 @@ function dessinerFil() {
     ...(f.precision ? [elt('h4', '', 'Ta dernière précision'), texteTache(f.precision)] : [])
   ]);
   if (q && !filRelais && lecture.dataset.tache) { // une question garde son bilan : sa carte n'en montre qu'un résumé
-    if (ficheFil?.id !== filDe) {
-      ficheFil = nouvelleFiche(filDe, true); filBilan.replaceChildren(elt('h4', '', 'Bilan'), ficheFil.zone);
-    }
-    actualiserFiche(ficheFil, q);
+    poserBilanFil(q);
   } else {
     ficheFil = null;
     if (filBilan.childElementCount) filBilan.replaceChildren();
     if (!actif && !q && filConnu && f.validation === filConnu.t && f.validation) filBilan.append(elt('h4', '', 'Validé par toi après essai'));
   }
-  poserFil(filEtapes, av?.etapes?.length ? JSON.stringify(av) : '', () => av?.etapes?.length ? listeEtapes(av) : []);
+  poserEtapesFil(av);
   const apercu = !f.accord && !message && f.questions;
   const attente = f.attente !== tache && f.attente, panne = !actif && q?.panne ? q.texte : '';
   const brouillons = [...new Set([...filEchos, q?.brouillon].filter(Boolean))];
@@ -87,18 +115,22 @@ async function suivreAgent(id, connu = null, relayer = false, discret = false) {
   if (lecture.open && filDe === id && relayer === filRelais) { (zoneReponse.hidden ? lectureCorps : champReponse).focus({ preventScroll: true }); return; }
   filRelais = relayer;
   const a = derniers.find(a => a.id === id), q = lesTaches.find(q => q.id === id), n = ++filN;
-  garde = ''; filDe = lue = id; filConnu = connu; filVu = null; filEchos = []; filGestes = ''; lectureTard = false; for (const z of [filTache, filEtapes, filFin, filBilan]) { z.replaceChildren(); delete z.dataset.vu; } filNote.hidden = false; filNote.textContent = 'Lecture…';
-  lecture.style.setProperty('--projet', nuance(teinte((a || q || connu)?.projet || ''))); parId('i-titre').textContent = (a || q || connu)?.nom || 'Nouvel agent'; parId('i-info').textContent = ''; ficheFil = null; rangerFil(); bandeFil = nouvelleBande(); filMedias.replaceChildren(bandeFil.bande); lectureGestes.hidden = true;
-  montrerLecture(discret); poserReponse(); if (!discret && choisi !== id) { choisi = id; panneau(derniers, lesTaches); }
+  garde = ''; filDe = lue = id; filConnu = connu; filVu = null; filEchos = []; filGestes = ''; lectureTard = false; for (const z of [filTache, filEtapes, filFin, filBilan]) { z.replaceChildren(); delete z.dataset.vu; }
+  filNote.hidden = true;
+  poserSquelette(filTache, 'sq-demande', 4);
+  poserEtapesFil(a?.avancement || q?.avancement);
+  lecture.style.setProperty('--projet', nuance(teinte((a || q || connu)?.projet || ''))); parId('i-titre').textContent = (a || q || connu)?.nom || 'Nouvel agent'; parId('i-info').textContent = ''; ficheFil = null; rangerFil(); preparerMediasFil(); lectureGestes.hidden = true;
+  montrerLecture(discret); lectureCorps.scrollTop = 0; poserReponse(); if (!discret && choisi !== id) { choisi = id; panneau(derniers, lesTaches); }
   let premier = true, rates = 0;
   while (n === filN && lecture.open) {
     let r; try { const x = DEMO ? null : await fetch('/api/fil?id=' + encodeURIComponent(filDe), { signal: AbortSignal.timeout(15000) }); r = DEMO ? filDemo(filDe) : x.ok ? await x.json() : null; } catch { r = null; }
     if (n !== filN || !lecture.open) return;
     if (r) {
-      const finit = filVu?.ici && !r.ici; rates = 0; if (r.id !== filDe) { if (choisi === filDe) choisi = r.id; filDe = lue = r.id; } // Codex vient de choisir son numéro
+      retirerSquelette(filTache);
+      const finit = filVu?.ici && !r.ici; rates = 0; if (r.id !== filDe) { if (choisi === filDe) choisi = r.id; filDe = lue = r.id; preparerMediasFil(); } // Codex vient de choisir son numéro
       filVu = r; dessinerFil(); chargerMedias(filDe, bandeFil); if (premier) { lectureCorps.scrollTop = 0; if (cartes) voirCartes(); if (!discret && document.activeElement !== champReponse) (zoneReponse.hidden ? lectureCorps : champReponse).focus({ preventScroll: true }); } premier = false;
       if (finit && !DEMO) fetch('/api/agents').then(r => r.json()).then(recevoir).catch(() => {}); // sa carte arrive sans attendre le prochain relevé
-    } else if (premier && ++rates > 2) { filNote.textContent = "Cette conversation n'a pas pu être lue. Ouvre-la dans son app."; dessinerGestes(); }
+    } else if (premier && ++rates > 2) { retirerSquelette(filTache); filNote.hidden = false; filNote.textContent = "Cette conversation n'a pas pu être lue. Ouvre-la dans son app."; dessinerGestes(); }
     await new Promise(r => setTimeout(r, document.hidden ? 4000 : 1500));
   }
 }

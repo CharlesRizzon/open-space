@@ -440,6 +440,68 @@ test('Le nombre d’une liste compte tous ceux qu’elle nomme, et suit qui chan
   }
 });
 
+test('les squelettes suivent chaque lecture lente et laissent les données déjà reçues en place', async t => {
+  // Retenir les réponses séparément, sans ralentir la page ni dépendre du temps de lecture du PC.
+  const { identifier } = await p.envoyer('Page.addScriptToEvaluateOnNewDocument', { source: `
+    const origine = window.fetch;
+    window.lectures = [];
+    window.fetch = (url, options) => {
+      if (!/^[/]api[/](agents|fil|bilan|medias)\\b/.test(url)) return origine(url, options);
+      return new Promise(fin => lectures.push({ url, rendre: valeur => fin(Response.json(valeur)) }));
+    };` });
+  t.after(() => p.envoyer('Page.removeScriptToEvaluateOnNewDocument', { identifier }));
+  await p.aller(`http://localhost:${port}/?theme=geek`);
+  const visible = sel => p.evaluer(`!!document.querySelector('${sel} .squelette')?.checkVisibility()`);
+  assert.ok(await visible('#listes'), 'la liste réserve les cartes au démarrage');
+  await p.evaluer(`{
+    const d = demo(), q = d.taches.find(q => q.type === 'question' && !q.panne);
+    d.taches = [{ ...q, verification: true }];
+    window.rendre = (nom, valeur) => {
+      const i = lectures.findIndex(l => l.url.startsWith('/api/' + nom));
+      if (i < 0) throw new Error('Lecture absente : ' + nom);
+      lectures.splice(i, 1)[0].rendre(valeur);
+    };
+    rendre('agents', d);
+  }`);
+  await p.voir("!parId('listes').hasAttribute('aria-busy') || !parId('info').hidden", 'la liste');
+  await bien('la liste');
+  assert.equal(await p.evaluer("document.querySelectorAll('#listes .bref').length"), 1);
+  assert.ok(await visible('.bref .essais'));
+  await p.evaluer("rendre('bilan', { essais: [], reste: [], total: 3 })");
+  assert.ok(await visible('.bref'), 'le nombre de médias arrive séparément');
+  await p.evaluer("rendre('medias', { medias: [], total: 0 })");
+  assert.equal(await visible('#listes'), false);
+  assert.match(await p.evaluer("document.querySelector('.bref').innerText"), /3 fichiers/);
+  await p.cliquer('#listes li:has(>.bref) > .corps');
+  assert.ok(await visible('#i-corps > [aria-busy]'));
+  assert.ok(await visible('.f-bilan'), 'la place du bilan est réservée dès le clic');
+  assert.ok(await visible('.f-medias'), 'les photos se chargent en parallèle');
+  const bas = () => p.evaluer("lectureGestes.getBoundingClientRect().top");
+  const avant = await bas();
+  await p.evaluer("rendre('fil', { id: filDe, tache: 'Une demande précise', entrees: [] })");
+  await p.voir("filTache.innerText.includes('Une demande précise')", 'la demande');
+  assert.ok(Math.abs(await bas() - avant) < 70, 'une demande courte décale les boutons de moins de trois lignes');
+  assert.ok(await visible('.f-bilan'));
+  assert.ok(await visible('.f-medias'));
+  await p.evaluer("rendre('bilan', null); rendre('medias', null)");
+  await p.voir("!lectureCorps.querySelector('.squelette, [aria-busy=true]')", 'fin de lecture même en cas d’échec');
+  assert.match(await p.evaluer('lectureCorps.innerText'), /Bilan indisponible/);
+  await p.voir("lectures.some(l => l.url.startsWith('/api/fil'))", 'actualisation du fil');
+  assert.equal(await visible('#i-corps'), false);
+  assert.match(await p.evaluer('filTache.innerText'), /Une demande précise/);
+  t.after(() => p.envoyer('Emulation.setEmulatedMedia', { features: ANIMEE }));
+  await p.envoyer('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  await p.evaluer("montrer(derniers.find(a => a.etat === 'travail' && a.avancement).id)");
+  assert.ok(await visible('#i-corps'));
+  assert.equal(await p.evaluer("filTache.querySelector('.squelette').getAnimations().length"), 0);
+  assert.match(await p.evaluer("filEtapes.innerText"), /Étape/);
+  await p.evaluer("rendre('fil', { id: 'ancien', tache: 'Réponse en retard', entrees: [] })");
+  assert.ok(await visible('#i-corps'), 'l’ancienne réponse ne remplace pas la nouvelle demande');
+  await p.evaluer("rendre('fil', { id: filDe, tache: '', entrees: [] })");
+  await p.voir("!filNote.hidden && !filTache.hasAttribute('aria-busy')", 'demande absente');
+  await bien('lectures lentes');
+});
+
 test('en Fun et en Jeu, la liste résume et la fiche dit tout, avec les mêmes boutons', { timeout: 90_000 }, async t => {
   t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride')); await p.envoyer('Emulation.setDeviceMetricsOverride', { width: 1500, height: 820, deviceScaleFactor: 1, mobile: false });
   const boutons = () => p.evaluer("[...lectureGestes.querySelectorAll(':scope > button')].map(b => b.dataset.geste).join()"), sur = async id => { await p.evaluer(`montrer('${id}')`); await p.voir(`lecture.open && !!filVu && filDe === '${id}'`, id); };

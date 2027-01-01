@@ -191,6 +191,8 @@ Clique sur un personnage ou sur sa ligne : sa fiche s’ouvre à droite. Elle r�
 
 À la fin, le bilan apparaît dans la même fiche.
 
+Quand la lecture prend du temps, des silhouettes réservent la place des cartes, de la demande, du bilan et des photos ou vidéos. Les étapes déjà connues s’affichent dès l’ouverture. Les relevés suivants laissent les informations visibles pendant la lecture. Les silhouettes restent fixes si les animations de Windows sont désactivées.
+
 - **En Fun et en Jeu, elle prend la place de la liste.** « Toutes les tâches », Échap ou un clic dans le vide ramènent à la liste. Les flèches passent à l’agent précédent ou suivant, dans l’ordre de la liste. Le bouton à leur droite élargit la fiche (`situerFil`, dans `lire.js`). Si la liste était cachée, la fiche s’ouvre quand même.
 - **En mode Sérieux, elle est à droite du tableau.** Un second clic sur la ligne, la croix ou Échap la ferme. Ses boutons sont en haut.
 - **Elle montre toujours l’agent choisi**, dans les trois modes (`detailler`, dans `serieux.js`). Si tu as commencé à y écrire, elle reste sur le même agent (`retenirLecture`).

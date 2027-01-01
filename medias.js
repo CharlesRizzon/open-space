@@ -33,8 +33,13 @@ function dessinerBande(d) {
   if (cours) d.bande.querySelector(cours)?.focus({ preventScroll: true });
 }
 async function chargerMedias(id, d) {
-  if (Date.now() - d.t < 9000) return; d.t = Date.now(); let r;
-  try { r = DEMO ? mediasDemo(id) : await (await fetch('/api/medias?id=' + encodeURIComponent(id), { signal: AbortSignal.timeout(20000) })).json(); } catch { return; } // au prochain passage
+  if (Date.now() - d.t < 9000) return;
+  const zone = d.compte || d.bande;
+  if (!d.t) poserSquelette(zone, d.compte ? 'sq-compte' : 'sq-images', d.compte ? 1 : VIGNETTES);
+  d.t = Date.now(); let r;
+  try { r = DEMO ? mediasDemo(id) : await (await fetch('/api/medias?id=' + encodeURIComponent(id), { signal: AbortSignal.timeout(20000) })).json(); } catch { r = null; } // au prochain passage
+  retirerSquelette(zone);
+  if (!r?.medias && !d.vu) d.bande.hidden = true;
   const vu = JSON.stringify(r); if (!r?.medias || vu === d.vu) return; Object.assign(d, r, { vu }); dessinerBande(d);
 }
 function nouvelleBande() {
