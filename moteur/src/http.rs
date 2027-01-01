@@ -107,6 +107,20 @@ pub fn repondre(mut q: Request) {
             match semaine_de(d.clamp(-520, 0)) { Ok(r) => rendre_json(q, &r), Err(e) => { eprintln!("{url} {e}"); rendre(q, 500, "", "") } }
         }
         "/api/fil" => rendre_ou_rien(q, &fiches::fil_de(&id)),
+        "/api/nouveautes" if post => {
+            if !chez_nous || !*APP || !lire_entete(&q, "Content-Type").starts_with("application/json") { return rendre(q, 403, JSON, "null"); }
+            // Attendre hors du verrou du moteur : le tableau reste utilisable pendant le téléchargement.
+            maj().verifier(false).attendre();
+            let mut r = maj().notes();
+            let etat = maj().etat();
+            if maj().confirmee().as_deref() != r["neuve"]["version"].as_str() || !etat["erreur"].s().is_empty() {
+                r["neuve"] = Value::Null;
+                r["erreur"] = json!("La dernière version n’a pas pu être vérifiée.");
+            } else if etat["etat"] == "echec" {
+                r["erreur"] = json!("L’installation a échoué. Utilise « Réessayer » dans Réglages, puis Aide.");
+            }
+            rendre_json(q, &r)
+        }
         "/api/nouveautes" => rendre_json(q, &maj().notes()),
         "/api/versions" if post => {
             if !chez_nous || !lire_entete(&q, "Content-Type").starts_with("application/json") || CLE.is_none() || *ESSAI {

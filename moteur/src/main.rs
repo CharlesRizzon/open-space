@@ -47,6 +47,12 @@ fn fermer(code: i32) -> ! {
 }
 
 fn main() {
+    // Au démarrage, avant la fenêtre et ses agents, une mise à jour attend déjà.
+    if *APP && std::env::args_os().nth(1).is_some_and(|a| a == "--verifier-maj") {
+        maj().verifier(false).attendre();
+        if let Some(v) = maj().confirmee() { dire(&v); }
+        return;
+    }
     machine::mesure::garder_ses_tuyaux();
     if *APP { machine::repondre::suivre_effectif(|n| dire(&format!("VIVANTS {n}"))); }
     if CLE.as_ref().is_some_and(|c| c.len() < 32) { eprintln!("la clé de l'app n'est pas arrivée"); std::process::exit(1) } // sans elle, mieux vaut ne rien ouvrir

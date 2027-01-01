@@ -5,7 +5,7 @@ namespace OpenSpace;
 
 // Personne ne doit rester coincé : l'app prend le pouls de sa page, et la relance si elle se fige ou tombe en panne.
 // Première fois : la page repart comme elle était. Si ça recommence, ou si les deux ouvertures d'avant ont mal fini, elle repart avec un thème sobre, et l'app cherche une mise à jour.
-// Une mise à jour déjà prête se pose aussitôt. Juste après une mise à jour, c'est l'ancienne version qui revient (MiseAJour.Poser).
+// Une mise à jour prête est revérifiée avant installation. Juste après une mise à jour, c'est l'ancienne version qui revient (MiseAJour.Poser).
 sealed partial class Fenetre
 {
     static readonly string FichierOuverture = Path.Combine(Donnees, "ouverture.txt"); // combien d'ouvertures de suite ont mal fini
@@ -44,7 +44,7 @@ sealed partial class Fenetre
     {
         if (secours || fermeture) return; if (temoin != null) { Renoncer(""); return; }
         secours = true; numero++; demande = pageDepuis = charge = 0; long t = Environment.TickCount64; if (t - dernierePanne > Oubli) pannes = 0; dernierePanne = t; pannes++;
-        if (vivants == 0 && MiseAJour.Lancer()) { Close(); return; }
+        if (vivants == 0 && MiseAJour.Prete() != null) Dire("majSecours", null);
         if (pannes > 4) { Renoncer("Open Space n'arrive pas à s'afficher. Rouvre-le dans quelques minutes : il cherche une mise à jour à chaque ouverture."); return; }
         if (pannes > 1) await Sobre();
         try { foreach (var i in vue.CoreWebView2.Environment.GetProcessInfos()) if (i.Kind == CoreWebView2ProcessKind.Renderer) try { using var p = Process.GetProcessById(i.ProcessId); p.Kill(); } catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { /* déjà arrêté */ } } catch (InvalidOperationException) { Rouvrir(); return; } // figée, elle n'écouterait aucun ordre
