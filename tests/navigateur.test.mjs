@@ -720,10 +720,13 @@ test('Un sujet relayé à une autre conversation ne te demande rien, et sa ligne
 // Chaque carte est un calque à part : le menu de la première passait sous celles d'« En cours ».
 test('Iris et Nacre : tous les choix de « Plus tard » se cliquent', { timeout: 60_000 }, async t => {
   t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride'));
-  for (const theme of ['iris', 'nacre']) for (const [width, height] of [[1480, 860], [744, 512]]) {
-    const ou = `${theme} ${width}`; await p.envoyer('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }); await visiter(theme);
-    await p.evaluer("{ const d = demo(); d.taches = [{ ...d.taches.find(q => q.panne), accord: null }]; demo = () => d; relever(); }"); await p.voir('lesTaches.length === 1', ou);
-    await p.cliquer('#ir-focus [data-geste=tardVu]'); await p.voir("document.querySelectorAll('#ir-focus .quand-tard button').length === 4", ou + ' : le menu');
+  // « Ce soir » disparaît à 17 h. Fixer l'heure du relevé de démo, quelle que soit celle du PC.
+  const horaires = [[16, 59, ['Dans 1 h', 'Ce soir', 'Demain', 'Sans rappel']], [17, 0, ['Dans 1 h', 'Demain', 'Sans rappel']]];
+  for (const [h, min, choix] of horaires) for (const theme of ['iris', 'nacre']) for (const [width, height] of [[1480, 860], [744, 512]]) {
+    const ou = `${theme} ${width} à ${h} h ${min}`; await p.envoyer('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }); await visiter(theme);
+    await p.evaluer(`{ const d = demo(); d.heure = new Date().setHours(${h}, ${min}, 0, 0); d.taches = [{ ...d.taches.find(q => q.panne), accord: null }]; demo = () => d; relever(); }`); await p.voir('lesTaches.length === 1', ou);
+    await p.cliquer('#ir-focus [data-geste=tardVu]'); await p.voir("!!document.querySelector('#ir-focus .quand-tard')", ou + ' : le menu');
+    assert.deepEqual(await p.evaluer("[...document.querySelectorAll('#ir-focus .quand-tard button')].map(b => b.textContent)"), choix, ou + ' : les échéances');
     assert.deepEqual(await p.evaluer("[...document.querySelectorAll('#ir-focus .quand-tard button')].filter(b => { b.scrollIntoView({ block: 'nearest' }); const r = b.getBoundingClientRect(); return !b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }).map(b => b.textContent)"), [], ou + ' : recouverts');
     await p.cliquer('#ir-focus .quand-tard button:last-child'); await p.voir("gestesDemo.get(lesTaches[0].id) === 'tard'", ou + ' : mise de côté'); await bien(ou);
   }
