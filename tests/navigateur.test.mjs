@@ -543,6 +543,18 @@ test('Un sujet relayé à une autre conversation ne te demande rien, et sa ligne
   }
 });
 
+// Chaque carte est un calque à part : le menu de la première passait sous celles d'« En cours ».
+test('Iris et Nacre : tous les choix de « Plus tard » se cliquent', { timeout: 60_000 }, async t => {
+  t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride'));
+  for (const theme of ['iris', 'nacre']) for (const [width, height] of [[1480, 860], [744, 512]]) {
+    const ou = `${theme} ${width}`; await p.envoyer('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }); await visiter(theme);
+    await p.evaluer("{ const d = demo(); d.taches = [{ ...d.taches.find(q => q.panne), accord: null }]; demo = () => d; relever(); }"); await p.voir('lesTaches.length === 1', ou);
+    await p.cliquer('#ir-focus [data-geste=tardVu]'); await p.voir("document.querySelectorAll('#ir-focus .quand-tard button').length === 4", ou + ' : le menu');
+    assert.deepEqual(await p.evaluer("[...document.querySelectorAll('#ir-focus .quand-tard button')].filter(b => { b.scrollIntoView({ block: 'nearest' }); const r = b.getBoundingClientRect(); return !b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }).map(b => b.textContent)"), [], ou + ' : recouverts');
+    await p.cliquer('#ir-focus .quand-tard button:last-child'); await p.voir("gestesDemo.get(lesTaches[0].id) === 'tard'", ou + ' : mise de côté'); await bien(ou);
+  }
+});
+
 test('Iris et Nacre : onde de Nouvelle tâche, navigation et animations réduites dans Projets', async t => {
   t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride'));
   t.after(() => p.envoyer('Emulation.setEmulatedMedia', { features: ANIMEE }));
@@ -1370,6 +1382,7 @@ test('Sérieux : Projets a les titres, les marges et les couleurs du bureau, en 
   const projets = cadre => mesurer('#avancement', '#a-titre', '#a-filtre', cadre, '#a-projets [aria-pressed=true]', '#a-projets button:not(:first-child)');
   for (const [width, height] of [[1500, 860], [744, 512]]) for (const theme of ['light', 'dark']) {
     const ou = `${theme} ${width}`; await p.envoyer('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }); await visiter(theme);
+    await p.voir('!document.getAnimations().some(a => a.transitionProperty)', `${ou} : les couleurs sont posées`); // la page arrive avec le dernier thème enregistré, puis passe à celui-ci en 0,12 s
     const bureau = await mesurer('#panneau', '#panneau h1', '#x-chercher', '#listes .urgent li', '#x-vues [aria-pressed=true]', '#projets .proj');
     assert.ok(new Set(Object.values(bureau.couleurs)).size > 2, `${ou} : le bureau montre plusieurs projets`);
     await p.cliquer('#ouvrir-avancement');
