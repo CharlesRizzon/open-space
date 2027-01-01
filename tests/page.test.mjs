@@ -130,11 +130,21 @@ test("Entrée n'ouvre jamais un résultat de la recherche d'avant", async () => 
   const parts = {}, parId = id => parts[id] ||= faux(), ouverts = [], attentes = [];
   const elt = (n, k, ...c) => { const x = faux(); if (n === 'li') x.bouton = c[0]; else if (n === 'button') x.click = () => ouverts.push(x.dataset.id); return x; };
   const fetch = u => new Promise(r => attentes.push(() => { const q = decodeURIComponent(u.split('q=')[1]); r({ json: async () => ({ resultats: [{ id: q, nom: q, projet: 'P', equipe: 'claude', extrait: q, ouvrable: true }] }) }); }));
-  vm.runInNewContext(source('recherche.js'), { parId, elt, fetch, DEMO: false, GRIS: '', lanceur: { open: false }, passe: () => '', nomIA: () => '', nuance: () => '', teinte: () => '', AbortSignal, setTimeout: () => 0, clearTimeout() {}, addEventListener() {}, Date });
+  vm.runInNewContext(source('recherche.js'), { parId, elt, fetch, enSillage: () => undefined, DEMO: false, GRIS: '', lanceur: { open: false }, passe: () => '', nomIA: () => '', nuance: () => '', teinte: () => '', AbortSignal, setTimeout: () => 0, clearTimeout() {}, addEventListener() {}, Date });
   const pause = () => new Promise(r => setImmediate(r)), saisie = parId('r-saisie'), form = parId('r-form');
   saisie.value = 'menu'; await parId('ouvrir-recherche').lancer('click'); attentes.shift()(); await pause(); await form.lancer('submit'); assert.deepEqual(ouverts, ['menu']);
   saisie.value = 'son'; const envoi = form.lancer('submit'); await pause(); assert.deepEqual(ouverts, ['menu'], 'il attend les bons résultats'); attentes.shift()(); await envoi; assert.deepEqual(ouverts, ['menu', 'son']);
   saisie.value = 'chat'; const autre = form.lancer('submit'); await pause(); saisie.value = 'chaton'; attentes.shift()(); await autre; assert.deepEqual(ouverts, ['menu', 'son'], 'la question a changé entre-temps');
+  const liste = parId('r-liste');
+  assert.equal(liste.enfants[0].bouton.dataset.id, 'son', 'la réponse en retard ne remplace pas la liste');
+  const suite = form.lancer('submit');
+  saisie.value = 'chatons'; await saisie.lancer('input');
+  assert.equal(liste.inert, true, 'la liste précédente est inactive dès la frappe');
+  attentes.shift()(); await suite;
+  assert.equal(liste.enfants[0].bouton.dataset.id, 'son', 'pas de résultat périmé pendant le délai de frappe');
+  const final = form.lancer('submit'); attentes.shift()(); await final;
+  assert.equal(liste.inert, false);
+  assert.deepEqual(ouverts, ['menu', 'son', 'chatons']);
 });
 
 test('une conversation se traite dans son application, sauf accord ou choix local', () => {

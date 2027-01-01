@@ -88,7 +88,9 @@ Pour une nouvelle tâche de Claude ou de Codex, le moteur compare le dépôt du 
 
 L'agent part du dossier du projet, sauf si tu choisis dans « Partir d'une autre copie » une des copies Git imbriquées à la révision principale. Une copie qui a changé entre-temps est refusée, jamais remplacée par une autre. Leurs éventuelles modifications locales sont conservées. Pour une copie externe, ajoute son dossier comme projet. Une réponse dans un fil existant reste dans son dossier d’origine.
 
-« À traiter », la pastille et « Rien ne t'attend » tiennent compte des questions, des cartes à boutons, des accords, des pannes et des vérifications bloquées. Les autres tâches restent dans « Terminé » ou « En attente » jusqu'à ce que tu les traites ou que l'agent reprenne. Un message qui finit par une question compte, même sans boutons, chez tous les agents (`question_finale`, dans `moteur/socle/src/annonces.rs`). Une question posée plus haut que les deux derniers paragraphes, ou citée entre guillemets, ne compte pas. Proposer seulement d'archiver sa conversation (`ARCHIVER`, au même endroit : « J'archive cette session ? ») non plus : il a fini. « Je publie et j'archive cette session ? » compte. « Tu veux tester ? » (`PROPOSE`) n'est pas une question non plus : il a fini, il est « À relire ».
+« À traiter », la pastille et « Rien ne t'attend » suivent la même décision. Une question à la fin du message compte même sans boutons. Sans marque, Open Space retient la dernière question qui demande une réponse dans les deux derniers paragraphes. Il ignore les questions citées entre guillemets, en citation Markdown ou dans du code. Elles ne retardent pas non plus le classement en attendant les boutons de Claude (`interrogation` dans `moteur/socle/src/annonces.rs`).
+
+« J'archive cette session ? » seul laisse la tâche dans « Terminé ». « Tu veux tester ? » y ajoute « À relire ». Si l'agent demande aussi une décision, comme « Tu veux tester ou je publie maintenant ? », sa carte passe dans « À traiter ».
 
 « En attente » regroupe les agents qui attendent la fin d'un travail (voir plus bas) et ceux qui déclarent attendre un tiers ou une autre conversation. Un agent « En attente » garde son poste, avec un café et « En attente » dans sa bulle, ou « En attente d'une relecture » si sa dernière phrase parle d'une relecture. Il ne sonne pas et n'est pas compté dans « À traiter ». S'il ne manque que ton essai ou ton avis, il a fini : il est dans « Terminé », où sa carte garde sa dernière phrase (`aVoir`), et va en zone AFK avec « À relire ». Le statut suit son dernier message : il change dès que l'agent reprend.
 
@@ -104,7 +106,7 @@ S'il te demande aussi quelque chose pour son propre travail, il reste dans « À
 
 ### Le statut déclaré par l'agent
 
-Un agent dit lui-même où il en est, sur la dernière ligne de son message : `[statut]: # "fini"`, `"attente"`, `"relecture"` ou `"toi"` (`moteur/socle/src/statut.rs`). En Markdown, cette ligne ne s'affiche pas si une ligne vide la précède. Open Space la retire de la fiche, du bilan et de la recherche. Sa carte montre alors sa dernière phrase, ou sa question s'il en pose une.
+Un agent dit lui-même où il en est, sur la dernière ligne de son message : `[statut]: # "fini"`, `"attente"`, `"relecture"` ou `"toi"` (`moteur/socle/src/statut.rs`). En Markdown, cette ligne ne s'affiche pas si une ligne vide la précède. Open Space la retire de la fiche, du bilan et de la recherche. Les références que Codex ajoute après cette ligne ne masquent ni la marque ni la question. La carte montre la dernière phrase ou la question à traiter.
 
 Une carte à boutons, une panne et une question à la fin du message passent avant elle : mieux vaut te déranger que manquer une question. Un travail encore en cours aussi, sauf s'il a déclaré `"toi"`.
 
@@ -446,7 +448,9 @@ Une fenêtre d'accueil installe le bureau en quatre étapes (`accueil.js`) :
 3. les IA avec lesquelles tu travailles, les projets trouvés sur ce PC, et « + Ajouter un projet » ;
 4. les premiers gestes, et « Créer une première tâche » si l'une de ces apps a déjà servi.
 
-Chaque choix s'applique et s'enregistre tout de suite. Un clic à côté ne ferme pas la fenêtre ; la croix ou Échap passe le reste. Elle revient à chaque ouverture tant qu'on ne l'a pas fermée. « Revoir l'accueil », dans « Réglages », la rouvre. Pour l'essayer sans rien enregistrer : `?demo&accueil`.
+Dans Fun, Iris et Nacre, le bandeau suit le motif et la vitesse des réglages. La barre de progression indique où tu en es. Sur une petite fenêtre, fais défiler le contenu entre le titre et les boutons.
+
+Chaque choix s'applique et s'enregistre tout de suite. Un clic à côté ne ferme pas la fenêtre ; la croix ou Échap passe le reste. Elle revient à chaque ouverture tant qu'on ne l'a pas fermée. Pour retrouver les quatre étapes, ouvre « Réglages » → « Aide » → « Revoir l’accueil ». Pour l'essayer sans rien enregistrer : `?demo&accueil`.
 
 Les aperçus sont dans `apercus/`. Quand un thème change, `node app/apercus.mjs` les refait. Ajoute un nom de thème pour ne refaire que le sien.
 
@@ -541,13 +545,37 @@ Chaque panne laisse une ligne dans `%LOCALAPPDATA%\LeBureau\pannes.txt` (`app/Pa
 
 « Chercher », ou `Ctrl + K`, cherche dans toutes les conversations de Claude, de Codex et d'Antigravity. L'index, `recherche.sqlite`, reste sur le PC avec les réglages. Il ne garde que les messages, pas les outils, et oublie les conversations supprimées. On peut l'effacer : il se refait tout seul.
 
+Dans Fun, Iris et Nacre, chaque résultat reprend le robot et la couleur du projet. Les mots trouvés sont surlignés. Une flèche indique une conversation que tu peux ouvrir, un cadenas une conversation qu’Open Space ne peut pas ouvrir. Les flèches ↑ et ↓ parcourent les résultats ouvrables. Entrée ouvre la sélection ou, depuis le champ de recherche, le premier résultat ouvrable. Échap ferme la fenêtre.
+
 ## Réglages
 
 « Réglages », en haut à droite de la fenêtre, ou `Ctrl + ,`. Cinq rubriques : « Apparence » (mode, thème et, dans Geek, Station, Usine, Labo et Planque, le chat), « Notifications » (et leur son), « Tes IA » (celles que propose « Nouvelle tâche »), « Projets » (leur dossier, en ajouter, retirer ceux ajoutés à la main) et « Aide » (l'accueil, la version et les raccourcis clavier). Chaque choix s'applique et s'enregistre tout de suite. Un nouveau raccourci s'ajoute aussi dans `#g-touches`, dans `index.html`.
 
+Dans Fun, Iris et Nacre, les flèches du clavier permettent de passer d’une rubrique à l’autre depuis le menu. Si la fenêtre est assez grande, le menu rappelle le bandeau et sa vitesse. Quand la vignette du bandeau choisi sort de l’écran, l’animation continue dans le menu. « Tes IA » reprend les robots de « Nouvelle tâche ».
+
+## Nouveautés
+
+Dans « Réglages » → « Aide » → « Nouveautés », Fun, Iris et Nacre affichent un sommaire quand plusieurs versions sont disponibles. Clique sur un numéro pour rejoindre ses notes. Dans le sommaire, les flèches changent de version, Début et Fin rejoignent la première et la dernière. Le repère suit aussi le défilement du texte.
+
+Si une mise à jour est prête, la fenêtre présente ses changements avant le redémarrage. Après la mise à jour, elle affiche seulement les nouveautés depuis la version précédente.
+
 ## Thèmes
 
-Il y a trois modes : « Fun », « Sérieux » et « Jeu », décrit plus bas. « Sérieux » et « Jeu » ont chacun un thème « Light » et un thème « Dark ». « Sérieux » a aussi « Brume » et « Brume Dark », décrits juste après. Le mode « Fun » a neuf thèmes, qui changent le décor, les meubles, les tenues et les couleurs : « Geek » (salle d'arcade), « Office » (bureaux sobres), « Taverne », « Station » (en orbite), « Jardin japonais », « Île », « Usine », « Labo » (laboratoire de recherche) et « Planque » (l'arrière-boutique d'un dealer de weed). Le plan et les places des agents sont les mêmes. Dans Geek et Office, les agents travaillent sur PC. Dans les sept autres, ils ont un métier : leur établi montre ce qu'ils font. Tous partagent le style de Geek : des robots à visage-écran, une pièce sombre à toute heure, des arêtes et une enseigne en néon. Mode « Sérieux » : la pièce et les personnages disparaissent. « Light » et « Dark » sont le même logiciel sobre, en clair ou en sombre, en trois panneaux : les listes à gauche, les conversations au milieu, l'agent choisi à droite. Ce qui t'attend est en cartes, en haut : le message, puis « Ouvrir ». Le reste tient sur une ligne : l'état, le nom, le projet, l'activité, l'avancement (une case par étape), la charge du PC et la durée ; ses boutons viennent au survol. Une seule couleur d'interface, celle de la visière du logo : les autres disent l'état d'un agent ou son projet. Les titres et les chiffres sont en Bahnschrift, livrée avec Windows. Un clic ouvre le panneau de droite, décrit dans « La tâche d'un agent ». Échap le ferme. Mêmes gestes, et rien n'est dessiné en arrière-plan. « Projets » a la même vue dans les trois modes, avec le titre, les marges et les cadres du tableau de « Sérieux ». Chaque thème y met ses couleurs, et chaque projet garde celle qu'il a au bureau (`avancement.css`). Chaque mode se souvient de son thème. Le choix est gardé dans `taches.json`, et la barre de titre de l'app suit. Pour essayer sans rien enregistrer : `?demo&theme=taverne`, ou un autre nom de `THEMES`.
+Il y a trois modes : « Fun », « Sérieux » et « Jeu », décrit plus bas. « Sérieux » et « Jeu » ont chacun un thème « Light » et un thème « Dark ». « Sérieux » propose aussi les paires « Iris » et « Nacre », « Brume » et « Brume Dark », décrites juste après. Le mode « Fun » a neuf thèmes, qui changent le décor, les meubles, les tenues et les couleurs : « Geek » (salle d'arcade), « Office » (bureaux sobres), « Taverne », « Station » (en orbite), « Jardin japonais », « Île », « Usine », « Labo » (laboratoire de recherche) et « Planque » (l'arrière-boutique d'un dealer de weed). Le plan et les places des agents sont les mêmes. Dans Geek et Office, les agents travaillent sur PC. Dans les sept autres, ils ont un métier : leur établi montre ce qu'ils font. Tous partagent le style de Geek : des robots à visage-écran, une pièce sombre à toute heure, des arêtes et une enseigne en néon. Mode « Sérieux » : la pièce et les personnages disparaissent. « Light » et « Dark » sont le même logiciel sobre, en clair ou en sombre, en trois panneaux : les listes à gauche, les conversations au milieu, l'agent choisi à droite. Ce qui t'attend est en cartes, en haut : le message, puis « Ouvrir ». Le reste tient sur une ligne : l'état, le nom, le projet, l'activité, l'avancement (une case par étape), la charge du PC et la durée ; ses boutons viennent au survol. Une seule couleur d'interface, celle de la visière du logo : les autres disent l'état d'un agent ou son projet. Les titres et les chiffres sont en Bahnschrift, livrée avec Windows. Un clic ouvre le panneau de droite, décrit dans « La tâche d'un agent ». Échap le ferme. Mêmes gestes, et rien n'est dessiné en arrière-plan. « Projets » a la même vue dans les trois modes, avec le titre, les marges et les cadres du tableau de « Sérieux ». Chaque thème y met ses couleurs, et chaque projet garde celle qu'il a au bureau (`avancement.css`). Chaque mode se souvient de son thème. Le choix est gardé dans `taches.json`, et la barre de titre de l'app suit. Pour essayer sans rien enregistrer : `?demo&theme=taverne`, ou un autre nom de `THEMES`.
+
+En **Fun**, les cartes, la fiche et les résultats de recherche reprennent le visage du robot dans la pièce. Survole une carte pour le voir réagir. Une onde signale un changement de statut. Dans la fiche, la jauge suit les étapes. « Toutes les tâches » ramène à la liste. Les fenêtres et Projets reprennent les couleurs du thème et le bandeau choisi dans les réglages. La pièce reste dégagée.
+
+**Iris** (sombre) et **Nacre** (clair) partagent la même vue. Choisis-les dans « Réglages » → « Apparence » → « Sérieux » ou à l’accueil. Sur le bureau, clique sur le nom de la palette à côté de la recherche pour basculer de l’une à l’autre. La demande la plus ancienne passe en grand. Les autres demandes et les tâches terminées sont à droite ou juste dessous si la fenêtre est étroite. Sans demande, le tableau reprend la largeur disponible. Les projets à gauche ouvrent leur fiche dans « Projets ».
+
+Survole « Nouvelle tâche » ou sélectionne le bouton au clavier pour voir l’onde. Dans Projets, un trait suit la rubrique active. Les étapes des versions s’allument dans l’ordre, les conversations apparaissent progressivement et les fiches de mémoire se dévoilent depuis la droite. Ces effets sont disponibles dans Fun, Iris et Nacre. Ils se désactivent avec les animations de Windows.
+
+Dans « Nouvelle tâche », le paysage reprend ton choix de bandeau. Choisis le projet et l’IA, puis ouvre la conversation dans son application ou garde la tâche pour plus tard. Dans la fiche d’un agent, le robot reprend le visage de la carte. La jauge accompagne les changements d’étape sans repartir de zéro à chaque actualisation.
+
+Dans la vue d’ensemble, chaque carte montre l’état de l’agent. Le robot change d’expression et une onde accompagne les changements de statut. Le mouvement des petites barres signale une activité, seule la jauge chiffrée indique les étapes réellement terminées. Ouvre la liste « En cours » pour retrouver le tableau compact. Les effets suivent le réglage des animations de Windows.
+
+Dans « Réglages » → « Apparence » → « Bandeau », choisis Aurore, Lac, Voile ou Opaline. L’aperçu sélectionné s’anime à la vitesse choisie. Par défaut, Aurore fait un tour en 48 secondes (« Très lent »). « Lent » dure 24 secondes. Les fenêtres, Projets et le tableau d’Iris et Nacre partagent ces deux réglages. Ils sont conservés au redémarrage et au passage entre Fun, Iris et Nacre. Si les animations sont désactivées dans Windows, le bandeau reste fixe.
+
+Pour une carte de choix à une seule question d’un agent lancé ici, tu peux choisir une option, ajouter une précision puis cliquer sur la flèche d’envoi. La fiche de la conversation reprend le même brouillon. Une série de questions se traite dans la fiche avec « Choisir ». Pour une conversation externe, « Ouvrir » permet de répondre dans son application. Pour essayer les choix sans envoi réel, utilise `?demo=charge&choix&theme=iris`.
 
 **Brume** (`brume.js`, `brume.css`) montre les mêmes listes et les mêmes gestes que Light et Dark, rangés en trois blocs :
 
@@ -679,6 +707,7 @@ Les fichiers en `.rs` sont ceux du moteur, dans `moteur/`. Les autres sont ceux 
 - `actions.js` : le clic et le double-clic sur un agent de la pièce.
 - `reglages.js`, `reglages.css` : la fenêtre des réglages.
 - `serieux.js`, `serieux.css` : le mode Sérieux, les couleurs de Light et de Dark, et ce qui garde la fiche sur l'agent choisi dans les trois modes.
+- `iris.js`, `iris.css`, `bandeaux.js` : fenêtres et animations communes à Fun, Iris et Nacre. Sur le tableau, la demande en avant, les raccourcis des projets et la réponse aux cartes simples.
 - `brume.js`, `brume.css` : les thèmes Brume et Brume Dark du mode Sérieux, en trois blocs, et une demande à la fois en plein écran.
 - `moteur/reseau/src/maj.rs`, `maj.js`, `maj.css` : la mise à jour et la fenêtre « Nouveautés ».
 - `NOUVEAUTES.md` : le numéro de version et les notes.

@@ -845,10 +845,14 @@ function panneau(agents, taches) {
     const reste = faits.filter(x => !aAchever.has(x.id)); listes.splice(3, 1, ['Terminé', reste.slice(0, finiVus), 'faits', reste.length]);
     listes[1][0] = 'Combats en cours'; listes.at(-1)[0] = 'Au feu de camp'; listes.splice(1, 0, ['À achever', faits.filter(x => aAchever.has(x.id)), 'acheves']);
   }
-  const vu = JSON.stringify([jeu && [...champis], vise, tardVu, listes, agents.length, toutFini]); if (vu === panneauVu) return; panneauVu = vu;
+  // Un agent peut remplacer sa carte de choix sans changer le texte de la ligne.
+  const accordIris = enIris() && urgent.length ? taches.find(q => q.id === urgent[0].id)?.accord : null;
+  const vu = JSON.stringify([jeu && [...champis], vise, tardVu, listes, agents.length, toutFini, accordIris, enIris() && vueListe]); if (vu === panneauVu) return; panneauVu = vu;
   const nTitre = nUrgent + aAchever.size, titre_ = nTitre ? `${nTitre} à traiter` : '';
   document.getElementById('bilan').textContent = titre_ || "Rien ne t'attend"; { const d = document.getElementById('deplier'); d.querySelector('span').textContent = titre_ || 'Tâches'; d.classList.toggle('appel', nTitre > 0); } document.title = nUrgent ? `(${nUrgent}) Open Space` : 'Open Space';
   const e = (n, k, t) => { const x = document.createElement(n); x.className = k; if (t !== undefined) x.textContent = t; return x; }, nomme = (k, t, neuf) => { const x = e('span', k, t); if (neuf) x.prepend(e('span', 'neuf', 'Nouveau'), ' '); return x; }, foyer = document.activeElement?.dataset, zone = document.getElementById('listes'); // nouveau : arrivé pendant ton absence
+  const finirCartes = cartesIris(listes);
+  const saisieIris = enIris() && parId('ir-reponse')?.contains(document.activeElement) && document.activeElement;
   zone.replaceChildren(...listes.filter(([, l, k]) => l.length || jeu && k === 'cours' && [...champis.values()].some(c => !c.ko)).map(liste => {
     const [titre, l, k] = liste, n = nombreDe(liste), sec = e('section', k), h2 = e('h2', '', titre), ul = e('ul', ''); h2.append(e('span', '', n || '')); sec.dataset.liste = titre; if (k === 'urgent' && !SERIEUX) sec.setAttribute('aria-label', titre); else sec.append(h2); // le nombre à traiter est déjà en titre
     ul.append(...l.map(x => {
@@ -869,16 +873,19 @@ function panneau(agents, taches) {
     })); if (jeu && k === 'cours') rangerCombats(ul, l); sec.append(ul); if (k === 'faits' && (toutFini ? n > 3 : n > finiVus)) { const r = n - finiVus, b = e('button', 'plus', toutFini ? 'Réduire' : r > 1 ? `Voir les ${r} autres` : "Voir l'autre"); b.type = 'button'; b.dataset.id = '+'; b.dataset.geste = 'toutFini'; sec.append(b); } return sec;
   }));
   poserNotes(zone); poserMedias(zone); poserBilans(zone); mesurer(agents); dessinerVues(listes);
+  finirCartes?.();
+  if (saisieIris?.isConnected) saisieIris.focus({ preventScroll: true });
   if (foyer?.id) (zone.querySelector(`[data-id="${CSS.escape(foyer.id)}"]${foyer.geste ? `[data-geste="${foyer.geste}"]` : '.corps'}`) || zone.querySelector(`[data-id="${CSS.escape(foyer.id)}"]`) || zone.querySelector('button'))?.focus({ preventScroll: true });
 }
 // Un geste part au serveur, qui renvoie la liste à jour.
 let minuteur = 0; const defaire = document.getElementById('defaire');
+const bandeauDemo = {};
 let sonDemo = 'windows', chatDemo = new URLSearchParams(location.search).get('chat') || 'siamois', themeDemo = new URLSearchParams(location.search).get('theme') || 'geek', themesDemo = { fun: 'geek', serieux: 'dark', jeu: 'jeu' };
 async function geste(id, g, valeur) {
   const q = lesTaches.find(q => q.id === id);
   if (g === 'relais' && q?.repondre === 'direct') return suivreAgent(id, null, true);
   if (g === 'sansRelais') relaisDemandes.delete(id);
-  if (DEMO) { if (g === 'theme') themeDemo = themesDemo[modeDe(valeur)] = valeur; else if (g === 'mode') themeDemo = themesDemo[valeur]; else if (g === 'notif') notifs = !notifs; else if (g === 'son') sonDemo = valeur; else if (g === 'chat') chatDemo = valeur; else if (/^(relais|neuve|sansRelais)$/.test(g)) { g === 'relais' ? relaisDemo.add(id) : relaisDemo.delete(id); if (g === 'neuve' && q?.type === 'fini') gestesDemo.set(id, 'vu'); } else if (q || g === 'annuler') g === 'tard' && rappelsDemo.set(id, valeur), gestesDemo.set(id, g === 'annuler' ? '' : g === 'ouvrir' ? (rendu(q) && !q.attente && (q.valide || !aRelire(q) && !enJeu()) ? 'vu' : gestesDemo.get(id) ?? q.geste) : g); recevoir(demo()); }
+  if (DEMO) { if (g === 'theme') themeDemo = themesDemo[modeDe(valeur)] = valeur; else if (g === 'mode') themeDemo = themesDemo[valeur]; else if (g === 'notif') notifs = !notifs; else if (g === 'son') sonDemo = valeur; else if (g === 'bandeau' || g === 'vitesseBandeau') bandeauDemo[g] = valeur; else if (g === 'chat') chatDemo = valeur; else if (/^(relais|neuve|sansRelais)$/.test(g)) { g === 'relais' ? relaisDemo.add(id) : relaisDemo.delete(id); if (g === 'neuve' && q?.type === 'fini') gestesDemo.set(id, 'vu'); } else if (q || g === 'annuler') g === 'tard' && rappelsDemo.set(id, valeur), gestesDemo.set(id, g === 'annuler' ? '' : g === 'ouvrir' ? (rendu(q) && !q.attente && (q.valide || !aRelire(q) && !enJeu()) ? 'vu' : gestesDemo.get(id) ?? q.geste) : g); recevoir(demo()); }
   else try {
     const rep = await fetch('/api/tache', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, geste: g, valeur }), signal: AbortSignal.timeout(8000) }), d = await rep.json();
     if (rep.ok) finSignal = 0;
@@ -899,11 +906,13 @@ function montrerSons(son = 'windows', nom = '') {
   if (foyer) zone.querySelector(`[data-son="${foyer}"]`)?.focus();
   }
 }
-// Trois modes. Fun : une pièce par thème (HABITS), toutes sur le même plan et avec les mêmes places, seuls les dessins et les couleurs changent. Sérieux : light et dark, un tableau sans pièce (serieux.js, serieux.css), seules les couleurs changent ; brume et brume-sombre rangent les mêmes listes en trois temps (brume.js, brume.css). Jeu : la Clairière, de jour ou de nuit, un habit de plus sur le même moteur, avec son plan et ses combats (jeu.js, atelier.js, jeu.css). Le serveur se souvient du thème choisi dans chaque mode.
-const boutonsTheme = document.querySelectorAll('[data-theme-choix]'), boutonsMode = document.querySelectorAll('[data-mode-choix]'), modeDe = t => /^(light|dark|brume(-sombre)?)$/.test(t) ? 'serieux' : /^jeu(-clair)?$/.test(t) ? 'jeu' : 'fun';
+// Trois modes. Fun : une pièce par thème (HABITS), toutes sur le même plan et avec les mêmes places, seuls les dessins et les couleurs changent. Sérieux : light et dark, un tableau sans pièce (serieux.js, serieux.css), seules les couleurs changent ; brume et brume-sombre rangent les mêmes listes en trois temps (brume.js, brume.css). Iris et Nacre mettent une demande en avant (iris.js, iris.css). Jeu : la Clairière, de jour ou de nuit, un habit de plus sur le même moteur, avec son plan et ses combats (jeu.js, atelier.js, jeu.css). Le serveur se souvient du thème choisi dans chaque mode.
+const boutonsTheme = document.querySelectorAll('[data-theme-choix]'), boutonsMode = document.querySelectorAll('[data-mode-choix]'), modeDe = t => /^(light|dark|iris|nacre|brume(-sombre)?)$/.test(t) ? 'serieux' : /^jeu(-clair)?$/.test(t) ? 'jeu' : 'fun';
 function habiller(t) {
-  const serieux = modeDe(t) === 'serieux'; if (!serieux && !Object.hasOwn(HABITS, t)) t = 'geek'; const habit = HABITS[t] || HABITS.geek, clair = habit.page === 'claire' || t === 'light' || t === 'brume', racine = document.documentElement; for (const b of boutonsTheme) b.setAttribute('aria-pressed', b.dataset.themeChoix === t); for (const b of boutonsMode) b.setAttribute('aria-pressed', b.dataset.modeChoix === modeDe(t)); const nom = modeDe(t) === 'fun' ? t : modeDe(t), ton = serieux || t === 'jeu-clair' ? t : ''; if (habit === HABIT && serieux === SERIEUX && clair === CLAIR && racine.dataset.theme === nom && (racine.dataset.ton || '') === ton) return;
-  const changer = () => { /* la pièce se refait comme à l'ouverture */ const memePlan = habit.calculer === HABIT.calculer, deJeu = enJeu(), piece = !serieux && !SERIEUX && memePlan, modeChange = serieux !== SERIEUX; HABIT = habit; SERIEUX = serieux; CLAIR = clair; racine.dataset.theme = nom; if (ton) racine.dataset.ton = ton; else delete racine.dataset.ton; for (const m of [looks, portraits]) m.clear(); for (const m of [bulles, images]) vider(m); panneauVu = ''; plier(replie); vetirJeu(nom === 'jeu', deJeu); if (modeChange) ancrerLecture(); if (!piece) { for (const c of [fond, apercu?.c, tampon, tr?.couche?.fond]) jeter(c); vider(pannes); fond = apercu = tampon = forme_ = tr = vigile = null; spectres = []; persos.clear(); premier = true; oublierPapiers(); } else if (fond) { dimensionner(); panneau(derniers, lesTaches); } window.suivreAvancement?.(); };
+  const serieux = modeDe(t) === 'serieux'; if (!serieux && !Object.hasOwn(HABITS, t)) t = 'geek'; const habit = HABITS[t] || HABITS.geek, clair = habit.page === 'claire' || t === 'light' || t === 'brume' || t === 'nacre', racine = document.documentElement; for (const b of boutonsTheme) b.setAttribute('aria-pressed', b.dataset.themeChoix === t); for (const b of boutonsMode) b.setAttribute('aria-pressed', b.dataset.modeChoix === modeDe(t)); const nom = modeDe(t) === 'fun' ? t : modeDe(t), ton = serieux || t === 'jeu-clair' ? t : ''; if (habit === HABIT && serieux === SERIEUX && clair === CLAIR && racine.dataset.theme === nom && (racine.dataset.ton || '') === ton) return;
+  const changer = () => { /* la pièce se refait comme à l'ouverture */ const memePlan = habit.calculer === HABIT.calculer, deJeu = enJeu(), piece = !serieux && !SERIEUX && memePlan, modeChange = serieux !== SERIEUX; HABIT = habit; SERIEUX = serieux; CLAIR = clair; racine.dataset.theme = nom; if (ton) racine.dataset.ton = ton; else delete racine.dataset.ton;
+    accorderSillage();
+    for (const m of [looks, portraits]) m.clear(); for (const m of [bulles, images]) vider(m); panneauVu = ''; plier(replie); vetirJeu(nom === 'jeu', deJeu); if (modeChange) ancrerLecture(); if (!piece) { for (const c of [fond, apercu?.c, tampon, tr?.couche?.fond]) jeter(c); vider(pannes); fond = apercu = tampon = forme_ = tr = vigile = null; spectres = []; persos.clear(); premier = true; oublierPapiers(); } else if (fond) { dimensionner(); panneau(derniers, lesTaches); } window.suivreAvancement?.(); };
   changer();
 }
 for (const b of boutonsTheme) b.addEventListener('click', () => geste('', 'theme', b.dataset.themeChoix)); for (const b of boutonsMode) b.addEventListener('click', () => geste('', 'mode', b.dataset.modeChoix));
@@ -964,12 +973,19 @@ function demo() {
   if (new URLSearchParams(location.search).get('demo') === 'groupe') for (const a of r) { const c = r.find(b => b.projet === a.projet); if (c !== a) { a.parent = c.id; a.parentNom = c.nom; } }
   if (new URLSearchParams(location.search).get('demo') === 'clairiere') simulerCombats(r);
   const T2 = ['Le menu est terminé et installé. Tu peux le tester depuis le lanceur.', 'Je garde la version A, ou tu préfères la B ?', 'Tous les tests passent. Deux fichiers modifiés.'], q = r.filter(a => a.etat !== 'travail').map((a, i) => ({ id: a.id, nom: a.nom, projet: a.projet, equipe: a.equipe, parent: a.parent, parentNom: a.parentNom, contexte: a.contexte, relais: a.relais, lien: 'demo', repondre: { codex: 'direct', antigravity: 'copie' }[a.equipe], type: a.etat === 'attend' || i % 3 === 1 ? 'question' : 'fini', t: a.etat === 'attend' ? now - 120000 : a.depuis, texte: a.etat === 'attend' ? questionsDemo[0].question : T2[i % 3], ...(a.etat !== 'attend' && i % 3 === 2 ? i % 6 === 5 ? { attente: "J'attends que l'autre agent ait fini.", autrui: true } : { aVoir: 'Il reste ton essai du menu.' } : {}), geste: gestesDemo.get(a.id) ?? (i === 3 ? 'tard' : ''), rappel: rappelsDemo.get(a.id), ...(i === 1 && a.etat !== 'attend' ? { panne: true, texte: "You've hit your limit" } : {}) })).filter(q => q.geste !== 'vu');
+  if (new URLSearchParams(location.search).has('choix')) {
+    const x = q.find(t => t.id === 'demo8' && t.type === 'question');
+    if (x) {
+      r.find(a => a.id === x.id).equipe = x.equipe = 'codex';
+      Object.assign(x, { t: now - 1200000, texte: questionsDemo[0].question, accord: { cle: 7, questions: [questionsDemo[0]] } });
+    }
+  }
   for (const x of q) { const essai = essaiDeQuete(x.id); if (essai) Object.assign(x, { type: 'fini', geste: gestesDemo.get(x.id) ?? '', t: Math.floor(performance.timeOrigin) - Number(x.id.slice(4)) * 1000, prime: essai.prime, etapesFaites: essai.etapesFaites, texte: essai.texte, panne: false, autrui: false, attente: '', aVoir: '' }); }
   for (const x of q) if (x.type === 'fini' && !relaisDemo.has(x.id) && !r.some(b => b.parent === x.id && b.etat !== 'pause')) { const a = r.find(a => a.id === x.id); x.contexte = a.contexte = null; x.relais = a.relais = undefined; } // fini : rien à renouveler
   for (const x of q) Object.assign(x, missionsDemo.get(x.id), { motif: reprisesDemo.get(lundiDe(x.t) + '|' + x.id) });
   const cx = r.filter(a => a.equipe === 'codex' && a.etat === 'travail'), tour = Math.floor(now / 14000), cc = r.find(a => a.equipe === 'claude' && a.etat === 'travail'), garde = cx.length || cc ? { surveille: [...cx.slice(0, 2).map((a, i) => ({ id: a.id, verifie: tour % 4 === i })), ...(cc ? [{ id: cc.id, verifie: tour % 4 === 2, refus: true }] : [])] } : null; // en démo, il contrôle deux agents de Codex, va voir un refus chez Claude, puis fait sa ronde
   const tourne = Math.floor(now / 4000), paire = [[0, 2], [2, 0], [3, 1], [1, 4], [4, 0], [0, 5]][tourne % 6], paroles = new URLSearchParams(location.search).get('demo') === 'papier' ? [{ de: 'demo' + paire[0], a: 'demo' + paire[1], t: tourne * 4000 }] : [];
-  return { heure: now, erreurs: [], paroles, exploits: exploitsDemo(), jeu: jeuDemo, pc: { ...(enFeu ? { cpu: 96, gpu: 97 } : { cpu: 57, gpu: 82 }), gpuVu: true, autres: [{ nom: 'chrome', cpu: 4, gpu: 6 }] }, ...travailDemo(r, q), ...veilleDemo(r), ...majDemo(), agents: r.filter(a => a.etat !== 'pause' || gestesDemo.get(a.id) !== 'vu' || relaisDemo.has(a.id) || r.some(b => b.parent === a.id && b.etat !== 'pause')), taches: q, notif: notifs, theme: themeDemo, son: sonDemo, chat: chatDemo, vigile: garde, panneau: !new URLSearchParams(location.search).has('replie'), accueil: (envoyer.accueil ?? new URLSearchParams(location.search).has('accueil')) ? { claude: true, codex: true, antigravity: true, projets: 1 } : null };
+  return { heure: now, erreurs: [], paroles, exploits: exploitsDemo(), jeu: jeuDemo, pc: { ...(enFeu ? { cpu: 96, gpu: 97 } : { cpu: 57, gpu: 82 }), gpuVu: true, autres: [{ nom: 'chrome', cpu: 4, gpu: 6 }] }, ...travailDemo(r, q), ...veilleDemo(r), ...majDemo(), agents: r.filter(a => a.etat !== 'pause' || gestesDemo.get(a.id) !== 'vu' || relaisDemo.has(a.id) || r.some(b => b.parent === a.id && b.etat !== 'pause')), taches: q, notif: notifs, theme: themeDemo, son: sonDemo, chat: chatDemo, ...bandeauDemo, vigile: garde, panneau: !new URLSearchParams(location.search).has('replie'), accueil: (envoyer.accueil ?? new URLSearchParams(location.search).has('accueil')) ? { claude: true, codex: true, antigravity: true, projets: 1 } : null };
 }
 const info = document.getElementById('info'); let finSignal = 0;
 function signaler(texte) { info.hidden = false; info.textContent = texte; finSignal = Date.now() + 8000; } // le prochain relevé, trois secondes plus tard au plus, ne l'efface pas
@@ -981,7 +997,7 @@ function recevoir(d) {
   notifs = d.notif; for (const [p, r] of d.couleurs || []) rangs.set(p, r); suivreBourse(d); habiller(d.theme); suivreTravail(d); veiller(d); if (d.ouvrir) d.ouvrir.startsWith('https:') ? window.open(d.ouvrir, '_blank', 'noopener') : location.href = d.ouvrir; if (d.suivre) suiteFil = d.suivre;
   if (!panneauInitialise) { panneauInitialise = true; if (d.panneau === false) plier(true); }
   const piece = aLeurPoste(d.agents, d.taches); if (!SERIEUX) { placer(piece); surveiller(d.vigile); discuter(d.paroles); } veilleVue = d.vigile?.surveille || []; panneau(d.agents, d.taches); mesurer(d.agents); if (SERIEUX) dessinerVues(); suivreReponse(); window.suivreAvancement?.();
-  suivreMaj(d.maj); muet.hidden = d.notif; for (const b of document.querySelectorAll('.interrupteur:not([data-ia])')) b.setAttribute('aria-checked', d.notif); document.getElementById('g-sons').hidden = !d.notif; montrerSons(d.son, d.nomSon); montrerChats(d.chat);
+  suivreMaj(d.maj); muet.hidden = d.notif; for (const b of document.querySelectorAll('.interrupteur:not([data-ia])')) b.setAttribute('aria-checked', d.notif); document.getElementById('g-sons').hidden = !d.notif; montrerSons(d.son, d.nomSon); montrerChats(d.chat); montrerBandeau(d);
   if (Date.now() >= finSignal) info.hidden = !d.erreurs.length, info.textContent = d.erreurs.length ? `Lecture impossible. ${d.erreurs.join(' ; ')}` : '';
 }
 let prochain = 0;

@@ -22,7 +22,8 @@ test.after(async () => { await p?.fermer(); moteur?.kill(); await dormir(500); f
 
 const ouverte = id => `document.getElementById('${id}').open`, fermee = id => `!document.getElementById('${id}').open`;
 // Une erreur pendant un relevé n'arrive pas jusqu'à la console : la page dit seulement qu'elle a perdu la connexion.
-const habille = t => /^(light|dark|brume(-sombre)?|jeu-clair)$/.test(t) ? `document.documentElement.dataset.ton === '${t}'` : `document.documentElement.dataset.theme === '${t}'`;
+const enSerieux = t => /^(light|dark|brume(-sombre)?|iris|nacre)$/.test(t);
+const habille = t => enSerieux(t) || t === 'jeu-clair' ? `document.documentElement.dataset.ton === '${t}'` : `document.documentElement.dataset.theme === '${t}'`;
 const bien = async ou => { p.sain(ou); assert.equal(await p.evaluer(`document.getElementById('info').hidden ? '' : document.getElementById('info').textContent`), '', ou); };
 // Un texte commencé dans la fiche : la demande de relais, modifiée puis remise comme elle était.
 const commencerTexte = async () => { await p.evaluer('void suivreAgent(filDe, null, true)'); await p.voir('filRelais && !!filVu && !zoneReponse.hidden', 'la demande de relais'); await p.evaluer("champReponse.value = 'Un texte commencé'; champReponse.focus()"); };
@@ -30,7 +31,7 @@ const finirTexte = async () => { await p.evaluer('champReponse.value = DEMANDE; 
 async function visiter(theme) {
   await p.aller(`http://localhost:${port}/?demo&theme=${theme}`);
   await p.voir(`${habille(theme)} && !!document.querySelector('#listes li')`, `${theme} : la liste des agents`);
-  if (!/^(light|dark|brume(-sombre)?)$/.test(theme)) await p.voir(`(() => { const c = document.getElementById('jeu'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, vues = new Set(); for (let i = 0; i < d.length; i += 4 * 997) vues.add(d[i] << 16 | d[i + 1] << 8 | d[i + 2]); return vues.size > 20; })()`, `${theme} : la pièce est dessinée`);
+  if (!enSerieux(theme)) await p.voir(`(() => { const c = document.getElementById('jeu'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, vues = new Set(); for (let i = 0; i < d.length; i += 4 * 997) vues.add(d[i] << 16 | d[i + 1] << 8 | d[i + 2]); return vues.size > 20; })()`, `${theme} : la pièce est dessinée`);
   await bien(theme);
 }
 
@@ -542,6 +543,417 @@ test('Un sujet relayé à une autre conversation ne te demande rien, et sa ligne
   }
 });
 
+test('Iris et Nacre : onde de Nouvelle tâche, navigation et animations réduites dans Projets', async t => {
+  t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride'));
+  t.after(() => p.envoyer('Emulation.setEmulatedMedia', { features: ANIMEE }));
+  const taille = width => p.envoyer('Emulation.setDeviceMetricsOverride', { width, height: 900, mobile: false, deviceScaleFactor: 1 });
+  const pointer = (x, y) => p.envoyer('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+  const places = () => p.evaluer(`['nouvelle','nom-nouvelle'].map(id => { const r = parId(id).getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; })`);
+  const mouvement = sel => `document.getAnimations().some(a => a.id === 'ir-projets' && a.effect.target.matches('${sel}'))`;
+  const calme = () => p.voir("!document.getAnimations().some(a => a.id === 'ir-projets')", 'fin des effets');
+  const ouvrir = async rubrique => p.cliquer('[data-sous-onglet=' + rubrique + ']');
+  for (const [largeur, ton] of [[1440, 'iris'], [1080, 'nacre']]) {
+    await taille(largeur);
+    await pointer(480, 430);
+    await p.aller(`http://localhost:${port}/?demo=charge&replie&theme=${ton}`);
+    await p.evaluer("Object.assign(parId('nouvelle').querySelector('kbd'), {hidden:false, textContent:'Ctrl + Alt + N'})");
+    const avant = await places(), [x, y, w, h] = avant[0];
+    await pointer(x + w * .6, y + h / 2);
+    await p.voir("getComputedStyle(document.querySelector('.ir-ruban')).opacity === '1'", 'apparition du ruban');
+    assert.deepEqual(await places(), avant, 'survol sans déplacement');
+    assert.ok(await p.evaluer(`(() => {
+      const toile = document.querySelector('.ir-ruban'), debut = toile.getBoundingClientRect().left;
+      return [parId('nom-nouvelle'), parId('nouvelle').querySelector('kbd')].every(e => e.getBoundingClientRect().right <= debut)
+        && toile.getContext('2d').getImageData(0,0,200,80).data.some(x => x);
+    })()`), 'ruban dessiné à droite du texte');
+    await p.cliquer('#nouvelle');
+    await p.voir(ouverte('lanceur'), 'ouverture en un clic');
+    await p.cliquer('#l-fermer');
+    await p.cliquer('#ouvrir-avancement');
+    await p.cliquer('#a-projets [data-projet="Projet A"]');
+    await p.voir(mouvement('.vs-point i'), 'jalons des versions');
+    await ouvrir('conversations');
+    await p.voir(mouvement('.a-conversation'), 'conversations');
+    await p.voir(mouvement('#a-sous-onglets button'), 'déplacement du trait');
+    await ouvrir('memoire');
+    await p.voir(mouvement('.m-enfants'), 'branches de mémoire');
+    await p.cliquer('#m-arbre [data-fiche=m1]');
+    await p.voir(mouvement('#m-fiche'), 'ouverture de la fiche');
+    await p.cliquer('#m-fiche [data-fermer]');
+    await calme();
+    await p.evaluer("suivreAvancement(); fichesProjets.ouvrir('Projet A')");
+    await dormir(120);
+    assert.equal(await p.evaluer(mouvement('*')), false, 'une actualisation identique reste calme');
+    await bien(ton + ' dans Projets');
+  }
+  await p.envoyer('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  await ouvrir('versions'); await ouvrir('conversations'); await dormir(100);
+  assert.equal(await p.evaluer(mouvement('*')), false);
+  await p.evaluer("allerOnglet('bureau')");
+  const [[x, y]] = await places();
+  await pointer(x + 24, y + 20);
+  assert.deepEqual(await p.evaluer(`[getComputedStyle(document.querySelector('.ir-ruban')).opacity, parId('nouvelle').getAnimations({subtree:true}).length]`), ['1', 0]);
+  await bien('réduction des animations');
+});
+
+async function preparerCarte() {
+  await p.evaluer(`(() => {
+    clearTimeout(prochain);
+    const d = demo(), a = d.agents.find(a => a.etat === 'travail' && a.avancement && !a.attente);
+    a.id = 'essai-carte';
+    a.ouvrable = true;
+    a.equipe = 'codex';
+    d.agents = [a]; d.taches = [];
+    window.simulerEtat = (etat, fait = 1) => {
+      a.attente = etat === 'attente';
+      a.avancement = { fait, total: 4, pct: fait * 25 };
+      const question = etat === 'question' || etat === 'panne';
+      d.taches = ['attente','cours'].includes(etat) ? [] : [{
+        id:a.id, equipe:a.equipe, nom:a.nom, projet:a.projet, lien:'demo', type:question?'question':'fini',
+        t:Date.now(), texte:'Essai', repondre:'direct', panne:etat === 'panne', aVoir:etat === 'relire' ? 'À tester' : ''
+      }];
+      recevoir(d);
+    };
+    window.effetsCarte = () => document.getAnimations().filter(a => a.id === 'ir-statut');
+    simulerEtat('cours');
+  })()`);
+}
+
+test('Fun : les portraits, les statuts et les fenêtres suivent la pièce', { timeout: 45_000 }, async t => {
+  t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride'));
+  t.after(() => p.envoyer('Emulation.setEmulatedMedia', { features: ANIMEE }));
+  await p.envoyer('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await p.aller(`http://localhost:${port}/?demo=charge&theme=geek`);
+  await p.voir("document.querySelector('#listes .cours .tete')?.checkVisibility()", 'pièce et liste');
+  const cadre = () => p.evaluer("['jeu','panneau','nouvelle'].map(id => parId(id).getBoundingClientRect().toJSON())");
+  const avant = await cadre();
+  await p.envoyer('Input.dispatchMouseEvent', { type: 'mouseMoved', x: avant[2].x + 20, y: avant[2].y + 20 });
+  await p.voir("getComputedStyle(document.querySelector('.ir-ruban')).opacity === '1'", 'onde de Nouvelle tâche');
+  assert.deepEqual(await cadre(), avant);
+  await p.cliquer('#nouvelle');
+  await p.voir("document.querySelector('#lanceur .ir-paysage')?.checkVisibility()", 'paysage du lanceur');
+  await p.cliquer('#l-fermer');
+  await p.cliquer('#ouvrir-avancement');
+  await p.cliquer('[data-sous-onglet=conversations]');
+  await p.voir("parId('a-bandeau').checkVisibility() && document.getAnimations().some(a => a.id === 'ir-projets')", 'Projets');
+  await p.cliquer('#ouvrir-bureau');
+  await p.touche('k', 'KeyK', 2);
+  await p.envoyer('Input.insertText', { text: 'choisi' });
+  await p.voir("document.querySelector('#r-liste img.ir-portrait')?.naturalWidth && document.querySelector('#r-liste button:disabled .ir-acces')?.checkVisibility()", 'robots et cadenas');
+  await p.cliquer('#r-fermer');
+
+  await preparerCarte();
+  const ligne = '#listes li[data-ir-etat]';
+  await p.voir(`document.querySelector('${ligne}.ir-visible .tete')?.checkVisibility()`, 'agent visible');
+  assert.ok(await p.evaluer("simulerEtat('cours', 2); effetsCarte().some(a => a.effect.target.matches('.x-avance i'))"));
+  for (const etat of ['question', 'panne', 'attente', 'cours', 'relire', 'fini']) {
+    assert.deepEqual(await p.evaluer(`simulerEtat('${etat}'); [document.querySelector('${ligne}').dataset.irEtat, !!document.querySelector('#listes .ir-onde'), !!document.querySelector('#listes .ir-carte,#ir-reponse,.ir-trajet')]`), [etat, true, false]);
+    assert.equal(await p.evaluer(`panneauVu = ''; simulerEtat('${etat}'); effetsCarte().length`), 0);
+  }
+  await p.evaluer("simulerEtat('cours')");
+  await p.cliquer(ligne + ' .corps');
+  await p.voir("lecture.open && lecture.dataset.irEtat === 'cours' && detailTete.querySelector('.tete')?.naturalWidth", 'fiche');
+  assert.ok(await p.evaluer("detailTete.querySelector('.tete').src === document.querySelector('#listes .tete').src && !lecture.querySelector('.ir-portrait') && parId('i-retour').checkVisibility()"));
+  await p.cliquer('#i-retour');
+  await p.envoyer('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  await p.evaluer("simulerEtat('question')");
+  assert.deepEqual(await p.evaluer("[effetsCarte().length, parId('listes').getAnimations({subtree:true}).length]"), [0, 0]);
+  await bien('statuts en Fun');
+
+  await p.aller(`http://localhost:${port}/?demo=charge&theme=taverne&accueil`);
+  await p.voir("accueil.open && accueil.querySelector('.ir-ciel canvas').checkVisibility()", 'accueil de la Taverne');
+  for (let i = 0; i < 3; i++) await p.cliquer('#b-suite');
+  assert.deepEqual(await p.evaluer("[...document.querySelectorAll('#b-gestes li:nth-child(2)>span')].filter(e => e.checkVisibility()).map(e => e.className)"), ['ir-geste', 'b-piece']);
+  assert.ok(await p.evaluer("parId('b-x').click(); Promise.resolve().then(() => !accueil.open && accueilFerme && envoyer.accueil === false)"), 'accueil enregistré avant la prochaine image');
+  await bien('les gestes de la pièce');
+});
+
+test('Iris et Nacre : les cartes suivent le statut réel et les étapes sans rejouer au relevé', async t => {
+  t.after(() => p.envoyer('Emulation.setEmulatedMedia', { features: ANIMEE }));
+  t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride'));
+  const taille = (width, height) => p.envoyer('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+  await taille(1440, 960);
+  await p.aller(`http://localhost:${port}/?demo=charge&replie&theme=iris`);
+  await preparerCarte();
+  const carte = '#listes .ir-carte';
+  await p.voir(`document.querySelector('${carte}.ir-visible .ir-spectre')?.checkVisibility()`, 'agent en activité');
+  assert.equal(await p.evaluer('effetsCarte().length'), 0);
+  assert.ok(await p.evaluer(`simulerEtat('cours', 2); effetsCarte().some(a => a.effect.target.matches('.x-avance i'))`), 'progression animée');
+  for (const etat of ['question', 'panne', 'attente', 'cours', 'relire', 'fini']) {
+    const [statut, onde, eclats, saisie, trajet] = await p.evaluer(`simulerEtat('${etat}'); [document.querySelector('${carte}').dataset.irEtat, !!document.querySelector('.ir-onde'), document.querySelectorAll('.ir-eclat').length, !!parId('ir-reponse'), !!document.querySelector('.ir-trajet[inert]:not(:has(button))')]`);
+    assert.equal(statut, etat);
+    assert.ok(onde, etat);
+    if (etat === 'question') assert.ok(trajet, 'trajet décoratif sans dupliquer les actions');
+    assert.equal(eclats > 0, ['relire', 'fini'].includes(etat));
+    assert.equal(saisie, false, 'pas de réponse locale à une conversation extérieure');
+    assert.equal(await p.evaluer(`panneauVu = ''; simulerEtat('${etat}'); effetsCarte().length`), 0, 'pas de répétition');
+  }
+  await p.envoyer('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  await p.evaluer("simulerEtat('cours')");
+  await p.voir(`document.querySelector('${carte}.ir-visible') && !document.querySelector('.ir-trajet')`, 'retour au calme');
+  assert.deepEqual(await p.evaluer(`[effetsCarte().length, document.querySelector('${carte}').getAnimations({ subtree: true }).length]`), [0, 0]);
+  await p.cliquer('#ir-palette');
+  await p.voir("document.documentElement.dataset.ton === 'nacre'", 'cartes en clair');
+  for (const largeur of [1440, 1024, 744, 520]) {
+    await taille(largeur, 800);
+    assert.deepEqual(await p.evaluer(`['projets', 'ir-focus'].filter(id => parId(id).scrollWidth > parId(id).clientWidth + 1)`), [], 'largeur ' + largeur);
+  }
+  await bien('cartes animées');
+});
+
+test('Iris et Nacre : les quatre étapes de l’accueil restent accessibles et stables', { timeout: 45_000 }, async t => {
+  t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride'));
+  t.after(() => p.envoyer('Emulation.setEmulatedMedia', { features: ANIMEE }));
+  const taille = (width, height) => p.envoyer('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+  const position = () => p.evaluer("parId('b-suite').getBoundingClientRect().toJSON()");
+  await taille(1440, 900);
+  await p.aller(`http://localhost:${port}/?demo=charge&replie&theme=iris&accueil`);
+  await p.voir("accueil.open && parId('b-ia').childElementCount && document.activeElement.id === 'b-suite'", 'accueil prêt');
+  assert.ok(await p.evaluer("parId('b-corps').scrollTop === 0 && !accueil.scrollTop && parId('b-corps').scrollHeight <= parId('b-corps').clientHeight"), 'titre et six aperçus visibles');
+  for (const ton of ['nacre', 'iris']) {
+    await p.cliquer('#b-themes [data-theme-choix=' + ton + ']');
+    await p.voir(habille(ton), ton);
+    const debut = await position();
+    for (let i = 1; i <= 4; i++) {
+      if (i > 1) await p.cliquer('#b-suite');
+      assert.deepEqual(await position(), debut, 'position de Continuer à l’étape ' + i);
+      assert.equal(await p.evaluer("parId('b-pas').getAttribute('aria-label')"), 'Étape ' + i + ' sur 4');
+      assert.ok(await p.evaluer("document.querySelector('.ir-ciel canvas').checkVisibility() && [...document.querySelectorAll('.ir-ciel .ir-portrait')].filter(e => e.checkVisibility()).length === 1"));
+      if (i === 2) {
+        await p.cliquer('#b-corps section:not([hidden]) .interrupteur');
+        assert.equal(await p.evaluer("document.querySelector('.ir-silence').checkVisibility()"), true);
+        await p.cliquer('#b-corps section:not([hidden]) .interrupteur');
+      }
+      if (i === 3) {
+        await p.voir("document.querySelector('#b-ia .ir-portrait')?.checkVisibility() && !!parId('b-projets').children.length", 'IA et projets');
+        await p.cliquer('#b-ia [data-ia=gemini]');
+        await p.voir("document.activeElement.matches('#b-ia [data-ia=gemini]')", 'focus sur l’IA');
+      }
+      for (const largeur of [744, 480, 360]) {
+        await taille(largeur, 512);
+        assert.ok(await p.evaluer(`[accueil,parId('b-corps')].every(e => e.scrollWidth <= e.clientWidth + 1)
+          && !accueil.scrollTop && parId('b-titre').getBoundingClientRect().top >= 0
+          && parId('b-suite').getBoundingClientRect().bottom <= innerHeight`), 'largeur ' + largeur + ', étape ' + i);
+      }
+      await taille(1440, 900);
+    }
+    await p.cliquer('#b-retour');
+    assert.equal(await p.evaluer("etapeAccueil === 2 && parId('b-corps').scrollTop === 0"), true);
+    await p.cliquer('#b-suite');
+    if (ton === 'nacre') {
+      await p.cliquer('#b-suite');
+      await p.voir(fermee('accueil'), 'fin');
+      await p.cliquer('#regler'); await p.cliquer('#g-o-aide'); await p.cliquer('#g-accueil');
+      await p.voir("accueil.open && etapeAccueil === 0", 'revoir depuis les réglages');
+      await p.envoyer('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+      await p.voir("!accueil.getAnimations({subtree:true}).length", 'accueil immobile');
+    }
+    await bien(ton);
+  }
+  await p.cliquer('#b-tache');
+  await p.voir("lanceur.open && !accueil.open", 'créer une première tâche');
+  await p.cliquer('#l-fermer');
+});
+
+test('Iris et Nacre : rechercher au clavier sans déplacer la saisie ni ouvrir les extraits indisponibles', async t => {
+  t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride'));
+  t.after(() => p.envoyer('Emulation.setEmulatedMedia', { features: ANIMEE }));
+  const taille = (width, height) => p.envoyer('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+  for (const ton of ['iris', 'nacre']) {
+    await taille(1440, 900);
+    await p.aller(`http://localhost:${port}/?demo=charge&replie&theme=${ton}`);
+    await p.touche('k', 'KeyK', 2);
+    await p.voir("document.activeElement.id === 'r-saisie' && document.querySelector('#r-form canvas').checkVisibility()", 'champ et bandeau');
+    const position = () => p.evaluer("parId('r-saisie').getBoundingClientRect().toJSON()");
+    const debut = await position();
+    await p.envoyer('Input.insertText', { text: 'choisi' });
+    await p.voir("parId('r-compte').textContent === '2 conversations' && !parId('r-liste').inert", 'résultats de la saisie');
+    assert.deepEqual(await position(), debut, 'champ immobile');
+    assert.deepEqual(await p.evaluer(`[...document.querySelectorAll('.r-ligne')].map(b => [
+      b.disabled, b.querySelector('mark').textContent, b.querySelector('.ir-portrait').checkVisibility(), b.querySelector('.ir-acces').checkVisibility()
+    ])`), [[false, 'choisi', true, true], [true, 'choisi', true, true]]);
+    for (const id of ['demo0', 'demo0']) {
+      await p.touche('ArrowDown', 'ArrowDown');
+      assert.equal(await p.evaluer('document.activeElement.dataset.id'), id, 'seul le résultat ouvrable reçoit le focus');
+    }
+    await p.touche('ArrowUp', 'ArrowUp');
+    assert.equal(await p.evaluer('document.activeElement.id'), 'r-saisie');
+    await p.envoyer('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+    await p.voir("!parId('recherche').getAnimations({subtree:true}).length", 'réduction du mouvement');
+    for (const largeur of [744, 480, 360]) {
+      await taille(largeur, 512);
+      assert.deepEqual(await p.evaluer("['recherche','r-liste','r-form'].filter(id => parId(id).scrollWidth > parId(id).clientWidth + 1)"), [], ton + ' ' + largeur);
+    }
+    await p.evaluer("parId('r-saisie').select()");
+    await p.envoyer('Input.insertText', { text: '' });
+    await p.voir("parId('r-liste').childElementCount === 0 && !parId('r-liste').inert && !!parId('r-note').textContent", 'retour à la recherche vide');
+    await p.touche('Escape', 'Escape');
+    await p.voir(fermee('recherche'), 'fermeture au clavier');
+    await p.envoyer('Emulation.setEmulatedMedia', { features: ANIMEE });
+    await bien(ton);
+  }
+});
+
+test('Iris et Nacre : les réglages au clavier, les IA et le bandeau du menu', async t => {
+  t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride'));
+  t.after(() => p.envoyer('Emulation.setEmulatedMedia', { features: ANIMEE }));
+  const taille = (width, height) => p.envoyer('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+  for (const ton of ['iris', 'nacre']) {
+    await taille(1440, 900);
+    await p.aller(`http://localhost:${port}/?demo=charge&replie&theme=${ton}`);
+    await p.touche(',', 'Comma', 2);
+    await p.voir("document.activeElement.id === 'g-o-apparence' && document.querySelector('.ir-ambiance canvas').checkVisibility()", 'ouverture au clavier');
+    await p.cliquer('[data-bandeau=lac]');
+    await p.cliquer('[data-vitesse=lent]');
+    await p.voir("document.querySelector('.ir-ambiance span').textContent === 'Lac · Lent'", 'aperçu du choix');
+    await p.cliquer('#g-o-apparence');
+    for (const id of ['notifs', 'ia']) {
+      await p.touche('ArrowDown', 'ArrowDown');
+      assert.ok(await p.evaluer(`document.activeElement.matches('#g-o-${id}[aria-selected=true]') && parId('g-${id}').checkVisibility()`), id);
+    }
+    await p.voir("!!document.querySelector('#g-liste-ia [data-ia=codex] .ir-portrait')", 'visage de Codex');
+    assert.ok(await p.evaluer(`document.querySelector('#g-liste-ia [data-ia=codex] .ir-portrait').innerHTML === document.querySelector('#l-avec [data-equipe=codex] .ir-portrait').innerHTML`));
+    await p.evaluer(`(() => {
+      window.dessinsMenu = 0;
+      const c = document.querySelector('.ir-ambiance canvas').getContext('2d'), effacer = c.clearRect;
+      c.clearRect = function(...args) { window.dessinsMenu++; return effacer.apply(this, args); };
+    })()`);
+    await p.voir('dessinsMenu > 2', 'le menu prend le relais');
+    await p.cliquer('#g-liste-ia [data-ia=codex]');
+    await p.voir("document.activeElement.matches('[data-ia=codex][aria-checked=false]')", 'interrupteur avec focus');
+    await p.envoyer('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+    await p.voir("reglages.getAnimations({subtree:true}).length === 0", 'plus de mouvement dans les réglages');
+    const fixe = await p.evaluer('dessinsMenu');
+    await dormir(200);
+    assert.equal(await p.evaluer('dessinsMenu'), fixe);
+    for (const largeur of [744, 480]) {
+      await taille(largeur, 512);
+      for (const id of ['apparence','notifs','ia','projets','aide']) {
+        await p.cliquer('#g-o-' + id);
+        assert.deepEqual(await p.evaluer("['g-cadre','g-menu','g-corps'].filter(id => parId(id).scrollWidth > parId(id).clientWidth + 1)"), [], ton + ' ' + largeur + ' ' + id);
+      }
+    }
+    await p.touche('Escape', 'Escape');
+    await p.voir(fermee('reglages'), 'fermeture');
+    await taille(1440, 900);
+    await p.cliquer('#nouvelle');
+    await p.voir("projetsLanceur.size && !document.querySelector('#l-avec [data-equipe=codex]').checkVisibility()", 'IA retirée du lanceur');
+    await p.cliquer('#l-fermer');
+    await p.envoyer('Emulation.setEmulatedMedia', { features: ANIMEE });
+    await bien(ton);
+  }
+});
+
+test('Iris et Nacre : le lanceur et la fiche suivent les choix et la progression', async t => {
+  t.after(() => p.envoyer('Emulation.setEmulatedMedia', { features: ANIMEE }));
+  t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride'));
+  const taille = (width, height) => p.envoyer('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+  for (const ton of ['iris', 'nacre']) {
+    await taille(1440, 900);
+    await p.aller(`http://localhost:${port}/?demo=charge&replie&theme=${ton}`);
+    await p.evaluer('clearTimeout(prochain)');
+    await p.cliquer('#nouvelle');
+    await p.voir("document.activeElement.matches('#l-projet input:checked') && lanceur.querySelector('canvas').checkVisibility()", 'choix au clavier et bandeau');
+    await p.cliquer('#l-avec [data-equipe=codex]');
+    assert.equal(await p.evaluer("lanceur.querySelector('[aria-pressed=true] .ir-portrait').checkVisibility() && parId('l-lancer').textContent === 'Ouvrir dans Codex'"), true);
+    const positions = () => p.evaluer("['#l-projet', '#l-avec', '#l-lancer'].map(s => document.querySelector(s).getBoundingClientRect().top)");
+    await p.voir("!parId('l-base').hidden", 'la branche du projet A');
+    const avant = await positions();
+    await p.cliquer('#l-projet label:has(input[value="Projet C"])');
+    await p.voir("parId('ir-clavier').checkVisibility()", 'aide au clavier quand le projet n’a pas de branche à afficher');
+    assert.deepEqual(await positions(), avant, 'les commandes restent en place');
+    for (const largeur of [744, 480]) {
+      await taille(largeur, 512);
+      assert.ok(await p.evaluer("lanceur.scrollWidth <= lanceur.clientWidth && parId('l-form').scrollWidth <= lanceur.clientWidth && parId('l-lancer').checkVisibility()"), 'lanceur à ' + largeur);
+    }
+    await p.touche('Escape', 'Escape');
+    await p.voir(fermee('lanceur'), 'fermeture au clavier');
+    await taille(1440, 900);
+    await p.cliquer('.cours .ir-carte .corps');
+    await p.voir("lecture.dataset.irEtat === 'cours' && !!filEtapes.querySelector('.f-etapes i')", 'agent et étapes');
+    await p.evaluer("window.visage = lecture.querySelector('.ir-portrait'); parId('i-corps').focus()");
+    assert.ok(await p.evaluer("visage.checkVisibility() && visage.innerHTML === document.querySelector('.cours .ir-carte .ir-portrait').innerHTML"), 'même robot que la carte');
+    await p.evaluer("panneauVu = ''; panneau(derniers, lesTaches)");
+    assert.ok(await p.evaluer("visage === lecture.querySelector('.ir-portrait') && document.activeElement === lectureCorps"), 'relevé sans remplacer le portrait ni voler le focus');
+    await p.evaluer("derniers.find(a => a.id === filDe).avancement.pct = 67; dessinerFil()");
+    assert.ok(await p.evaluer("filEtapes.getAnimations({subtree:true}).some(a => a.id === 'ir-fiche' && a.effect.target.matches('.f-etapes i') && a.effect.getKeyframes().at(-1).backgroundSize === '67% 100%')"), 'jauge à jour');
+    await p.envoyer('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+    await p.voir("!lecture.getAnimations({subtree:true}).length", 'arrêt immédiat des mouvements');
+    await p.cliquer('#i-fermer');
+    await p.cliquer('#nouvelle');
+    assert.equal(await p.evaluer("lanceur.getAnimations({subtree:true}).length"), 0);
+    await p.cliquer('#l-fermer');
+    await p.envoyer('Emulation.setEmulatedMedia', { features: ANIMEE });
+    await bien(ton);
+  }
+});
+
+test('Iris et Nacre : les demandes, les listes et la fiche dans les deux palettes', { timeout: 45_000 }, async t => {
+  t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride'));
+  const taille = (width, height) => p.envoyer('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+  const choisir = async ton => {
+    await p.cliquer('#regler'); await p.cliquer(`#reglages [data-theme-choix="${ton}"]`); await p.voir(habille(ton), ton); await p.cliquer('#g-fermer');
+  };
+  await taille(1440, 900); await visiter('dark');
+  let places;
+  for (const [ton, palette] of [['iris', 'dark'], ['nacre', 'light']]) {
+    await choisir(ton);
+    await p.voir("parId('ir-entete')?.checkVisibility() && parId('ir-focus')?.checkVisibility()", ton + ' : la vue d’ensemble');
+    assert.deepEqual(await p.evaluer("[SERIEUX, CLAIR, getComputedStyle(document.documentElement).colorScheme]"), [true, palette === 'light', palette], ton);
+    assert.deepEqual(await p.evaluer("[...document.querySelectorAll('#b-themes, .g-themes')].map(z => z.querySelector('[data-theme-choix=' + document.documentElement.dataset.ton + '] img')?.naturalWidth > 0)"), [true, true], ton + ' : les aperçus de l’accueil et des réglages');
+    const vue = await p.evaluer("['ir-entete', 'ir-focus', 'x-vues', 'nouvelle'].map(id => { const r = parId(id).getBoundingClientRect(); return [r.left, r.width, r.height].map(Math.round); })");
+    places ??= vue; assert.deepEqual(vue, places, 'même disposition en clair et en sombre');
+    assert.equal(await p.evaluer("!!document.querySelector('#ir-reponse textarea')?.checkVisibility()"), false, 'une conversation extérieure ne propose pas de saisie locale');
+    await p.cliquer('#x-vues [data-vue="En cours"]');
+    const ligne = '#listes [data-liste="En cours"] .corps', id = await p.evaluer(`document.querySelector('${ligne}').dataset.id`);
+    await p.cliquer(ligne); await p.voir(`lecture.open && filDe === '${id}' && !!filVu`, ton + ' : la fiche de la bonne conversation');
+    await p.cliquer('#i-fermer'); await p.cliquer('#x-vues [data-vue=""]');
+    await taille(744, 512);
+    assert.deepEqual(await p.evaluer("['projets', 'ir-entete', 'ir-focus'].filter(id => { const e = parId(id); return !e.checkVisibility() || e.scrollWidth > e.clientWidth + 1; })"), [], ton + ' : pas de débordement horizontal');
+    await p.cliquer('#nouvelle'); await p.voir(ouverte('lanceur'), ton + ' : nouvelle tâche en petit'); await p.cliquer('#l-fermer');
+    await taille(1440, 900); await bien(ton);
+  }
+  await choisir('brume'); await p.voir("!!document.querySelector('#listes > .br-appel') && !parId('ir-focus')?.checkVisibility()", 'retour à Brume');
+  await bien('Brume après Nacre');
+});
+
+test('Iris et Nacre : la réponse reste sur la bonne demande après actualisation et changement de palette', async () => {
+  await p.aller(`http://localhost:${port}/?demo=charge&choix&theme=iris`);
+  const champ = '#ir-reponse textarea';
+  await p.voir(`document.querySelector('${champ}')?.checkVisibility()`, 'une seule question locale');
+  const [id, cle] = await p.evaluer("(() => { const id = document.querySelector('#ir-focus .corps').dataset.id; return [id, lesTaches.find(q => q.id === id).accord.cle]; })()");
+  await p.cliquer(champ); await p.envoyer('Input.insertText', { text: 'Garde la première version' });
+  await p.evaluer("panneauVu = ''; relever()");
+  assert.deepEqual(await p.evaluer(`[document.activeElement === document.querySelector('${champ}'), document.activeElement.value]`), [true, 'Garde la première version'], 'le relevé conserve le clavier et le texte');
+  await p.cliquer('#regler'); await p.cliquer('#reglages [data-theme-choix=nacre]'); await p.voir(habille('nacre'), 'Nacre'); await p.cliquer('#g-fermer');
+  assert.equal(await p.evaluer(`document.querySelector('${champ}').value`), 'Garde la première version');
+  await p.cliquer('#ir-focus .corps'); await p.voir(`lecture.open && filDe === '${id}' && !zoneReponse.hidden`, 'la même demande dans la fiche');
+  assert.equal(await p.evaluer('champReponse.value'), 'Garde la première version', 'la fiche reprend le brouillon');
+  await p.evaluer('champReponse.select()'); await p.envoyer('Input.insertText', { text: 'Finalement, la deuxième' });
+  await p.cliquer('#i-fermer'); await p.voir(`document.querySelector('${champ}')?.value === 'Finalement, la deuxième'`, 'la réponse corrigée revient dans la vue d’ensemble');
+  await p.evaluer('window.envois = []; envoyer = async (...args) => { envois.push(args); return true; }');
+  await p.cliquer('#ir-envoyer');
+  assert.deepEqual(await p.evaluer('envois'), [['choisir', id, { cle, reponses: [{ choix: [], texte: 'Finalement, la deuxième' }] }]]);
+  await bien('réponse dans la vue d’ensemble');
+});
+
+test('Iris et Nacre : raccourcis et remplacement d’une demande de choix', async () => {
+  await p.aller(`http://localhost:${port}/?demo=charge&choix&theme=nacre`);
+  await p.voir("!!parId('ir-envoyer')", 'carte active');
+  await p.cliquer('#ir-palette'); await p.voir(habille('iris'), 'passage direct au sombre');
+  await p.cliquer('#ir-reponse .ir-choix button');
+  assert.equal(await p.evaluer("parId('ir-envoyer').disabled"), false);
+  await p.evaluer(`window.avantChoix = demo; demo = () => {
+    const d = avantChoix(), x = d.taches.find(q => q.accord);
+    x.accord.cle++; return d;
+  }; relever()`);
+  assert.equal(await p.evaluer("parId('ir-envoyer').disabled"), true, 'une nouvelle demande ne reprend pas le choix précédent');
+  await p.cliquer('#ir-projets [data-projet="Projet A"]');
+  await p.voir("ongletActif === 'avancement' && fichesProjets.nom === 'Projet A'", 'fiche du projet');
+  await p.cliquer('#ouvrir-bureau'); await p.cliquer('#ir-palette'); await p.voir(habille('nacre'), 'retour au clair');
+  await bien('raccourcis des deux palettes');
+});
+
 test('Brume : trois blocs, et une demande à la fois', { timeout: 60_000 }, async t => {
   t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride')); const taille = (width, height) => p.envoyer('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }); await taille(1500, 860);
   await p.aller('about:blank'); await visiter('brume'); await p.voir("!!document.querySelector('#listes > .br-appel')", 'les trois blocs');
@@ -689,6 +1101,62 @@ test("l'accueil se suit jusqu'au bout, et les choix restent après une réouvert
     await p.aller('about:blank'); await p.aller(url); await p.voir(habille(theme), `${theme} est gardé`); assert.equal(await p.evaluer(ouverte('accueil')), false, "l'accueil ne revient pas");
   }
   await bien('vraie page');
+});
+
+test('Iris et Nacre : le sommaire des nouveautés suit le clavier et le défilement', { timeout: 45_000 }, async t => {
+  t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride'));
+  t.after(() => p.envoyer('Emulation.setEmulatedMedia', { features: ANIMEE }));
+  const taille = (width, height) => p.envoyer('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+  await taille(1440, 900);
+  await p.aller(`http://localhost:${port}/`);
+  await p.voir('!!majEtat?.version', 'version installée');
+  if (await p.evaluer('accueil.open')) await p.cliquer('#b-x');
+  for (const ton of ['iris', 'nacre']) {
+    await p.cliquer('#regler');
+    await p.cliquer('#reglages [data-mode-choix=serieux]');
+    await p.cliquer('#reglages [data-theme-choix=' + ton + ']');
+    await p.voir(habille(ton), ton);
+    await p.cliquer('#g-o-aide');
+    await p.cliquer('#g-nouveautes');
+    await p.voir("nouveautes.open && document.querySelector('#n-index button[aria-current]')?.checkVisibility()", 'sommaire');
+    assert.ok(await p.evaluer(`parId('n-index').childElementCount > 2 && parId('n-redemarrer').hidden &&
+      [...parId('n-index').children].every((b,i) => parId('n-corps').children[i].querySelector('h3').textContent.includes(b.querySelector('b').textContent))`));
+    await p.cliquer('#n-index button:nth-child(2)');
+    await p.voir("parId('n-corps').scrollTop > 0 && parId('n-index').children[1].hasAttribute('aria-current')", 'deuxième version');
+    await p.touche('End', 'End');
+    await p.voir("parId('n-index').lastElementChild === document.activeElement && parId('n-corps').lastElementChild.classList.contains('ir-version-lue')", 'dernière version');
+    await p.touche('ArrowUp', 'ArrowUp');
+    await p.voir("parId('n-index').lastElementChild.previousElementSibling.hasAttribute('aria-current')", 'version précédente');
+    await p.touche('Home', 'Home');
+    await p.voir("!parId('n-corps').scrollTop && parId('n-index').firstElementChild === document.activeElement", 'retour au début');
+    await p.evaluer("parId('n-corps').scrollTop = parId('n-corps').children[2].offsetTop");
+    await p.voir("parId('n-index').children[2].hasAttribute('aria-current')", 'défilement des notes');
+    await p.envoyer('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+    await taille(480, 512);
+    await p.cliquer('#n-index button:nth-child(4)');
+    await p.voir("!nouveautes.getAnimations({subtree:true}).length && parId('n-corps').children[3].classList.contains('ir-version-lue')", 'navigation sans mouvement');
+    assert.ok(await p.evaluer("parId('n-index').scrollWidth > parId('n-index').clientWidth && parId('n-corps').scrollWidth <= parId('n-corps').clientWidth + 1 && !nouveautes.scrollTop"), 'sommaire horizontal et notes lisibles');
+    await p.touche('Escape', 'Escape');
+    await p.voir(fermee('nouveautes'), 'fermeture');
+    await bien(ton);
+    await taille(1440, 900);
+    await p.envoyer('Emulation.setEmulatedMedia', { features: ANIMEE });
+  }
+});
+
+test('Iris et Nacre : les nouveautés avant et après une mise à jour simulée', async t => {
+  t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride'));
+  await p.envoyer('Emulation.setDeviceMetricsOverride', { width: 400, height: 512, deviceScaleFactor: 1, mobile: false });
+  await p.aller(`http://localhost:${port}/?demo=charge&replie&theme=nacre&maj=prete`);
+  await p.cliquer('#maj');
+  await p.voir("nouveautes.open && !parId('n-redemarrer').hidden && parId('n-index').hidden", 'mise à jour prête');
+  assert.ok(await p.evaluer("parId('n-resume').textContent.includes('1.0.0 → 1.1.0') && parId('n-redemarrer').getBoundingClientRect().bottom <= innerHeight && parId('n-corps').innerText.includes('Corrigé')"));
+  await p.cliquer('#n-fermer');
+  await p.aller(`http://localhost:${port}/?demo=charge&replie&theme=iris&depuis`);
+  await p.voir("nouveautes.open && parId('n-redemarrer').hidden && parId('n-index').hidden", 'après la mise à jour');
+  assert.ok(await p.evaluer("parId('n-resume').textContent.includes('0.9.0 → 1.0.0') && parId('n-titre').textContent === 'Open Space est à jour'"));
+  await p.cliquer('#n-fermer');
+  await bien('nouveautés');
 });
 
 test('versions : Git et la publication restent distincts par projet et par dépôt', async t => {

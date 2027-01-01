@@ -29,3 +29,15 @@ fini | La correction est envoyée. ¶ La CI tourne encore, sans échec pour l'in
 fini | C'est prêt. ¶ J'attends ton accord avant de publier.
 fini | C'est corrigé. ¶ Si ça ne te plaît pas, dis-moi.
 fini | Le menu demande « Continuer ? » avant de quitter.
+
+# --- Une citation, un exemple et une vraie question
+fini | C'est livré. ¶ > Je publie ?
+fini | Le bouton affiche `Je publie ?`
+fini | Essai passé. ¶ > Tu veux tester ?
+toi | Tu veux tester ou je publie maintenant ?
+toi | Peux-tu tester et me confirmer la mise en ligne ?
+toi | Je publie ou tu veux tester ?
+toi | Tu veux tester ou je publie maintenant ? ¶ [statut]: # "fini"
+relecture | Peux-tu tester le son et les couleurs ?
+relecture | C'est prêt. ¶ [statut]: # "relecture" ¶ <oai-mem-citation>références</oai-mem-citation>
+attente | C'est livré. ¶ > Je publie ? ¶ [statut]: # "attente"
