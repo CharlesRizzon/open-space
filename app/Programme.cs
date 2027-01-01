@@ -137,6 +137,8 @@ sealed partial class Fenetre : Form
             "light" => (Color.FromArgb(237, 241, 241), Color.FromArgb(169, 183, 184), true),
             "brume" => (Color.FromArgb(207, 222, 234), Color.FromArgb(143, 160, 178), true),
             "brume-sombre" => (Color.FromArgb(19, 26, 38), Color.FromArgb(86, 100, 126), false),
+            "iris" => (Color.FromArgb(12, 13, 20), Color.FromArgb(89, 84, 125), false),
+            "nacre" => (Color.FromArgb(247, 248, 254), Color.FromArgb(173, 174, 206), true),
             "dark" => (Color.FromArgb(15, 20, 22), Color.FromArgb(74, 90, 94), false),
             "jeu-clair" => (Color.FromArgb(233, 241, 226), Color.FromArgb(150, 176, 134), true),
             "office" => (Color.FromArgb(7, 9, 14), Color.FromArgb(86, 97, 130), false),

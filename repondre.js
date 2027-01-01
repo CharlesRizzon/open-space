@@ -61,10 +61,13 @@ parId('i-saisie').addEventListener('click', e => { if (e.target === e.currentTar
 const faite = r => r.choix.length > 0 || !!r.texte.trim();
 const resteCarte = () => { const { reponses: l, n } = cartes; for (let i = 1; i < l.length; i++) if (!faite(l[(n + i) % l.length])) return (n + i) % l.length; return -1; }; // la prochaine sans réponse
 const marqueCartes = (questions, cle) => JSON.stringify([cle, questions]);
+function brouillonCartes(id, questions, cle) { // partagé entre la fiche et la demande en avant
+  const marque = marqueCartes(questions, cle); let c = cartesGardees.get(id);
+  if (c?.marque !== marque) { c = { marque, cle, questions, reponses: questions.map(() => ({ choix: [], texte: '' })), n: 0 }; cartesGardees.set(id, c); }
+  return c;
+}
 function poserCartes(questions, cle) { // la zone à mettre sous son message
-  const marque = marqueCartes(questions, cle); let c = cartesGardees.get(filDe);
-  if (c?.marque !== marque) { c = { marque, cle, questions, reponses: questions.map(() => ({ choix: [], texte: '' })), n: 0 }; cartesGardees.set(filDe, c); }
-  cartes = c; const zone = elt('section', 'i-cartes'); zone.id = 'i-cartes'; zone.setAttribute('aria-label', 'Ses questions'); return zone;
+  cartes = brouillonCartes(filDe, questions, cle); const zone = elt('section', 'i-cartes'); zone.id = 'i-cartes'; zone.setAttribute('aria-label', 'Ses questions'); return zone;
 }
 function quitterCartes() {
   cartes = null; champReponse.value = ''; erreurReponse.textContent = '';

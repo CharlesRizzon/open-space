@@ -340,6 +340,7 @@ const fichesProjets = (() => {
       if (details) cadre.append(depotGit());
     }
     versions.hidden = vu !== 'versions' || !versions.childElementCount;
+    if (enSillage()) mouvementsProjetsIris(nom, vu, vu === 'versions' ? [depot, details, rubrique].join(':') : vu === 'conversations' ? [semaine, decalage, page].join(':') : '');
     const apres = parId('a-fiche').querySelector('.a-journal');
     if (position && apres?.dataset.journal === avant.dataset.journal) apres.scrollTop = position;
     if (focus) parId('a-fiche').querySelector('[data-fiche="' + CSS.escape(focus) + '"]')?.focus({preventScroll:true});

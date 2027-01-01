@@ -20,7 +20,9 @@ async function ouvrirNouveautes(depuis = '') {
   if (document.querySelector('dialog:modal')) return; const plus = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); return (x[0] - y[0] || x[1] - y[1] || x[2] - y[2]) > 0; };
   const neuve = !depuis && r?.neuve, l = (r?.notes || []).filter(n => !depuis || plus(n.version, depuis)), bloc = n => elt('section', '', elt('h3', '', `Version ${n.version}`, n.date && elt('small', '', n.date)), ...miseEnForme(n.texte || 'Corrections et améliorations.'));
   parId('n-titre').textContent = depuis ? 'Open Space est à jour' : neuve ? 'Une mise à jour est prête' : 'Nouveautés';
-  parId('n-corps').replaceChildren(...(neuve ? [bloc(neuve)] : l.length ? l.map(bloc) : [elt('p', '', "Les nouveautés n'ont pas pu être lues.")]));
+  const visibles = neuve ? [neuve] : l;
+  parId('n-corps').replaceChildren(...(visibles.length ? visibles.map(bloc) : [elt('p', '', "Les nouveautés n'ont pas pu être lues.")]));
+  presenterVersionsIris(visibles, r?.version, depuis, neuve);
   parId('n-redemarrer').hidden = parId('n-info').hidden = !neuve; parId('n-info').textContent = "Sinon, elle s'installera à la prochaine ouverture."; nouveautes.dataset.vue = depuis ? '1' : ''; nouveautes.showModal(); parId('n-corps').scrollTop = 0; (neuve ? parId('n-redemarrer') : parId('n-corps')).focus();
 }
 nouveautes.addEventListener('close', () => { if (nouveautes.dataset.vue) envoyer('nouveautesVues'); });
