@@ -452,7 +452,7 @@
     #i-gestes{padding-block:16px}
     #i-gestes button{border-radius:10px}
     #i-corps{gap:15px}
-    #i-corps>:is(#x-vif,.f-fin,div:has(>.f-tache,>.f-etapes)){
+    #i-corps>:is(#x-vif,.f-fin,div:has(>.f-tache,>.f-etapes,>.sq-demande)){
       border:1px solid var(--trait);border-radius:15px;background:var(--carte);padding:14px 15px
     }
     #i-corps>:is(#x-vif,.f-fin){

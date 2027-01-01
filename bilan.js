@@ -157,6 +157,7 @@ async function chargerFiche(id, d) {
   const tour = d.tour;
   try { r = DEMO ? bilanDemo(id) : await (await fetch('/api/bilan?id=' + encodeURIComponent(id), { signal: AbortSignal.timeout(15000) })).json(); } catch { r = null; }
   if (tour !== d.tour) return;
+  retirerSquelette(d.zone);
   const vu = JSON.stringify(r); if (vu !== d.vu) { d.vu = vu; d.bilan = r; dessinerFiche(d); }
   if (r?.relance && !DEMO) setTimeout(() => { if (d.zone.isConnected && tour === d.tour) chargerFiche(id, d); }, 2000); // un essai relancé tourne : on suit de près
 }
@@ -193,7 +194,8 @@ function nouvelleFiche(id, fil = false) {
 function actualiserFiche(d, q) {
   const tour = DEMO ? q.id : q.t, vue = JSON.stringify([enJeu(), tour, q.type, q.verification, q.attente, q.autrui, q.geste, q.enCours, q.valide, q.prime, q.primeFixee, q.estimationEnCours, q.etapesFaites, q.fichiersQuete, q.controlesQuete, q.motif, q.accord, q.panne, q.lien]);
   if (d.tour !== tour) {
-    d.zone.hidden = true; d.zone.replaceChildren();
+    if (d.fil) poserSquelette(d.zone, 'sq-bilan', 3);
+    else poserSquelette(d.zone, 'sq-resume');
     Object.assign(d, { tour, t: 0, vu: '', bilan: null, ouverte: false, sortie: '', details: '', tous: false });
   }
   d.q = q;

@@ -852,6 +852,7 @@ function panneau(agents, taches) {
   document.getElementById('bilan').textContent = titre_ || "Rien ne t'attend"; { const d = document.getElementById('deplier'); d.querySelector('span').textContent = titre_ || 'Tâches'; d.classList.toggle('appel', nTitre > 0); } document.title = nUrgent ? `(${nUrgent}) Open Space` : 'Open Space';
   const e = (n, k, t) => { const x = document.createElement(n); x.className = k; if (t !== undefined) x.textContent = t; return x; }, nomme = (k, t, neuf) => { const x = e('span', k, t); if (neuf) x.prepend(e('span', 'neuf', 'Nouveau'), ' '); return x; }, foyer = document.activeElement?.dataset, zone = document.getElementById('listes'); // nouveau : arrivé pendant ton absence
   const finirCartes = cartesIris(listes);
+  retirerSquelette(zone);
   const saisieIris = enIris() && parId('ir-reponse')?.contains(document.activeElement) && document.activeElement;
   zone.replaceChildren(...listes.filter(([, l, k]) => l.length || jeu && k === 'cours' && [...champis.values()].some(c => !c.ko)).map(liste => {
     const [titre, l, k] = liste, n = nombreDe(liste), sec = e('section', k), h2 = e('h2', '', titre), ul = e('ul', ''); h2.append(e('span', '', n || '')); sec.dataset.liste = titre; if (k === 'urgent' && !SERIEUX) sec.setAttribute('aria-label', titre); else sec.append(h2); // le nombre à traiter est déjà en titre
@@ -1005,9 +1006,10 @@ async function relever() {
   clearTimeout(prochain);
   let d; try { d = DEMO ? demo() : await (await fetch('/api/agents' + (document.hidden ? '?cache' : ''), { signal: AbortSignal.timeout(8000) })).json(); ennuis.lien = 0; relie = true; } catch { ennuis.lien++; }
   if (d) try { recevoir(d); ennuis.releve = 0; } catch (e) { ennuis.releve++; console.error(e); signaler("L'affichage a échoué. Nouvel essai dans quelques secondes."); }
-  else { info.hidden = false; info.textContent = 'Connexion au bureau perdue. Relance Open Space.'; }
+  else { retirerSquelette(parId('listes')); info.hidden = false; info.textContent = 'Connexion au bureau perdue. Relance Open Space.'; }
   clearTimeout(prochain); prochain = setTimeout(relever, document.hidden ? 10000 : 3000);
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) relever(); }); // de retour : à jour tout de suite
 suivreSoleil(); setInterval(suivreSoleil, 30000); new ResizeObserver(suivreTaille).observe(scene); addEventListener('resize', suivreTaille);
+poserSquelette(parId('listes'), 'sq-listes', 6);
 relever(); requestAnimationFrame(boucle);
