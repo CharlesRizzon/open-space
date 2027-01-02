@@ -170,26 +170,29 @@ fn ajouter_boutons(id: &str, r: &mut Value) {
     if !l.is_empty() { r["questions"] = l.into(); }
 }
 static FILS: Mutex<Option<HashMap<String, (u64, Value)>>> = Mutex::new(None); // relu seulement quand le journal a grandi
+pub fn fil_du_journal(f: &str, equipe: &str) -> Option<Value> {
+    // Le même chemin peut être lu comme fil principal ou comme branche déléguée.
+    let cle = format!("{equipe}:{f}");
+    let taille = std::fs::metadata(socle::journal::reel(f)).ok()?.len();
+    let connu = crate::suivi::tenir(&FILS).as_ref().and_then(|m| m.get(&cle)).filter(|v| v.0 == taille).map(|v| v.1.clone());
+    if connu.is_some() { return connu; }
+    let mut r = crate::fil::lire(f, equipe)?;
+    if equipe != "claude-delegue" {
+        let q = lire::questions_posees(f, equipe);
+        if !q.is_empty() { r["questions"] = q.into(); }
+    }
+    let mut g = crate::suivi::tenir(&FILS);
+    let m = g.get_or_insert_default();
+    if m.len() > 20 { m.clear(); }
+    m.insert(cle, (taille, r.clone()));
+    Some(r)
+}
 /// Le fil de la conversation, et ce que l'agent est en train d'écrire s'il travaille ici. id : le vrai, quand Codex vient de choisir le sien.
 /// ecoute : on peut lui écrire tout de suite. repondre : sinon, comment lui répondre (`mode_reponse`). garde : ton message, qui partira quand il aura fini. vif : son message en cours, pas encore dans le journal. attente : le tien, qu'il n'a pas encore lu.
 pub fn fil_de(id: &str) -> Value {
     let id = &repondre::vrai_id(id);
     let (vif, gestes) = (repondre::flux(id), repondre::gestes(id)); // avant le journal : ce qui finit entre les deux y sera
-    let lu = sources(id).and_then(|s| {
-        let f = &s.moi()?.fichier;
-        let taille = std::fs::metadata(socle::journal::reel(f)).ok()?.len();
-        let connu = crate::suivi::tenir(&FILS).as_ref().and_then(|m| m.get(f)).filter(|v| v.0 == taille).map(|v| v.1.clone());
-        connu.or_else(|| {
-            let mut r = crate::fil::lire(f, &s.equipe)?;
-            let q = lire::questions_posees(f, &s.equipe);
-            if !q.is_empty() { r["questions"] = q.into(); }
-            let mut g = crate::suivi::tenir(&FILS);
-            let m = g.get_or_insert_default();
-            if m.len() > 20 { m.clear(); }
-            m.insert(f.clone(), (taille, r.clone()));
-            Some(r)
-        })
-    });
+    let lu = sources(id).and_then(|s| fil_du_journal(&s.moi()?.fichier, &s.equipe));
     let attente = moteur().s().depart(id).and_then(|l| { let l = crate::suivi::tenir(l); if matches!(l.etat.as_str(), "cours" | "file") { l.texte.clone() } else { None } });
     if lu.is_none() && vif.is_none() && attente.is_none() { return Value::Null; }
     let mut r = lu.unwrap_or_else(|| json!({ "entrees": [], "avant": false }));

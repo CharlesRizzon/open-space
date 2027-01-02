@@ -24,7 +24,7 @@ const depuis = (x, etat) => elt('span', 'quand', etat === 'tard' || /^(Claude|Co
 function cellules(x) {
   const etat = etatLigne(x), n = x.sous.length + x.reste, nom = elt('span', 'nom', x.neuf && elt('span', 'neuf', 'Nouveau'), x.neuf && ' ', x.nom); nom.title = x.nom;
   const longue = x.ctx?.niveau > 0 && elt('span', 'x-longue n' + x.ctx.niveau, 'Longue'); if (longue) longue.title = longueur(x.ctx, x.relais).textContent;
-  return [motIcone(etat, 'x-icone'), elt('span', 'x-conv', nom, elt('span', 'x-info', elt('span', 'proj', x.projet), elt('span', '', nomIA(x.equipe)), n > 0 && elt('span', '', `${n} liée${n > 1 ? 's' : ''}`), longue)), activite(x, etat), elt('span', 'x-mesure'), depuis(x, etat)];
+  return [motIcone(etat, 'x-icone'), elt('span', 'x-conv', nom, elt('span', 'x-info', elt('span', 'proj', x.projet), elt('span', '', nomIA(x.equipe)), n > 0 && elt('span', 'v-texte-lie', `${n} liée${n > 1 ? 's' : ''}`), longue)), activite(x, etat), elt('span', 'x-mesure'), depuis(x, etat)];
 }
 // La fiche d'un agent, à droite dans les deux modes (lire.js, fil.js). Elle s'ouvre avec la ligne choisie et se ferme avec elle.
 // S'y ajoutent ici : son état en tête, ce qu'il fait ou ce qu'il a rendu, sa charge, son relais, et ses conversations liées.
@@ -33,6 +33,7 @@ const detailTete = elt('div'), detailInfo = elt('p', 'x-info'), detailVif = elt(
 detailTete.id = 'x-tete'; detailInfo.id = 'x-projet'; detailVif.id = 'x-vif'; detailSuite.id = 'x-suite';
 parId('i-titre').before(detailTete); parId('i-info').after(detailInfo);
 function detailler(listes) {
+  if (filConnu?.branche && lecture.open && choisi === filDe) return; // La fiche du sous-agent ne dépend pas d’une carte.
   const zone = parId('listes'), li = zone.querySelector('li.vise'), id = li?.querySelector(':scope > .corps').dataset.id, x = id && listes.flatMap(l => l[1]).find(x => x.id === id);
   if (!x && lecture.open && choisi && choisi !== vigile?.id && filDe === garde) return; // ouvert d'un double-clic, puis rangé : sa fiche reste telle quelle
   const etat = x && etatLigne(x); for (const e in ETATS) lecture.classList.toggle('e-' + e, e === etat); situerFil(listes, id);

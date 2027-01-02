@@ -4,6 +4,8 @@ La version la plus récente en haut. Son numéro est celui de l'app.
 
 **À venir** — En mode Sérieux, le sélecteur de thème et la bascule clair/sombre ont été retirés de la barre de recherche. Tu peux choisir ton thème dans « Réglages » → « Apparence » → « Sérieux ».
 
+En mode Sérieux, les sous-conversations quittent la grille et rejoignent les sous-agents dans la fiche de leur conversation principale. Un clic sur la carte laisse l’arbre replié. Un clic sur la bulle ou le robot le déplie à droite. Survole une ligne pour afficher « Ouvrir ».
+
 ## 1.32.0 · 2 janvier 2027
 
 - **Chaque sous-conversation a sa propre carte** en mode Sérieux et sa propre ligne dans les listes compactes. Tu peux la sélectionner directement.

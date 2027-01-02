@@ -3,6 +3,7 @@
 mod agents;
 mod boites;
 mod demandes;
+mod equipes;
 mod fiches;
 mod fil;
 mod gestes;

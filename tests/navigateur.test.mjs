@@ -431,17 +431,56 @@ test('qui travaille ou attend son équipe se voit toujours dans la liste', { tim
         q('c5', 'Chef en attente', { attente: "J'attends l'essai.", autrui: true, reste: true }), q('s5', 'Suite arrêtée sur une question', { type: 'question', texte: 'Je commite ?', parent: 'c5', parentNom: 'Chef en attente' })]; demo = () => d; relever(); }`);
     await p.voir("lesTaches.length === 5 && !!document.querySelector('#listes [data-id=c1]')", theme);
     const vue = v => enSerieux(theme) && p.cliquer(`#x-vues [data-vue="${v}"]`);
-    const suites = enSerieux(theme) ? ['Suite avec équipe ↳ Chef qui attend', 'Suite qui patiente ↳ Chef qui attend'] : ['Suite avec équipe Attend son équipe', 'Suite qui patiente Attend : les captures'];
+    const suites = enSerieux(theme) ? [] : ['Suite avec équipe Attend son équipe', 'Suite qui patiente Attend : les captures'];
     const attendent = ['Chef déjà traité', 'Chef en attente', 'Chef et question', 'Chef qui attend', ...suites].sort();
-    assert.deepEqual(await noms(cours), ['Suite au travail', 'Suite du traité'], theme + ' : seuls ceux qui travaillent sont en cours');
-    assert.deepEqual(await noms('À traiter'), ['Suite arrêtée sur une question', 'Suite qui demande'], theme + ' : une seule demande par groupe');
+    const racines = () => p.evaluer(`[...document.querySelectorAll('.v-comptes')].filter(b => b.checkVisibility()).map(b => b.dataset.racine).sort()`);
+    const compteurs = id => '.v-comptes[data-racine=' + id + ']';
+    const membre = id => '#v-equipe .ligneMembre[data-membre=' + id + ']';
+    const auTravail = ['Suite au travail', 'Suite du traité'], questions = ['Suite arrêtée sur une question', 'Suite qui demande'];
+    if (enSerieux(theme)) {
+      assert.deepEqual(await racines(), ['c1', 'c2', 'c3', 'c5'], theme + ' : une seule carte par famille');
+      assert.deepEqual(await noms(cours), [], theme + ' : personne ne travaille en dehors des sous-conversations');
+      assert.deepEqual(await noms('À traiter'), [], theme + ' : aucune question en double');
+      await vue('À traiter');
+      assert.deepEqual(await racines(), ['c2', 'c5'], theme + ' : seulement les familles avec une question');
+      for (const [chef, enfant, nom] of [['c2', 's3', questions[1]], ['c5', 's5', questions[0]]]) {
+        const rappel = compteurs(chef) + ' .v-rappel';
+        assert.equal(await p.evaluer(`document.querySelector('${rappel}').textContent`), '1', theme + ' : une seule demande par groupe');
+        await p.cliquer(rappel);
+        await p.voir(`lecture.open && filDe === '${enfant}' && document.querySelector('${membre(enfant)}[aria-pressed=true]')?.checkVisibility()`, nom);
+        assert.equal(await p.evaluer(`document.querySelector('${membre(enfant)} .titre').innerText`), nom);
+        await p.touche('Escape');
+      }
+    } else {
+      assert.deepEqual(await noms(cours), auTravail, theme + ' : seuls ceux qui travaillent sont en cours');
+      assert.deepEqual(await noms('À traiter'), questions, theme + ' : une seule demande par groupe');
+    }
     await vue('En attente'); assert.deepEqual(await noms('En attente'), attendent, theme + ' : qui attend son équipe est en attente, et la principale garde sa ligne même si une autre du groupe te demande quelque chose'); assert.deepEqual(await noms('En pause'), [], theme);
     assert.match(await p.evaluer("document.querySelector('#listes li:has(>.corps[data-id=c3]) .act').textContent"), /Attend son équipe/, theme + ' : traité, mais son équipe travaille');
-    // une sous-ligne se choisit, et tout le monde reste visible
-    if (enSerieux(theme)) assert.deepEqual(await p.evaluer(`['s2','s6'].map(id => document.querySelector('#listes .corps[data-id=' + id + '] .act').innerText)`), ['Attend son équipe · 1 sous-agent', 'Attend : les captures'], theme);
-    await p.cliquer(enSerieux(theme) ? '#listes .corps[data-id=s2]' : '#listes .sousconv.vue[data-id=s2]'); await p.voir("lecture.open && filDe === 's2'", theme + ' : sa fiche'); await p.evaluer("montrer('c1')"); await p.voir("lecture.open && filDe === 'c1' && !!filVu", theme); assert.match(await p.evaluer("detailTete.innerText + detailVif.innerText"), /En attente[\s\S]*Attend son équipe/, theme + ' : sa fiche ne le dit pas terminé');
-    await p.evaluer("montrer('c5')"); await p.voir("lecture.open && filDe === 'c5'", theme); assert.equal(await p.evaluer("document.querySelectorAll('#listes [data-liste=\"À traiter\"] .corps:is([data-id=s3], [data-id=s5])').length"), 2, theme + ' : choisir la principale laisse la question dans « À traiter »');
-    await p.evaluer('fermerLecture()'); await vue('En attente'); assert.deepEqual(await noms('En attente'), attendent, theme); await vue('En cours'); assert.equal((await noms(cours)).length, 2, theme); await bien(theme + ' : les équipes');
+    if (enSerieux(theme)) {
+      await p.cliquer(compteurs('c1') + ' .robot');
+      await p.cliquer(membre('s6')); await p.voir("filDe === 's6' && !!filVu", theme);
+      assert.match(await p.evaluer('detailVif.innerText'), /Attend : les captures/);
+      await p.cliquer(membre('s2')); await p.voir("filDe === 's2' && !!filVu", theme);
+      assert.match(await p.evaluer('detailVif.innerText'), /Attend son équipe/);
+      assert.equal(await p.evaluer(`document.querySelector('${membre('s2')}').closest('.rameau').querySelectorAll('.delegue').length`), 1);
+    } else await p.cliquer('#listes .sousconv.vue[data-id=s2]');
+    await p.voir("lecture.open && filDe === 's2'", theme + ' : sa fiche');
+    await p.evaluer("montrer('c1')"); await p.voir("lecture.open && filDe === 'c1' && !!filVu", theme); assert.match(await p.evaluer("detailTete.innerText + detailVif.innerText"), /En attente[\s\S]*Attend son équipe/, theme + ' : sa fiche ne le dit pas terminé');
+    await p.evaluer("montrer('c5')"); await p.voir("lecture.open && filDe === 'c5'", theme);
+    if (enSerieux(theme)) assert.deepEqual(await p.evaluer("[...aTraiter].sort()"), ['s3', 's5'], theme + ' : les questions restent à traiter');
+    else assert.equal(await p.evaluer("document.querySelectorAll('#listes [data-liste=\"À traiter\"] .corps:is([data-id=s3], [data-id=s5])').length"), 2, theme + ' : choisir la principale laisse la question dans « À traiter »');
+    await p.evaluer('fermerLecture()'); await vue('En attente'); assert.deepEqual(await noms('En attente'), attendent, theme);
+    if (enSerieux(theme)) {
+      await vue(cours); assert.deepEqual(await racines(), ['c1', 'c3'], theme + ' : les familles dont un enfant travaille');
+      for (const [chef, enfant, nom] of [['c1', 's1', auTravail[0]], ['c3', 's4', auTravail[1]]]) {
+        await p.cliquer(compteurs(chef) + ' .nombre:not(.robot)');
+        await p.voir(`document.querySelector('${membre(enfant)}')?.checkVisibility()`, nom);
+        assert.match(await p.evaluer(`document.querySelector('${membre(enfant)}').title`), new RegExp(nom + '.*En cours'));
+        await p.touche('Escape');
+      }
+    } else assert.equal((await noms(cours)).length, 2, theme);
+    await bien(theme + ' : les équipes');
   }
 });
 
@@ -511,75 +550,131 @@ test('Sélection sans flash sur les cartes et fermeture dans le vide du tableau'
   }
 });
 
-test('La principale et sa sous-conversation ont chacune une carte et leur propre bouton Ouvrir', async t => {
+test('L’équipe dans le volet reste repliée au clic sur la tâche et se déplie au clic sur ses compteurs', { timeout: 60_000 }, async t => {
   t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride'));
+  const ligne = '#listes .attentes li:has(>.corps[data-id=chef])';
+  const membre = id => '#v-equipe .ligneMembre[data-membre=' + id + ']';
+  const arbre = (id, ouvert) => p.voir(`lecture.open && filDe === '${id}' && !!filVu &&
+    document.querySelector('#v-equipe .v-plier[aria-expanded=${ouvert}]')?.checkVisibility() &&
+    document.querySelector('${membre('suite')}')?.checkVisibility() === ${ouvert}`, id + (ouvert ? ' et son arbre' : ' sans les branches'));
+  const pointer = async cible => {
+    const [x, y] = await p.evaluer(`{ const r = document.querySelector('${cible}').getBoundingClientRect(); [r.x + 15, r.y + r.height / 2] }`);
+    await p.envoyer('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+  };
+  const boutons = () => p.evaluer(`[...document.querySelectorAll('#v-equipe .ar-ouvrir')].filter(b => b.checkVisibility({ opacityProperty: true })).map(b => b.parentElement.querySelector('.ligneMembre').dataset.membre)`);
+  const survol = async () => {
+    await pointer(ligne + ' > .corps');
+    return p.evaluer(`[...document.querySelectorAll('${ligne} [data-geste]')].filter(b => b.checkVisibility({ opacityProperty: true })).map(b => b.dataset.geste)`);
+  };
+  const aspect = () => p.evaluer(`{
+    const b = document.querySelector('${ligne} [data-geste=ouvrir]'), style = getComputedStyle(b);
+    [b.textContent, style.backgroundColor, style.color, b.offsetWidth, b.offsetHeight]
+  }`);
+  const uniques = async () => {
+    assert.deepEqual(await p.evaluer(`[...document.querySelectorAll('#listes li > .corps, #listes .sousconv')].filter(b => b.checkVisibility()).map(b => b.dataset.id)`), ['chef']);
+    assert.equal(await p.evaluer("document.querySelectorAll('#listes .ligneMembre, #listes .ar-ouvrir').length"), 0);
+    assert.deepEqual(await p.evaluer(`[...document.querySelectorAll('${ligne} .v-comptes .nombre')].map(b => b.getAttribute('aria-label'))`), ['1 sous-conversation', '1 sous-agent']);
+  };
   for (const [theme, width] of [['iris', 1119], ['nacre', 760]]) {
     await p.envoyer('Emulation.setDeviceMetricsOverride', { width, height: 1395, deviceScaleFactor: 1, mobile: false });
     await visiter(theme);
     await p.evaluer(`{
       const d = demo(), chef = { id: 'chef', nom: 'Histoire et concept du jeu', projet: 'Essai', equipe: 'claude' };
+      const actif = { ...d.agents.find(a => a.etat === 'travail'), ...chef };
       d.vigile = null;
       d.agents = [{ ...chef, etat: 'pause', genre: 'pause', action: 'En pause' },
-        { ...d.agents.find(a => a.etat === 'travail'), id: 'suite', nom: 'Objets perdus', parent: chef.id, parentNom: chef.nom, attente: true, action: 'Attend la fin des travaux' }];
+        { ...actif, id: 'suite', nom: 'Objets perdus', parent: chef.id, parentNom: chef.nom, attente: true, ouvrable: true, action: 'Attend la fin des travaux' },
+        { ...actif, id: 'aide', nom: 'Les captures', chef: 'suite', origine: 'Sous-agent', ouvrable: false, action: 'Prend des captures' }];
       d.taches = [{ ...chef, type: 'fini', enCours: true, lien: 'demo', t: Date.now(), texte: 'Fait.', geste: '' }];
       demo = () => d; relever();
     }`);
-    const ligne = '#listes .attentes li:has(>.corps[data-id=chef])', suite = '#listes .attentes li:has(>.corps[data-id=suite])';
-    await p.voir(`document.querySelector('${suite}.ir-carte .ir-parent')?.checkVisibility()`, theme);
-    assert.equal(await p.evaluer("document.querySelectorAll('#listes .attentes .ir-carte').length"), 2);
-    assert.match(await p.evaluer(`document.querySelector('${suite} .ir-parent').textContent`), /Histoire et concept du jeu/);
-    const survoler = async (cible, carte = ligne) => {
-      const [x, y] = await p.evaluer(`{ const r = document.querySelector('${carte} ${cible}').getBoundingClientRect(); [r.x + 15, r.y + r.height / 2] }`);
-      await p.envoyer('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
-      return p.evaluer(`[...document.querySelectorAll('${carte} [data-geste]')].filter(b => b.checkVisibility({ opacityProperty: true })).map(b => b.dataset.geste)`);
-    };
-    const aspect = () => p.evaluer(`{
-      const b = document.querySelector('${ligne} [data-geste=ouvrir]'), style = getComputedStyle(b);
-      [b.textContent, style.backgroundColor, style.color, b.offsetWidth, b.offsetHeight]
-    }`);
+    await p.voir(`document.querySelector('${ligne}.ir-carte .v-comptes')?.checkVisibility()`, theme);
+    await uniques();
     let avant;
     for (const ouverte of [false, true]) {
       if (ouverte) await p.cliquer(ligne + ' > .corps');
-      assert.deepEqual(await survoler('.corps'), ['ouvrir'], theme + ' : Ouvrir seul');
+      assert.deepEqual(await survol(), ['ouvrir'], theme + ' : Ouvrir seul');
       if (ouverte) assert.deepEqual(await aspect(), avant, theme + ' : même bouton après sélection');
       else avant = await aspect();
       assert.ok(await p.evaluer(`{
-        const rect = s => document.querySelector('${ligne} ' + s).getBoundingClientRect(), actions = rect('> .ouvres');
-        rect('.act').bottom <= actions.top && actions.bottom <= rect('.corps').bottom
-      }`), theme + ' : les boutons ne recouvrent aucun texte');
+        const rect = s => document.querySelector('${ligne} ' + s).getBoundingClientRect(), b = rect('[data-geste=ouvrir]'), c = rect('> .corps');
+        const texte = document.createRange(); texte.selectNodeContents(document.querySelector('${ligne} .act'));
+        Math.abs(b.top + b.bottom - c.top - c.bottom) <= 4 && [...texte.getClientRects()].every(r => r.right <= b.left || r.bottom <= b.top || r.top >= b.bottom)
+      }`), theme + ' : bouton centré sans recouvrir le texte');
     }
-    await p.voir("lecture.open && filDe === 'chef' && !!filVu", theme + ' : principale');
+    await arbre('chef', false);
     assert.ok(await p.evaluer("lectureGestes.querySelector('[data-geste=vu]')?.checkVisibility()"), theme + ' : Retirer dans la fiche');
+    await p.cliquer('#v-equipe .v-plier'); await arbre('chef', true);
     await p.cliquer(ligne + ' .ir-portrait'); // le bord gauche reste accessible quand la fiche recouvre le centre
-    assert.ok(await p.evaluer("lecture.open && filDe === 'chef' && choisi === 'chef'"), theme + ' : la fiche reste ouverte');
-    assert.ok(await p.evaluer("detailSuite.querySelector('.sousconv[data-id=suite]')?.checkVisibility()"), theme + ' : lien dans la fiche');
+    await arbre('chef', false);
+    assert.equal(await p.evaluer('choisi'), 'chef', theme + ' : la fiche reste ouverte');
     await p.touche('Escape');
-    assert.deepEqual(await survoler('.corps', suite), ['ouvrir'], theme + ' : action propre à la sous-conversation');
-    assert.ok(await p.evaluer(`{
-      const carte = document.querySelector('${suite}'), ouvrir = carte.querySelector('[data-geste=ouvrir]');
-      ouvrir.dataset.id === 'suite' && carte.querySelector('.act').getBoundingClientRect().bottom <= ouvrir.getBoundingClientRect().top
-    }`), theme + ' : Ouvrir cible la sous-conversation sans masquer son activité');
-    await p.cliquer(suite + ' .corps');
-    await p.voir("lecture.open && filDe === 'suite' && !!filVu", theme + ' : fiche de la sous-conversation');
-    assert.ok(await p.evaluer(`document.querySelector('${ligne} .corps').checkVisibility()`), theme + ' : principale toujours visible');
-    await p.evaluer("fermerLecture(); voirListe('En attente')");
-    assert.equal(await p.evaluer("document.querySelectorAll('#listes .attentes li > .corps').length"), 2, theme + ' : deux lignes distinctes');
-    assert.ok(await p.evaluer(`document.querySelector('${suite} .ir-parent')?.checkVisibility()`), theme + ' : principale nommée dans la liste compacte');
-    for (const carte of [ligne, suite]) {
-      assert.deepEqual(await survoler('.corps', carte), ['ouvrir'], theme + ' : bouton au survol de la ligne');
-      assert.deepEqual(await p.evaluer(`{
-        const b = document.querySelector('${carte} [data-geste=ouvrir]'), style = getComputedStyle(b);
-        [b.textContent, style.backgroundColor, style.color, b.offsetWidth, b.offsetHeight]
-      }`), avant, theme + ' : même bouton que dans la vue d’ensemble');
+    await p.cliquer(ligne + ' .nombre:not(.robot)'); await arbre('chef', true);
+    await uniques();
+    assert.deepEqual(await p.evaluer("[...document.querySelectorAll('#v-equipe .ligneMembre')].map(b => b.dataset.membre)"), ['suite', 'aide']);
+    assert.ok(await p.evaluer(`document.querySelector('${membre('suite')}').closest('.rameau').querySelector('.delegue [data-membre=aide]')?.checkVisibility()`));
+    // Intercepter l'ouverture externe, y compris le renvoi d'un sous-agent Claude vers sa conversation.
+    await p.evaluer("window.liensEssai = []; window.envoiEssai = envoyer; envoyer = async (g, id) => { liensEssai.push([g, id]); return true; }");
+    await pointer('#v-equipe .v-plier'); assert.deepEqual(await boutons(), []);
+    for (const id of ['suite', 'aide']) {
+      const ouvrir = membre(id) + ' + .ar-ouvrir';
+      await pointer(membre(id)); assert.deepEqual(await boutons(), [id], theme + ' : Ouvrir sur la seule ligne survolée');
+      assert.ok(await p.evaluer(`{
+        const bouton = document.querySelector('${ouvrir}'), b = bouton.getBoundingClientRect(), ligne = bouton.parentElement.getBoundingClientRect();
+        const temoin = document.createElement('span'); temoin.style.color = 'var(--fort)'; bouton.append(temoin);
+        const clair = getComputedStyle(bouton).backgroundColor === getComputedStyle(temoin).color; temoin.remove();
+        clair && Math.abs(b.top + b.bottom - ligne.top - ligne.bottom) <= 2 && bouton.previousElementSibling.getBoundingClientRect().right <= b.left
+      }`), theme + ' : bouton clair centré sans cacher le nom');
+      await p.cliquer(ouvrir); await arbre('chef', true);
     }
-    await p.cliquer(suite + ' .ir-parent');
-    await p.voir("lecture.open && filDe === 'suite'", theme + ' : clic direct sur la ligne compacte');
-    assert.deepEqual(await survoler('.corps', suite), ['ouvrir'], theme + ' : bouton stable après sélection');
+    await pointer('#v-equipe .v-plier'); assert.deepEqual(await boutons(), []);
+    assert.deepEqual(await p.evaluer('envoyer = envoiEssai; liensEssai'), [['ouvrirTrouve', 'suite'], ['ouvrirTrouve', 'suite']]);
+    await p.cliquer(membre('suite')); await arbre('suite', true);
+    assert.ok(await p.evaluer(`document.querySelector('${ligne} .corps').checkVisibility()`), theme + ' : principale toujours visible');
+    await p.cliquer(membre('aide')); await arbre('aide', true);
+    assert.match(await p.evaluer('detailVif.innerText'), /Prend des captures/);
+    await p.cliquer('#v-equipe .v-retour'); await arbre('chef', true);
+    await p.evaluer("fermerLecture(); voirListe('En attente')");
+    await uniques();
+    assert.deepEqual(await survol(), ['ouvrir'], theme + ' : bouton au survol de la ligne compacte');
+    assert.deepEqual(await aspect(), avant, theme + ' : même bouton que dans la vue d’ensemble');
+    await p.cliquer(ligne + ' .nombre.robot'); await arbre('chef', true);
+    assert.deepEqual(await survol(), ['ouvrir'], theme + ' : bouton stable après sélection');
+    await p.cliquer('#v-equipe .v-plier'); await arbre('chef', false);
     await p.touche('Escape');
     await p.cliquer('#x-vues [data-vue=""]');
-    await p.voir(`document.querySelector('${suite}.ir-carte .ir-parent')?.checkVisibility()`, theme + ' : retour aux cartes');
+    await p.voir(`document.querySelector('${ligne}.ir-carte .v-comptes')?.checkVisibility()`, theme + ' : retour aux cartes');
     await bien(theme);
   }
+});
+
+test('Terminé garde trois principales visibles et les questions de leur équipe restent accessibles', async () => {
+  await visiter('iris');
+  await p.evaluer(`{
+    const d = demo(), fin = (id, age, ajout) => ({ id, nom: id, equipe: 'claude', projet: 'Essai', lien: 'demo', type: 'fini', geste: '', texte: 'Fait', t: Date.now() - age * 1000, ...ajout });
+    d.vigile = null; d.agents = []; d.file = [];
+    d.taches = [fin('suite', 1), ...['a','b','c','d','e'].map((id, i) => fin(id, i + 2)),
+      fin('question', 9, { type: 'question', parent: 'e', parentNom: 'e', texte: 'Je poursuis ?' })];
+    d.parentsDirects = { suite: 'b' };
+    demo = () => d; relever();
+  }`);
+  const visibles = () => p.evaluer("[...document.querySelectorAll('#listes .faits .corps')].filter(b => b.checkVisibility()).map(b => b.dataset.id)");
+  await p.voir("document.querySelector('#listes [data-racine=b]')?.checkVisibility()", 'le lien direct complète la tâche terminée');
+  assert.deepEqual(await visibles(), ['a', 'b', 'c', 'e'], 'les trois principales les plus récentes et celle dont un enfant attend une réponse');
+  assert.equal(await p.evaluer("document.querySelector('#listes .faits h2 span').textContent"), '5');
+  await p.cliquer('#listes .faits .plus');
+  assert.deepEqual(await visibles(), ['a', 'b', 'c', 'd', 'e'], 'déplier ne fait pas réapparaître les enfants');
+  await p.cliquer('#listes .faits .plus');
+  assert.deepEqual(await visibles(), ['a', 'b', 'c', 'e']);
+  await p.cliquer('#listes [data-racine=e] .v-rappel');
+  await p.voir("lecture.open && filDe === 'question' && !!filVu", 'la question de la dernière famille');
+  await p.touche('Escape');
+  await p.evaluer("demo().taches = demo().taches.filter(t => t.id !== 'suite'); relever()");
+  await p.voir("!document.querySelector('#listes [data-racine=b]')", 'une principale redevenue seule perd ses compteurs');
+  await p.cliquer('#listes .corps[data-id=b]');
+  await p.voir("lecture.open && filDe === 'b' && !!filVu", 'la tâche seule');
+  assert.equal(await p.evaluer("parId('v-equipe').checkVisibility()"), false, 'pas de volet vide');
+  await bien('les familles terminées');
 });
 
 test('Le nombre d’une liste compte tous ceux qu’elle nomme, et suit qui change de liste', { timeout: 90_000 }, async t => {
@@ -591,8 +686,10 @@ test('Le nombre d’une liste compte tous ceux qu’elle nomme, et suit qui chan
       d.taches = [q('chef', 'Principale', { enCours: true }), q('d', 'Deux questions', { type: 'question', texte: 'A ?' }), q('d1', 'Une question', { type: 'question', texte: 'B ?', parent: 'd', parentNom: 'Deux questions' })]; demo = () => d; relever(); }`);
     await p.voir("lesTaches.length === 3 && !!document.querySelector('#listes [data-id=chef]')", theme);
     const compte = async (attendu, quoi) => {
-      const lu = await p.evaluer(`['${cours}', 'En attente'].map(t => { const s = [...document.querySelectorAll('#listes section')].find(s => s.dataset.liste === t); return [s.querySelectorAll('li > .corps, .sousconv.vue').length, +s.querySelector('h2 span').textContent]; })`);
-      assert.deepEqual(lu, attendu.map(n => [n, n]), `${theme} : ${quoi}`);
+      const lu = await p.evaluer(`['${cours}', 'En attente'].map(t => { const s = [...document.querySelectorAll('#listes section')].find(s => s.dataset.liste === t); return [[...s.querySelectorAll('li > .corps, .sousconv.vue')].filter(b => b.checkVisibility()).length, +s.querySelector('h2 span').textContent]; })`);
+      // Les titres comptent les cartes visibles. Les filtres comptent aussi les sous-conversations dans l’arbre.
+      const visibles = enSerieux(theme) ? [1, 2] : attendu;
+      assert.deepEqual(lu, visibles.map(n => [n, n]), `${theme} : ${quoi}`);
       if (enSerieux(theme)) assert.deepEqual(await p.evaluer(`['En cours', 'En attente'].map(t => +document.querySelector('#x-vues [data-vue="' + t + '"] b').textContent)`), attendu, `${theme} : ${quoi}, dans les vues`);
       if (enSerieux(theme)) assert.equal(await p.evaluer("parId('ir-entete').querySelector('p:nth-child(2)').textContent.split(' ')[0]"), String(attendu[0]), theme + ' : nombre visible en tête du tableau');
     }, changer = x => p.evaluer(`{ Object.assign(demo().agents.find(a => a.id === 's1'), ${x}); relever(); }`);
@@ -603,13 +700,15 @@ test('Le nombre d’une liste compte tous ceux qu’elle nomme, et suit qui chan
       assert.equal(await p.evaluer("parId('bilan').textContent"), '2 à traiter', theme + ' : même nombre de questions dans les deux vues');
       await p.evaluer("voirListe('')");
     }
-    await changer("{ attente: true, action: 'Attend : le build' }"); await p.voir("lesTaches.length && derniers.find(a => a.id === 's1').attente && !!document.querySelector('#listes [data-liste=\"En attente\"] [data-id=s1]')", theme); await compte([1, 4], 'il attend à son tour, sous une carte déjà là');
+    await changer("{ attente: true, action: 'Attend : le build' }");
+    await p.voir("listesVues.find(([titre]) => titre === 'En attente')[1].some(l => l.id === 's1' || l.sous.some(a => a.vue && a.id === 's1'))", theme); await compte([1, 4], 'il attend à son tour, sous une carte déjà là');
     if (theme === 'geek') { // dans la fiche, la place et les flèches suivent le même nombre, sans tourner en rond
       await p.evaluer("montrer(document.querySelector('#listes [data-liste=\"En attente\"] .corps').dataset.id)"); const places = [], vus = new Set();
       while (places.length < 4) { await p.voir('lecture.open && !!filVu', theme); const [id, place, suivant] = await p.evaluer("[lecture.dataset.agent, parId('i-rang').textContent, voisinsFil[1]]"); vus.add(id); places.push(place); if (places.length < 4) { await p.cliquer('#i-apres'); await p.voir(`lecture.dataset.agent === ${JSON.stringify(suivant)}`, 'le suivant'); } }
       assert.deepEqual([places, vus.size], [['1/4', '2/4', '3/4', '4/4'].map(x => 'En attente · ' + x), 4]); await p.evaluer('fermerLecture()');
     }
-    await changer("{ attente: undefined, action: 'Lance les tests' }"); await p.voir("!!document.querySelector('#listes section:not([data-liste=\"En attente\"]) .corps[data-id=s1]')", theme); await compte([2, 3], 'il reprend'); await bien(theme + ' : les nombres');
+    await changer("{ attente: undefined, action: 'Lance les tests' }");
+    await p.voir("listesVues.find(([titre]) => titre === 'En cours')[1].some(l => l.id === 's1' || l.sous.some(a => a.vue && a.id === 's1'))", theme); await compte([2, 3], 'il reprend'); await bien(theme + ' : les nombres');
   }
 });
 
