@@ -50,7 +50,7 @@ fn lire_theme(t: &str) -> &str {
         "serieux" | "dark" | "brume-sombre" | "jeu" => "iris",
         "light" | "brume" | "jeu-clair" => "nacre",
         t if THEMES.contains(&t) => t,
-        _ => "geek",
+        _ => "iris",
     }
 }
 fn lire_themes(j: &Value) -> Value {

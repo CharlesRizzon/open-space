@@ -873,7 +873,7 @@ function panneau(agents, taches) {
 let minuteur = 0; const defaire = document.getElementById('defaire');
 const bandeauxDemo = new Map(); let vitesseDemo = 'tres-lent';
 const cleBandeauDemo = () => motifPropre(themeDemo) ? themeDemo : 'commun';
-let sonDemo = 'windows', chatDemo = new URLSearchParams(location.search).get('chat') || 'siamois', themeDemo = new URLSearchParams(location.search).get('theme') || 'geek', themesDemo = { fun: 'geek', serieux: 'iris' };
+let sonDemo = 'windows', chatDemo = new URLSearchParams(location.search).get('chat') || 'siamois', themeDemo = new URLSearchParams(location.search).get('theme') || 'iris', themesDemo = { fun: 'geek', serieux: 'iris' };
 async function geste(id, g, valeur) {
   const q = lesTaches.find(q => q.id === id), arret = g === 'vu' && valeur && derniers.find(a => a.id === id);
   if (g === 'relais' && q?.repondre === 'direct') return suivreAgent(id, null, true);

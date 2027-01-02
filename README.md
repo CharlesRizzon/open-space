@@ -1,14 +1,20 @@
 # Open Space
 
-Open Space réunit tes agents Claude, Codex et Antigravity dans un bureau virtuel sous Windows. Tu vois qui travaille, qui attend ta réponse et quelles tâches sont bloquées.
+Open Space rassemble tes agents Claude, Codex et Antigravity dans une fenêtre sous Windows. Tu vois qui travaille, qui attend ta réponse et ce qui bloque. Clique sur une tâche pour lire ses étapes ou reprendre la conversation.
 
-[![Mode Fun avec le thème Geek. Dans le bureau, Menu attend une réponse, Combat a terminé la moitié de ses étapes et Corrections est en panne.](docs/bureau.png)](docs/bureau.png)
+[Télécharger Open Space pour Windows](https://github.com/CharlesRizzon/open-space/releases/latest) · [Installer l’application](#sur-un-autre-pc) · [Voir les nouveautés](NOUVEAUTES.md)
 
-| Sérieux · Iris | Sérieux · Nacre |
+Au premier lancement, **le mode Sérieux** ouvre le tableau **Iris**. La demande la plus ancienne s’affiche en grand. Ici, tu peux choisir une version du menu et préciser ta réponse à Codex directement sur la carte.
+
+[![Mode Sérieux, thème Iris. Codex demande quelle version du menu garder. Les autres demandes et les tâches terminées figurent à droite.](docs/tableau.png)](docs/tableau.png)
+
+Tu préfères un tableau clair ou un bureau animé ? Dans **Réglages → Apparence**, choisis **Nacre** en mode Sérieux ou passe en **mode Fun** pour voir les agents à leur poste.
+
+| Sérieux · Nacre | Fun · Geek |
 | --- | --- |
-| [![Tableau sombre avec une question à traiter](apercus/iris.png)](apercus/iris.png) | [![Le même tableau en clair](apercus/nacre.png)](apercus/nacre.png) |
+| [![La fiche Relecture affiche les quatre sous-conversations de l’équipe, dont deux attendent une réponse.](docs/equipe.png)](docs/equipe.png) | [![Dans le bureau Geek, Menu attend ta réponse, Combat lance les tests et Corrections est en panne.](docs/bureau.png)](docs/bureau.png) |
 
-*Captures en mode démo avec des projets fictifs. Clique sur une image pour l’agrandir.*
+*Les captures montrent des projets fictifs. Clique sur une image pour l’agrandir.*
 
 ## Fabriquer et installer
 
@@ -142,7 +148,7 @@ Un agent que tu arrêtes toi-même, chez Claude, Codex ou Antigravity, quitte so
 
 Même si tu l’as arrêté avant sa première réponse, clique sur sa carte puis sur « Retirer » dans sa fiche pour le faire partir tout de suite. La conversation reste dans son application. « Annuler » rétablit la carte. Si l’agent reprend, elle revient automatiquement. Tant que son équipe travaille ou qu’un relais est en cours, la carte reste visible.
 
-Dans la pièce, chaque blocage a sa pose (`signaux.js`) : la main levée pour une question, une feuille à cocher pour un accord, un plan déroulé pour un plan à valider. Après 10 minutes, l'agent s'impatiente et sa bulle dit depuis quand. Après 30 minutes, il s'endort en tenant toujours sa demande. En rouge, une panne ou un arrêt : il est affalé sur son bureau, avec des croix à la place des yeux, ou le visage éteint si sa conversation s'est coupée. Antigravity ne dit pas s'il attend un accord ou une réponse : il lève la main. Pour tout voir : `?demo=signaux`.
+Dans la pièce, chaque blocage a sa pose (`signaux.js`) : la main levée pour une question, une feuille à cocher pour un accord, un plan déroulé pour un plan à valider. Après 10 minutes, l'agent s'impatiente et sa bulle dit depuis quand. Après 30 minutes, il s'endort en tenant toujours sa demande. En rouge, une panne ou un arrêt : il est affalé sur son bureau, avec des croix à la place des yeux, ou le visage éteint si sa conversation s'est coupée. Antigravity ne dit pas s'il attend un accord ou une réponse : il lève la main. Pour tout voir : `?demo=signaux&theme=geek`.
 
 « Plus tard » demande quand la remettre dans « À traiter » : dans 1 h, ce soir (18 h, proposé jusqu'à 17 h), demain (9 h), ou sans rappel.
 
@@ -361,7 +367,7 @@ Pour suivre les agents ou lancer une nouvelle tâche, utilise le panneau du bure
 
 Au-dessus de la bulle de l'agent : la part du processeur (bleu) et de la carte graphique (vert) que prennent les programmes qu'il a lancés. Rien ne s'affiche sous 2 %. Une flamme marque le plus gourmand des agents, à partir de 10 %. Clique sur l'agent pour voir quel programme pèse le plus. En haut à gauche : le PC entier ; au survol, qui le charge le plus, agent ou autre programme.
 
-- **Le feu.** Un agent qui prend beaucoup de CPU ou de GPU met le feu à son poste : des flammèches sortent de son PC à 25 %, le PC brûle à 50 %, tout le bureau à 80 %. Il gagne ou perd un cran à la fois, et s'éteint quand la charge retombe. Les seuils sont dans `FEUX` (`bureau.js`), les flammes dans `feu` (`dessin.js`). Pour voir les trois : `?demo=feu`.
+- **Le feu.** Un agent qui prend beaucoup de CPU ou de GPU met le feu à son poste : des flammèches sortent de son PC à 25 %, le PC brûle à 50 %, tout le bureau à 80 %. Il gagne ou perd un cran à la fois, et s'éteint quand la charge retombe. Les seuils sont dans `FEUX` (`bureau.js`), les flammes dans `feu` (`dessin.js`). Pour voir les trois : `?demo=feu&theme=geek`.
 - 100 % de CPU veut dire tous les cœurs : un seul cœur à fond, sur 32, fait 3 %. Le GPU compte comme le Gestionnaire des tâches.
 - Un programme revient à la conversation qui l'a lancé, même s'il lui survit : un éditeur Unreal ouvert par un agent compte pour lui. Claude, Codex et Antigravity notent leur numéro de conversation dans l'environnement de leurs commandes ; `mesure.rs` ne lit que ce numéro.
 - Les sous-agents de Claude comptent avec leur chef : ils partagent le même programme.
@@ -479,12 +485,14 @@ Les deux boutons n'apparaissent dans « Nouvelle tâche » que si l'app est sur 
 
 ## Premier lancement
 
-Une fenêtre d'accueil installe le bureau en quatre étapes (`accueil.js`) :
+Au premier lancement, l’accueil s’ouvre en mode **Sérieux** avec le thème **Iris**. Si tu as déjà choisi un thème, une mise à jour conserve ton choix, y compris en mode Fun.
 
-1. le thème, avec un aperçu de chacun ;
-2. les notifications et leur son ;
-3. les IA avec lesquelles tu travailles, les projets trouvés sur ce PC, et « + Ajouter un projet » ;
-4. les premiers gestes, et « Créer une première tâche » si l'une de ces apps a déjà servi.
+L’accueil te guide en quatre étapes (`accueil.js`).
+
+1. Choisis le mode (Sérieux ou Fun), puis un thème parmi les aperçus.
+2. Règle les notifications et leur son.
+3. Sélectionne les IA que tu utilises. Vérifie les projets trouvés sur ce PC ou clique sur « + Ajouter un projet ».
+4. Découvre les premiers gestes. Si tu as déjà utilisé l’une de ces applications, tu peux cliquer sur « Créer une première tâche ».
 
 Dans les deux modes, le bandeau suit le motif et la vitesse des réglages. La barre de progression indique où tu en es. Sur une petite fenêtre, fais défiler le contenu entre le titre et les boutons.
 
@@ -507,7 +515,7 @@ Il repart 3 minutes après le dernier contrôle ou refus (`RONDE`, dans `moteur/
 
 ## Boules de papier
 
-Quand un agent parle à un collègue, il lui lance une boule de papier : il la froisse, vise, et elle rebondit sur la tête de l'autre avant de rouler par terre. Pour voir : `?demo=papier`.
+Quand un agent parle à un collègue, il lui lance une boule de papier : il la froisse, vise, et elle rebondit sur la tête de l'autre avant de rouler par terre. Pour voir : `?demo=papier&theme=geek`.
 
 - Une boule part pour chaque message entre deux conversations ou dans une équipe, lu dans les journaux de Claude et de Codex (`moteur/src/paroles.rs`), et quand un sous-agent arrive prendre sa mission. Le contenu du message n'est jamais envoyé à la page.
 - Les deux doivent être dans la pièce et arrêtés de marcher. Après 30 secondes, le message est trop vieux : rien ne part.
@@ -520,9 +528,9 @@ Chaque pièce a une horloge au mur, avec l'heure et la date du PC. Elle est en n
 
 Dans Geek, la pièce vit un peu : les néons ont de brefs faux contacts, la guirlande de la chambre alterne, des fenêtres de la ville s'allument et s'éteignent, les serveurs clignotent, et le chat regarde autour de lui, remue la queue, s'endort et bâille (`decorVivant` et `vieChat`, dans `bureau.js`). Rien de tout cela ne bouge, feu compris, si Windows demande de réduire les animations.
 
-Dans tous les thèmes du mode Fun, il fait jour ou nuit comme dehors : le ciel et le paysage aux fenêtres, la lumière dans la pièce et le fond autour suivent le soleil, à l'heure du PC. `lumiere` (`dessin.js`) calcule sa hauteur pour la date, vue du milieu de la France : la nuit tombe vers 17 h 30 en décembre et vers 22 h 15 en juin. `selon` donne une couleur de nuit, d'aube ou de crépuscule, et de jour. La pièce n'est redessinée que lorsque la lumière change d'un cran (`suivreSoleil`, dans `bureau.js`). Pour voir une heure précise : `?demo&heure=21.5`.
+Dans tous les thèmes du mode Fun, il fait jour ou nuit comme dehors : le ciel et le paysage aux fenêtres, la lumière dans la pièce et le fond autour suivent le soleil, à l'heure du PC. `lumiere` (`dessin.js`) calcule sa hauteur pour la date, vue du milieu de la France : la nuit tombe vers 17 h 30 en décembre et vers 22 h 15 en juin. `selon` donne une couleur de nuit, d'aube ou de crépuscule, et de jour. La pièce n'est redessinée que lorsque la lumière change d'un cran (`suivreSoleil`, dans `bureau.js`). Pour voir une heure précise : `?demo&theme=geek&heure=21.5`.
 
-Dans les neuf thèmes animés, Open Space réutilise la largeur des textes et la place des bulles d’une image à l’autre. Si une bulle change de taille ou de position, les suivantes se replacent dans l’ordre de priorité. Pour essayer avec 26 agents, ouvre `?demo=charge` et redimensionne la fenêtre.
+Dans les neuf thèmes animés, Open Space réutilise la largeur des textes et la place des bulles d’une image à l’autre. Si une bulle change de taille ou de position, les suivantes se replacent dans l’ordre de priorité. Pour essayer avec 26 agents, ouvre `?demo=charge&theme=geek` et redimensionne la fenêtre.
 
 ## Gros logiciels
 
@@ -599,19 +607,27 @@ Si une mise à jour est prête, la fenêtre présente tous les changements depui
 
 ## Thèmes
 
-Deux modes sont disponibles dans « Réglages » → « Apparence » et à l’accueil. Open Space mémorise le dernier thème de chacun dans `taches.json`. La barre de titre et la vue Projets suivent le thème choisi.
+Choisis ton mode à l’accueil ou dans **Réglages → Apparence**. Open Space mémorise le dernier thème de chaque mode dans `taches.json`. La barre de titre et la vue Projets suivent le thème choisi.
 
-Le mode « Fun » a neuf thèmes, qui changent le décor, les meubles, les tenues et les couleurs : « Geek » (salle d'arcade), « Office » (bureaux sobres), « Taverne », « Station » (en orbite), « Jardin japonais », « Île », « Usine », « Labo » (laboratoire de recherche) et « Planque » (l'arrière-boutique d'un dealer de weed). Le plan et les places des agents sont les mêmes. Dans Geek et Office, les agents travaillent sur PC. Dans les sept autres, ils ont un métier : leur établi montre ce qu'ils font. Tous partagent le style de Geek : des robots à visage-écran, une pièce sombre à toute heure, des arêtes et une enseigne en néon.
+### Sérieux
 
-**Sérieux** ouvre le tableau Iris par défaut. Les anciens thèmes Dark, Brume Dark et Jeu de nuit passent à Iris. Light, Brume et Jeu de jour passent à Nacre. Les anciennes données de jeu restent dans la sauvegarde.
+Le tableau s’ouvre sur **Iris** par défaut. Il propose quatre thèmes sombres (Iris, Lagon, Fjord et Velours) et trois thèmes clairs (Nacre, Argile et Sauge).
+
+La demande la plus ancienne passe en grand. Les autres demandes et les tâches terminées sont à droite ou juste dessous si la fenêtre est étroite. Sans demande, le tableau reprend la largeur disponible. Les projets à gauche ouvrent leur fiche dans « Projets ».
+
+Pour une carte de choix à une seule question d’un agent lancé ici, tu peux choisir une option, ajouter une précision puis cliquer sur la flèche d’envoi. La fiche de la conversation reprend le même brouillon. Une série de questions se traite dans la fiche avec « Choisir ». Pour une conversation externe, « Ouvrir » permet de répondre dans son application. Pour essayer les choix sans envoi réel, utilise `?demo=charge&choix&theme=iris`.
 
 Pour essayer le tableau avec des agents fictifs, lance `Open Space.exe --demo-iris`. La copie utilise des réglages isolés.
 
-En **Fun**, les cartes, la fiche et les résultats de recherche reprennent le visage du robot dans la pièce. Survole une carte pour le voir réagir. Une onde signale un changement de statut. Dans la fiche, la jauge suit les étapes. « Toutes les tâches » ramène à la liste. Les fenêtres et Projets reprennent les couleurs du thème et le bandeau choisi dans les réglages. La pièce reste dégagée.
+Les anciens thèmes Dark, Brume Dark et Jeu de nuit passent à Iris. Light, Brume et Jeu de jour passent à Nacre. Les anciennes données de jeu restent dans la sauvegarde.
 
-Le tableau propose sept thèmes. **Iris**, **Lagon**, **Fjord** et **Velours** sont sombres. **Nacre**, **Argile** et **Sauge** sont clairs. Choisis ton thème à l’accueil ou dans « Réglages » → « Apparence » → « Sérieux ».
+### Fun
 
-La demande la plus ancienne passe en grand. Les autres demandes et les tâches terminées sont à droite ou juste dessous si la fenêtre est étroite. Sans demande, le tableau reprend la largeur disponible. Les projets à gauche ouvrent leur fiche dans « Projets ».
+Le premier passage en mode Fun ouvre le bureau **Geek**. Neuf décors sont disponibles. Dans Geek et Office, les agents travaillent sur PC. Dans Taverne, Station, Jardin japonais, Île, Usine, Labo et Planque, chaque agent a un métier et son établi montre ce qu’il fait. Le plan de la pièce et les places des agents restent les mêmes.
+
+Les cartes, la fiche et les résultats de recherche reprennent le visage du robot dans la pièce. Survole une carte pour le voir réagir. Une onde signale un changement de statut. Dans la fiche, la jauge suit les étapes. « Toutes les tâches » ramène à la liste. Les fenêtres et Projets reprennent les couleurs du thème et le bandeau choisi dans les réglages.
+
+### Animations et bandeaux
 
 Survole « Nouvelle tâche » ou sélectionne le bouton au clavier pour voir le « + » s’éclairer. Dans Projets, un trait suit la rubrique active. Les étapes des versions s’allument dans l’ordre, les conversations apparaissent progressivement et les fiches de mémoire se dévoilent depuis la droite. Ces effets sont disponibles dans les deux modes. Ils se désactivent avec les animations de Windows.
 
@@ -623,7 +639,7 @@ Dans « Réglages » → « Apparence » → « Bandeau », choisis Aurore, Lac,
 
 La vitesse s’applique à tous les thèmes. Un cycle dure 48 secondes en « Très lent » et 24 secondes en « Lent ». Le bandeau suit ton choix dans les fenêtres et dans Projets. Il reste fixe si Windows désactive les animations.
 
-Pour une carte de choix à une seule question d’un agent lancé ici, tu peux choisir une option, ajouter une précision puis cliquer sur la flèche d’envoi. La fiche de la conversation reprend le même brouillon. Une série de questions se traite dans la fiche avec « Choisir ». Pour une conversation externe, « Ouvrir » permet de répondre dans son application. Pour essayer les choix sans envoi réel, utilise `?demo=charge&choix&theme=iris`.
+### Décors du mode Fun
 
 Un thème Fun est un « habit » : une entrée de `HABITS`, avec ses dessins, ses couleurs et ses tenues. Ce qu'il ne définit pas vient de Geek (`dessin.js`). Taverne, Station, Jardin, Île, Usine, Labo et Planque partagent la charpente de `habits.js` (pièce, bureaux, canapé, lit, cuisine), et n'apportent que leurs matières et leurs détails. `animer`, appelé dans `decor`, ajoute au décor un élément qui bouge. `neons.js` leur donne le style de Geek : dans `DA`, chaque univers a sa gamme de couleurs, ses deux néons, ses coiffes et son enseigne. Toutes les matières passent dans cette gamme au moment du dessin (`ton`, dans `dessin.js`), sauf les néons, les écrans et les flammes. `neons.css` met la page aux mêmes couleurs. Le début de `habits.js` dit ce qu'il faut toucher pour en ajouter un. Le jaune reste réservé aux agents qui t'attendent. Un nouveau meuble dans `dessin.js` doit avoir son équivalent dans chaque thème.
 

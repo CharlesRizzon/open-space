@@ -388,21 +388,25 @@ test('aucun texte ne fige ni ne casse la page, dans aucun thème', { timeout: 24
 
 // Où est la tête d'un agent dans la page, et si on peut la cliquer.
 const tete = id => p.evaluer(`(() => { const p = persos.get('${id}'); if (!p) return null; const r = cv.getBoundingClientRect(), [a, b] = sommet(p), v = vue, x = r.left + (a + v.CX) * v.K, y = r.top + (b + 90 + v.CY) * v.K; return { x, y, visible: document.elementFromPoint(x, y) === cv }; })()`);
-test('Apparence : Fun et Sérieux à l’accueil et dans les réglages, sept palettes en Sérieux', async () => {
+test('Apparence : Sérieux par défaut, puis Fun à l’accueil et dans les réglages, sept palettes en Sérieux', async () => {
   const decors = ['geek', 'office', 'taverne', 'station', 'jardin', 'ile', 'usine', 'labo', 'planque'].sort();
-  await p.aller(`http://localhost:${port}/?demo=charge&theme=geek&accueil`);
+  await p.aller(`http://localhost:${port}/?demo=charge&accueil`);
   await p.voir(ouverte('accueil'), 'accueil');
   for (const zone of ['#accueil', '#reglages']) {
-    const boutons = genre => p.evaluer(`[...document.querySelectorAll('${zone} [data-${genre}-choix]')].filter(b => b.checkVisibility()).map(b => b.dataset.${genre}Choix).sort()`);
+    const boutons = genre => p.evaluer(`[...document.querySelectorAll('${zone} [data-${genre}-choix]')].filter(b => b.checkVisibility()).map(b => b.dataset.${genre}Choix)`);
     const choisir = async (genre, valeur, attendu = valeur) => {
       await p.cliquer(`${zone} [data-${genre}-choix="${valeur}"]`);
       await p.voir(habille(attendu) + ` && document.querySelector('${zone} [data-theme-choix="${attendu}"][aria-pressed=true]')`, zone + ' : ' + attendu);
     };
     if (zone === '#reglages') { await p.cliquer('#regler'); await p.voir(ouverte('reglages'), 'réglages'); }
-    assert.deepEqual(await boutons('mode'), ['fun', 'serieux'], zone);
-    assert.deepEqual(await boutons('theme'), decors, zone);
+    assert.deepEqual(await boutons('mode'), ['serieux', 'fun'], zone);
+    if (zone === '#accueil') {
+      assert.ok(await p.evaluer("document.querySelector('#b-mode [aria-pressed=true]').dataset.modeChoix === 'serieux' && document.querySelector('#b-themes [aria-pressed=true]').dataset.themeChoix === 'iris'"));
+      await choisir('mode', 'fun', 'geek');
+    }
+    assert.deepEqual((await boutons('theme')).sort(), decors, zone);
     await choisir('mode', 'serieux', 'iris');
-    assert.deepEqual(await boutons('theme'), [...PALETTES].sort(), zone);
+    assert.deepEqual((await boutons('theme')).sort(), [...PALETTES].sort(), zone);
     for (const ton of PALETTES.slice(2)) await choisir('theme', ton);
     await choisir('theme', 'nacre');
     await choisir('mode', 'fun', 'geek');
