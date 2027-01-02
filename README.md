@@ -199,7 +199,7 @@ En mode Sérieux, tire le bord gauche de la fiche pour régler sa largeur. Elle 
 Quand la lecture prend du temps, des silhouettes réservent la place des cartes, de la demande, du bilan et des photos ou vidéos. Les étapes déjà connues s’affichent dès l’ouverture. Les relevés suivants laissent les informations visibles pendant la lecture. Les silhouettes restent fixes si les animations de Windows sont désactivées.
 
 - **En Fun, elle prend la place de la liste.** « Toutes les tâches », Échap ou un clic dans le vide ramènent à la liste. Les flèches passent à l’agent précédent ou suivant, dans l’ordre de la liste. Le bouton à leur droite élargit la fiche (`situerFil`, dans `lire.js`). Si la liste était cachée, la fiche s’ouvre quand même.
-- **En mode Sérieux, elle est à droite du tableau.** Un second clic sur la ligne, la croix ou Échap la ferme. Ses boutons sont en haut.
+- **En mode Sérieux, elle est à droite du tableau.** Un nouveau clic sur la même tâche laisse sa fiche ouverte. Clique dans le vide du tableau, sur la croix ou appuie sur Échap pour la fermer. Un clic dans le vide conserve la fiche si tu rédiges une demande de relais. Ses boutons sont en haut.
 - **Elle montre toujours l’agent choisi**, dans les deux modes (`detailler`, dans `serieux.js`). Si tu as commencé à y écrire, elle reste sur le même agent (`retenirLecture`).
 - **La liste, elle, résume.** Une carte dit en une ligne ce que montre le bilan, combien il y a de photos, si la conversation est longue et combien d’autres y sont liées. Une ligne en cours montre son IA, sa durée et son avancement.
 - **Ce qu’il fait, c’est maintenant.** S’il mène plusieurs gestes à la fois, l’app montre le dernier lancé qui tourne encore. Un geste terminé reste affiché trois secondes, puis « Réfléchit » (`en_ce_moment`, dans `moteur/src/journaux.rs`). Sa liste d’étapes et ses autres outils de rangement ne comptent pas. Codex ne dit pas toujours quelle commande il lance : « Lance des commandes » reste alors général.
@@ -376,9 +376,13 @@ La pièce ne repeint que ce qui bouge, dix fois par seconde au repos. Fenêtre r
 
 ## Sous-conversations
 
-Une conversation lancée par une autre est rangée sous elle : une seule carte, un seul « à traiter », et un trait dans le bureau. Le lien vient du début des journaux (`derived-from` chez Claude, `source_thread_id` chez Codex). La fin d'une sous-conversation n'est pas annoncée, sa conversation principale s'en charge.
+Une sous-conversation est une conversation lancée par une autre. Le lien vient du début des journaux (`derived-from` chez Claude, `source_thread_id` chez Codex). La fin d'une sous-conversation n'est pas annoncée, sa conversation principale s'en charge.
 
-Tous ceux qui travaillent ou attendent leur équipe se voient dans la liste. Chacun est dans la liste de son propre état : une principale qui attend son équipe est « En attente », ses sous-conversations au travail sont « En cours ». Dans une même liste, celles d'un groupe sont nommées sous une seule carte, avec ce qu'elles font. Le nombre à côté de « En cours » et « En attente » les compte toutes, pas seulement les cartes (`nombreDe`, dans `bureau.js`), et la place dans la fiche suit ce nombre. Si l'une te demande quelque chose, sa carte va dans « À traiter ». La principale a toujours sa ligne, dans la liste de son propre état. Celles qui ont fini restent dans la fiche, sous « Conversations liées » (`groupes`, dans `bureau.js`).
+En mode Sérieux, chaque sous-conversation a sa propre carte dans la vue d’ensemble et sa propre ligne dans les listes compactes. La flèche ↳ indique la conversation qui l’a lancée. Chacune figure dans la rubrique de son état et compte une fois, même si plusieurs demandes du même groupe sont à traiter. Les conversations liées restent accessibles dans la fiche.
+
+Survole une carte ou une ligne pour afficher « Ouvrir » si la conversation a un lien. Le bouton ouvre cette conversation dans son application. Il garde sa couleur quand tu sélectionnes la tâche. Pour retirer la tâche, utilise « Retirer » dans la fiche.
+
+Le mode Fun regroupe les conversations de même état. Clique sur le nom ou l’état d’une sous-conversation pour ouvrir sa fiche. Les compteurs « En cours » et « En attente » incluent chaque ligne. Les questions du même groupe comptent pour une demande dans « À traiter ». La fiche conserve aussi les conversations terminées sous « Conversations liées ».
 
 ## Conversations sans dossier
 

@@ -330,6 +330,12 @@ const cartesIris = (() => {
           visibles.observe(li);
         }
         if (!fun && yeux[etat] && (li.closest('.ir-haut') || !vueListe && li.closest('.cours,.attentes,.faits'))) habillerCarte(li, b, etat, x);
+        if (x.principale) {
+          const origine = elt('span', 'ir-parent', '↳ ' + x.principale);
+          origine.title = 'Sous-conversation de « ' + x.principale + ' »';
+          if (li.classList.contains('ir-carte')) b.querySelector('.act').prepend(origine);
+          else b.querySelector('.nom').append(origine);
+        }
         const precedent = avant.get(id), jauge = b.querySelector('.x-avance i');
         const part = jauge?.style.getPropertyValue('--part');
         if (precedent?.change || (precedent?.part && part && part !== precedent.part)) effets.push({ li, x, etat, precedent, jauge, part });
