@@ -59,7 +59,11 @@ impl Moteur {
             if !self.s().v["relais"][&a.id].vrai() { a.contexte = Some(Value::Null); } // il a fini : rien à renouveler, sauf relais déjà commencé
         }
         let mut a_faire = self.taches(&agents, now);
-        for a in agents.iter_mut() { a.relais = self.etape_relais(&a.id, a.contexte.as_ref()); }
+        for a in agents.iter_mut() {
+            a.relais = self.etape_relais(&a.id, a.contexte.as_ref());
+            a.arret_retirable = a.stoppe && !a.arretable && self.connus.get(&a.id).is_some_and(|c| c.arrete)
+                && !self.s().v["relais"][&a.id].vrai() && !self.s().v["gardees"][&a.id].vrai();
+        }
         for q in a_faire.iter_mut() {
             let id = q["id"].texte();
             let a = agents.iter().find(|a| a.id == id);
@@ -103,6 +107,7 @@ impl Moteur {
         let chefs: HashSet<&str> = agents.iter().filter_map(|a| a.chef.as_deref().or(a.parent.as_deref().filter(|_| a.etat != "pause"))).collect(); // un chef dont l'équipe travaille encore reste là
         let s = self.suivi(now);
         let reste: Vec<Agent> = agents.iter().filter(|a| {
+            if a.arret_retirable && s.v["arretsRetires"][&a.id] == a.depuis { return false; }
             // traité, ou remis à plus tard : il part tout de suite ; fini ou en attente : il reste jusqu'à ton geste, sinon le délai compte depuis sa fin, que rouvrir la conversation ne change pas
             a.etat != "pause" || chefs.contains(a.id.as_str()) || restent.contains(&a.id) || !s.traite(&a.id) && !tard.contains(&a.id) && !finis.get(&a.id).map_or(now - a.depuis > DEPART, |t| now - t > DEPART_FINI)
         }).cloned().collect();
