@@ -99,6 +99,28 @@ test('accueil, notifications coupées, remarques sur les changements', { timeout
   } finally { await p.fermer(); }
 });
 
+test('copier le bilan de la semaine de tous les projets', async () => {
+  const p = await ouvrirEdge(path.join(D, 'edge-semaine'));
+  try {
+    await p.aller(`http://localhost:${port}/?demo&theme=iris`);
+    await p.voir("!!document.querySelector('#listes li')", 'la liste');
+    await p.cliquer('#ouvrir-avancement');
+    await p.cliquer('[data-sous-onglet=conversations]');
+    await p.cliquer('[data-periode=semaine]');
+    // La copie ne devient disponible qu'une fois le bilan chargé. Ne pas toucher au presse-papiers du PC.
+    await p.voir("!parId('a-copier').disabled && !!document.querySelector('.a-activite button')", 'bilan prêt');
+    await p.evaluer("navigator.clipboard.writeText = async texte => { window.bilanCopie = texte; }");
+    await p.cliquer('#a-copier');
+    await p.voir("parId('a-copier').textContent === 'Copié'", 'confirmation de la copie');
+    const bilan = await p.evaluer('window.bilanCopie');
+    assert.match(bilan, /^Semaine du /);
+    assert.match(bilan, /Projet A/);
+    assert.match(bilan, /Projet B/);
+    p.sain('copie du bilan');
+    atteints.add('a-copier');
+  } finally { await p.fermer(); }
+});
+
 const PETITE = !!process.env.GITHUB_ACTIONS; // la machine de GitHub n'a pas de carte graphique : deux Edge à la fois, et plus de temps en tout
 test('tous les boutons répondent', { timeout: PETITE ? 1_800_000 : 900_000, concurrency: PETITE ? 2 : 5 }, async t => {
   await Promise.all([['Fun', 'geek'], ['Nacre', 'nacre'], ['Iris', 'iris', '=charge&choix']].map(([nom, theme, demo]) => t.test(nom, () => explorer(nom, theme, demo))));
