@@ -2,7 +2,11 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
-<!-- Prochaine version : en mode Sérieux, chaque sous-conversation a sa carte et sa ligne. « Ouvrir » reste identique après sélection et « Retirer » reste dans la fiche. Un second clic sur la même tâche ne ferme plus sa fiche. Clique dans le vide, sur la croix ou utilise Échap. -->
+## 1.32.0 · 2 janvier 2027
+
+- **Chaque sous-conversation a sa propre carte** en mode Sérieux et sa propre ligne dans les listes compactes. Tu peux la sélectionner directement.
+- **« Ouvrir » apparaît au survol** des cartes et des lignes quand la conversation a un lien. Le bouton reste le même après sélection. Pour retirer une tâche, utilise « Retirer » dans sa fiche.
+- **La fiche reste ouverte** si tu recliques sur la même tâche. Pour la fermer, clique dans le vide, sur la croix ou appuie sur Échap. Les autres cartes ne blanchissent plus à la sélection.
 
 ## 1.31.0 · 2 janvier 2027
 
