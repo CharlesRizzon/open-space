@@ -61,7 +61,20 @@ pub fn repondre(mut q: Request) {
             let r = moteur().relever();
             rendre(q, 200, JSON, r)
         }
-        "/api/projets" => { let r = moteur().projets_json(); rendre_json(q, &r) }
+        "/api/projets" => {
+            let mut r = moteur().projets_json();
+            // Attendre l’index hors du verrou du bureau. Les dossiers restent utilisables même en cas de panne.
+            if let Ok(mut h) = chercheur().historique() {
+                let activite = activite_projets(&mut h.conversations);
+                for p in r["projets"].as_array_mut().into_iter().flatten() {
+                    if let Some(&(nombre, t)) = activite.get(p["nom"].s()) {
+                        p["nombre"] = nombre.into();
+                        p["t"] = t.into();
+                    }
+                }
+            }
+            rendre_json(q, &r)
+        }
         "/api/suivi-projets" => {
             let r = crate::publications::suivi(*SUIVI, parametre(&entier, "actualiser").as_deref() == Some("1"));
             rendre_json(q, &r)
@@ -226,7 +239,7 @@ impl Moteur {
         let couleurs = self.colorer(couleurs.iter().map(|p| p.as_str()), js::maintenant());
         let ia: Vec<Value> = self.les_ia().into_iter().map(|(id, la, active)| json!({ "id": id, "la": la, "active": active })).collect();
         let (agy, ajouts, v) = (antigravity::projets(), crate::lieux::ajouts(), &self.s().v);
-        let projets: Vec<Value> = l.iter().map(|p| json!({ "nom": p.nom, "dossier": p.dossier, "equipe": v["choix"][&p.nom].s(), "claude": p.claude, "codex": p.codex, "antigravity": numero_antigravity(p, &agy).is_some(), "ajoute": ajouts.iter().any(|a| a.nom == p.nom && a.dossier == p.dossier) })).collect();
+        let projets: Vec<Value> = l.iter().map(|p| json!({ "nom": p.nom, "t": 0, "nombre": 0, "dossier": p.dossier, "equipe": v["choix"][&p.nom].s(), "claude": p.claude, "codex": p.codex, "antigravity": numero_antigravity(p, &agy).is_some(), "ajoute": ajouts.iter().any(|a| a.nom == p.nom && a.dossier == p.dossier) })).collect();
         let modes = json!({ "codex": crate::modes::codex(&std::fs::read_to_string(CODEX.join("config.toml")).unwrap_or_default()) }); // celui avec lequel Codex partirait d'ici
         json!({ "dernier": v["dernierProjet"], "iaSansProjet": v["choix"][""], "couleurs": couleurs, "ia": ia, "modes": modes, "projets": projets })
     }
@@ -255,22 +268,16 @@ fn chercher(q: &str) -> Value {
     moteur().retenir(r.resultats.iter().map(|x| (&x.id, &x.lien)));
     r.json(&projet)
 }
-/// L'index de recherche dépasse les sept jours du bilan. Seule la page dépliée
-/// reçoit des identifiants ouvrables, jamais les liens ni les chemins des journaux.
-fn conversations_projet(nom: &str, page: usize) -> Result<Value, String> {
-    const TAILLE: usize = 8;
-    let connus = moteur().liste_projets();
-    let mut r = chercheur().historique()?;
+/// Les mêmes échanges pour le lanceur, l'accueil, les réglages et l'onglet Projets.
+/// La création du dossier ou son ajout à une application ne sont pas des échanges.
+fn activite_projets(conversations: &mut Vec<semaine::Conversation>) -> std::collections::BTreeMap<String, (usize, i64)> {
     let mut resumes = std::collections::BTreeMap::new();
     // La liste des projets est en cache. Revérifier chaque racine une fois par lecture,
     // même si la conversation vient d'un sous-dossier ou d'une copie de travail disparue.
     let mut dossiers = std::collections::HashMap::new();
     let mut present = |d: &str| *dossiers.entry(d.to_lowercase()).or_insert_with(|| std::path::Path::new(d).is_dir());
-    for p in connus.iter() {
-        if present(&p.dossier) { resumes.insert(p.nom.clone(), (0usize, 0i64)); }
-    }
     let mut noms = std::collections::HashMap::new();
-    r.conversations.retain_mut(|c| {
+    conversations.retain_mut(|c| {
         let p = noms.entry(c.cwd.clone()).or_insert_with(|| {
             if jetable(&c.cwd) { return None; }
             // « Hors projet » n'a pas de dossier à vérifier.
@@ -278,14 +285,26 @@ fn conversations_projet(nom: &str, page: usize) -> Result<Value, String> {
             Some(projet(&c.cwd))
         });
         let Some(p) = p else { return false };
-        let bilan = resumes.entry(p.clone()).or_default();
+        let bilan = resumes.entry(p.clone()).or_insert((0usize, 0i64));
         bilan.0 += 1;
         bilan.1 = bilan.1.max(c.t);
-        if !nom.is_empty() && p != nom { return false; }
         c.projet.clone_from(p);
         true
     });
+    resumes
+}
+/// L'index de recherche dépasse les sept jours du bilan. Seule la page dépliée
+/// reçoit des identifiants ouvrables, jamais les liens ni les chemins des journaux.
+fn conversations_projet(nom: &str, page: usize) -> Result<Value, String> {
+    const TAILLE: usize = 8;
+    let connus = moteur().liste_projets();
+    let mut r = chercheur().historique()?;
     let l = &mut r.conversations;
+    let mut resumes = activite_projets(l);
+    for p in connus.iter() {
+        if std::path::Path::new(&p.dossier).is_dir() { resumes.entry(p.nom.clone()).or_default(); }
+    }
+    if !nom.is_empty() { l.retain(|c| c.projet == nom); }
 
     let page = page.min(l.len().saturating_sub(1) / TAILLE);
     let ici = &l[page * TAILLE..l.len().min((page + 1) * TAILLE)];

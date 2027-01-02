@@ -28,9 +28,9 @@ function allerEtape(n) {
 function montrerPremiere() { parId('b-tache').hidden = etapeAccueil !== etapesAccueil.length - 1 || !etatAccueil?.claude && !etatAccueil?.codex && !etatAccueil?.antigravity; }
 async function dessinerAccueil() {
   const { claude, codex, antigravity } = etatAccueil; montrerPremiere();
-  let l = []; try { const d = await lireProjets(); for (const [p, r] of d.couleurs || []) rangs.set(p, r); l = d.projets.map(p => p.nom); dessinerIA(parId('b-ia'), d.ia, parId('b-erreur')); illustrerIAIris(parId('b-ia')); } catch { parId('b-erreur').textContent = "Les projets n'ont pas pu être lus. Nouvel essai dans quelques secondes."; accueilDessine = ''; }
+  let l = []; try { const d = await lireProjets(); for (const [p, r] of d.couleurs || []) rangs.set(p, r); l = classerProjets(d.projets).map(p => p.nom); dessinerIA(parId('b-ia'), d.ia, parId('b-erreur')); illustrerIAIris(parId('b-ia')); } catch { parId('b-erreur').textContent = "Les projets n'ont pas pu être lus. Nouvel essai dans quelques secondes."; accueilDessine = ''; }
   parId('b-titre-projets').textContent = l.length > 1 ? `${l.length} projets trouvés` : l.length ? '1 projet trouvé' : 'Aucun projet pour l\'instant';
-  parId('b-projets').replaceChildren(...l.slice(0, PROJETS_VUS).map(nom => { const x = elt('span', '', elt('i'), elt('span', '', nom)); x.title = nom; x.style.setProperty('--projet', nuance(rangs.has(nom) ? teinte(nom) : GRIS)); return x; }), ...(l.length > PROJETS_VUS ? [elt('span', 'reste', `et ${l.length - PROJETS_VUS} de plus`)] : []));
+  parId('b-projets').replaceChildren(...regrouperProjets('b-autres', l.map(nom => { const x = elt('span', '', elt('i'), elt('span', '', nom)); x.title = nom; x.style.setProperty('--projet', nuance(rangs.has(nom) ? teinte(nom) : GRIS)); return x; })));
   parId('b-aide').textContent = !claude && !codex && !antigravity ? "Pour commencer, ouvre une conversation dans l'app Claude, Codex ou Antigravity. Ton agent apparaîtra ici tout seul." : `Un projet apparaît tout seul dès sa première conversation.${avecApp() ? " Tu peux aussi l'ajouter avant." : ''}`;
 }
 parId('b-ajouter').addEventListener('click', () => { parId('b-erreur').textContent = ''; envoyer('choisirProjet'); }); parId('b-ajouter').hidden = !avecApp();

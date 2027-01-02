@@ -58,7 +58,7 @@ const semaineProjets = (() => {
       b.onclick = () => afficherProjet(p.nom);
       return b;
     });
-    return [elt('h3', '', 'Activité par projet'), elt('p', 'a-indication', chiffres(total)), elt('div', 'a-bilan a-activite', ...lignes)];
+    return [elt('h3', '', 'Activité par projet'), elt('p', 'a-indication', chiffres(total)), elt('div', 'a-bilan a-activite', ...regrouperProjets('a-autres-semaine', lignes))];
   }
   // Un projet : ses commits de la semaine, puis les reprises que tu as marquées.
   function fiche(p, tousCommits, seulesReprises) {

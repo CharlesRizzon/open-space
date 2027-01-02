@@ -1442,6 +1442,51 @@ test('versions : Git et la publication restent distincts par projet et par dép�
   await bien('versions par projet');
 });
 
+test('Projets : dix projets récents, les autres accessibles et la sélection conservée', async () => {
+  await p.aller(`http://localhost:${port}/?projets`);
+  await p.evaluer(`{
+    accueilFerme = true; if (accueil.open) accueil.close();
+    const origine = window.fetch;
+    const projets = Array.from({length:13}, (_,i) => ({nom:'Atelier ' + i, t:i, nombre:13-i, claude:true}));
+    window.fetch = async (url, options) => {
+      if (url === '/api/projets') return Response.json({projets, ia:iaDemo, dernier:'Atelier 12'});
+      if (url.startsWith('/api/conversations-projet?')) return Response.json({projets, conversations:[], total:0, page:0, etat:{}});
+      if (url.startsWith('/api/suivi-projets')) return Response.json(projets.map(p => ({projet:p.nom, depots:[{nom:p.nom,etat:'local'}]})));
+      return origine(url,options);
+    };
+  }`);
+  await p.cliquer('#ouvrir-avancement');
+  await p.voir("!!parId('a-autres-versions')", 'les dépôts sont chargés');
+  const noms = (selecteur, champ) => p.evaluer(`[...document.querySelectorAll('${selecteur}')].filter(b => b.checkVisibility()).map(b => b.${champ})`);
+  const dix = Array.from({length:10}, (_,i) => 'Atelier ' + (12-i));
+  const menu = () => noms('#a-projets [data-projet]:not(:first-child)', 'dataset.projet');
+  assert.deepEqual(await menu(), dix);
+  assert.deepEqual(await noms('[data-bilan]', 'dataset.bilan'), dix);
+  await p.cliquer('#a-autres-versions');
+  await p.cliquer('[data-bilan="Atelier 0"]');
+  assert.deepEqual(await menu(), [...dix,'Atelier 0']);
+  assert.equal(await p.evaluer("parId('a-autres').textContent"), 'Autres (2)');
+  await p.cliquer('#a-autres');
+  assert.equal((await menu()).length, 13);
+  await p.cliquer('#a-autres');
+  await p.cliquer('#a-filtre'); await p.envoyer('Input.insertText',{text:'atelier 1'});
+  assert.deepEqual(await menu(), ['Atelier 12','Atelier 11','Atelier 10','Atelier 1']);
+  await p.evaluer("afficherProjet(''); ouvrirLanceur()");
+  await p.voir("!!parId('l-autres')", 'lanceur chargé');
+  const lanceur = () => noms('#l-projet label:has(input:not([value=""]))', 'title');
+  assert.deepEqual(await lanceur(), dix);
+  await p.cliquer('#l-autres'); await p.cliquer('#l-projet label[title="Atelier 0"]'); await p.cliquer('#l-autres');
+  assert.deepEqual(await lanceur(), [...dix,'Atelier 0']);
+  await p.cliquer('#l-fermer');
+  await p.cliquer('#regler'); await p.cliquer('#g-o-projets');
+  await p.voir("!!parId('g-autres')", 'réglages chargés');
+  assert.deepEqual(await noms('#g-projets [data-suivi]', 'dataset.suivi'), dix);
+  await p.cliquer('#g-autres');
+  assert.equal((await noms('#g-projets [data-suivi]', 'dataset.suivi')).length, 13);
+  await p.cliquer('#g-fermer');
+  await bien('dix projets récents');
+});
+
 test('Projets : filtrer, parcourir les conversations et distinguer commits, fichiers et arrivées', async () => {
   await p.aller(`http://localhost:${port}/?demo=calme&theme=geek&replie`);
   await p.voir("gitVu.some(g => g.projet === 'Projet C' && g.modifs === 1)", 'projets de la démo Windows');

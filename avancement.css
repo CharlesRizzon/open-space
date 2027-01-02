@@ -59,8 +59,15 @@
 .a-depots small{font-size:12px;font-weight:400;color:var(--doux)}
 .a-depots .a-entrant{color:var(--alerte-texte)}
 /* La couleur du projet, comme au bureau */
-#a-projets button:not(:first-child)::before,.a-bilan b::before,.a-nom-fil small::before{content:"";flex:none;display:inline-block;width:8px;height:8px;margin-right:8px;border-radius:2px;background:var(--projet)}
+#a-projets button[data-projet]:not(:first-child)::before,.a-bilan b::before,.a-nom-fil small::before{content:"";flex:none;display:inline-block;width:8px;height:8px;margin-right:8px;border-radius:2px;background:var(--projet)}
 #a-projets button:not(:first-child)::before{margin:0}
+button.autres-projets{padding:0 12px;min-height:33px;border-radius:10px;font-size:13.5px;font-weight:600;color:var(--texte2)}
+button.autres-projets:hover{background:var(--survol);color:var(--texte)}
+button.autres-projets::after{content:"";display:inline-block;width:6px;height:6px;margin:0 2px 3px 8px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+button.autres-projets[aria-expanded=true]::after{transform:rotate(225deg);margin-bottom:0}
+#a-projets .autres-projets,#l-autres{gap:0}
+#avancement .a-bilan .autres-projets{display:block}
+#g-projets li.g-autres{display:block;padding:4px 0;min-height:0;border:0;background:none}
 #avancement .m-point{width:8px;height:8px;border-radius:2px}
 #a-sous-onglets{gap:4px;margin:0 0 16px;padding-bottom:10px;border-bottom:1px solid var(--contour)}
 #a-periode{gap:4px;margin:0 0 12px;min-height:32px}

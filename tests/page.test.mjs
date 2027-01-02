@@ -23,6 +23,15 @@ test('« Sans projet » est un choix, même avec un agent du projet précédent 
   assert.equal(choisir(null, undefined, { dernier: '', iaSansProjet: null }, noms), 'Acme', 'premier lancement');
 });
 
+test('les conversations au travail passent avant la date du dernier échange, sans gonfler le compte avec les sous-agents', () => {
+  const source = fs.readFileSync(path.join(import.meta.dirname, '..', 'lanceur.js'), 'utf8');
+  const agent = (projet, extra) => ({ projet, etat:'travail', ...extra });
+  const derniers = [agent('Deux'), agent('Deux'), agent('Un'), agent('Égalité', {chef:'Un'}), agent('Essai', {essai:true}), agent('Pause', {etat:'pause'})];
+  const classer = vm.runInNewContext(source.match(/^function classerProjets[\s\S]*?^}/m)[0] + ';classerProjets', {derniers});
+  const projets = ['Essai','Pause','Égalité','Récent','Un','Deux'].map((nom,i) => ({nom, t:[0,1,1,3,2,1][i], nombre:i}));
+  assert.deepEqual(Array.from(classer(projets), p => p.nom), ['Deux','Un','Récent','Égalité','Pause','Essai']);
+});
+
 test('le jour et la nuit suivent le soleil, été comme hiver', () => {
   const avant = process.env.TZ; process.env.TZ = 'Europe/Paris';
   try {

@@ -19,6 +19,7 @@ const memoiresProjets = (() => {
   }
   async function lire(url, ms = 15000) { const r = await fetch('/api/' + url, { signal: AbortSignal.timeout(ms) }); if (!r.ok) throw new Error(); return r.json(); }
 
+  let ordre = '', rang = new Map();
   const alertes = p => [p.introuvable && e('span', 'm-alerte', 'Dossier introuvable'), p.alertes > 0 && e('span', 'm-alerte', `${p.alertes} à revoir`)];
   function dessiner() {
     const p = projets?.find(p => p.nom === (projet || choisie)), focus = arbre.contains(document.activeElement) && { ...document.activeElement.dataset };
@@ -36,7 +37,9 @@ const memoiresProjets = (() => {
     cherche.placeholder = projet || choisie ? 'Chercher dans cette mémoire' : 'Chercher dans toutes les mémoires'; cherche.setAttribute('aria-label', cherche.placeholder);
     const q = cherche.value.trim();
     if (q && !trouvees) return;
-    const contenu = p ? branches(p) : q ? projets.map(p => { const l = branches(p); return l.length && noeud(p.nom + '|', p.nom, '', compter(p), l, false); }).filter(Boolean) : projets.map(ligne);
+    const liste = p ? [] : [...projets].sort((a, b) => (rang.get(a.nom) ?? Infinity) - (rang.get(b.nom) ?? Infinity) || b.maj - a.maj);
+    const contenu = p ? branches(p) : q ? liste.map(p => { const l = branches(p); return l.length && noeud(p.nom + '|', p.nom, '', compter(p), l, false); }).filter(Boolean) :
+      [...liste.filter(x => x.commun).map(ligne), ...regrouperProjets('m-autres', liste.filter(x => !x.commun).map(ligne))];
     const retour = !projet && p && e('div', 'm-choisie', bouton('', 'retour', '1', '‹ Toutes les mémoires'), e('strong', '', p.nom), ...poids(p), ...alertes(p));
     arbre.replaceChildren(...[retour, ...(contenu.length ? contenu : [e('p', 'a-indication', `Aucune fiche ne contient « ${q} ».`)])].filter(Boolean));
     marquer();
@@ -113,7 +116,16 @@ const memoiresProjets = (() => {
   });
   cherche.addEventListener('input', () => { clearTimeout(delai); if (cherche.value.trim()) delai = setTimeout(chercher, 150); else chercher(); });
   addEventListener('keydown', ev => { if (parId('avancement').hidden || vue.hidden || ev.key !== 'Escape' || !cherche.value && !ouverte || document.querySelector('dialog:modal')) return; ev.stopImmediatePropagation(); if (ouverte) fermerFiche(); else { cherche.value = ''; chercher(); } }, true); // sinon, Échap ramène au bureau (onglets.js)
-  return { ouvrir, montrer: oui => { if (vue.hidden !== oui && (!oui || clair === CLAIR)) return; clair = CLAIR; if (!oui) fermerFiche(); vue.hidden = !oui; if (oui) dessiner(); } };
+  function montrer(oui, noms) {
+    const cle = oui ? JSON.stringify(noms) : '';
+    if (vue.hidden !== oui && (!oui || clair === CLAIR && ordre === cle)) return;
+    clair = CLAIR; vue.hidden = !oui;
+    if (!oui) return fermerFiche();
+    ordre = cle;
+    rang = new Map(noms.map((nom, i) => [nom, i]));
+    dessiner();
+  }
+  return { ouvrir, montrer };
 
   // La démonstration ne lit aucune mémoire du PC.
   function demoMemoires() {
