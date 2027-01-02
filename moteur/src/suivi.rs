@@ -11,7 +11,7 @@ use socle::motif;
 use std::collections::HashSet;
 
 // ---------- Réglages ----------
-pub const SONS: [&str; 19] = ["windows", "bulle", "verre", "pulse", "neon", "orbite", "declic", "marimba", "bol", "nuage", "vague", "goutte", "carillon", "piano", "harpe", "flute", "hibou", "perso", "aucun"]; // perso : le fichier choisi, copié par l'app dans son dossier de données
+pub const SONS: [&str; 28] = ["windows", "bulle", "verre", "pulse", "neon", "orbite", "declic", "marimba", "bol", "nuage", "vague", "goutte", "carillon", "piano", "harpe", "flute", "hibou", "velours", "noyer", "sonar", "bronze", "satin", "cedre", "radar", "cuivre", "ambre", "perso", "aucun"]; // perso : le fichier choisi, copié par l'app dans son dossier de données
 pub const BANDEAUX: [&str; 4] = ["aurore", "lac", "voile", "opaline"];
 pub const VITESSES_BANDEAU: [&str; 2] = ["tres-lent", "lent"];
 pub const CHATS: [&str; 7] = ["siamois", "roux", "noir", "tigre", "tricolore", "chartreux", "smoking"]; // le chat de la zone AFK ; dessinés dans chats.js

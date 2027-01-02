@@ -18,6 +18,29 @@ function salle(p, part, duree, decale) { // réverbération : quatre échos bouc
   return p.map((x, i) => { doux += .4 * (r[i] - doux); return x * (1 - part) + doux * part; });
 }
 
+function touche(p, debut, f, force, d) {
+  const onde = (ph, t) => Math.sin(ph) + .47 * Math.sin(2 * ph) * Math.exp(-t / .16)
+    + .25 * Math.sin(3 * ph) * Math.exp(-t / .085) + .09 * Math.sin(5 * ph) * Math.exp(-t / .026);
+  note(p, debut, f, d, force, { a: .012, onde, glisse: t => 1 + .038 * Math.exp(-t / .012) });
+  note(p, debut + .007, f * 2.006, d * .95, force * .16, { a: .023 });
+}
+function cloche(p, debut, f, force, d) {
+  for (const [k, v, r] of [[1, .93, 1], [2, .39, .82], [2.012, .23, .79], [3, .34, .97], [4.01, .16, .58], [5.39, .094, .28], [7.83, .063, .11]]) {
+    note(p, debut, f * k, d * r, v * force, { a: .006 });
+  }
+}
+function bois(duree, attaque, partiels, ecart, retour) {
+  const p = piste(duree);
+  for (const [f, d, v] of partiels) note(p, 0, f, d, v, { a: attaque, glisse: t => 1 + .032 * Math.exp(-t / .008) });
+  return [echo(p, ecart, retour, 2), .17, .45];
+}
+function signal(duree, f, d, harmonique, depart, chute, ecart, retour) {
+  const p = piste(duree), onde = (ph, t) => Math.sin(ph) + .41 * Math.sin(2 * ph) + .23 * Math.sin(3 * ph) * Math.exp(-t / .14);
+  note(p, 0, f, d, 1, { a: .009, onde, glisse: t => 1 + depart * Math.exp(-t / chute) });
+  note(p, .014, 3 * f, harmonique, .13, { a: .033 });
+  return [echo(p, ecart, retour, 3), .25, .84];
+}
+
 const SONS = {
   bulle() { const p = piste(.75); for (const [t, f, v] of [[0, 520, 1], [.095, 780, .85]]) note(p, t, f, .045, v, { a: .003, glisse: t => 1 + .5 * (1 - Math.exp(-t / .03)) }); return [p, .16, .5]; }, // deux petites bulles qui montent
   verre() { const p = piste(1.7), o = fm(3.5, 1.1, .12); note(p, 0, 1174.7, .28, .8, { onde: o }); note(p, .11, 1760, .36, .7, { onde: o }); note(p, .11, 880, .3, .22); return [p, .3, 1.3]; }, // deux touches cristallines
@@ -25,6 +48,19 @@ const SONS = {
   neon() { let p = piste(1.8); for (const [t, f] of [[0, 293.7], [.13, 440], [.26, 659.3]]) for (const d of [.996, 1.004]) note(p, t, f * d, .19, .5, { a: .005, onde: ph => scie(ph) }); p = passeBas(p, t => 700 + 2900 * Math.exp(-t / .3)); return [echo(p, .21, .34, 3), .24, 1.2]; }, // trois notes de synthé, à la façon des enseignes de la pièce
   orbite() { const p = piste(2.1), o = fm(2, .7, .2); [523.3, 784, 987.8, 1174.7].forEach((f, i) => note(p, i * .085, f, .2 + i * .05, .8 - i * .1, { a: .006, onde: o })); return [echo(p, .255, .3, 3), .32, 1.6]; }, // un accord qui s'ouvre et s'éloigne
   declic() { const p = piste(.7); note(p, 0, 2400, .006, .5, { a: .0008 }); note(p, .012, 659.3, .075, 1, { a: .003, onde: fm(1, .6, .04) }); note(p, .012, 1318.5, .05, .3); return [p, .14, .5]; }, // un clic, une note : le plus discret
+  velours() { const p = piste(.94); touche(p, 0, 110, .78, .073); touche(p, .147, 164.81, 1, .135); return [p, .24, .68]; },
+  noyer() { return bois(.60, .0025, [[146.83, .078, 1], [293.66, .044, .39], [432, .041, .44], [588, .032, .24], [914, .016, .18], [1350, .009, .12]], .038, .085); },
+  sonar() { return signal(1.44, 98, .19, .15, .75, .047, .272, .31); },
+  bronze() {
+    const p = piste(1.78);
+    for (const [f, d, v] of [[130.81, .33, .93], [261.62, .27, .39], [262.9, .26, .23], [392.44, .32, .34], [524.5, .19, .16], [705, .093, .094], [1024, .037, .063]]) note(p, 0, f, d, v, { a: .006 });
+    return [p, .32, 1.22];
+  },
+  satin() { const p = piste(1.02); touche(p, 0, 123.47, .86, .077); touche(p, .116, 155.56, 1, .155); return [p, .24, .68]; },
+  cedre() { return bois(.68, .0035, [[130.81, .096, 1], [261.62, .052, .39], [386, .049, .44], [523, .034, .24], [805, .018, .16], [1215, .010, .09]], .042, .09); },
+  radar() { return signal(1.27, 116.54, .162, .132, .46, .029, .223, .35); },
+  cuivre() { const p = piste(1.46); cloche(p, 0, 146.83, 1, .245); return [p, .29, 1.04]; },
+  ambre() { const p = piste(1.31); touche(p, 0, 164.81, .74, .071); touche(p, .164, 110, .63, .127); cloche(p, .164, 110, .52, .211); return [p, .27, .87]; },
 };
 
 for (const [nom, faire] of Object.entries(SONS)) {

@@ -266,6 +266,8 @@ Dans « Projets », le sous-onglet « Mémoire » montre ce que Claude et Codex 
 
 ## Notifications
 
+Dans « Réglages » → « Notifications », clique sur un son pour l’écouter et le choisir. Les neuf sons graves se trouvent après Hibou. Ton choix actuel reste enregistré tant que tu ne le changes pas.
+
 - Une question, un accord, une panne ou une fin : deux à trois secondes après l'arrêt de l'agent, le temps de voir s'il repart tout seul.
 - Les questions et les fins de tâche gardent le son choisi, même si d’autres agents travaillent ou qu’Open Space est au premier plan. Les fins qui suivent une alerte dans les 15 secondes se regroupent dans une seule notification.
 - Un agent qui s’arrête pour attendre autre chose que toi, comme une autre conversation, ne prévient pas : il est dans « En attente ». S’il attend ta relecture ou ton essai, la notification s’affiche sans son.
@@ -667,7 +669,7 @@ Les fichiers en `.rs` sont ceux du moteur, dans `moteur/`. Les autres sont ceux 
 - `app/moteur.mjs` : fabrique le moteur pour l'app, et rassemble ses licences.
 - `app/essayer.mjs` : fabrique une copie de l'app depuis une branche, à essayer à côté de l'app installée.
 - `app/publier.mjs` : fabrique et publie une version. `app/preuve.mjs` retient celle qui vient d'être vérifiée.
-- `sons/` : les sons de notification, fabriqués par calcul pour l'app. `sons/fabriquer.mjs` refait les six modernes : Bulle, Verre, Pulse, Néon, Orbite, Déclic.
+- `sons/` : les sons de notification, fabriqués par calcul pour l'app. `sons/fabriquer.mjs` refait les six sons modernes (Bulle, Verre, Pulse, Néon, Orbite, Déclic) et les neuf graves (Velours, Noyer, Sonar, Bronze, Satin, Cèdre, Radar, Cuivre, Ambre).
 - `tests/` : les essais.
 - `app/Programme.cs` : la fenêtre Windows et les notifications.
 - `app/icone.html`, `app/icone.mjs` : le dessin de l'icône. `node app/icone.mjs` refait `icone.ico`.
