@@ -122,7 +122,8 @@ impl Moteur {
         let v = &self.s().v;
         let mut corps = json!({ "heure": now, "agents": reste.iter().map(Agent::json).collect::<Vec<_>>(), "erreurs": erreurs, "git": etats_git(), "file": file, "absence": absence, "machine": travail::machine(vue.as_ref().map(|v| &v.seuls)) });
         if let Some(c) = &vue { corps["pc"] = c.pc.clone(); }
-        let corps = avec(corps, json!({ "quotas": quota::quotas(&v["quotaClaude"], &v["quota"], now), "vigile": vigile, "paroles": crate::paroles::paroles(&reste, now), "taches": a_faire, "notif": v["notif"], "panneau": v["panneau"], "fenetre": v["fenetre"], "theme": v["theme"], "son": v["son"], "nomSon": v["nomSon"], "chat": v["chat"], "bandeau": bandeau_actif(v), "vitesseBandeau": v["vitesseBandeau"], "accueil": accueil, "maj": etat_maj, "couleurs": couleurs }));
+        let mut corps = avec(corps, json!({ "quotas": quota::quotas(&v["quotaClaude"], &v["quota"], now), "vigile": vigile, "paroles": crate::paroles::paroles(&reste, now), "taches": a_faire, "notif": v["notif"], "panneau": v["panneau"], "fenetre": v["fenetre"], "theme": v["theme"], "son": v["son"], "nomSon": v["nomSon"], "chat": v["chat"], "bandeau": bandeau_actif(v), "vitesseBandeau": v["vitesseBandeau"], "accueil": accueil, "maj": etat_maj, "couleurs": couleurs }));
+        self.equipes.relever(&mut corps, &reste, &a_faire, &self.lancees);
         (self.dernier.t, self.dernier.taches, self.dernier.corps) = (now, a_faire, corps.to_string());
         self.dernier.corps.clone()
     }

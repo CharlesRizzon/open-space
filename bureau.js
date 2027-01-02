@@ -800,7 +800,7 @@ const relayeDe = x => x.attente && x.relaye, OU_EN_EST = { travail: ['cours', 'a
 const nommes = ([titre, l]) => titre === 'À traiter' ? l : l.flatMap(x => { const chef = y => y === x ? !x.par && !x.sous.some(z => z.chef) : y.chef; return [x, ...x.sous.filter(y => y.vue)].sort((a, b) => chef(b) - chef(a) || (a.id < b.id ? -1 : 1)); });
 const nombreDe = liste => { const [, l, , n = l.length] = liste; return n + nommes(liste).length - l.length; }; // le nombre affiché : « Terminé » compte aussi ses lignes repliées
 function panneau(agents, taches) {
-  const vise = ligneDe(choisi, agents), neufs = new Set(travailVu.absence?.lignes.map(l => l.id));
+  const vise = filConnu?.branche && choisi === filDe ? choisi : ligneDe(choisi, agents), neufs = new Set(travailVu.absence?.lignes.map(l => l.id));
   const prises = new Set(taches.map(q => q.id)); aTraiter = new Set(taches.filter(q => q.geste !== 'tard' && q.type !== 'fini').map(q => q.id)); finis = new Set(taches.filter(q => q.geste !== 'tard' && q.type === 'fini' && !q.enCours).map(q => q.id)); relectures = new Set(taches.filter(aRelire).map(q => q.id));
   const chefs = agents.filter(a => !a.chef && a.origine !== 'Sous-agent' && !prises.has(a.id)), aide = id => agents.filter(a => a.chef === id).length, tri = (a, b) => (a.projet < b.projet ? -1 : a.projet > b.projet ? 1 : 0) || (a.nom < b.nom ? -1 : 1), actif = a => a.etat !== 'pause' || agents.some(b => b.chef === a.id || b.parent === a.id && b.etat !== 'pause'), patiente = a => a.etat === 'pause' ? actif(a) : !!a.attente && a.etat === 'travail'; // il attend son équipe, ou la fin d'un travail
   const RANG = ['question', 'cours', 'attente', 'fini', 'tard', 'pause'], etatDe = x => !x.type ? patiente(x) ? 'attente' : actif(x) ? 'cours' : 'pause' : x.geste === 'tard' ? 'tard' : x.type === 'fini' ? x.enCours || x.attente ? 'attente' : 'fini' : 'question';
@@ -834,7 +834,7 @@ function panneau(agents, taches) {
     if (seule) cartes.push(carte(etatDe(chef), [chef], chef)); for (const [e, v] of vifs) cartes.push(carte(e, v, v.includes(chef) ? chef : v[0]));
     return cartes;
   });
-  const prend = (s, f) => groupes.filter(g => g.etat === s).sort((a, b) => f(a.defaut, b.defaut)).map(g => g.ligne), parAge = (a, b) => (a.t || 0) - (b.t || 0), urgent = prend('question', parAge), nUrgent = urgent.length, faits = prend('fini', (a, b) => parAge(b, a)), finiVus = toutFini ? faits.length : Math.min(faits.length, Math.max(3, faits.findIndex(x => x.id === vise) + 1)); // l'agent choisi est toujours visible
+  const prend = (s, f) => groupes.filter(g => g.etat === s).sort((a, b) => f(a.defaut, b.defaut)).map(g => g.ligne), parAge = (a, b) => (a.t || 0) - (b.t || 0), urgent = prend('question', parAge), nUrgent = urgent.length, faits = prend('fini', (a, b) => parAge(b, a)), finiVus = (enIris() || toutFini) ? faits.length : Math.min(faits.length, Math.max(3, faits.findIndex(x => x.id === vise) + 1)); // l'agent choisi est toujours visible
   const listes = [['À traiter', urgent, 'urgent'], ['En cours', prend('cours', tri), 'cours'], ['En attente', prend('attente', (a, b) => parAge(a, b) || tri(a, b)), 'attentes'], ['Terminé', faits.slice(0, finiVus), 'faits', faits.length, faits.filter(x => !taches.find(q => q.id === x.id)?.valide).length], ['Plus tard', prend('tard', parAge), ''], ['En pause', prend('pause', tri), '']];
   // Un agent peut remplacer sa carte de choix sans changer le texte de la ligne.
   const accordIris = enIris() && urgent.length ? taches.find(q => q.id === urgent[0].id)?.accord : null;
@@ -862,10 +862,10 @@ function panneau(agents, taches) {
         d.append(...x.sous.map(y => { const s = e('button', 'sousconv ' + y.etat + (y.vue ? ' vue' : '')); s.type = 'button'; s.dataset.id = y.id; s.title = y.chef ? 'Conversation principale' : 'Sous-conversation'; s.append(nomme('s-nom', y.relaye ? `Relayé à « ${y.nom} »` : y.chef ? `Lancée par « ${y.nom} »` : y.nom, y.neuf), e('span', 's-etat', y.statut)); return s; })); if (x.reste) d.append(e('p', '', `et ${x.reste} autre${x.reste > 1 ? 's' : ''}`)); li.append(d);
       }
       return li;
-    })); sec.append(ul); if (k === 'faits' && (toutFini ? n > 3 : n > finiVus)) { const r = n - finiVus, b = e('button', 'plus', toutFini ? 'Réduire' : r > 1 ? `Voir les ${r} autres` : "Voir l'autre"); b.type = 'button'; b.dataset.id = '+'; b.dataset.geste = 'toutFini'; sec.append(b); } return sec;
+    })); sec.append(ul); if (k === 'faits' && ((enIris() || toutFini) ? n > 3 : n > finiVus)) { const r = n - finiVus, b = e('button', 'plus', toutFini ? 'Réduire' : r > 1 ? `Voir les ${r} autres` : "Voir l'autre"); b.type = 'button'; b.dataset.id = '+'; b.dataset.geste = 'toutFini'; sec.append(b); } return sec;
   }));
   poserNotes(zone); poserMedias(zone); poserBilans(zone); mesurer(agents); dessinerVues(listes);
-  finirCartes?.();
+  finirCartes?.(); afficherEquipes();
   if (saisieIris?.isConnected) saisieIris.focus({ preventScroll: true });
   if (foyer?.id) (zone.querySelector(`[data-id="${CSS.escape(foyer.id)}"]${foyer.geste ? `[data-geste="${foyer.geste}"]` : '.corps'}`) || zone.querySelector(`[data-id="${CSS.escape(foyer.id)}"]`) || zone.querySelector('button'))?.focus({ preventScroll: true });
 }
@@ -996,6 +996,7 @@ function recevoir(d) {
   notifs = d.notif; for (const [p, r] of d.couleurs || []) rangs.set(p, r); habiller(d.theme); suivreTravail(d); veiller(d); if (d.ouvrir) d.ouvrir.startsWith('https:') ? window.open(d.ouvrir, '_blank', 'noopener') : location.href = d.ouvrir; if (d.suivre) suiteFil = d.suivre;
   if (!panneauInitialise) { panneauInitialise = true; if (d.panneau === false) plier(true); }
   const piece = aLeurPoste(d.agents, d.taches); if (!SERIEUX) { placer(piece); surveiller(d.vigile); discuter(d.paroles); } veilleVue = d.vigile?.surveille || []; panneau(d.agents, d.taches); mesurer(d.agents); if (SERIEUX) dessinerVues(); suivreReponse(); window.suivreAvancement?.();
+  afficherEquipes(d);
   suivreMaj(d.maj); muet.hidden = d.notif; for (const b of document.querySelectorAll('.interrupteur:not([data-ia])')) b.setAttribute('aria-checked', d.notif); document.getElementById('g-sons').hidden = !d.notif; montrerSons(d.son, d.nomSon); montrerChats(d.chat); montrerBandeau(d);
   if (Date.now() >= finSignal) info.hidden = !d.erreurs.length, info.textContent = d.erreurs.length ? `Lecture impossible. ${d.erreurs.join(' ; ')}` : '';
 }

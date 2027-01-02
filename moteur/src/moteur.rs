@@ -137,9 +137,11 @@ pub struct Moteur {
     pub absent: bool,     // plus de clavier ni de souris depuis dix minutes
     pub annonceur: Annonceur,
     pub dernier: Dernier,
-    pub trouves: HashMap<String, String>, // conversations déjà montrées par la recherche -> lien, les seules que la page peut ouvrir
+    pub trouves: HashMap<String, String>, // conversations déjà montrées par la recherche -> lien
+    pub equipes: crate::equipes::Ouvertures,
 }
 static MOTEUR: LazyLock<Mutex<Moteur>> = LazyLock::new(|| Mutex::new(Moteur {
+    equipes: Default::default(),
     processus: None, programmes_lus: None, vu_codex: VuCodex::default(), archives_vues: 0, codex_la: None, en_releve: 0, fermees: HashSet::new(), journaux: Journaux::default(), chemins: HashMap::new(), boites: Default::default(), demandes: Default::default(), finis: HashMap::new(), resumes: HashMap::new(), budget: 0, base: None, gardes: vec![], surveilles: HashMap::new(), imports: (0., HashSet::new()), imports_lus: false,
     veille: (0, 0), enquete: detective(lieux::projet_cite), partis: HashMap::new(), lancees: HashMap::new(), suivi: None, couleurs: None, disparus: HashMap::new(), connus: HashMap::new(), a_suivre: String::new(), a_ouvrir: String::new(), absent: false, annonceur: Annonceur::default(), dernier: Dernier::default(), trouves: HashMap::new(),
 }));

@@ -30,8 +30,9 @@ impl Fil {
         let coupe = if js::longueur(detail) > DETAIL { format!("{}\n[…]", debut(detail, DETAIL)) } else { detail.into() };
         self.l.push(json!({ "k": "fait", "t": t, "genre": genre, "texte": court(texte, 120), "detail": coupe, "etat": etat }));
     }
-    fn claude(&mut self, e: &Value) {
-        if e["isSidechain"].vrai() || journal::du_systeme(e) { return; }
+    fn claude(&mut self, e: &Value, delegue: bool) {
+        // Dans le journal propre d'un sous-agent, la branche est justement son fil.
+        if (!delegue && e["isSidechain"].vrai()) || journal::du_systeme(e) { return; }
         let (t, c) = (journal::heure(e), &e["message"]["content"]);
         let a = &e["attachment"];
         if a["type"] == "queued_command" && a["commandMode"] == "prompt" { return self.moi(&en_texte(&a["prompt"]), false, t); } // écrit pendant qu'il travaillait
@@ -136,8 +137,8 @@ fn relire(b: &[u8], entame: bool, equipe: &str) -> Fil {
     let (evts, mut r): (Vec<Value>, _) = (journal::lignes(b, entame).filter_map(js::json).collect(), Fil::default());
     match equipe {
         "codex" => { let objets = evts.iter().any(|e| matches!(e["payload"]["item"]["type"].s(), "UserMessage" | "AgentMessage")); evts.iter().for_each(|e| r.codex(e, objets)); }
-        "antigravity" => evts.iter().flat_map(|e| antigravity::traduire(e, "")).for_each(|e| r.claude(&e)),
-        _ => evts.iter().for_each(|e| r.claude(e)),
+        "antigravity" => evts.iter().flat_map(|e| antigravity::traduire(e, "")).for_each(|e| r.claude(&e, false)),
+        _ => evts.iter().for_each(|e| r.claude(e, equipe == "claude-delegue")),
     }
     r
 }

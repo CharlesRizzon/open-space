@@ -56,6 +56,7 @@ pub fn repondre(mut q: Request) {
     let (id, post) = (parametre(&entier, "id").unwrap_or_default(), *q.method() == Method::Post);
     let chez_nous = lire_entete(&q, "Origin") == format!("http://{hote}"); // agir : seulement depuis notre page
     match url.as_str() {
+        "/api/equipes" => rendre_json(q, &crate::equipes::recentes()),
         "/api/agents" => {
             if !entier.contains("?cache") { mesurer(); }
             let r = moteur().relever();
@@ -118,6 +119,10 @@ pub fn repondre(mut q: Request) {
         "/api/semaine" => {
             let d = parametre(&entier, "decalage").and_then(|d| js::net(&d).parse::<f64>().ok()).filter(|d| d.is_finite()).unwrap_or(0.) as i64;
             match semaine_de(d.clamp(-520, 0)) { Ok(r) => rendre_json(q, &r), Err(e) => { eprintln!("{url} {e}"); rendre(q, 500, "", "") } }
+        }
+        "/api/fil-delegue" => {
+            let parent = parametre(&entier, "parent").unwrap_or_default();
+            rendre_ou_rien(q, &crate::equipes::fil_delegue(&id, &parent))
         }
         "/api/fil" => rendre_ou_rien(q, &fiches::fil_de(&id)),
         "/api/nouveautes" if post => {
@@ -204,9 +209,9 @@ fn fichier(url: &str) -> Option<(String, &'static str)> {
     if nom == "versions.js" { return Some((nom.into(), "text/javascript")); }
     if nom == "versions.css" { return Some((nom.into(), "text/css")); }
     if let Some(t) = nom.strip_prefix("apercus/").and_then(|n| n.strip_suffix(".png")) { return THEMES.contains(&t).then(|| (nom.into(), "image/png")); }
-    let scripts = ["bureau", "dessin", "chats", "papier", "office", "habits", "neons", "gens", "taverne", "station", "jardin", "ile", "usine", "labo", "planque", "signaux", "actions", "memoire", "lanceur", "accueil", "repondre", "recherche", "medias", "bilan", "changements", "lire", "fil", "veille", "maj", "semaine", "historique", "avancement", "onglets", "serieux", "iris", "bandeaux", "reglages"];
+    let scripts = ["bureau", "dessin", "chats", "papier", "office", "habits", "neons", "gens", "taverne", "station", "jardin", "ile", "usine", "labo", "planque", "signaux", "actions", "memoire", "lanceur", "accueil", "repondre", "recherche", "medias", "bilan", "changements", "lire", "fil", "equipes", "veille", "maj", "semaine", "historique", "avancement", "onglets", "serieux", "iris", "bandeaux", "reglages"];
     if nom.strip_suffix(".js").is_some_and(|n| scripts.contains(&n)) { return Some((nom.into(), "text/javascript")); }
-    matches!(nom, "maj.css" | "fil.css" | "avancement.css" | "habits.css" | "neons.css" | "serieux.css" | "iris.css" | "reglages.css").then(|| (nom.into(), "text/css"))
+    matches!(nom, "maj.css" | "fil.css" | "equipes.css" | "avancement.css" | "habits.css" | "neons.css" | "serieux.css" | "iris.css" | "reglages.css").then(|| (nom.into(), "text/css"))
 }
 /// La page est affichée : c'est le moment de mesurer, sans la faire attendre longtemps.
 fn mesurer() {

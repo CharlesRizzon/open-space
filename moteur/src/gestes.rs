@@ -288,7 +288,7 @@ impl Moteur {
             "remettreNote" => travail::remettre(&mut self.s().v, id),
             "retour" => travail::retour(&mut self.s().v, v, now),
             "absenceVue" => { self.s().v["absence"] = Value::Null; true }
-            "ouvrirTrouve" => match self.trouves.get(id).cloned() { Some(l) => { self.ouvrir_lien(&l); true } None => false },
+            "ouvrirTrouve" => match self.trouves.get(id).or_else(|| self.equipes.lien(id)).cloned() { Some(l) => { self.ouvrir_lien(&l); true } None => false },
             _ => false,
         };
         if ok { self.s().ecrire(); }

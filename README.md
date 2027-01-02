@@ -384,9 +384,11 @@ La pièce ne repeint que ce qui bouge, dix fois par seconde au repos. Fenêtre r
 
 Une sous-conversation est une conversation lancée par une autre. Le lien vient du début des journaux (`derived-from` chez Claude, `source_thread_id` chez Codex). La fin d'une sous-conversation n'est pas annoncée, sa conversation principale s'en charge.
 
-En mode Sérieux, chaque sous-conversation a sa propre carte dans la vue d’ensemble et sa propre ligne dans les listes compactes. La flèche ↳ indique la conversation qui l’a lancée. Chacune figure dans la rubrique de son état et compte une fois, même si plusieurs demandes du même groupe sont à traiter. Les conversations liées restent accessibles dans la fiche.
+En mode Sérieux, seule la conversation principale a une carte. La bulle compte les sous-conversations et le robot les sous-agents. Clique sur la carte pour lire la tâche avec « Équipe » replié dans la fiche à droite. Clique sur la bulle ou le robot pour déplier directement l’arbre. Une tâche seule ne montre aucun compteur.
 
-Survole une carte ou une ligne pour afficher « Ouvrir » si la conversation a un lien. Le bouton ouvre cette conversation dans son application. Il garde sa couleur quand tu sélectionnes la tâche. Pour retirer la tâche, utilise « Retirer » dans la fiche.
+Clique sur un nom dans l’arbre pour lire sa tâche. « Conversation principale » ramène à la racine. Le compteur orange ouvre directement la première demande à traiter. Les filtres comptent toujours les tâches individuelles. Si seule une sous-conversation correspond au filtre, tu la retrouves sous sa conversation principale.
+
+Survole une carte ou une ligne pour afficher « Ouvrir ». Le bouton ouvre la conversation dans son application quand elle a un lien. Pour un sous-agent sans lien propre, il ouvre la conversation de rattachement si possible. Sinon, il affiche la tâche dans la fiche. Pour retirer une tâche, utilise « Retirer » dans sa fiche.
 
 Le mode Fun regroupe les conversations de même état. Clique sur le nom ou l’état d’une sous-conversation pour ouvrir sa fiche. Les compteurs « En cours » et « En attente » incluent chaque ligne. Les questions du même groupe comptent pour une demande dans « À traiter ». La fiche conserve aussi les conversations terminées sous « Conversations liées ».
 
@@ -672,6 +674,7 @@ Les fichiers en `.rs` sont ceux du moteur, dans `moteur/`. Les autres sont ceux 
 - `actions.js` : le clic et le double-clic sur un agent de la pièce.
 - `reglages.js`, `reglages.css` : la fenêtre des réglages.
 - `serieux.js`, `serieux.css` : le mode Sérieux, ses listes et la fiche de l’agent choisi dans les deux modes.
+- `equipes.js`, `equipes.css` et `moteur/src/equipes.rs` gèrent les compteurs, les liens entre conversations et l’arbre dans la fiche. Les liens récents complètent les conversations suivies sans ajouter de rubrique d’historique.
 - `iris.js`, `iris.css`, `bandeaux.js` : fenêtres et animations communes à Fun et Sérieux. Sur le tableau, la demande en avant, les raccourcis des projets et la réponse aux cartes simples.
 - `moteur/reseau/src/maj.rs`, `maj.js`, `maj.css` : la mise à jour et la fenêtre « Nouveautés ».
 - `NOUVEAUTES.md` : le numéro de version et les notes.

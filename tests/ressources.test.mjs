@@ -15,6 +15,13 @@ test('les seuls aperçus livrés sont les neuf décors Fun et les sept palettes 
   assert.deepEqual(images, [...fichiers, ...fichiers].sort(), 'une vignette à l’accueil et une dans les réglages');
 });
 
+test('le volet Équipe est chargé par la page et livré dans le paquet Windows', () => {
+  for (const f of ['equipes.js', 'equipes.css']) {
+    assert.ok(lire('index.html').includes('/' + f), f);
+    assert.ok(lire('app/OpenSpace.csproj').includes('..\\' + f), f);
+  }
+});
+
 test('la page et le paquet Windows ne chargent ni Jeu ni Brume', () => {
   for (const f of ['jeu.js', 'sorts.js', 'clairiere.js', 'maitres.js', 'atelier.js', 'jeu.css', 'brume.js', 'brume.css']) {
     assert.ok(!lire('index.html').includes('/' + f), f);

@@ -60,7 +60,9 @@ function preparerMediasFil() {
   filMedias.replaceChildren(bandeFil.bande);
 }
 // L'ordre de lecture : d'abord ce qu'il fait ou ce qu'il te demande. En Fun, les étapes viennent avant la demande, et le bilan remonte quand il a fini (fil.css).
-function rangerFil() { const l = SERIEUX ? [filNote, detailVif, filFin, detailLong, filTache, filEtapes, filBilan, filMedias, detailSuite] : [filNote, detailVif, filFin, filEtapes, filTache, filBilan, filMedias, detailLong, detailSuite]; if (l.length !== lectureCorps.children.length || l.some((z, i) => z !== lectureCorps.children[i])) lectureCorps.replaceChildren(...l); }
+const voletEquipe = elt('section', 'arbre-local');
+voletEquipe.id = 'v-equipe'; voletEquipe.hidden = true; voletEquipe.setAttribute('aria-label', 'Équipe de la conversation');
+function rangerFil() { const l = SERIEUX ? [filNote, detailVif, voletEquipe, filFin, detailLong, filTache, filEtapes, filBilan, filMedias, detailSuite] : [filNote, detailVif, filFin, filEtapes, filTache, filBilan, filMedias, detailLong, detailSuite]; if (l.length !== lectureCorps.children.length || l.some((z, i) => z !== lectureCorps.children[i])) lectureCorps.replaceChildren(...l); }
 function dessinerFil() {
   const f = filVu, q = lesTaches.find(q => q.id === filDe), posees = !filRelais && f.accord?.questions, cle = f.accord?.cle, a = derniers.find(a => a.id === filDe), actif = f.ici || a && a.etat !== 'pause';
   parId('i-info').replaceChildren(elt('span', 'proj', a?.projet || q?.projet || filConnu?.projet || ''), ` · ${nomIA(filDe.split(':')[0])} · ${f.accord?.questions ? 'Te pose une question' : f.accord ? 'Attend ton accord' : actif ? a?.etat === 'travail' && a.genre !== 'cafe' ? 'Au travail' : a?.action || 'Démarre' : q ? `${q.verification ? 'Vérification bloquée' : q.panne ? panneDe(q) : q.type === 'question' ? 'Te demande' : relayeDe(q) ? 'Relayé à ' + q.relaye.nom : q.attente ? 'En attente' : aRelire(q) ? 'À relire' : 'Travail rendu'} · ${passe(heure() - q.t)}` : filConnu ? `Fini · ${passe(heure() - filConnu.t)}` : 'En pause'}`);
@@ -107,6 +109,7 @@ function boutonReprendre() { // Une ancienne réponse en attente peut encore êt
   return b;
 }
 function gestesFil(q) {
+  if (filConnu?.branche) return filConnu.ouvrable ? [['ouvrirTrouve', motOuvrir(filConnu.equipe)]] : [];
   const a = derniers.find(a => a.id === filDe), arret = (filVu?.ici || a?.arretable) && ['arreter', 'Arrêter'];
   if (filVu?.accord?.questions) return [arret].filter(Boolean); if (filVu?.accord) return [['accepter', 'Accepter', filVu.accord.cle], ['refuser', 'Refuser', filVu.accord.cle], arret].filter(Boolean);
   if (filVu?.ici) return [a?.ouvrable && ['ouvrir', motOuvrir(a.equipe)], arret].filter(Boolean);
@@ -115,7 +118,8 @@ function gestesFil(q) {
 }
 // discret : ouverte en choisissant un agent. Le clavier reste où il est.
 async function suivreAgent(id, connu = null, relayer = false, discret = false) {
-  id = ligneDe(id, derniers); if (filDe !== id && retenirLecture()) return;
+  if (!connu?.branche) id = ligneDe(id, derniers);
+  if (filDe !== id && retenirLecture()) return;
   if (lecture.open && filDe === id && relayer === filRelais) { (zoneReponse.hidden ? lectureCorps : champReponse).focus({ preventScroll: true }); return; }
   filRelais = relayer;
   const a = derniers.find(a => a.id === id), q = lesTaches.find(q => q.id === id), n = ++filN;
@@ -125,14 +129,20 @@ async function suivreAgent(id, connu = null, relayer = false, discret = false) {
   poserEtapesFil(a?.avancement || q?.avancement);
   lecture.style.setProperty('--projet', nuance(teinte((a || q || connu)?.projet || ''))); parId('i-titre').textContent = (a || q || connu)?.nom || 'Nouvel agent'; parId('i-info').textContent = ''; ficheFil = null; rangerFil(); preparerMediasFil(); lectureGestes.hidden = true;
   montrerLecture(discret); lectureCorps.scrollTop = 0; poserReponse(); if (!discret && choisi !== id) { choisi = id; panneau(derniers, lesTaches); }
+  const cheminFil = connu?.delegue ? '/api/fil-delegue?parent=' + encodeURIComponent(connu.delegue) + '&id=' : '/api/fil?id=';
   let premier = true, rates = 0;
   while (n === filN && lecture.open) {
-    let r; try { const x = DEMO ? null : await fetch('/api/fil?id=' + encodeURIComponent(filDe), { signal: AbortSignal.timeout(15000) }); r = DEMO ? filDemo(filDe) : x.ok ? await x.json() : null; } catch { r = null; }
+    let r; try { const x = DEMO ? null : await fetch(cheminFil + encodeURIComponent(filDe), { signal: AbortSignal.timeout(15000) }); r = DEMO ? filDemo(filDe) : x.ok ? await x.json() : null; } catch { r = null; }
     if (n !== filN || !lecture.open) return;
     if (r) {
       retirerSquelette(filTache);
       const finit = filVu?.ici && !r.ici; rates = 0; if (r.id !== filDe) { if (choisi === filDe) choisi = r.id; filDe = lue = r.id; preparerMediasFil(); } // Codex vient de choisir son numéro
-      filVu = r; dessinerFil(); chargerMedias(filDe, bandeFil); if (premier) { lectureCorps.scrollTop = 0; if (cartes) voirCartes(); if (!discret && document.activeElement !== champReponse) (zoneReponse.hidden ? lectureCorps : champReponse).focus({ preventScroll: true }); } premier = false;
+      // Le journal d’un sous-agent se consulte en lecture seule.
+      if (connu?.aide) { delete r.accord; delete r.repondre; delete r.questions; }
+      filVu = r; dessinerFil();
+      if (connu?.aide && !r.tache) filNote.hidden = true;
+      if (!connu?.delegue) chargerMedias(filDe, bandeFil);
+      if (premier) { lectureCorps.scrollTop = 0; if (cartes) voirCartes(); if (!discret && document.activeElement !== champReponse) (zoneReponse.hidden ? lectureCorps : champReponse).focus({ preventScroll: true }); } premier = false;
       if (finit && !DEMO) fetch('/api/agents').then(r => r.json()).then(recevoir).catch(() => {}); // sa carte arrive sans attendre le prochain relevé
     } else if (premier && ++rates > 2) { retirerSquelette(filTache); filNote.hidden = false; filNote.textContent = "Cette conversation n'a pas pu être lue. Ouvre-la dans son app."; dessinerGestes(); }
     await new Promise(r => setTimeout(r, document.hidden ? 4000 : 1500));

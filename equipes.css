@@ -1,0 +1,138 @@
+/* Les cartes indiquent les effectifs. L’arbre reste dans la fiche. */
+:root[data-theme=serieux]{
+ --ar-suite:#c6b5ff;--ar-agent:#86dff8;--ar-urgent:#ffd08c;--ar-fond-agent:#182e3f;--ar-fond-urgent:#3c2b21;--ar-entete:#1b1b2b;--ar-titre:#ddd5ff
+}
+:root:is([data-ton=nacre],[data-ton=argile],[data-ton=sauge]){
+ --ar-suite:var(--fort);--ar-agent:#006982;--ar-urgent:#874213;--ar-fond-agent:#d9f3ff;--ar-fond-urgent:#ffeed6;--ar-entete:var(--saisie);--ar-titre:var(--texte)
+}
+#lire .arbre-local{width:100%;order:0;font:15px/1.35 "Segoe UI";color:var(--texte);padding:0;--p:var(--ar-agent);--jaune:var(--ar-urgent);--lilas:var(--ar-suite)}
+#lire .arbre-local *{box-sizing:border-box}
+#lire .arbre-local .ecart{flex:1}
+#lire .arbre-local .titre{font-weight:600;letter-spacing:-.025em}
+#lire .arbre-local .sym{width:18px;height:18px;flex-shrink:0;display:block}
+#lire .arbre-local .visage{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:radial-gradient(ellipse at bottom,color-mix(in srgb,var(--p) 17%,var(--carte)),var(--carte));color:var(--p);flex:none;border:1px solid color-mix(in srgb,var(--p) 44%,var(--trait));box-shadow:0 4px 17px color-mix(in srgb,var(--p) 10%,transparent)}
+#lire .arbre-local .visage svg{width:84%;height:84%;--ir-yeux:var(--p)}
+#lire .arbre-local .visage svg *{animation:none}
+#lire .arbre-local .visage.mini{width:32px;height:32px;border-radius:10px}
+#lire .arbre-local .icone{color:var(--lilas);background:var(--tonal);width:36px;height:36px;display:grid;place-items:center;border-radius:11px;flex:none}
+#lire .arbre-local .icone .sym{width:21px;height:21px}
+#lire .arbre-local{container-type:inline-size;min-width:0}
+#lire .arbre-local button{font:inherit;text-align:left;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+#lire .arbre-local button:hover{background-color:var(--tonal-survol)}
+#lire .arbre-local button:focus-visible{outline:2px solid var(--fort);outline-offset:-2px}
+#lire .arbre-local .defile{overflow:auto;scrollbar-width:thin;scrollbar-color:var(--rail) transparent}
+:root:not([data-theme="serieux"]) :is(.arbre-local,#equipes-recentes),#equipes-recentes:empty{display:none!important}
+#equipes-recentes{order:5;min-width:0;margin:20px 0}
+:root[data-theme=serieux] #x-table:has(#equipes-recentes article) #x-vide{display:none}
+#equipes-recentes .ar-ensemble{margin-top:22px}
+#equipes-recentes .ar-grille{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,328px),1fr));gap:16px;align-items:start}
+#equipes-recentes .ar-famille{border:1px solid var(--inter);border-radius:17px;background:var(--carte);min-width:0}
+#equipes-recentes h2{font:600 16px "Segoe UI";margin:0 0 12px;color:var(--texte);display:flex;align-items:center;gap:8px}
+#equipes-recentes h2 span{font-size:12px;color:var(--texte2);background:var(--bouton);padding:3px 7px;border-radius:8px}
+#equipes-recentes .ar-entete{display:flex;align-items:center;gap:12px;padding:17px;min-height:100px}
+#equipes-recentes .ar-entete .visage{width:41px;height:41px;flex:none;display:grid;place-items:center;border:1px solid var(--rail);color:var(--fort);--ir-yeux:var(--fort);background:var(--tonal);border-radius:13px}
+#equipes-recentes .ar-entete .visage svg{width:34px;height:34px}
+#equipes-recentes .ar-id{min-width:0}
+#equipes-recentes .ar-nom{font:600 16px/1.26 "Segoe UI";display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+#equipes-recentes .ar-projet{color:var(--doux);font-size:12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;margin-top:5px}
+#lire .arbre-local{
+ .tronc{padding:0 9px 10px}
+ .rameau{padding-left:22px;margin-left:10px;position:relative;padding-top:5px}
+ .rameau:before,.rameau:not(:last-child):after{content:'';position:absolute;left:0;top:0;width:17px;height:36px;border:solid var(--rail);border-width:0 0 1.5px 1.5px;border-bottom-left-radius:9px;pointer-events:none}
+ .rameau:not(:last-child):after{height:100%;border-radius:0;border-bottom:0}
+ .rameau.delegue:before{border-color:var(--ar-agent)}
+ .rameau .rameau{margin-left:21px}
+ .rameau .rameau .rameau{margin-left:5px;padding-left:14px}
+ .rameau .rameau .rameau:before{width:12px}
+ .rameau .rameau .rameau .rameau{margin-left:0;padding-left:7px}
+
+}
+@container(max-width:345px){
+ #lire .arbre-local{
+  .rameau{padding-left:15px;margin-left:7px}
+  .rameau:before{width:11px}
+  .rameau .rameau{margin-left:10px}
+ }
+}
+
+:root[data-theme=serieux] #listes :is(.ar-enfant,.ar-vide,.ar-rangée),
+:root[data-theme=serieux] #listes :is(.ir-haut,.ir-suite):not(:has(section:not(.ar-vide,.x-cache))){display:none!important}
+:root[data-theme=serieux] #listes .ir-haut:has(#ir-focus.ar-vide),
+:root[data-theme=serieux] #listes .ir-haut:not(:has(.ir-suite section:not(.ar-vide,.x-cache))){grid-template-columns:minmax(0,1fr)}
+
+#lire .arbre-local{
+ .ar-ligne{min-width:0;display:flex;align-items:center;padding:0 7px 0 0;gap:4px;border-radius:10px}
+ .ar-ligne:is(:hover,:focus-within){background:var(--survol)}
+ .ar-ligne.urgence{background:var(--ar-fond-urgent);box-shadow:inset 0 0 0 1px var(--ar-urgent)}
+ .ar-ligne.choisie{background:var(--tonal);box-shadow:inset 0 0 0 1px var(--fort)}
+ .ligneMembre{min-width:0;flex:1;display:flex;align-items:center;text-align:left;padding:8px;gap:9px;border-radius:10px;min-height:48px}
+ .ligneMembre:hover{background:none;color:var(--fort)}
+ .ligneMembre>.sym{width:15px;height:15px;color:var(--jaune)}
+ .ligneMembre .titre{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;font-size:14px;line-height:1.32}
+ .ligneMembre .icone,.ligneMembre .visage{width:27px;height:27px;border-radius:8px;flex-shrink:0}
+ .ligneMembre .icone .sym{width:16px;height:16px}
+ .rameau:before{height:29px}
+ .ar-ouvrir{display:inline-flex;flex:none;align-items:center;justify-content:center;gap:4px;border:1px solid transparent;border-radius:8px;padding:0 9px;height:30px;font:600 12.5px/1 "Segoe UI";white-space:nowrap}
+ .ar-ouvrir .sym{width:13px;height:13px}
+}
+@container(max-width:350px){
+ #lire .arbre-local{
+  .ligneMembre{padding:7px 4px;gap:6px}
+  .ar-ouvrir{padding:0 7px}
+  .rameau .rameau{padding-left:12px;margin-left:12px}
+  .rameau .rameau .rameau{margin-left:3px;padding-left:9px}
+ }
+}
+@container(max-width:265px){
+ #lire .arbre-local{
+  .ar-ouvrir .sym{display:none}
+  .ligneMembre .icone,.ligneMembre .visage{width:20px;height:20px}
+  .rameau .rameau{margin-left:3px;padding-left:9px}
+  .tronc{padding-inline:3px}
+ }
+}
+#lire .arbre-local{
+ border-radius:15px;border:1px solid var(--inter);overflow:hidden;background:var(--carte);
+ .v-entete{background:var(--ar-entete)}
+ .v-plier{display:flex;align-items:center;width:100%;gap:9px;padding:12px 14px;font-weight:600;color:var(--ar-titre)}
+ .v-plier>.sym:last-child{width:16px}
+ .v-plier[aria-expanded=false]>.sym:last-child{transform:rotate(-90deg)}
+ .v-retour{display:flex;align-items:center;gap:6px;color:var(--ar-suite);width:100%;font-size:13px;font-weight:600;padding:7px 12px;border-top:1px solid var(--inter)}
+ .v-retour .sym{transform:rotate(180deg);width:15px;height:15px}
+ .defile{max-height:clamp(148px,31vh,340px);overscroll-behavior:auto}
+ .defile:not([hidden]){border-top:1px solid var(--inter)}
+ .ar-ligne>.ar-ouvrir{opacity:0;pointer-events:none;background:var(--fort);color:var(--fort-texte);border-color:transparent}
+ .ar-ligne:is(:hover,:has(>:focus-visible))>.ar-ouvrir{opacity:1;pointer-events:auto;background:var(--fort)}
+}
+#lire #i-corps:has(#v-equipe:not([hidden])) #x-suite{display:none}
+#lire #v-equipe[hidden]{display:none}
+#lire #v-equipe .ligneMembre{line-height:1.32}
+:is(#lire #v-equipe,#listes .v-comptes,#equipes-recentes .v-comptes){
+ .nombre,.v-rappel{display:inline-flex;align-items:center;gap:5px;font:600 13px/1 "Segoe UI";color:var(--ar-suite);background:var(--tonal);padding:5px 8px;border-radius:8px;white-space:nowrap;letter-spacing:normal}
+ .nombre .sym,.v-rappel .sym{width:16px;height:16px;flex:none}
+ .nombre.robot{color:var(--ar-agent);background:var(--ar-fond-agent)}
+ .v-rappel{color:var(--ar-urgent);background:var(--ar-fond-urgent)}
+}
+:is(#listes,#equipes-recentes) .v-comptes{display:inline-flex;align-items:center;gap:6px;max-width:100%;flex:none;cursor:pointer;vertical-align:middle}
+#listes .v-comptes:hover .nombre{filter:brightness(1.25)}
+#listes .x-info:has(.v-comptes) .v-comptes:before{display:none}
+#listes .x-info:has(.v-comptes) .v-comptes{margin-right:5px}
+#listes .x-info .v-comptes .nombre,#listes .x-info .v-comptes .v-rappel{padding:3px 4px;gap:3px;font-size:12px}
+#listes .x-info .v-comptes .nombre:before,#listes .x-info .v-comptes .v-rappel:before{display:none}
+#listes .corps:has(.v-comptes) .x-info>.v-texte-lie{display:none}
+#equipes-recentes .ar-entete{width:100%;text-align:left;color:var(--texte);border-radius:16px}
+#equipes-recentes .ar-entete:hover{background:var(--survol)}
+#equipes-recentes .ar-id{flex:1}
+:root[data-theme=serieux] #listes>section:is(.cours,.attentes,.faits) li.ir-carte{
+ align-self:stretch;
+ &.v-selection{border-color:var(--fort)}
+ .corps{min-height:178px;padding-block:14px;row-gap:8px}
+ .corps .x-conv>.nom{display:-webkit-box;white-space:normal;overflow-wrap:anywhere;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+ .corps>.v-pied{display:flex;grid-area:3/1/4/-1;align-items:center;min-width:0;flex-wrap:wrap;gap:6px 10px}
+ .corps:has(.ir-spectre)>.v-pied{margin-right:58px}
+ .v-pied .x-mesure{display:contents}
+ >.ouvres{top:0;bottom:0;right:14px;height:34px;margin:auto 0;align-items:center;z-index:2}
+ >.ouvres>.ouvre{position:static;height:30px;display:inline-flex;align-items:center;justify-content:center;line-height:1}
+ &:has(>.ouvres):is(:hover,:focus-within)>.corps>.act{padding-right:92px}
+ &:has(>.ouvres):is(:hover,:focus-within)>.corps .ir-meta .quand{visibility:hidden}
+}
