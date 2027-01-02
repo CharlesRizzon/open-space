@@ -662,11 +662,46 @@ test('les squelettes suivent chaque lecture lente et laissent les données déj�
   assert.ok(await visible('#i-corps'));
   assert.equal(await p.evaluer("filTache.querySelector('.squelette').getAnimations().length"), 0);
   assert.match(await p.evaluer("filEtapes.innerText"), /Étape/);
+  // Codex passe à la deuxième étape pendant que la demande de départ charge encore.
+  await p.evaluer(`{
+    const d = demo(), a = d.agents.find(a => a.id === filDe);
+    a.avancement = { fait: 1, total: 3, pct: 33, etapes: [{ titre: 'Lire', etat: 'fait' }, { titre: 'Écrire', etat: 'cours' }, { titre: 'Tester', etat: 'reste' }] };
+    d.taches = lesTaches; recevoir(d);
+  }`);
+  assert.deepEqual(await p.evaluer(`(() => {
+    const ligne = [...parId('listes').querySelectorAll('.corps')].find(b => b.dataset.id === filDe).querySelector('.x-avance');
+    const fiche = filEtapes.querySelector('.f-etapes');
+    return [ligne.textContent, ligne.title.split('\\n')[0], fiche.querySelector('b').textContent, fiche.querySelector('i').style.getPropertyValue('--part'), fiche.querySelector('span').textContent];
+  })()`), ['Étape 2/3', '1 étape terminée sur 3 · Étape 2 en cours', 'Étape 2 sur 3', '33%', '1 terminée']);
   await p.evaluer("rendre('fil', { id: 'ancien', tache: 'Réponse en retard', entrees: [] })");
   assert.ok(await visible('#i-corps'), 'l’ancienne réponse ne remplace pas la nouvelle demande');
   await p.evaluer("rendre('fil', { id: filDe, tache: '', entrees: [] })");
   await p.voir("!filNote.hidden && !filTache.hasAttribute('aria-busy')", 'demande absente');
   await bien('lectures lentes');
+});
+
+test('Codex : le compteur suit la position réelle de l’étape, même quand le plan change', async () => {
+  await visiter('iris');
+  await p.evaluer(`{
+    const d = demo(), a = d.agents.find(a => a.equipe === 'codex' && a.etat === 'travail');
+    d.agents = [a]; d.taches = []; demo = () => d;
+    window.avancerCodex = etats => {
+      const total = etats.length, fait = etats.filter(e => e === 'fait').length;
+      a.avancement = { total, fait, pct: Math.round(fait * 100 / total), etapes: etats.map((etat, i) => ({ titre: 'Tâche ' + (i + 1), etat })) };
+      recevoir(d);
+      const x = document.querySelector('#listes .x-avance');
+      return [x.textContent, x.querySelector('i').style.getPropertyValue('--part'), filEtapes.querySelector('b').textContent];
+    };
+    recevoir(d); montrer(a.id);
+  }`);
+  await p.voir('lecture.open && !!filVu', 'la fiche de Codex');
+  const avancer = (...etats) => p.evaluer(`avancerCodex(${JSON.stringify(etats)})`);
+  assert.deepEqual(await avancer('cours', 'reste', 'reste'), ['Étape 1/3', '0%', 'Étape 1 sur 3']);
+  assert.deepEqual(await avancer('fait', 'reste', 'cours', 'reste'), ['Étape 3/4', '25%', 'Étape 3 sur 4']);
+  assert.deepEqual(await avancer('fait', 'cours', 'reste', 'reste'), ['Étape 2/4', '25%', 'Étape 2 sur 4']);
+  assert.deepEqual(await avancer('fait', 'reste'), ['1/2 finie', '50%', 'Étapes']);
+  assert.deepEqual(await avancer('fait', 'fait'), ['2/2 finies', '100%', 'Étapes']);
+  await bien('compteur Codex');
 });
 
 test('en Fun, la liste résume et la fiche dit tout, avec les mêmes boutons', { timeout: 90_000 }, async t => {

@@ -55,8 +55,9 @@ function detailler(listes) {
   if (filVu) dessinerFil();
   else {
     dessinerGestes();
-    // Une tâche déjà identifiée peut charger son bilan et ses photos sans attendre le journal.
+    // Les étapes arrivent avec la liste, même pendant la première lecture du journal.
     const q = lesTaches.find(q => q.id === id);
+    poserEtapesFil(derniers.find(a => a.id === id)?.avancement || q?.avancement);
     if (q && !filRelais && lecture.dataset.tache) {
       poserBilanFil(q);
       chargerMedias(id, bandeFil);
@@ -99,7 +100,16 @@ function mesurer(agents) {
   for (const b of [...parId('listes').querySelectorAll('.corps'), ...(lecture.open && lecture.dataset.agent ? [lecture] : [])]) {
     const a = agents.find(a => a.id === (b.dataset.id || b.dataset.agent)), actif = a && a.etat !== 'pause', v = actif && a.avancement, c = actif && a.conso, charge = c ? [c.cpu && `CPU ${c.cpu} %`, c.gpu && `GPU ${c.gpu} %`].filter(Boolean).join(' · ') : '', log = actif ? (a.logiciels || []).map(l => l.nom + (l.quoi ? ` : ${l.quoi.toLowerCase()}` : '')).join(', ') : '';
     ecrire(b.querySelector('.x-mesure'), JSON.stringify([v, charge]), () => {
-      const r = []; if (v) { const j = elt('i'); j.style.setProperty('--part', v.pct + '%'); if (v.total <= 12) j.style.setProperty('--n', v.total); const x = elt('span', 'x-avance', j, `${v.fait}/${v.total}`); x.title = [`${v.fait} étapes finies sur ${v.total}`, ...(v.etapes || []).map(e => `${{ fait: "✓", cours: "▸" }[e.etat] || "·"} ${e.titre}`)].join("\n"); r.push(x); }
+      const r = [];
+      if (v) {
+        const j = elt('i'); j.style.setProperty('--part', v.pct + '%'); if (v.total <= 12) j.style.setProperty('--n', v.total);
+        const n = etapeEnCours(v), compte = `${v.fait}/${v.total}`;
+        const numero = n ? `Étape ${n}/${v.total}` : `${compte} finie${v.fait > 1 ? 's' : ''}`;
+        const x = elt('span', 'x-avance', j, a.equipe === 'codex' ? numero : compte);
+        const bilan = `${v.fait} étape${v.fait > 1 ? 's terminées' : ' terminée'} sur ${v.total}`;
+        x.title = [n ? `${bilan} · Étape ${n} en cours` : bilan, ...(v.etapes || []).map(e => `${{ fait: "✓", cours: "▸" }[e.etat] || "·"} ${e.titre}`)].join("\n");
+        r.push(x);
+      }
       if (charge) { const x = elt('span', 'x-charge' + (c.premier ? ' premier' : ''), charge); x.title = c.quoi || ''; r.push(x); } return r;
     });
     ecrire(b.querySelector('.x-log'), log, () => [log]);

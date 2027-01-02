@@ -333,7 +333,11 @@ Codex lancé d'ici reçoit l'outil de liste et la consigne de s'en servir dès t
 
 **Codex dans son app** : son outil `update_plan` est coupé par défaut. Pour l'avoir, ajoute `[tools.update_plan]` puis `enabled = true` dans `~/.codex/config.toml`, et la consigne `EN_CLAIR` du même fichier dans `~/.codex/AGENTS.md`. Son journal ne garde que le script qui appelle l'outil : une liste calculée par ce script ne s'affiche pas.
 
-La liste des tâches ne montre pas les étapes. La fenêtre de l'agent les donne toutes : faites, en cours, restantes. Un agent arrêté sur une question ou une panne garde les siennes s'il lui en reste.
+Sur les cartes et les lignes de Codex, « Étape 2/3 » indique que la deuxième étape est en cours. Si une seule est terminée, la barre est remplie à 33 %. Le numéro suit l’étape désignée par Codex, même s’il change l’ordre des tâches ou revient en arrière. Quand aucune n’est en cours, le compteur indique combien sont finies. Pour Claude et Antigravity, il indique toujours le nombre d’étapes terminées.
+
+Survole la barre pour voir le détail. La fiche suit la liste même pendant le chargement de la demande. Les deux s’actualisent au prochain relevé après chaque mise à jour du plan, même si Codex lance d’autres commandes dans le même script.
+
+La fiche détaille les étapes faites, en cours et restantes. Un agent arrêté sur une question ou une panne garde les siennes s'il lui en reste.
 
 ## Projets
 
@@ -611,7 +615,7 @@ Survole « Nouvelle tâche » ou sélectionne le bouton au clavier pour voir le 
 
 Dans « Nouvelle tâche », le paysage reprend ton choix de bandeau. Choisis le projet et l’IA, puis ouvre la conversation dans son application ou garde la tâche pour plus tard. Dans la fiche d’un agent, le robot reprend le visage de la carte. La jauge accompagne les changements d’étape sans repartir de zéro à chaque actualisation.
 
-Dans la vue d’ensemble, chaque carte montre l’état de l’agent. Le robot change d’expression et une onde accompagne les changements de statut. Le mouvement des petites barres signale une activité, seule la jauge chiffrée indique les étapes réellement terminées. Ouvre la liste « En cours » pour retrouver le tableau compact. Les effets suivent le réglage des animations de Windows.
+Dans la vue d’ensemble, chaque carte montre l’état de l’agent. Le robot change d’expression et une onde accompagne les changements de statut. Le mouvement des petites barres signale une activité. Le remplissage de la jauge indique la part des étapes terminées. Pour Codex, le numéro à côté indique l’étape en cours quand il en signale une. Ouvre la liste « En cours » pour retrouver le tableau compact. Les effets suivent le réglage des animations de Windows.
 
 Dans « Réglages » → « Apparence » → « Bandeau », choisis Aurore, Lac, Voile ou Opaline. Fun, Iris et Nacre partagent ce choix. Chacun des cinq autres thèmes mémorise son propre réglage. Pour retrouver son motif d’origine, clique sur le bandeau qui porte son nom. Lagon dessine des vagues turquoise, Argile des collines au soleil couchant, Fjord des montagnes au clair de lune, Sauge des feuillages et Velours des rubans cuivrés.
 

@@ -185,11 +185,33 @@ fn numeroter(plan: &mut Plan, b: &Value) {
 pub fn plan_codex(l: &Value) -> Plan {
     Plan::Liste { etapes: l.l().iter().map(|x| Etape { titre: court(x["step"].s(), 120), etat: if x["status"] == "inProgress" { "in_progress".into() } else { x["status"].texte() }, cle: String::new() }).collect(), vieux: false }
 }
-/// Codex appelle ses outils depuis un script, et son journal ne garde que ce script. On n'y lit que des étapes écrites en toutes lettres ; calculées, elles restent inconnues, et rien ne s'affiche plutôt qu'une liste fausse.
-fn plan_du_script(s: &str) -> Option<Plan> {
-    let n = s.rfind("update_plan(")?;
-    if s.contains("store(") { return None; } // gardé pour être rappelé plus tard sans son nom : la suite ne se verrait pas, et la liste resterait figée
-    let s = if s.matches("update_plan(").count() > 1 { &s[n..] } else { s };
+/// Le journal garde le script entier. Une commande peut citer un exemple de plan
+/// ou enregistrer un raccourci sans rapport avec les étapes de l'agent.
+fn plan_du_script(s: &str, precedent: Plan) -> Plan {
+    let mut debut = None;
+    let mut fin = None;
+    let mut profondeur = 0;
+    for m in motif!(r#""(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`|//[^\n]*|/\*[\s\S]*?\*/|\bupdate_plan\s*\(|[()]"#).toutes(s) {
+        match m.tout() {
+            t if t.starts_with("update_plan") => { debut = Some(m.fin()); fin = None; profondeur = 1; }
+            "(" if profondeur > 0 => profondeur += 1,
+            ")" if profondeur > 0 => { profondeur -= 1; if profondeur == 0 { fin = Some(m.debut()); } }
+            _ => {}
+        }
+    }
+    let Some(debut) = debut else { return precedent };
+    let Some(fin) = fin else { return Plan::Inconnu };
+    let argument = &s[debut..fin];
+    // Une liste locale peut aussi être passée par son nom, par exemple « { plan } ».
+    let liste = if let Some(m) = motif!(r#"^\s*\{\s*["']?plan["']?\s*(?::\s*(\w+)\s*)?[,}]"#).trouve(argument) {
+        let nom = m.g(1).unwrap_or("plan");
+        let Some(declaration) = motif!(r"\b(?:const|let|var)\s+(\w+)\s*=\s*\[").toutes(&s[..debut]).filter(|d| d.t(1) == nom).last() else { return Plan::Inconnu };
+        &s[declaration.fin()..debut]
+    } else { argument };
+    etapes_du_script(liste).unwrap_or(Plan::Inconnu)
+}
+/// Ne lire que les étapes écrites en toutes lettres. Une liste calculée reste inconnue.
+fn etapes_du_script(s: &str) -> Option<Plan> {
     static ETAPE: LazyLock<js::Motif> = LazyLock::new(|| js::Motif::neuf(&TEXTE_ETAPE.replace('@', TEXTE), ""));
     let l: Vec<Value> = ETAPE.toutes(s).map(|m| { let (a, b) = if m.g(1).is_some() { (m.t(1), m.t(2)) } else { (m.t(4), m.t(3)) }; json!({ "step": en_clair(a), "status": en_clair(b) }) }).collect();
     let nommees = motif!(r#"\bstep["']?\s*[:,}]"#).toutes(s).count();
@@ -209,7 +231,9 @@ impl Plan {
         if etapes.is_empty() { return Value::Null; }
         let (total, fait) = (etapes.len(), etapes.iter().filter(|x| x.etat == "completed").count());
         let liste: Vec<Value> = etapes.iter().take(ETAPES).enumerate().map(|(i, x)| json!({ "titre": if x.titre.is_empty() { format!("Étape {}", i + 1) } else { x.titre.clone() }, "etat": match x.etat.as_str() { "completed" => "fait", "in_progress" => "cours", _ => "reste" } })).collect();
-        json!({ "fait": fait, "total": total, "pct": arrondi(fait as f64 / total as f64 * 100.), "etapes": liste })
+        // Chercher dans le plan entier, même si la fiche ne détaille que les 40 premières étapes.
+        let en_cours = etapes.iter().position(|x| x.etat == "in_progress").map(|i| i + 1);
+        json!({ "fait": fait, "total": total, "enCours": en_cours, "pct": arrondi(fait as f64 / total as f64 * 100.), "etapes": liste })
     }
 }
 const ETAPES: usize = 40; // au-delà, la page ne montre que le compte
@@ -420,7 +444,7 @@ impl Journal for FinCodex {
         match p["type"].s() {
             "task_started" => Plan::Aucun,
             "function_call" | "custom_tool_call" if p["name"] == "update_plan" => js::json(p["arguments"].s().as_bytes()).map_or(Plan::Inconnu, |a| plan_codex(&a["plan"])),
-            "function_call" | "custom_tool_call" if p["input"].s().contains("update_plan(") => plan_du_script(p["input"].s()).unwrap_or(Plan::Inconnu),
+            "function_call" | "custom_tool_call" if p["input"].s().contains("update_plan") => plan_du_script(p["input"].s(), plan),
             _ => plan,
         }
     }
@@ -663,6 +687,30 @@ mod essais {
         assert_eq!((vu(&l, 102), vu(&l, 110)), ("Lance des commandes".into(), "Réfléchit".into()), "rien ne tourne plus");
     }
     #[test]
+    fn codex_numerote_aussi_les_etapes_hors_apercu() {
+        let mut liste = vec![json!({"step":"Test","status":"pending"}); ETAPES + 2];
+        liste[ETAPES]["status"] = "inProgress".into();
+        let av = plan_codex(&liste.into()).avancement();
+        assert_eq!(av["etapes"].l().len(), ETAPES);
+        assert_eq!(av["enCours"], ETAPES + 1);
+        assert_eq!(av["fait"], 0);
+    }
+    #[test]
+    fn codex_avance_meme_si_le_script_fait_autre_chose() {
+        let script = |s: &str| json!({"payload": {"type": "custom_tool_call", "name": "exec", "input": s}});
+        let lire = |s: &str, avant: Option<&FinCodex>| FinCodex::analyser(&[script(s)], true, avant).unwrap();
+        let debut = lire(r#"await tools.update_plan({plan:[{step:"Lire",status:"in_progress"},{step:"Tester",status:"pending"}]})"#, None);
+        let suite = lire(r#"text(await tools.update_plan({plan:[{step:"Lire",status:"completed"},{step:"Tester (PC)",status:"in_progress"}]}))
+            store("dossier","tests"); await tools.exec_command({cmd:"dir"})"#, Some(&debut));
+        assert_eq!(vues(&suite.plan), ["Lire fait", "Tester (PC) cours"]);
+        let exemple = lire(r#"await tools.exec_command({cmd:"chercher update_plan("})"#, Some(&suite));
+        assert_eq!(exemple.plan, suite.plan, "une recherche ne change pas la liste");
+        let fin = lire(r#"store("dossier","tests"); await tools.update_plan({plan:[{step:"Lire",status:"completed"},{step:"Tester (PC)",status:"completed"}]})"#, Some(&suite));
+        assert_eq!(fin.plan.avancement()["pct"], 100);
+        let calcul = lire(r#"await tools.update_plan({plan:load("etapes")}); store("autre", [{step:"X",status:"completed"}])"#, Some(&suite));
+        assert!(calcul.plan.avancement().is_null(), "ne pas inventer une progression quand le plan est calculé");
+    }
+    #[test]
     fn codex_tient_sa_liste_dans_un_script() {
         let script = |s: &str| json!({ "type": "response_item", "payload": { "type": "custom_tool_call", "name": "exec", "call_id": "c", "input": s } });
         let tour = json!({ "type": "event_msg", "payload": { "type": "task_started" } });
@@ -671,6 +719,8 @@ mod essais {
         assert_eq!(lu(r#"await tools.update_plan({plan:[{step:"Lire l'heure",status:"completed"},{step:"Écrire",status:"in_progress"}]});"#), attendu);
         assert_eq!(lu(r#"const plan = [{ "status": 'completed', "step": 'Lire l\'heure' }, { step: `Écrire`, status: "in_progress" }]; await tools.update_plan({ plan })"#), attendu);
         assert_eq!(lu(r#"await tools.update_plan({plan:[{step:"A",status:"pending"}]}); await tools.update_plan({plan:[{step:"B",status:"completed"}]})"#), ["B fait"]);
+        assert_eq!(lu(r#"const liste = [{step:"A",status:"completed"}]; await tools.update_plan ({plan:liste})"#), ["A fait"]);
+        assert_eq!(lu(r#"await tools.update_plan({plan:[{step:"Lire le plan",status:"completed"}]})"#), ["Lire le plan fait"]);
         for s in [r#"tools.update_plan({plan:l.map((step,j)=>({step,status:j<i?"completed":"pending"}))})"#, r#"tools.update_plan({plan:[{step:"A",status:"pending"},{step:nom,status:"pending"}]})"#, r#"store("p","tools.update_plan({plan:[{step:'A',status:'pending'}]})");await eval(load("p"))"#, "tools.exec_command({cmd:'dir'})"] { assert!(lu(s).is_empty(), "{s}"); }
         assert!(FinCodex::analyser(&[script(r#"tools.update_plan({plan:[{step:"A",status:"pending"}]})"#), tour.clone()], true, None).unwrap().plan.avancement().is_null(), "une nouvelle demande la périme");
     }
