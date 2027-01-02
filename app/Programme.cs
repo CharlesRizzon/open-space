@@ -80,12 +80,12 @@ static class Identite
 
 sealed partial class Fenetre : Form
 {
-    static readonly Color Fond = Color.FromArgb(7, 6, 15);
+    static readonly Color Fond = Color.FromArgb(12, 13, 20);
     internal static readonly string Donnees = Environment.GetEnvironmentVariable("BUREAU_DONNEES") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LeBureau"); // ancien nom de l'app, gardé pour ne pas perdre les réglages
     static readonly string FichierFenetre = Path.Combine(Donnees, "fenetre.txt");
     readonly WebView2 vue = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Fond };
     Process? moteur;
-    bool fermeture; string theme = "geek";
+    bool fermeture; string theme = "iris";
     readonly NotifyIcon notif = new() { Text = "Open Space" };
     int relances, attendent; long dernierArret;
     string origine = "";
@@ -134,7 +134,7 @@ sealed partial class Fenetre : Form
         theme = choix;
         var (fond, trait, clair) = choix switch // fond : la couleur --barre du thème
         {
-            "iris" => (Color.FromArgb(12, 13, 20), Color.FromArgb(89, 84, 125), false),
+            "geek" => (Color.FromArgb(7, 6, 15), Color.FromArgb(143, 91, 255), false),
             "nacre" => (Color.FromArgb(247, 248, 254), Color.FromArgb(173, 174, 206), true),
             "lagon" => (Color.FromArgb(6, 20, 24), Color.FromArgb(32, 63, 69), false),
             "argile" => (Color.FromArgb(251, 245, 237), Color.FromArgb(230, 216, 204), true),
@@ -149,7 +149,7 @@ sealed partial class Fenetre : Form
             "usine" => (Color.FromArgb(7, 7, 14), Color.FromArgb(83, 90, 120), false),
             "labo" => (Color.FromArgb(3, 13, 19), Color.FromArgb(42, 127, 146), false),
             "planque" => (Color.FromArgb(11, 5, 15), Color.FromArgb(109, 47, 102), false),
-            _ => (Fond, Color.FromArgb(143, 91, 255), false),
+            _ => (Fond, Color.FromArgb(89, 84, 125), false),
         };
         BackColor = fond; vue.DefaultBackgroundColor = fond;
         int sombre = clair ? 0 : 1, barre = ColorTranslator.ToWin32(fond), bord = ColorTranslator.ToWin32(trait);

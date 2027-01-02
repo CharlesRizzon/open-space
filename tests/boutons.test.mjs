@@ -53,7 +53,7 @@ async function explorer(nom, theme, demo = '') {
 
 // Ceux qui demandent un vrai parcours.
 test('accueil, notifications coupées, remarques sur les changements', { timeout: 120_000 }, async () => {
-  const p = await ouvrirEdge(path.join(D, 'edge-parcours')), clic = async (...l) => { for (const s of l) { await p.cliquer(s); if (s[0] === '#') atteints.add(s.slice(1)); } }, ouvrir = async q => { await p.aller('about:blank'); await p.aller(`http://localhost:${port}/?demo${q}`); await p.voir("!!document.querySelector('#listes li')", 'la liste'); };
+  const p = await ouvrirEdge(path.join(D, 'edge-parcours')), clic = async (...l) => { for (const s of l) { await p.cliquer(s); if (s[0] === '#') atteints.add(s.slice(1)); } }, ouvrir = async q => { await p.aller('about:blank'); await p.aller(`http://localhost:${port}/?demo&theme=geek${q}`); await p.voir("!!document.querySelector('#listes li')", 'la liste'); };
   try {
     await p.envoyer('Page.addScriptToEvaluateOnNewDocument', { source: 'window.chrome ||= {}; window.chrome.webview = { addEventListener() {}, postMessage() {} };' }); // comme dans l'app
     await ouvrir('&maj=echec'); await clic('#regler', '#g-o-notifs', '#g-notifs .interrupteur', '#g-o-aide', '#g-page', '#g-fermer', '#muet'); await p.voir("document.getElementById('muet').hidden", 'les notifications reviennent');

@@ -27,6 +27,10 @@ test.after(async () => { for (const p of procs) p.kill(); await dormir(500); fs.
 
 test('premier lancement, sans Claude ni Codex, puis avec', { timeout: 60_000 }, async () => {
   await demarrer(); let r = await lire('agents');
+  assert.equal(r.theme, 'iris', 'Sérieux au premier lancement');
+  assert.match(await (await fetch(`http://localhost:${port}/`)).text(), /<html data-theme="serieux" data-ton="iris" lang/);
+  await page('', 'mode', 'fun'); assert.equal((await lire('agents')).theme, 'geek');
+  await page('', 'mode', 'serieux'); assert.equal((await lire('agents')).theme, 'iris');
   assert.deepEqual(r.erreurs, [], "l'absence de Codex n'est pas une erreur"); assert.deepEqual(r.accueil, { claude: false, codex: false, antigravity: false, projets: 0 });
   // des conversations arrivent : l'accueil le voit
   dossier('codex'); const b = new DatabaseSync(path.join(codex, 'state_1.sqlite')); b.exec('CREATE TABLE threads (id TEXT, rollout_path TEXT, source TEXT, thread_source TEXT, archived INT, updated_at INT, name TEXT, title TEXT, cwd TEXT)'); b.close();
