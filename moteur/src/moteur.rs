@@ -37,6 +37,7 @@ pub struct Agent {
     pub choix: Option<Value>, // ses boutons, quand son journal ne les a pas
     pub coupe: Option<Coupe>,
     pub stoppe: bool, // arrêté par l'utilisateur : il ne travaille plus et n'attend rien
+    pub arret_retirable: bool,
     pub journal: Option<String>,
     pub lien: String,
     pub dossier: String,
@@ -81,6 +82,7 @@ impl Agent {
         if self.attente { poser("attente", true.into()); }
         if crate::lieux::jetable(&self.dossier) { poser("essai", true.into()); }
         if self.stoppe && self.etat == "pause" { poser("stoppe", true.into()); }
+        if self.arret_retirable { poser("arretRetirable", true.into()); }
         if self.provisoire { poser("provisoire", true.into()); }
         if let Some(d) = self.demande { poser("demande", d.into()); }
         if let Some(r) = self.relais { poser("relais", r.into()); }

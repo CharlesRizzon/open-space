@@ -78,3 +78,19 @@ test('notes, absence, barre cachée : ce que tu fais reste après une réouvertu
   await ouvrir(); await p.cliquer('#replier'); await attendre(async () => (await lire('agents')).panneau === false, 'la barre cachée est retenue'); await p.aller('about:blank'); await p.aller(`http://localhost:${port}/`); await p.voir("document.body.classList.contains('replie')", 'elle reste cachée'); await p.cliquer('#deplier'); await attendre(async () => (await lire('agents')).panneau === true, 'elle revient');
   await bien('après réouverture');
 });
+
+test('retirer puis rétablir une carte arrêtée avant la première réponse', async () => {
+  session('arret', 'Essai interrompu', [moi('Commence', 3), moi('[Request interrupted by user]', 2)], 'idle');
+  await ouvrir();
+  const carte = '#listes .corps[data-id="claude:arret"]';
+  await p.voir("derniers.some(a => a.id === 'claude:arret' && a.stoppe)", 'agent arrêté');
+  await p.cliquer(carte);
+  await p.voir("lecture.open && !!filVu && filDe === 'claude:arret'", 'fiche ouverte');
+  assert.equal(await p.evaluer("lectureGestes.querySelector('[data-geste=vu]')?.textContent"), 'Retirer');
+  await p.cliquer('#i-gestes [data-geste=vu]');
+  await p.voir(`!lecture.open && !document.querySelector('${carte}') && !defaire.hidden`, 'la carte et la fiche disparaissent');
+  assert.match(await p.evaluer('defaire.innerText'), /Essai interrompu/);
+  await p.cliquer('#defaire button');
+  await p.voir(`!!document.querySelector('${carte}') && defaire.hidden`, 'la carte revient');
+  await bien('retrait après arrêt');
+});

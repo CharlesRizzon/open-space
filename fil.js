@@ -107,7 +107,7 @@ function gestesFil(q) {
   if (filVu?.accord?.questions) return [arret].filter(Boolean); if (filVu?.accord) return [['accepter', 'Accepter', filVu.accord.cle], ['refuser', 'Refuser', filVu.accord.cle], arret].filter(Boolean);
   if (filVu?.ici) return [a?.ouvrable && ['ouvrir', motOuvrir(a.equipe)], arret].filter(Boolean);
   if (q) return gestesDe(q).filter(([g]) => g !== 'repondre');
-  return [a?.ouvrable ? ['ouvrir', motOuvrir(a.equipe)] : !a && filConnu?.ouvrable && ['ouvrirTrouve', motOuvrir(filConnu.equipe)], arret].filter(Boolean);
+  return [a?.ouvrable ? ['ouvrir', motOuvrir(a.equipe)] : !a && filConnu?.ouvrable && ['ouvrirTrouve', motOuvrir(filConnu.equipe)], arret, a?.arretRetirable && ['vu', 'Retirer', a.depuis]].filter(Boolean);
 }
 // discret : ouverte en choisissant un agent. Le clavier reste où il est.
 async function suivreAgent(id, connu = null, relayer = false, discret = false) {

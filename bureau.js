@@ -875,7 +875,7 @@ const bandeauxDemo = new Map(); let vitesseDemo = 'tres-lent';
 const cleBandeauDemo = () => motifPropre(themeDemo) ? themeDemo : 'commun';
 let sonDemo = 'windows', chatDemo = new URLSearchParams(location.search).get('chat') || 'siamois', themeDemo = new URLSearchParams(location.search).get('theme') || 'geek', themesDemo = { fun: 'geek', serieux: 'iris' };
 async function geste(id, g, valeur) {
-  const q = lesTaches.find(q => q.id === id);
+  const q = lesTaches.find(q => q.id === id), arret = g === 'vu' && valeur && derniers.find(a => a.id === id);
   if (g === 'relais' && q?.repondre === 'direct') return suivreAgent(id, null, true);
   if (g === 'sansRelais') relaisDemandes.delete(id);
   if (DEMO) { if (g === 'theme') themeDemo = themesDemo[modeDe(valeur)] = valeur; else if (g === 'mode') themeDemo = themesDemo[valeur]; else if (g === 'notif') notifs = !notifs; else if (g === 'son') sonDemo = valeur; else if (g === 'bandeau') bandeauxDemo.set(cleBandeauDemo(), valeur); else if (g === 'vitesseBandeau') vitesseDemo = valeur; else if (g === 'chat') chatDemo = valeur; else if (/^(relais|neuve|sansRelais)$/.test(g)) { g === 'relais' ? relaisDemo.add(id) : relaisDemo.delete(id); if (g === 'neuve' && q?.type === 'fini') gestesDemo.set(id, 'vu'); } else if (q || g === 'annuler') g === 'tard' && rappelsDemo.set(id, valeur), gestesDemo.set(id, g === 'annuler' ? '' : g === 'ouvrir' ? (rendu(q) && !q.attente && (q.valide || !aRelire(q)) ? 'vu' : gestesDemo.get(id) ?? q.geste) : g); recevoir(demo()); }
@@ -885,9 +885,11 @@ async function geste(id, g, valeur) {
     recevoir(d); if (!rep.ok) { signaler(g === 'ouvrir' || g === 'relais' ? "La conversation n'a pas pu s'ouvrir." : "Ça n'a pas pu être fait. Réessaie."); return; } // refusé : la liste est à jour, mais rien n'a changé
   } catch { signaler("Ça n'a pas été enregistré. Réessaie."); return; }
   if (g === 'vu' || g === 'neuve' && q?.type === 'fini' || g === 'ouvrir' && q && !lesTaches.some(x => x.id === id)) { // l'ouvrir range celui qui a fini
-    defaire.hidden = false; defaire.dataset.id = id; delete defaire.dataset.note; defaire.querySelector('span').textContent = `Traité : ${q?.nom || ''}`; clearTimeout(minuteur); minuteur = setTimeout(() => { defaire.hidden = true; }, 8000); } else if (g === 'annuler') defaire.hidden = true;
+    defaire.hidden = false; defaire.dataset.id = id; delete defaire.dataset.note;
+    if (arret) defaire.dataset.arret = valeur; else delete defaire.dataset.arret;
+    defaire.querySelector('span').textContent = arret ? `Carte retirée : ${arret.nom}` : `Traité : ${q?.nom || ''}`; clearTimeout(minuteur); minuteur = setTimeout(() => { defaire.hidden = true; }, 8000); } else if (g === 'annuler') defaire.hidden = true;
 }
-defaire.querySelector('button').addEventListener('click', () => { if (defaire.dataset.note) { envoyer('remettreNote', defaire.dataset.id); defaire.hidden = true; } else geste(defaire.dataset.id, 'annuler'); });
+defaire.querySelector('button').addEventListener('click', () => { if (defaire.dataset.note) { envoyer('remettreNote', defaire.dataset.id); defaire.hidden = true; } else geste(defaire.dataset.id, 'annuler', Number(defaire.dataset.arret) || undefined); });
 // Thème, notifications et son, dans les réglages (reglages.js) et à l'accueil ; un clic sur un son le fait écouter et le choisit.
 const SONS = [['windows', 'Windows'], ['bulle', 'Bulle'], ['verre', 'Verre'], ['pulse', 'Pulse'], ['neon', 'Néon'], ['orbite', 'Orbite'], ['declic', 'Déclic'], ['marimba', 'Marimba'], ['bol', 'Bol'], ['nuage', 'Nuage'], ['vague', 'Vague'], ['goutte', 'Goutte'], ['carillon', 'Carillon'], ['piano', 'Piano'], ['harpe', 'Harpe'], ['flute', 'Flûte'], ['hibou', 'Hibou'], ['velours', 'Velours'], ['noyer', 'Noyer'], ['sonar', 'Sonar'], ['bronze', 'Bronze'], ['satin', 'Satin'], ['cedre', 'Cèdre'], ['radar', 'Radar'], ['cuivre', 'Cuivre'], ['ambre', 'Ambre'], ['aucun', 'Aucun']], regler = document.getElementById('regler'), muet = document.getElementById('muet'), reglages = document.getElementById('reglages'); let sonVu = '';
 muet.addEventListener('click', () => { regler.focus(); geste('', 'notif'); }); for (const b of document.querySelectorAll('.interrupteur:not([data-ia])')) b.addEventListener('click', () => geste('', 'notif')); // dans les réglages et à l'accueil

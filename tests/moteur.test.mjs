@@ -156,7 +156,19 @@ test('un agent stoppé se voit arrêté dès le relevé suivant, avec ou sans é
   assert.equal(r.lieu('claude:stopequipe'), undefined, "son sous-agent s'est arrêté avec lui"); assert.equal(r.lieu('codex:cx-stop-aide'), undefined);
   // ceux qui attendent vraiment ne bougent pas
   assert.deepEqual([r.lieu('attend-fond'), r.lieu('attend-equipe'), r.lieu('cx-stop-suit')], [['travail', 'cafe', 'En attente : Build the game'], ['travail', 'cafe', 'En attente de son équipe'], ['travail', 'cafe', 'En attente de son équipe']]);
+  // Aucun résultat à classer : le retrait porte seulement sur cet arrêt.
+  const stop = r.agents.find(a => a.nom === 'cx-stop'), retirer = a => envoyer(a.id, 'vu', a.depuis);
+  assert.equal((await retirer(r.agents.find(a => a.nom === 'cx-stop-suit'))).status, 400, 'son équipe travaille encore');
+  assert.equal((await retirer(stop)).status, 200);
+  assert.equal((await voir()).lieu(stop.id), undefined);
+  assert.ok((await geste(stop.id, 'annuler', stop.depuis)).agents.some(a => a.id === stop.id && a.stoppe));
+  assert.equal((await retirer(stop)).status, 200);
+  assert.equal((await retirer(r.agents.find(a => a.nom === 'stop-fond'))).status, 200);
   await dormir(8000); assert.deepEqual(notifs.flatMap(n => n.taches).map(t => t.titre), [], 'un arrêt voulu ne sonne pas');
+  assert.equal((await voir()).lieu(stop.id), undefined, 'la carte reste retirée');
+  ajouter(path.join(codex, 'cx-stop.jsonl'), { timestamp: h(), payload: { type: 'task_started' } }, { timestamp: h(), payload: { type: 'turn_aborted', reason: 'interrupted' } });
+  assert.ok(await jusque(async () => (await releve()).agents.some(a => a.id === stop.id && a.stoppe), 10), 'un nouvel arrêt rend sa carte');
+  assert.equal((await retirer(stop)).status, 400, 'un ancien clic ne range pas le nouvel arrêt');
   // la commande de fond survit à l'arrêt : à sa fin, Claude reprend la main tout seul
   const rendu = '<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n</task-notification>'; ajouter(journal('stop-fond'), { type: 'queue-operation', operation: 'enqueue', timestamp: h(), content: rendu }, { ...moi(rendu, 0), origin: { kind: 'task-notification' } }); etat('stop-fond', 'busy');
   await dormir(1500); r = await voir(); assert.equal(r.lieu('stop-fond')[0], 'travail', 'il a repris'); assert.ok(!r.agents.find(a => a.nom === 'stop-fond').stoppe);
