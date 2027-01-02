@@ -2,9 +2,12 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
-**À venir** — En mode Sérieux, le sélecteur de thème et la bascule clair/sombre ont été retirés de la barre de recherche. Tu peux choisir ton thème dans « Réglages » → « Apparence » → « Sérieux ».
+## 1.33.0 · 2 janvier 2027
 
-En mode Sérieux, les sous-conversations quittent la grille et rejoignent les sous-agents dans la fiche de leur conversation principale. Un clic sur la carte laisse l’arbre replié. Un clic sur la bulle ou le robot le déplie à droite. Survole une ligne pour afficher « Ouvrir ».
+- **Une seule carte par conversation principale** en mode Sérieux. Les sous-conversations et les sous-agents se retrouvent dans la fiche à droite. Un clic sur la carte laisse l’arbre replié. Un clic sur la bulle ou le robot le déplie directement. Survole une ligne pour afficher « Ouvrir ».
+- **La carte et la fiche de Codex indiquent la même étape en cours**, même si le plan change d’ordre. La barre de progression montre la part des étapes terminées.
+- **Tu peux retirer la carte d’un agent arrêté avant sa première réponse.** Clique sur « Retirer » dans sa fiche. La conversation reste dans son application et « Annuler » rétablit la carte.
+- **Le choix du thème** et la bascule clair/sombre ont quitté la barre de recherche du mode Sérieux. Choisis ton thème dans « Réglages » → « Apparence » → « Sérieux ».
 
 ## 1.32.0 · 2 janvier 2027
 
