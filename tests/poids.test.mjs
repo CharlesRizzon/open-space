@@ -16,7 +16,7 @@ test.before(async () => { await new Promise(r => serveur.listen(0, '127.0.0.1', 
 test.after(async () => { await p?.fermer(); serveur.closeAllConnections(); serveur.close(); fs.rmSync(D, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); });
 
 const taille = (width, height) => p.envoyer('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1.5, mobile: false });
-for (const theme of ['geek', 'jeu', 'office']) test(`${theme} : redessinée, la pièce ne garde pas ses anciennes images`, { timeout: 90_000 }, async () => {
+for (const theme of ['geek', 'station', 'office']) test(`${theme} : redessinée, la pièce ne garde pas ses anciennes images`, { timeout: 90_000 }, async () => {
   await taille(1500, 860); await p.aller(`http://127.0.0.1:${serveur.address().port}/?demo&theme=${theme}`); await p.voir('!!fond && !tr && images.size > 20', theme); await dormir(1500);
   const depart = await p.evaluer('poids()'), releves = {}, noter = async quoi => { await dormir(400); releves[quoi] = Math.round(await p.evaluer('poids()')); };
   for (let i = 0; i < 12; i++) { await p.evaluer(`LUM = { ...LUM, jour: ${i / 12}, cle: 'essai${i}' }; dimensionner(); 0`); await dormir(120); } await noter('lumière');

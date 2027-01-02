@@ -55,7 +55,7 @@ function preparerMediasFil() {
   bandeFil = nouvelleBande();
   filMedias.replaceChildren(bandeFil.bande);
 }
-// L'ordre de lecture : d'abord ce qu'il fait ou ce qu'il te demande. En Fun et en Jeu, les étapes viennent avant la demande, et le bilan remonte quand il a fini (fil.css).
+// L'ordre de lecture : d'abord ce qu'il fait ou ce qu'il te demande. En Fun, les étapes viennent avant la demande, et le bilan remonte quand il a fini (fil.css).
 function rangerFil() { const l = SERIEUX ? [filNote, detailVif, filFin, detailLong, filTache, filEtapes, filBilan, filMedias, detailSuite] : [filNote, detailVif, filFin, filEtapes, filTache, filBilan, filMedias, detailLong, detailSuite]; if (l.length !== lectureCorps.children.length || l.some((z, i) => z !== lectureCorps.children[i])) lectureCorps.replaceChildren(...l); }
 function dessinerFil() {
   const f = filVu, q = lesTaches.find(q => q.id === filDe), posees = !filRelais && f.accord?.questions, cle = f.accord?.cle, a = derniers.find(a => a.id === filDe), actif = f.ici || a && a.etat !== 'pause';
@@ -90,7 +90,7 @@ function dessinerFil() {
     ...brouillons.flatMap(t => [elt('h4', '', 'Message non envoyé'), texteTache(t)])
   ]);
   if (posees && !parId('i-cartes').childElementCount) montrerCarte(cartes.n);
-  const g = JSON.stringify(gestesFil(q)); if (g !== filGestes) { filGestes = g; dessinerGestes(); } suivreReponse(); mettreEnAvant();
+  const g = JSON.stringify(gestesFil(q)); if (g !== filGestes) { filGestes = g; dessinerGestes(); } suivreReponse();
 }
 function boutonReprendre() { // Une ancienne réponse en attente peut encore être retirée.
   const b = elt('button', '', 'Retirer de la file'), id = filDe, texte = filVu.garde, n = filN;
@@ -143,8 +143,6 @@ function suivreDepart() { const id = suiteFil; suiteFil = ''; if (id) suivreAgen
 // ---------- Démo ----------
 const questionsDemo = [{ titre: 'Version', question: 'Quelle version du menu je garde ?', plusieurs: false, choix: [{ nom: 'A, en plein écran', detail: 'Le jeu est caché. Plus lisible à la manette.' }, { nom: 'B, sur le côté', detail: 'Le jeu reste visible, assombri.', apercu: '┌──────┬───────────────┐\n│ Menu │      jeu      │\n└──────┴───────────────┘' }] }, { titre: 'Touches', question: 'Quelles touches ouvrent le menu ?', plusieurs: true, choix: [{ nom: 'Échap' }, { nom: 'P' }, { nom: 'Start', detail: 'Sur la manette.' }] }];
 function filDemo(id) {
-  const essai = essaiDeQuete(id);
-  if (essai) return {id,...missionsDemo.get(id), tache:essai.nom, precision:essai.essai, ici:false, ecoute:false, entrees:[{k:'dit',texte:essai.texte}]};
   const a = derniers.find(a => a.id === id), q = lesTaches.find(q => q.id === id), pose = q?.texte === questionsDemo[0].question, ici = !pose && !!a && a.etat !== 'pause' && a.equipe === 'codex';
   return { id, ...missionsDemo.get(id), precision: 'La touche Échap et le bouton Start doivent ouvrir le même menu.', tache: 'Ajoute un menu de pause, avec la manette et le clavier. Garde la musique pendant la pause.', ...(q?.accord ? { accord: q.accord } : pose && { questions: questionsDemo }), ici, ecoute: ici, ...(!ici && !pose && a?.equipe !== 'claude' && { repondre: a?.equipe === 'codex' ? 'direct' : 'copie' }), entrees: [{ k: 'dit', texte: 'Le menu de pause est prêt. `Échap` et *Start* l\'ouvrent, et la musique continue plus bas.\n\nÀ essayer : la manette, qui n\'était pas branchée.' }] };
 }

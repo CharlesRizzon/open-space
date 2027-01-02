@@ -1,4 +1,4 @@
-/* La fiche d'un agent (fil.js), à droite : sa tâche, ses étapes ; et la branche en retard dans « Nouvelle tâche ». En Fun et en Jeu, elle prend la place de la liste. En Sérieux, serieux.css la met à côté du tableau. */
+/* La fiche d'un agent (fil.js), à droite : sa tâche, ses étapes ; et la branche en retard dans « Nouvelle tâche ». En Fun, elle prend la place de la liste. En Sérieux, serieux.css la met à côté du tableau. */
 #lire{left:auto;right:16px;top:calc(var(--haut) + 16px);width:min(404px,calc(100vw - 32px));max-width:none;max-height:calc(100vh - 88px - var(--haut));box-shadow:0 18px 50px var(--portee)}
 :root:not([data-theme=serieux]){
   #lire.large{width:min(640px,calc(100vw - 32px))}
@@ -46,7 +46,7 @@
   >span{height:56px;border-radius:10px;grid-template-columns:38px 1fr 1.5fr}
   >span::after{grid-column:3}
 }
-:root:is([data-sillage=tableau],[data-ton^=brume]) .sq-listes{
+:root[data-sillage=tableau] .sq-listes{
   grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:16px;padding:8px 0;
   >span{grid-template-columns:38px minmax(0,1fr);height:104px;border-radius:18px}
   >span::after{grid-column:2}

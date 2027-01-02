@@ -70,19 +70,11 @@ static BILANS: Mutex<Option<HashMap<String, (String, Value)>>> = Mutex::new(None
 // bilans hors du verrou du moteur, une fois par fin de tour ou nouvel essai.
 type Cle = (String, i64, i64);
 #[derive(Default)]
-struct Controle { bloque: bool, resume: String, fichiers: i64, verifie: bool, a_tester: bool, debut: i64 }
+struct Controle { bloque: bool, resume: String, a_tester: bool, debut: i64 }
 impl Controle {
     fn estimer(&self, q: &mut Value) {
         // Un bilan plus récent appartient déjà à une autre demande.
         let courant = self.debut <= q["t"].n();
-        let fichiers = if courant { self.fichiers } else { 0 };
-        let verifie = courant && self.verifie && !self.bloque;
-        let etapes = q["etapesFaites"].n();
-        // Chaque indice est plafonné. Répéter une commande ou retoucher le même fichier ne paie pas plus.
-        let ampleur = (etapes / 3).clamp(0, 2) + (fichiers / 3).clamp(0, 2);
-        q["prime"] = (if ampleur >= 2 && verifie { 3 } else if ampleur > 0 { 2 } else { 1 }).into();
-        q["fichiersQuete"] = fichiers.into();
-        q["controlesQuete"] = verifie.into();
         q["aTester"] = (courant && self.a_tester && !q["finiDeclare"].vrai()).into(); // sa marque « fini » passe avant ses fichiers
     }
 }
@@ -95,13 +87,12 @@ fn controle(b: &Value) -> Controle {
     if essais.iter().any(|e| e["etat"] == "inconnu") { mots.push("Résultat inconnu"); }
     if mots.is_empty() && !essais.is_empty() { mots.push("Contrôles réussis"); }
     if !b["reste"].l().is_empty() { mots.push("À essayer"); }
-    // Un simple « merci » peut afficher le bilan précédent dans la fiche. Il ne rapporte aucun bonus.
+    // Un simple « merci » peut afficher le bilan précédent dans la fiche.
     let actuel = !b["ancien"].vrai();
     let fichiers = if actuel { b["total"].n().max(0) } else { 0 };
-    let verifie = actuel && !essais.is_empty() && essais.iter().all(|e| e["etat"] == "reussi" && !e["avant"].vrai());
     // Il a changé des fichiers, une de ses commandes a pu le faire, ou il te demande d'essayer : l'ouvrir ne le fait pas partir.
     let a_tester = !b["reste"].l().is_empty() || actuel && (fichiers > 0 || b["flou"].vrai());
-    Controle { bloque: !b["bloque"].l().is_empty(), resume: mots.join(" · "), fichiers, verifie, a_tester, debut: b["tour"].n() }
+    Controle { bloque: !b["bloque"].l().is_empty(), resume: mots.join(" · "), a_tester, debut: b["tour"].n() }
 }
 static CONTROLES: LazyLock<Mutex<HashMap<Cle, Option<Controle>>>> = LazyLock::new(Default::default);
 static A_LIRE: LazyLock<mpsc::Sender<Cle>> = LazyLock::new(|| {
@@ -239,26 +230,15 @@ pub fn ouvrir_fiche(id: &str) -> bool {
 mod essais {
     use super::*;
     #[test]
-    fn primes_limitees_au_travail_du_rendu() {
-        let prime = |etapes: i64, bilan: Value| {
-            let mut q = json!({"t": 200, "etapesFaites": etapes});
+    fn seuls_les_fichiers_du_rendu_restent_a_tester() {
+        for (bilan, attendu) in [
+            (Value::Null, false), (json!({"total":2}), true),
+            (json!({"total":8, "ancien":true}), false), (json!({"total":8, "tour":201}), false)
+        ] {
+            let mut q = json!({"t":200});
             controle(&bilan).estimer(&mut q);
-            q["prime"].n()
-        };
-        let ok = json!({"etat":"reussi", "n":99});
-        assert_eq!(prime(0, Value::Null), 1);
-        assert_eq!(prime(1, json!({"total":2, "essais":[ok]})), 1);
-        assert_eq!(prime(3, Value::Null), 2);
-        assert_eq!(prime(0, json!({"total":3})), 2);
-        assert_eq!(prime(3, json!({"total":3, "essais":[ok]})), 3);
-        assert_eq!(prime(6, json!({"essais":[ok]})), 3);
-        assert_eq!(prime(0, json!({"total":6, "essais":[ok]})), 3);
-        for autre in [json!({"avant":true,"etat":"reussi"}),json!({"etat":"echoue"}),json!({"etat":"inconnu"})] {
-            assert_eq!(prime(9, json!({"total":14, "essais":[ok,autre]})), 2);
+            assert_eq!(q, json!({"t":200, "aTester":attendu}));
         }
-        assert_eq!(prime(1, json!({"total":8, "ancien":true, "essais":[ok]})), 1);
-        assert_eq!(prime(1, json!({"total":8, "tour":201, "essais":[ok]})), 1);
-        assert_eq!(prime(9, json!({"bloque":["test"], "essais":[ok]})), 2);
     }
     #[test]
     fn une_verification_bloquee_n_est_plus_en_attente() {

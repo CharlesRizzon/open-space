@@ -43,13 +43,13 @@ function miseEnForme(texte) {
 }
 
 // ---------- La fenêtre ----------
-// Ancrée à droite, elle suit l'agent choisi (detailler, dans serieux.js). En Sérieux, elle est à côté du tableau. En Fun et en Jeu, elle prend la place de la liste, et « Toutes les tâches » y ramène.
+// Ancrée à droite, elle suit l'agent choisi (detailler, dans serieux.js). En Sérieux, elle est à côté du tableau. En Fun, elle prend la place de la liste, et « Toutes les tâches » y ramène.
 function montrerLecture(discret) {
   if (lecture.open) return; const avant = document.activeElement; lecture.show();
   if (discret) avant && avant !== document.body && avant.isConnected ? avant.focus({ preventScroll: true }) : document.activeElement?.blur();
 }
 lecture.addEventListener('keydown', e => { if (e.key !== 'Escape' || e.isComposing) return; e.preventDefault(); if (lectureTard) { lectureTard = false; dessinerGestes(); lectureGestes.querySelector('[data-geste=tardVu]')?.focus(); } else fermerLecture(); }); // le navigateur ne le fait que pour les fenêtres qui bloquent la page
-// En Fun et en Jeu : la place de l'agent dans sa liste, le précédent, le suivant, et la largeur.
+// En Fun : la place de l'agent dans sa liste, le précédent, le suivant, et la largeur.
 let voisinsFil = [null, null];
 function situerFil(listes = [], id = '') {
   const l = listes.flatMap(liste => nommes(liste).map((x, i) => ({ id: x.id, titre: liste[0], rang: [i + 1, nombreDe(liste)] }))), i = l.findIndex(x => x.id === id), ici = l[i], z = parId('i-rang');

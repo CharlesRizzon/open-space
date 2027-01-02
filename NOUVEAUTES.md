@@ -2,6 +2,11 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
+**Pour la prochaine version**
+
+- **Cinq thèmes rejoignent Iris et Nacre** en mode Sérieux. Lagon, Argile, Fjord, Sauge et Velours ont chacun leur bandeau animé. Utilise la flèche près de la recherche pour choisir ton thème et clique sur son nom pour alterner entre clair et sombre.
+- Le mode Jeu et les thèmes Light, Dark, Brume et Brume Dark de Sérieux sont retirés. Tu retrouves automatiquement Iris en sombre ou Nacre en clair. Fun conserve ses neuf décors.
+
 ## 1.30.0 · 2 janvier 2027
 
 - **Note tes idées par projet.** Dans « Nouvelle tâche », écris une idée ou clique sur « Dicter » pour utiliser la saisie vocale de Windows. « Garder et continuer » permet d’en noter plusieurs de suite sans lancer d’agent. Retrouve et modifie les notes du projet dans « Idées en attente ». Le champ « Idée » et le bouton « Dicter » remplacent le rappel des raccourcis clavier. Les raccourcis restent actifs.

@@ -1,6 +1,4 @@
-/* Mode « Sérieux », en Light ou en Dark : un poste de contrôle. Trois panneaux nets : le menu, le tableau, le détail. Ce qui t'attend est en cartes, en haut ; tout le reste tient sur une ligne.
-   Une seule couleur d'interface, celle de la visière du logo. Les autres ont un sens : l'état d'un agent, ou son projet. Les chiffres et les titres sont en Bahnschrift, livrée avec Windows.
-   Les couleurs de base sont celles de Dark, Light les remplace. Les éléments de serieux.js portent « x-seul » et ne se voient que dans ce mode. */
+/* Structure des tableaux Sérieux. Les palettes sont dans iris.css. */
 @font-face{font-family:Chiffres;src:local("Bahnschrift");font-weight:300 700;ascent-override:107.9%;descent-override:25.1%;line-gap-override:0%} /* les hauteurs de Segoe UI : les deux s'alignent sur une même ligne */
 :root{--chiffres:Chiffres,"DIN Alternate","Segoe UI Variable Display","Segoe UI",sans-serif} /* « Projets » s'en sert dans tous les modes */
 :root:not([data-theme=serieux]) .x-seul{display:none!important}
@@ -11,7 +9,7 @@
   --portee:rgba(0,0,0,.5);--code:#0f1416;--toast:#e9efef;--toast-texte:#142022;--toast-lien:#0b6472;
   --fond-memoire:#151b1d;--fil-base:#36454a;--branche:#222c2f;--branche-survol:#2c383c;--branche-pli:#1a2124;--feuille:#1a2124;--feuille-bord:#303d41;--feuille-survol:#222c2f;--m-survol:#222c2f;--age-actif:#1f4f57;
   --l-menu:240px;--l-detail:420px}
-:root:is([data-ton=light],[data-ton=nacre]){color-scheme:light;--menu:#edf1f1;--barre:#edf1f1;--fond:#fbfcfc;--verre:#fff;--carte:#fff;--rangee:#f1f5f5;--survol:#e2e9e9;--trait:#dae1e1;--bord:#d0d9d9;--rail:#a9b7b8;--inter:#d5dede;
+:root:is([data-ton=nacre],[data-ton=argile],[data-ton=sauge]){color-scheme:light;--menu:#edf1f1;--barre:#edf1f1;--fond:#fbfcfc;--verre:#fff;--carte:#fff;--rangee:#f1f5f5;--survol:#e2e9e9;--trait:#dae1e1;--bord:#d0d9d9;--rail:#a9b7b8;--inter:#d5dede;
   --texte:#132124;--texte2:#3b4a4d;--texte3:#3b4a4d;--doux:#5a6a6d;--pale:#66767a;--texte-fiche:#26363a;
   --inter-on:#0b7285;--lien:#0a6374;--fort:#0b6475;--fort-texte:#fff;--fort-survol:#084f5d;--tonal:#d6ebee;--tonal-texte:#07424e;--tonal-survol:#c3e0e5;--bouton:#e6ecec;--bouton-texte:#23343a;--bouton-survol:#d8e1e1;--fort-bouton:#fff;
   --alerte:#f3bd57;--alerte-texte:#8a5200;--fini:#1b7547;--texte-n1:#9a4a05;--texte-n2:#b3261a;--plein1:#d9731a;--plein2:#cf3a2c;--manque:#fbeed3;--manque-texte:#704000;--relais:#fbe5e2;--relais-texte:#8f1d13;--relais-survol:#f6d3ce;
@@ -27,7 +25,7 @@
   button{transition:background-color .12s,border-color .12s}
   button:focus-visible{outline-color:var(--inter-on)}
   :is(#r-saisie,#m-cherche):focus{outline:2px solid var(--inter-on);outline-offset:-1px}
-  &:not([data-ton=light],[data-ton=nacre]) .interrupteur[aria-checked=true] i::after{background:var(--fort-texte)}
+  &:not([data-ton=nacre],[data-ton=argile],[data-ton=sauge]) .interrupteur[aria-checked=true] i::after{background:var(--fort-texte)}
   .r-extrait mark{background:#f7d596;color:#132124}
   :is(h1,.d-tete h2,#g-menu h2,#g-corps h3){font-family:var(--chiffres);font-weight:600;letter-spacing:-.005em}
   :is(.quand,.x-avance,.x-charge,#pc b,#quotas :is(b,small),#x-vues b,#listes h2 span,kbd){font-family:var(--chiffres);font-variant-numeric:tabular-nums}

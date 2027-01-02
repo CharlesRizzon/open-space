@@ -2,7 +2,7 @@
 // Chargé avant bureau.js, qui dessine la liste. Un sous-agent mène à la conversation de son chef.
 let clique = null, garde = ''; // clique : l'agent du dernier clic, pour le double-clic ; garde : celui qu'un double-clic vient d'ouvrir. S'il avait fini, l'ouvrir le range, mais sa fiche reste
 
-function cliquerAgent(id) { clique = id; if (id && (id !== vigile?.id || choisi !== id)) montrer(id); else if (choisi) choisir(choisi); } // le même clic en Fun et en Jeu : sa fiche s'ouvre ; sans agent dessous, on revient à la liste
+function cliquerAgent(id) { clique = id; if (id && (id !== vigile?.id || choisi !== id)) montrer(id); else if (choisi) choisir(choisi); } // le même clic en Fun : sa fiche s'ouvre ; sans agent dessous, on revient à la liste
 function ouvrirAgent(id) {
   const cible = ligneDe(id, derniers), q = lesTaches.find(q => q.id === cible); if (!(q ? q.lien : derniers.find(a => a.id === cible)?.ouvrable)) return;
   if (lecture.open && filDe === cible) garde = cible; geste(cible, 'ouvrir');
