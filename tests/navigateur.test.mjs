@@ -29,6 +29,12 @@ const bien = async ou => { p.sain(ou); assert.equal(await p.evaluer(`document.ge
 // Un texte commencé dans la fiche : la demande de relais, modifiée puis remise comme elle était.
 const commencerTexte = async () => { await p.evaluer('void suivreAgent(filDe, null, true)'); await p.voir('filRelais && !!filVu && !zoneReponse.hidden', 'la demande de relais'); await p.evaluer("champReponse.value = 'Un texte commencé'; champReponse.focus()"); };
 const finirTexte = async () => { await p.evaluer('champReponse.value = DEMANDE; void suivreAgent(filDe)'); await p.voir('!filRelais && !!filVu', 'la fiche sans relais'); };
+async function choisirPalette(ton) {
+  await p.cliquer('#regler');
+  await p.cliquer(`#reglages [data-theme-choix=${ton}]`);
+  await p.voir(habille(ton) + ` && document.querySelector('#reglages [data-theme-choix=${ton}][aria-pressed=true]')`, ton);
+  await p.cliquer('#g-fermer');
+}
 async function visiter(theme) {
   await p.aller(`http://localhost:${port}/?demo&theme=${theme}`);
   await p.voir(`${habille(theme)} && !!document.querySelector('#listes li')`, `${theme} : la liste des agents`);
@@ -1130,8 +1136,7 @@ test('Iris et Nacre : les cartes suivent le statut réel et les étapes sans rej
   await p.evaluer("simulerEtat('cours')");
   await p.voir(`document.querySelector('${carte}.ir-visible') && !document.querySelector('.ir-trajet')`, 'retour au calme');
   assert.deepEqual(await p.evaluer(`[effetsCarte().length, document.querySelector('${carte}').getAnimations({ subtree: true }).length]`), [0, 0]);
-  await p.cliquer('#ir-palette');
-  await p.voir("document.documentElement.dataset.ton === 'nacre'", 'cartes en clair');
+  await choisirPalette('nacre');
   for (const largeur of [1440, 1024, 744, 520]) {
     await taille(largeur, 800);
     assert.deepEqual(await p.evaluer(`['projets', 'ir-focus'].filter(id => parId(id).scrollWidth > parId(id).clientWidth + 1)`), [], 'largeur ' + largeur);
@@ -1366,7 +1371,7 @@ test('Iris et Nacre : la réponse reste sur la bonne demande après actualisatio
   await p.cliquer(champ); await p.envoyer('Input.insertText', { text: 'Garde la première version' });
   await p.evaluer("panneauVu = ''; relever()");
   assert.deepEqual(await p.evaluer(`[document.activeElement === document.querySelector('${champ}'), document.activeElement.value]`), [true, 'Garde la première version'], 'le relevé conserve le clavier et le texte');
-  await p.cliquer('#regler'); await p.cliquer('#reglages [data-theme-choix=nacre]'); await p.voir(habille('nacre'), 'Nacre'); await p.cliquer('#g-fermer');
+  await choisirPalette('nacre');
   assert.equal(await p.evaluer(`document.querySelector('${champ}').value`), 'Garde la première version');
   await p.cliquer('#ir-focus .corps'); await p.voir(`lecture.open && filDe === '${id}' && !zoneReponse.hidden`, 'la même demande dans la fiche');
   assert.equal(await p.evaluer('champReponse.value'), 'Garde la première version', 'la fiche reprend le brouillon');
@@ -1378,10 +1383,10 @@ test('Iris et Nacre : la réponse reste sur la bonne demande après actualisatio
   await bien('réponse dans la vue d’ensemble');
 });
 
-test('Iris et Nacre : raccourcis et remplacement d’une demande de choix', async () => {
+test('Iris et Nacre : raccourci de projet et remplacement d’une demande de choix', async () => {
   await p.aller(`http://localhost:${port}/?demo=charge&choix&theme=nacre`);
   await p.voir("!!parId('ir-envoyer')", 'carte active');
-  await p.cliquer('#ir-palette'); await p.voir(habille('iris'), 'passage direct au sombre');
+  await choisirPalette('iris');
   await p.cliquer('#ir-reponse .ir-choix button');
   assert.equal(await p.evaluer("parId('ir-envoyer').disabled"), false);
   await p.evaluer(`window.avantChoix = demo; demo = () => {
@@ -1391,20 +1396,20 @@ test('Iris et Nacre : raccourcis et remplacement d’une demande de choix', asyn
   assert.equal(await p.evaluer("parId('ir-envoyer').disabled"), true, 'une nouvelle demande ne reprend pas le choix précédent');
   await p.cliquer('#ir-projets [data-projet="Projet A"]');
   await p.voir("ongletActif === 'avancement' && fichesProjets.nom === 'Projet A'", 'fiche du projet');
-  await p.cliquer('#ouvrir-bureau'); await p.cliquer('#ir-palette'); await p.voir(habille('nacre'), 'retour au clair');
-  await bien('raccourcis des deux palettes');
+  await p.cliquer('#ouvrir-bureau'); await choisirPalette('nacre');
+  await bien('retour au tableau');
 });
 
-test('Sérieux : choix rapide, brouillon et bandeau animé des cinq nouvelles palettes', { timeout: 60_000 }, async t => {
+test('Sérieux : choix dans les réglages, brouillon et bandeau animé des cinq nouvelles palettes', { timeout: 60_000 }, async t => {
   t.after(() => p.envoyer('Emulation.setEmulatedMedia', { features: ANIMEE }));
   await p.aller(`http://localhost:${port}/?demo=charge&choix&theme=iris`);
   await p.voir("document.querySelector('#ir-reponse textarea')", 'demande');
   await p.cliquer('#ir-reponse textarea'); await p.envoyer('Input.insertText', { text: 'Mon brouillon' });
-  assert.deepEqual(await p.evaluer("[...parId('ir-choix').options].map(o=>o.value)"), PALETTES);
+  assert.ok(await p.evaluer("parId('x-chercher').checkVisibility() && !document.querySelector('#ir-palettes, #ir-palette, #ir-choix')"), 'recherche sans sélecteur de thème');
+  assert.deepEqual(await p.evaluer("[...document.querySelectorAll('#reglages .g-themes .x-seul')].map(b=>b.dataset.themeChoix)"), PALETTES);
   const dessins = new Set(), image = () => p.evaluer("document.querySelector('#ir-entete canvas').toDataURL()");
   for (const ton of PALETTES.slice(2)) {
-    await p.evaluer(`{ const choix = parId('ir-choix'); choix.value = '${ton}'; choix.dispatchEvent(new Event('change')); }`);
-    await p.voir(habille(ton) + ` && parId('ir-palette').innerText.toLowerCase() === '${ton}'`, ton);
+    await choisirPalette(ton);
     assert.deepEqual(await p.evaluer("[CLAIR, getComputedStyle(document.documentElement).colorScheme, document.querySelector('#ir-reponse textarea').value]"),
       ['sauge','argile'].includes(ton) ? [true, 'light', 'Mon brouillon'] : [false, 'dark', 'Mon brouillon'], ton);
     const avant = await image();
@@ -1425,8 +1430,8 @@ test('Sérieux : choix rapide, brouillon et bandeau animé des cinq nouvelles pa
     await p.cliquer('#g-fermer');
   }
   assert.equal(dessins.size, 5);
-  await p.cliquer('#ir-palette'); await p.voir(habille('sauge'), 'dernière palette claire');
-  await p.cliquer('#ir-palette'); await p.voir(habille('velours'), 'dernière palette sombre');
+  await choisirPalette('sauge');
+  await choisirPalette('velours');
   await bien('les cinq palettes');
 });
 

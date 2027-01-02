@@ -607,7 +607,7 @@ Pour essayer le tableau avec des agents fictifs, lance `Open Space.exe --demo-ir
 
 En **Fun**, les cartes, la fiche et les résultats de recherche reprennent le visage du robot dans la pièce. Survole une carte pour le voir réagir. Une onde signale un changement de statut. Dans la fiche, la jauge suit les étapes. « Toutes les tâches » ramène à la liste. Les fenêtres et Projets reprennent les couleurs du thème et le bandeau choisi dans les réglages. La pièce reste dégagée.
 
-Le tableau propose sept thèmes. **Iris**, **Lagon**, **Fjord** et **Velours** sont sombres. **Nacre**, **Argile** et **Sauge** sont clairs. Choisis-les à l’accueil, dans « Réglages » → « Apparence » → « Sérieux » ou avec la flèche à côté du nom du thème, près de la recherche. Un clic sur le nom alterne entre les deux dernières palettes claire et sombre utilisées depuis l’ouverture de l’app.
+Le tableau propose sept thèmes. **Iris**, **Lagon**, **Fjord** et **Velours** sont sombres. **Nacre**, **Argile** et **Sauge** sont clairs. Choisis ton thème à l’accueil ou dans « Réglages » → « Apparence » → « Sérieux ».
 
 La demande la plus ancienne passe en grand. Les autres demandes et les tâches terminées sont à droite ou juste dessous si la fenêtre est étroite. Sans demande, le tableau reprend la largeur disponible. Les projets à gauche ouvrent leur fiche dans « Projets ».
 

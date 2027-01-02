@@ -1,5 +1,5 @@
 /* Sept palettes, une vue. Les fenêtres et Projets héritent des mêmes couleurs que le bureau. */
-:root:not([data-theme=serieux]) :is(#ir-entete,#ir-projets,#ir-palettes){display:none}
+:root:not([data-theme=serieux]) :is(#ir-entete,#ir-projets){display:none}
 :root:not([data-sillage]) :is(#a-bandeau,#g-bandeau){display:none}
 :root[data-ton=iris]{
   --menu:#11121c;--fond:#0c0d14;--carte:#141620;--saisie:#0e101a;--trait:#292b3b;--rail:#515570;--inter:#32354a;
@@ -76,13 +76,6 @@
   #panneau>header>div::before{content:"Open Space　/　" attr(data-vue);color:var(--doux);font-size:14px}
   #panneau h1,#x-titre{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   #x-chercher{flex-basis:305px;border-radius:10px;height:34px}
-  #ir-palettes{display:flex;align-items:center;flex:none}
-  #ir-choix{appearance:none;width:26px;height:34px;background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 6l5 5 5-5' fill='none' stroke='%23828aa2' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") center/14px no-repeat;color:var(--texte2);border:none;cursor:pointer;border-radius:8px;font-size:0}
-  #ir-choix option{font:14px "Segoe UI",sans-serif;background:var(--carte);color:var(--texte)}
-  #ir-choix:hover{background-color:var(--survol)}
-  #ir-palette{display:flex;align-items:center;gap:8px;height:34px;padding:0 9px;color:var(--texte2);font-size:13px}
-  #ir-palette::before{content:"";width:13px;height:13px;border-radius:50%;background:linear-gradient(135deg,var(--rose),var(--bleu));border:2px solid var(--fond);outline:1px solid var(--inter-on)}
-  #ir-palette:hover{background:var(--survol)}
   #x-table{padding-inline:var(--ir-bord)}
   #ir-entete{order:-1;position:relative;margin-right:calc(-1 * var(--ir-bord));display:flex;align-items:center;height:clamp(116px,15vh,185px);isolation:isolate}
   #ir-entete canvas{position:absolute;right:0;width:66%;height:100%;z-index:-1;pointer-events:none}

@@ -51,9 +51,9 @@ test('Iris et Nacre partagent le bandeau, sa vitesse et le respect des animation
     await choix('opaline', 'lent');
     await compter('[data-bandeau=opaline] canvas');
     await p.voir('window.dessins > 2', 'aperçu actif');
-    await p.cliquer('#g-fermer');
-    await p.cliquer('#ir-palette');
+    await p.cliquer('#reglages [data-theme-choix=nacre]');
     await p.voir("document.documentElement.dataset.ton === 'nacre'", 'palette claire');
+    await p.cliquer('#g-fermer');
     await choix('opaline', 'lent');
     await p.cliquer('#ouvrir-avancement');
     await compter('#a-bandeau');
