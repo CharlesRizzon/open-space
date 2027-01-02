@@ -1410,6 +1410,8 @@ test('Sérieux : les textes du tableau contrastent avec leur fond dans les sept 
     await visiter(ton);
     for (const z of ['#ir-focus', '.ir-suite', '#tableau', '#x-vues']) assert.deepEqual(await illisibles(z), [], ton + ' : ' + z);
     await p.cliquer('#listes .faits .corps'); await p.voir('lecture.open && !!filVu', 'le volet');
+    // L’animation d’entrée commence à opacité zéro, même si le texte est déjà chargé.
+    await p.voir("lecture.open && getComputedStyle(lecture).opacity === '1'", ton + ' : le volet entièrement visible');
     assert.deepEqual(await illisibles('#lire'), [], ton + ' : le volet'); await p.cliquer('#i-fermer');
   }
 });
