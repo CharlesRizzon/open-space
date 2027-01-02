@@ -38,9 +38,13 @@ function apercuQuestions(questions) {
 }
 function poserFil(zone, vu, faire) { if (zone.dataset.vu === vu) return; const ouvert = zone.querySelector('details')?.open; zone.dataset.vu = vu; zone.replaceChildren(...faire()); if (ouvert && zone.querySelector('details')) zone.querySelector('details').open = true; } // inchangé, il reste en place
 const texteTache = t => t.length > 600 || t.split('\n').length > 9 ? elt('details', 'f-tache', elt('summary', '', elt('span', '', t))) : elt('p', 'f-tache', t); // longue : un clic la déplie
+// Les anciennes tâches et les démos ne donnent que la liste. Zéro signifie qu’aucune étape n’est en cours.
+function etapeEnCours(av) { return av.enCours ?? ((av.etapes || []).findIndex(e => e.etat === 'cours') + 1); }
 function listeEtapes(av) {
-  const n = av.etapes.findIndex(e => e.etat === 'cours'), j = elt('i'); j.style.setProperty('--part', av.pct + '%');
-  return [elt('p', 'f-etapes', elt('b', '', n < 0 ? `${av.fait} étapes sur ${av.total}` : `Étape ${n + 1} sur ${av.total}`), j), etapes(av)];
+  const n = etapeEnCours(av), j = elt('i'); j.style.setProperty('--part', av.pct + '%');
+  const titre = n ? `Étape ${n} sur ${av.total}` : 'Étapes';
+  const bilan = `${av.fait}${n ? '' : '/' + av.total} terminée${av.fait > 1 ? 's' : ''}`;
+  return [elt('p', 'f-etapes', elt('b', '', titre), j, elt('span', '', bilan)), etapes(av)];
 }
 function poserEtapesFil(av) {
   poserFil(filEtapes, av?.etapes?.length ? JSON.stringify(av) : '', () => av?.etapes?.length ? listeEtapes(av) : []);
