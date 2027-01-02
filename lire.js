@@ -49,6 +49,43 @@ function montrerLecture(discret) {
   if (discret) avant && avant !== document.body && avant.isConnected ? avant.focus({ preventScroll: true }) : document.activeElement?.blur();
 }
 lecture.addEventListener('keydown', e => { if (e.key !== 'Escape' || e.isComposing) return; e.preventDefault(); if (lectureTard) { lectureTard = false; dessinerGestes(); lectureGestes.querySelector('[data-geste=tardVu]')?.focus(); } else fermerLecture(); }); // le navigateur ne le fait que pour les fenêtres qui bloquent la page
+// En Sérieux, la fiche et le tableau se partagent la largeur. Le CSS borne le choix selon la fenêtre et le thème.
+{
+  const bord = parId('i-largeur'), style = document.documentElement.style;
+  const regler = largeur => style.setProperty('--l-choisie', largeur + 'px');
+  const retablir = () => style.removeProperty('--l-choisie');
+  let depart, pointeur;
+  bord.addEventListener('pointerdown', e => {
+    if (e.button || !e.isPrimary || pointeur !== undefined) return;
+    pointeur = e.pointerId;
+    depart = e.clientX + lecture.offsetWidth;
+    bord.setPointerCapture(pointeur);
+  });
+  bord.addEventListener('pointermove', e => {
+    if (e.pointerId === pointeur) regler(depart - e.clientX);
+  });
+  bord.addEventListener('lostpointercapture', e => {
+    if (e.pointerId !== pointeur) return;
+    pointeur = undefined;
+    // Au-delà d’une butée, retenir la largeur affichée, même si la fenêtre grandit ensuite.
+    if (bord.offsetWidth && style.getPropertyValue('--l-choisie')) regler(lecture.offsetWidth);
+  });
+  bord.addEventListener('dblclick', retablir);
+  bord.addEventListener('keydown', e => {
+    if (e.key === 'Enter') retablir();
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') regler(lecture.offsetWidth + (e.key === 'ArrowLeft' ? 20 : -20));
+    else return;
+    e.preventDefault(); e.stopPropagation();
+  });
+  function annoncerLargeur() {
+    if (!bord.offsetWidth) return;
+    bord.setAttribute('aria-valuenow', Math.round(100 * lecture.offsetWidth / innerWidth));
+    bord.setAttribute('aria-valuetext', lecture.offsetWidth + ' pixels');
+  }
+  new ResizeObserver(annoncerLargeur).observe(lecture);
+  window.addEventListener('resize', annoncerLargeur);
+}
+
 // En Fun et en Jeu : la place de l'agent dans sa liste, le précédent, le suivant, et la largeur.
 let voisinsFil = [null, null];
 function situerFil(listes = [], id = '') {
