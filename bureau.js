@@ -785,7 +785,7 @@ const retourA = t => { const d = new Date(t), n = new Date(heure()), j = Math.ro
 const panneDe = q => q.coupe ? 'Arrêté' : 'En panne';
 // Les listes, dans l'ordre où elles te concernent : à traiter (il attend quelque chose de toi), en cours, en attente (de son équipe, d'un travail qui tourne encore, ou il l'a écrit sans finir par une question), terminé, plus tard, en pause.
 // Une tâche terminée ne demande rien : une ligne, qui s'ouvre d'un clic et disparaît toute seule.
-// Une conversation et celles qu'elle a lancées forment un groupe : une carte par état, avec en dessous les autres du même état. Celles qui ont fini se voient dans la fiche.
+// En Sérieux, chaque conversation a sa carte ou sa ligne. En Fun, une carte par groupe et par état.
 // Une principale qui attend son équipe est donc « En attente », et ses sous-conversations au travail « En cours ». Si l'une te demande quelque chose, la principale garde toujours sa ligne.
 const ligneDe = (id, agents) => { for (let n = 0, a; n < 5 && (a = agents.find(a => a.id === id))?.chef; n++) id = a.chef; return id; }; // un sous-agent n'a pas de ligne : celle de son chef
 let tardVu = null; // la ligne dont on a déplié les choix de « Plus tard »
@@ -796,7 +796,7 @@ function etapes(av) {
   const l = av.etapes || []; return l.length ? elt('ol', 'etapes', ...l.map(e => { const x = elt('li', e.etat, e.titre); if (e.etat === 'cours') x.setAttribute('aria-current', 'step'); return x; })) : '';
 }
 const relayeDe = x => x.attente && x.relaye, OU_EN_EST = { travail: ['cours', 'au travail'], toi: ['question', 'te demande'], fini: ['fini', 'a fini'] }; // le sujet est chez une autre conversation : sa ligne y mène
-// Tous ceux qu'une liste nomme : le sujet de chaque carte, puis ceux du même état écrits dessous. Dans un groupe, la principale d'abord, puis toujours le même ordre, quel que soit celui que tu as choisi. « À traiter » n'en compte qu'un par groupe.
+// En Fun, la principale précède les sous-conversations. En Sérieux, chacune compte une fois.
 const nommes = ([titre, l]) => titre === 'À traiter' ? l : l.flatMap(x => { const chef = y => y === x ? !x.par && !x.sous.some(z => z.chef) : y.chef; return [x, ...x.sous.filter(y => y.vue)].sort((a, b) => chef(b) - chef(a) || (a.id < b.id ? -1 : 1)); });
 const nombreDe = liste => { const [, l, , n = l.length] = liste; return n + nommes(liste).length - l.length; }; // le nombre affiché : « Terminé » compte aussi ses lignes repliées
 function panneau(agents, taches) {
@@ -818,9 +818,17 @@ function panneau(agents, taches) {
       const x = sujets.find(x => x.id === vise) || defaut, vue = y => etatDe(y) === etat && (etat === 'question' || vif(y)); // vue : nommée dans la liste ; les autres, seulement dans la fiche
       const cible = x.geste !== 'tard' && relayeDe(x) || null, nommee = l.some(y => y !== x && y.id === cible?.id && vue(y)), vers = nommee ? null : cible, autres = l.filter(y => y !== x && y.id !== vers?.id).sort((a, b) => (b.id === c) - (a.id === c)), montres = autres.filter((y, i) => i < 4 || vue(y));
       const ligne = !x.type ? agent(x) : x.type === 'fini' && x.enCours && x.geste !== 'tard' ? attendSes(x) : x.type === 'fini' && x.geste !== 'tard' ? fait(x) : tache(x);
-      return { etat, defaut, ligne: { ...ligne, vers, neuf: neufs.has(x.id), sous: montres.map(y => ({ id: y.id, relaye: nommee && y.id === cible.id, // du même groupe et dans la même liste : une seule ligne, avec son vrai état, comptée comme les autres
-         neuf: neufs.has(y.id), nom: y.nom, etat: etatDe(y), vue: vue(y), statut: statut(y), chef: y.id === c })), reste: autres.length - montres.length, par: chef || !x.parent ? '' : x.parentNom } };
+      // La carte garde le même bouton avant et après sélection. « Retirer » reste dans la fiche.
+      if (SERIEUX && x.type === 'fini' && x.geste !== 'tard' && x.lien && !x.accord) {
+        ligne.ouvre = true;
+        ligne.gestes = [];
+      }
+      // Garder les liens dans la fiche sans compter ni afficher deux fois la même conversation.
+      if (SERIEUX && x.parent) ligne.principale = chef?.nom || x.parentNom || 'Conversation principale';
+      return { etat, defaut, ligne: { ...ligne, vers, neuf: neufs.has(x.id), sous: montres.map(y => ({ id: y.id, relaye: nommee && y.id === cible.id,
+         neuf: neufs.has(y.id), nom: y.nom, etat: etatDe(y), vue: !SERIEUX && vue(y), statut: statut(y), chef: y.id === c })), reste: autres.length - montres.length, par: chef || !x.parent ? '' : x.parentNom } };
     };
+    if (SERIEUX) return l.map(x => carte(etatDe(x), [x], x));
     const seule = etat === 'question' && chef && etatDe(chef) !== 'question' && !vif(chef), restants = l.filter(x => !vifs.some(([, v]) => v.includes(x)) && !(seule && x === chef)); // seule : la principale a sa propre ligne
     const cartes = [carte(etat, restants, restants.includes(chef) ? chef : restants[0])];
     if (seule) cartes.push(carte(etatDe(chef), [chef], chef)); for (const [e, v] of vifs) cartes.push(carte(e, v, v.includes(chef) ? chef : v[0]));
@@ -847,7 +855,7 @@ function panneau(agents, taches) {
       if (!SERIEUX && /^(envoye|pret)$/.test(x.relais)) li.append(relais(x));
       if (x.gestes.length) { const d = e('div', 'gestes'); d.append(...x.gestes.map(([g, t, v]) => { const y = e('button', '', t); y.type = 'button'; y.dataset.id = x.id; y.dataset.geste = g; if (v) y.dataset.valeur = v; if (g === 'tardVu') y.setAttribute('aria-expanded', tardVu === x.id); return y; })); li.append(d); }
       if (tardVu === x.id && x.gestes.some(([g]) => g === 'tardVu')) { const d = e('div', 'gestes quand-tard'); d.append(...echeances(heure()).map(([t, a]) => { const y = e('button', '', t); y.type = 'button'; y.dataset.id = x.id; y.dataset.geste = 'tard'; y.dataset.valeur = a; if (a) y.title = 'Revient ' + retourA(a); return y; })); li.append(d); }
-      const bouton = x.ouvre ? ['ouvrir', motOuvrir(x.equipe), x.equipe === 'antigravity' ? 'Ouvrir Antigravity' : `Ouvrir ${x.nom}`] : x.arretable && ['arreter', 'Arrêter', `Arrêter ${x.nom}`]; // en cours ou en pause : visible au survol. Démarré d'ici, son app ne peut pas encore l'ouvrir
+      const bouton = x.ouvre ? ['ouvrir', motOuvrir(x.equipe), x.equipe === 'antigravity' ? 'Ouvrir Antigravity' : `Ouvrir ${x.nom}`] : x.arretable && ['arreter', 'Arrêter', `Arrêter ${x.nom}`]; // Au survol. Démarré d'ici, son app ne peut pas encore l'ouvrir
       if (bouton) { const [g, t, l] = bouton, d = e('div', 'ouvres'), y = e('button', 'ouvre', t); y.type = 'button'; y.dataset.id = x.id; y.dataset.geste = g; y.setAttribute('aria-label', l); d.append(y); li.append(d); }
       if (x.sous.length || x.par || x.vers) {
         const d = e('div', 'sous'); if (x.vers) { const [k, t] = OU_EN_EST[x.vers.etat], s = e('button', 'sousconv vue ' + k); s.type = 'button'; s.dataset.id = x.vers.id; s.title = 'Voir cette conversation'; s.append(e('span', 's-nom', `Relayé à « ${x.vers.nom} »`), e('span', 's-etat', t)); d.append(s); } if (x.par) d.append(e('p', '', `Lancée par « ${x.par} »`));
@@ -909,14 +917,19 @@ for (const [id, v] of [['replier', true], ['deplier', false]]) document.getEleme
 let derniers = [], lesTaches = [], notifs = true; const gestesDemo = new Map(), rappelsDemo = new Map(), relaisDemo = new Set();
 let lache = null; // l'agent qu'on vient de désélectionner dans la liste : son bouton « Ouvrir » reste caché tant que la souris n'a pas quitté sa ligne
 const lacher = li => { if (lache && !li?.classList.contains('lache')) { lache = null; document.querySelectorAll('#listes .lache').forEach(l => l.classList.remove('lache')); } };
-const choisir = id => { if (retenirLecture()) return; choisi = choisi === id ? null : id; panneau(derniers, lesTaches); };
+const choisir = id => {
+  if (SERIEUX && choisi === id && lecture.open) return;
+  if (retenirLecture()) return;
+  choisi = !SERIEUX && choisi === id ? null : id;
+  panneau(derniers, lesTaches);
+};
 // Choisi ailleurs que dans la liste : sa fiche s'ouvre, et la liste défile jusqu'à sa ligne. Un sous-agent mène à celle de son chef.
 function montrer(id) {
   if (retenirLecture()) return; choisi = id; panneau(derniers, lesTaches); const zone = document.getElementById('projets'), cle = `[data-id="${CSS.escape(ligneDe(id, derniers))}"]`, liste = document.getElementById('listes'), li = (liste.querySelector('.corps' + cle) || liste.querySelector(cle))?.closest('li'); if (!li) return; devoiler(li); // le vigile n'a pas de ligne
   const a = li.getBoundingClientRect(), b = zone.getBoundingClientRect(), haut = a.top - b.top - 8, bas = a.bottom - b.bottom + 8, d = haut < 0 ? haut : bas > 0 ? Math.min(bas, haut) : 0;
   zone.scrollTop += d; // sans animation : la liste se redessine souvent, et l'interromprait
 }
-document.querySelector('aside').addEventListener('click', e => { const b = e.target.closest('#projets button'); if (b?.dataset.geste === 'toutFini') { toutFini = !toutFini; panneau(derniers, lesTaches); } else if (b?.dataset.geste === 'tardVu') { tardVu = tardVu === b.dataset.id ? null : b.dataset.id; panneau(derniers, lesTaches); } else if (/^(suivre|repondre)$/.test(b?.dataset.geste)) suivreAgent(b.dataset.id); else if (b) b.dataset.geste ? (tardVu = null, geste(b.dataset.id, b.dataset.geste, Number(b.dataset.valeur) || undefined)) : (lache = e.detail && choisi === b.dataset.id ? choisi : null, choisir(b.dataset.id), !SERIEUX && lecture.open && lectureCorps.focus({ preventScroll: true })); }); // la fiche remplace la liste : le clavier la suit
+document.querySelector('aside').addEventListener('click', e => { const b = e.target.closest('#projets button'); if (b?.dataset.geste === 'toutFini') { toutFini = !toutFini; panneau(derniers, lesTaches); } else if (b?.dataset.geste === 'tardVu') { tardVu = tardVu === b.dataset.id ? null : b.dataset.id; panneau(derniers, lesTaches); } else if (/^(suivre|repondre)$/.test(b?.dataset.geste)) suivreAgent(b.dataset.id); else if (b) b.dataset.geste ? (tardVu = null, geste(b.dataset.id, b.dataset.geste, Number(b.dataset.valeur) || undefined)) : (lache = !SERIEUX && e.detail && choisi === b.dataset.id ? choisi : null, choisir(b.dataset.id), !SERIEUX && lecture.open && lectureCorps.focus({ preventScroll: true })); }); // la fiche remplace la liste : le clavier la suit
 document.querySelector('aside').addEventListener('mouseover', e => { survol = (e.target.closest('.sousconv') || e.target.closest('li')?.querySelector('.corps'))?.dataset.id || null; });
 document.querySelector('aside').addEventListener('mousemove', e => lacher(e.target.closest('li'))); // pas « mouseover » : redessiner la liste en déclenche un faux, à côté de la ligne
 document.querySelector('aside').addEventListener('mouseleave', () => { lacher(); survol = null; });

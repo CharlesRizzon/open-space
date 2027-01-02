@@ -2,6 +2,8 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
+<!-- Prochaine version : en mode Sérieux, chaque sous-conversation a sa carte et sa ligne. « Ouvrir » reste identique après sélection et « Retirer » reste dans la fiche. Un second clic sur la même tâche ne ferme plus sa fiche. Clique dans le vide, sur la croix ou utilise Échap. -->
+
 ## 1.31.0 · 2 janvier 2027
 
 - **Cinq thèmes rejoignent Iris et Nacre** en mode Sérieux. Lagon, Argile, Fjord, Sauge et Velours ont chacun leur bandeau animé. Choisis ton thème avec la flèche près de la recherche. Clique sur son nom pour alterner entre clair et sombre.

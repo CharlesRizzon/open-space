@@ -75,9 +75,15 @@ function retenirLecture() {
   if (!lecture.open || !filRetenu()) return false;
   signaler("Tu as un texte en cours dans le panneau. Envoie-le ou ferme le panneau."); (zoneReponse.hidden ? lectureCorps : champReponse).focus({ preventScroll: true }); return true;
 }
-function fermerLecture() { // la croix, « Toutes les tâches », Échap, et un relais parti
+function fermerLecture() {
   choisi = null; lecture.close(); panneau(derniers, lesTaches);
 }
+// Le fond du tableau et les espaces entre les cartes ferment la fiche, jamais le contenu d’une carte.
+parId('projets').addEventListener('click', e => {
+  if (!SERIEUX || !lecture.open || e.target.closest('li')) return;
+  const fond = e.target.matches('#projets, #x-table, #ir-entete, #x-vide, #listes, #listes :is(.ir-haut, .ir-suite, section, ul, h2)');
+  if (fond && !retenirLecture()) fermerLecture();
+});
 // Dans les lignes, « Plus tard » et « Fait » sont des icônes, avec leur nom au survol.
 function alleger() {
   for (const b of parId('listes').querySelectorAll('li:not(.note) > :is(.gestes:not(.relais, .quand-tard) button, .ouvres > .ouvre), li:not(.note) > .gestes:not(.relais, .quand-tard) > button')) {

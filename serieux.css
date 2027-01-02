@@ -98,7 +98,10 @@
   #listes .corps>*,#listes .x-conv>*{grid-area:auto;margin:0;min-width:0}#listes .corps>*{grid-row:1}#listes .x-conv>.nom{grid-area:1/2}#listes .x-conv>.x-info{grid-area:1/3}#listes .corps>.act{grid-area:1/4}#listes section:not(.urgent) .corps:has(>.x-mesure:empty)>.act{grid-column:4/-2}
   #listes li>:is(.relais,.sous,.medias,.fiche){display:none}
   /* Celles qui travaillent, sous leur principale. Le bouton de la ligne reste à sa hauteur */
-  #listes section:is(.cours,.attentes) li>.sous:has(>.vue){display:grid;margin:-4px 24px 8px 58px}#listes .sous>:not(.vue){display:none}#listes li:has(>.sous>.vue)>.ouvres{bottom:auto;height:42px}
+  #listes section:is(.cours,.attentes) li>.sous:has(>.vue){display:grid;margin:-4px 24px 8px 58px}#listes .sous>:not(.vue){display:none}
+  #listes section:is(.cours,.attentes) li:not(.ir-carte):has(>.sous>.vue)>:is(.ouvres,.gestes:not(.quand-tard)){bottom:auto;height:42px}
+  /* Le survol d’une sous-conversation ne propose pas les actions de sa principale. */
+  #listes section:is(.cours,.attentes) li:has(>.sous:is(:hover,:focus-within))>:is(.ouvres,.gestes):not(:focus-within){opacity:0;pointer-events:none}
   #listes .nom{display:block;font-size:14px;line-height:20px;font-weight:600;color:var(--texte);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#listes .pause .nom{font-weight:400}
   #listes .act{display:block;padding:0;font-size:13px;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--texte2)}
   #listes .quand{grid-column:-2/-1;color:var(--doux);font-size:13px;font-weight:400;text-align:right;white-space:nowrap;visibility:visible;min-width:0}
@@ -106,8 +109,9 @@
   #listes li:is(:hover,:has(:focus-visible),:has(>.quand-tard))>:is(.gestes:not(.quand-tard),.ouvre,.ouvres){opacity:1;pointer-events:auto}#listes section:not(.urgent) li:has(>:is(.gestes,.ouvre,.ouvres)):is(:hover,:has(:focus-visible),:has(>.quand-tard)) .quand{visibility:hidden}
   #listes li>.ouvre{padding-right:36px;color:var(--lien);font-size:13px;font-weight:600}#listes li>.ouvre:hover{text-decoration:underline;text-underline-offset:3px}
   #listes .gestes button,#listes .ouvres>.ouvre{flex:none;height:30px;padding:0 12px;font-size:13px;font-weight:600;background:none;color:var(--lien);opacity:1}#listes .gestes button:hover,#listes .ouvres>.ouvre:hover{background:color-mix(in srgb,var(--lien) 13%,transparent)}
-  #listes li :is([data-geste=ouvrir]:not(li>.ouvre),[data-geste=repondre]:only-child,[data-fait=lancerNote]){background:var(--tonal);color:var(--tonal-texte)}#listes li :is([data-geste=ouvrir]:not(li>.ouvre),[data-geste=repondre]:only-child,[data-fait=lancerNote]):hover{background:var(--tonal-survol)}
-  #listes li.vise :is([data-geste=ouvrir]:not(li>.ouvre)),#listes .gestes [data-geste=accepter]{background:var(--fort);color:var(--fort-texte)}#listes .gestes [data-geste=accepter]:hover{background:var(--fort-survol)}
+  #listes li :is([data-geste=repondre]:only-child,[data-fait=lancerNote]){background:var(--tonal);color:var(--tonal-texte)}#listes li :is([data-geste=repondre]:only-child,[data-fait=lancerNote]):hover{background:var(--tonal-survol)}
+  #listes :is(.ouvres,.gestes) button[data-geste=ouvrir],#listes .gestes [data-geste=accepter]{background:var(--fort);color:var(--fort-texte)}
+  #listes :is(.ouvres,.gestes) button[data-geste=ouvrir]:hover,#listes .gestes [data-geste=accepter]:hover{background:var(--fort-survol)}
   #listes .gestes button.x-geste{display:flex;align-items:center;justify-content:center;gap:7px;min-width:30px;padding:0 6px;color:var(--texte2)}#listes .gestes button.x-geste:hover{background:color-mix(in srgb,var(--texte) 10%,transparent);color:var(--texte)}
   #listes .quand-tard{position:absolute;z-index:3;top:calc(100% - 6px);right:20px;display:grid;gap:0;min-width:168px;margin:0;padding:6px;border:1px solid var(--bord);border-radius:10px;background:var(--verre);box-shadow:0 10px 28px var(--portee)}#listes .quand-tard button{height:32px;padding:0 10px;border-radius:6px;font-weight:400;color:var(--texte);text-align:left}#listes .quand-tard button:hover{background:var(--survol)}
   #listes .plus{margin:6px 0 0 46px;padding:6px 12px;font-size:13px;font-weight:600;color:var(--lien)}

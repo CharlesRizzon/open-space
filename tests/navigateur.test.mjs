@@ -424,15 +424,155 @@ test('qui travaille ou attend son équipe se voit toujours dans la liste', { tim
       d.taches = [q('c1', 'Chef qui attend', { enCours: true }), q('c2', 'Chef et question', { enCours: true }), q('s3', 'Suite qui demande', { type: 'question', texte: 'A ou B ?', parent: 'c2', parentNom: 'Chef et question' }),
         q('c5', 'Chef en attente', { attente: "J'attends l'essai.", autrui: true, reste: true }), q('s5', 'Suite arrêtée sur une question', { type: 'question', texte: 'Je commite ?', parent: 'c5', parentNom: 'Chef en attente' })]; demo = () => d; relever(); }`);
     await p.voir("lesTaches.length === 5 && !!document.querySelector('#listes [data-id=c1]')", theme);
-    const vue = v => enSerieux(theme) && p.cliquer(`#x-vues [data-vue="${v}"]`), attendent = ['Chef déjà traité', 'Chef en attente', 'Chef et question', 'Chef qui attend', 'Suite avec équipe Attend son équipe', 'Suite qui patiente Attend : les captures'].sort();
+    const vue = v => enSerieux(theme) && p.cliquer(`#x-vues [data-vue="${v}"]`);
+    const suites = enSerieux(theme) ? ['Suite avec équipe ↳ Chef qui attend', 'Suite qui patiente ↳ Chef qui attend'] : ['Suite avec équipe Attend son équipe', 'Suite qui patiente Attend : les captures'];
+    const attendent = ['Chef déjà traité', 'Chef en attente', 'Chef et question', 'Chef qui attend', ...suites].sort();
     assert.deepEqual(await noms(cours), ['Suite au travail', 'Suite du traité'], theme + ' : seuls ceux qui travaillent sont en cours');
     assert.deepEqual(await noms('À traiter'), ['Suite arrêtée sur une question', 'Suite qui demande'], theme + ' : une seule demande par groupe');
     await vue('En attente'); assert.deepEqual(await noms('En attente'), attendent, theme + ' : qui attend son équipe est en attente, et la principale garde sa ligne même si une autre du groupe te demande quelque chose'); assert.deepEqual(await noms('En pause'), [], theme);
     assert.match(await p.evaluer("document.querySelector('#listes li:has(>.corps[data-id=c3]) .act').textContent"), /Attend son équipe/, theme + ' : traité, mais son équipe travaille');
     // une sous-ligne se choisit, et tout le monde reste visible
-    await p.cliquer('#listes .sousconv.vue[data-id=s2]'); await p.voir("lecture.open && filDe === 's2'", theme + ' : sa fiche'); await p.evaluer("montrer('c1')"); await p.voir("lecture.open && filDe === 'c1' && !!filVu", theme); assert.match(await p.evaluer("detailTete.innerText + detailVif.innerText"), /En attente[\s\S]*Attend son équipe/, theme + ' : sa fiche ne le dit pas terminé');
+    if (enSerieux(theme)) assert.deepEqual(await p.evaluer(`['s2','s6'].map(id => document.querySelector('#listes .corps[data-id=' + id + '] .act').innerText)`), ['Attend son équipe · 1 sous-agent', 'Attend : les captures'], theme);
+    await p.cliquer(enSerieux(theme) ? '#listes .corps[data-id=s2]' : '#listes .sousconv.vue[data-id=s2]'); await p.voir("lecture.open && filDe === 's2'", theme + ' : sa fiche'); await p.evaluer("montrer('c1')"); await p.voir("lecture.open && filDe === 'c1' && !!filVu", theme); assert.match(await p.evaluer("detailTete.innerText + detailVif.innerText"), /En attente[\s\S]*Attend son équipe/, theme + ' : sa fiche ne le dit pas terminé');
     await p.evaluer("montrer('c5')"); await p.voir("lecture.open && filDe === 'c5'", theme); assert.equal(await p.evaluer("document.querySelectorAll('#listes [data-liste=\"À traiter\"] .corps:is([data-id=s3], [data-id=s5])').length"), 2, theme + ' : choisir la principale laisse la question dans « À traiter »');
     await p.evaluer('fermerLecture()'); await vue('En attente'); assert.deepEqual(await noms('En attente'), attendent, theme); await vue('En cours'); assert.equal((await noms(cours)).length, 2, theme); await bien(theme + ' : les équipes');
+  }
+});
+
+test('Ouvrir apparaît au survol de chaque carte avec un lien, même avant sa sélection', async () => {
+  await visiter('iris');
+  await p.evaluer(`{
+    const d = demo(), a = d.agents.find(a => a.etat === 'travail');
+    const fin = { type: 'fini', projet: 'Essai', equipe: 'claude', texte: 'Fait.', geste: '', lien: 'demo', t: Date.now() };
+    d.vigile = null; d.file = []; d.agents = [{ ...a, id: 'actif', ouvrable: true }];
+    d.taches = [{ ...fin, id: 'attend', nom: 'En attente', attente: 'Attend les captures' },
+      { ...fin, id: 'termine', nom: 'Terminé' }, { ...fin, id: 'terminal', nom: 'Terminal', lien: '' }];
+    demo = () => d; relever();
+  }`);
+  for (const id of ['actif', 'attend', 'termine', 'terminal']) {
+    const carte = `#listes .ir-carte:has(>.corps[data-id=${id}])`;
+    const [x, y] = await p.evaluer(`{
+      const b = document.querySelector('${carte}'); b.scrollIntoView({ block: 'center' });
+      const r = b.getBoundingClientRect(); [r.left + 30, r.top + 30]
+    }`);
+    await p.envoyer('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+    const bouton = carte + ' [data-geste=ouvrir]';
+    assert.equal(await p.evaluer(`!!document.querySelector('${bouton}')?.checkVisibility({ opacityProperty: true })`), id !== 'terminal', id);
+    if (id !== 'terminal') assert.deepEqual(await p.evaluer(`{
+      const style = getComputedStyle(document.querySelector('${bouton}'));
+      [style.backgroundColor, style.color]
+    }`), ['rgb(183, 164, 255)', 'rgb(17, 12, 37)'], id + ' : bouton violet clair sur Iris');
+    if (id === 'termine') {
+      await p.cliquer(bouton);
+      assert.equal(await p.evaluer("gestesDemo.get('termine')"), 'vu');
+    }
+  }
+  await bien('Ouvrir au survol');
+});
+
+test('Sélection sans flash sur les cartes et fermeture dans le vide du tableau', async t => {
+  t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride'));
+  await p.envoyer('Emulation.setDeviceMetricsOverride', { width: 1600, height: 1100, deviceScaleFactor: 1, mobile: false });
+  for (const theme of ['iris', 'nacre']) {
+    await p.aller(`http://localhost:${port}/?demo=trois&theme=${theme}`);
+    await p.voir("document.querySelectorAll('#listes .cours .ir-carte.ir-visible').length === 2", theme);
+    // Au premier rendu, le cadre des cartes repartait de la couleur du texte pendant 300 ms.
+    const flash = await p.evaluer(`{
+      document.querySelector('#listes .cours .corps').click();
+      [...document.querySelectorAll('#listes .ir-carte')].filter(li =>
+        li.getAnimations().some(a => a.transitionProperty?.startsWith('border-'))).map(li => li.innerText)
+    }`);
+    assert.deepEqual(flash, [], theme + ' : aucune transition de bordure au montage des cartes');
+    await p.voir("lecture.open && !!filVu", theme);
+    const vide = async () => {
+      const [x, y] = await p.evaluer(`{
+        const [a, b] = [...document.querySelectorAll('#listes .cours li')].map(li => li.getBoundingClientRect());
+        [(a.right + b.left) / 2, a.top + 40]
+      }`);
+      for (const type of ['mousePressed', 'mouseReleased']) await p.envoyer('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+    };
+    await vide();
+    assert.ok(await p.evaluer("!lecture.open && choisi === null"), theme + ' : clic entre les cartes');
+    await p.cliquer('#listes .cours .corps');
+    await commencerTexte();
+    await vide();
+    assert.ok(await p.evaluer("lecture.open && champReponse.value === 'Un texte commencé'"), theme + ' : le texte est conservé');
+    await finirTexte();
+    await p.evaluer('finSignal = 0; info.hidden = true');
+    await p.cliquer('#ir-entete');
+    assert.ok(await p.evaluer("!lecture.open && choisi === null"), theme + ' : fond du bandeau');
+    await bien(theme);
+  }
+});
+
+test('La principale et sa sous-conversation ont chacune une carte et leur propre bouton Ouvrir', async t => {
+  t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride'));
+  for (const [theme, width] of [['iris', 1119], ['nacre', 760]]) {
+    await p.envoyer('Emulation.setDeviceMetricsOverride', { width, height: 1395, deviceScaleFactor: 1, mobile: false });
+    await visiter(theme);
+    await p.evaluer(`{
+      const d = demo(), chef = { id: 'chef', nom: 'Histoire et concept du jeu', projet: 'Essai', equipe: 'claude' };
+      d.vigile = null;
+      d.agents = [{ ...chef, etat: 'pause', genre: 'pause', action: 'En pause' },
+        { ...d.agents.find(a => a.etat === 'travail'), id: 'suite', nom: 'Objets perdus', parent: chef.id, parentNom: chef.nom, attente: true, action: 'Attend la fin des travaux' }];
+      d.taches = [{ ...chef, type: 'fini', enCours: true, lien: 'demo', t: Date.now(), texte: 'Fait.', geste: '' }];
+      demo = () => d; relever();
+    }`);
+    const ligne = '#listes .attentes li:has(>.corps[data-id=chef])', suite = '#listes .attentes li:has(>.corps[data-id=suite])';
+    await p.voir(`document.querySelector('${suite}.ir-carte .ir-parent')?.checkVisibility()`, theme);
+    assert.equal(await p.evaluer("document.querySelectorAll('#listes .attentes .ir-carte').length"), 2);
+    assert.match(await p.evaluer(`document.querySelector('${suite} .ir-parent').textContent`), /Histoire et concept du jeu/);
+    const survoler = async (cible, carte = ligne) => {
+      const [x, y] = await p.evaluer(`{ const r = document.querySelector('${carte} ${cible}').getBoundingClientRect(); [r.x + 15, r.y + r.height / 2] }`);
+      await p.envoyer('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+      return p.evaluer(`[...document.querySelectorAll('${carte} [data-geste]')].filter(b => b.checkVisibility({ opacityProperty: true })).map(b => b.dataset.geste)`);
+    };
+    const aspect = () => p.evaluer(`{
+      const b = document.querySelector('${ligne} [data-geste=ouvrir]'), style = getComputedStyle(b);
+      [b.textContent, style.backgroundColor, style.color, b.offsetWidth, b.offsetHeight]
+    }`);
+    let avant;
+    for (const ouverte of [false, true]) {
+      if (ouverte) await p.cliquer(ligne + ' > .corps');
+      assert.deepEqual(await survoler('.corps'), ['ouvrir'], theme + ' : Ouvrir seul');
+      if (ouverte) assert.deepEqual(await aspect(), avant, theme + ' : même bouton après sélection');
+      else avant = await aspect();
+      assert.ok(await p.evaluer(`{
+        const rect = s => document.querySelector('${ligne} ' + s).getBoundingClientRect(), actions = rect('> .ouvres');
+        rect('.act').bottom <= actions.top && actions.bottom <= rect('.corps').bottom
+      }`), theme + ' : les boutons ne recouvrent aucun texte');
+    }
+    await p.voir("lecture.open && filDe === 'chef' && !!filVu", theme + ' : principale');
+    assert.ok(await p.evaluer("lectureGestes.querySelector('[data-geste=vu]')?.checkVisibility()"), theme + ' : Retirer dans la fiche');
+    await p.cliquer(ligne + ' .ir-portrait'); // le bord gauche reste accessible quand la fiche recouvre le centre
+    assert.ok(await p.evaluer("lecture.open && filDe === 'chef' && choisi === 'chef'"), theme + ' : la fiche reste ouverte');
+    assert.ok(await p.evaluer("detailSuite.querySelector('.sousconv[data-id=suite]')?.checkVisibility()"), theme + ' : lien dans la fiche');
+    await p.touche('Escape');
+    assert.deepEqual(await survoler('.corps', suite), ['ouvrir'], theme + ' : action propre à la sous-conversation');
+    assert.ok(await p.evaluer(`{
+      const carte = document.querySelector('${suite}'), ouvrir = carte.querySelector('[data-geste=ouvrir]');
+      ouvrir.dataset.id === 'suite' && carte.querySelector('.act').getBoundingClientRect().bottom <= ouvrir.getBoundingClientRect().top
+    }`), theme + ' : Ouvrir cible la sous-conversation sans masquer son activité');
+    await p.cliquer(suite + ' .corps');
+    await p.voir("lecture.open && filDe === 'suite' && !!filVu", theme + ' : fiche de la sous-conversation');
+    assert.ok(await p.evaluer(`document.querySelector('${ligne} .corps').checkVisibility()`), theme + ' : principale toujours visible');
+    await p.evaluer("fermerLecture(); voirListe('En attente')");
+    assert.equal(await p.evaluer("document.querySelectorAll('#listes .attentes li > .corps').length"), 2, theme + ' : deux lignes distinctes');
+    assert.ok(await p.evaluer(`document.querySelector('${suite} .ir-parent')?.checkVisibility()`), theme + ' : principale nommée dans la liste compacte');
+    for (const carte of [ligne, suite]) {
+      assert.deepEqual(await survoler('.corps', carte), ['ouvrir'], theme + ' : bouton au survol de la ligne');
+      assert.deepEqual(await p.evaluer(`{
+        const b = document.querySelector('${carte} [data-geste=ouvrir]'), style = getComputedStyle(b);
+        [b.textContent, style.backgroundColor, style.color, b.offsetWidth, b.offsetHeight]
+      }`), avant, theme + ' : même bouton que dans la vue d’ensemble');
+    }
+    await p.cliquer(suite + ' .ir-parent');
+    await p.voir("lecture.open && filDe === 'suite'", theme + ' : clic direct sur la ligne compacte');
+    assert.deepEqual(await survoler('.corps', suite), ['ouvrir'], theme + ' : bouton stable après sélection');
+    await p.touche('Escape');
+    await p.cliquer('#x-vues [data-vue=""]');
+    await p.voir(`document.querySelector('${suite}.ir-carte .ir-parent')?.checkVisibility()`, theme + ' : retour aux cartes');
+    await bien(theme);
   }
 });
 
@@ -451,7 +591,12 @@ test('Le nombre d’une liste compte tous ceux qu’elle nomme, et suit qui chan
       if (enSerieux(theme)) assert.equal(await p.evaluer("parId('ir-entete').querySelector('p:nth-child(2)').textContent.split(' ')[0]"), String(attendu[0]), theme + ' : nombre visible en tête du tableau');
     }, changer = x => p.evaluer(`{ Object.assign(demo().agents.find(a => a.id === 's1'), ${x}); relever(); }`);
     await compte([2, 3], 'ceux qui sont nommés sous une carte comptent');
-    assert.equal(await p.evaluer("document.getElementById('bilan').textContent"), '1 à traiter', theme + ' : deux questions du même groupe, un seul « à traiter »');
+    assert.equal(await p.evaluer("document.getElementById('bilan').textContent"), enSerieux(theme) ? '2 à traiter' : '1 à traiter', theme + ' : chaque demande visible compte');
+    if (enSerieux(theme)) {
+      await p.evaluer("voirListe('À traiter')");
+      assert.equal(await p.evaluer("parId('bilan').textContent"), '2 à traiter', theme + ' : même nombre de questions dans les deux vues');
+      await p.evaluer("voirListe('')");
+    }
     await changer("{ attente: true, action: 'Attend : le build' }"); await p.voir("lesTaches.length && derniers.find(a => a.id === 's1').attente && !!document.querySelector('#listes [data-liste=\"En attente\"] [data-id=s1]')", theme); await compte([1, 4], 'il attend à son tour, sous une carte déjà là');
     if (theme === 'geek') { // dans la fiche, la place et les flèches suivent le même nombre, sans tourner en rond
       await p.evaluer("montrer(document.querySelector('#listes [data-liste=\"En attente\"] .corps').dataset.id)"); const places = [], vus = new Set();
@@ -728,7 +873,8 @@ test('en Sérieux, un seul panneau à droite suit la ligne choisie, et répond s
     await commencerTexte(); await choix(ligne(autre)); await p.evaluer(`montrer('${cours}')`); await p.cliquer('#x-vues [data-vue="Terminé"]'); await dormir(200);
     assert.deepEqual(await p.evaluer("[lecture.open, filDe, choisi, vueListe, champReponse.value]"), [true, question, question, '', 'Un texte commencé'], theme + ' : rien ne bouge');
     await finirTexte(); await p.evaluer("info.hidden = true; finSignal = 0");
-    await choix(ligne(question)); await p.voir(fermee('lire') + ' && choisi === null', theme + ' : un second clic le ferme');
+    await choix(ligne(question)); await sur(question);
+    await p.cliquer('#i-fermer'); await p.voir(fermee('lire') + ' && choisi === null', theme + ' : seule la fermeture explicite désélectionne la question');
     await choix(ligne(fini)); await sur(fini); await p.voir("lecture.querySelector('[data-fiche=valider]')?.checkVisibility()", theme + ' : le bilan'); await p.touche('Escape', 'Escape'); await p.voir(fermee('lire') + ' && choisi === null', theme + ' : Échap le ferme');
     await choix(ligne(cours)); await sur(cours); await p.cliquer('#i-fermer'); await p.voir(fermee('lire') + ' && choisi === null', theme + ' : la croix aussi');
     // les autres onglets le cachent, et il revient ; une vue le ferme
