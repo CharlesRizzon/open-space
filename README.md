@@ -4,10 +4,9 @@ Open Space réunit tes agents Claude, Codex et Antigravity dans un bureau virtue
 
 [![Mode Fun avec le thème Geek. Dans le bureau, Menu attend une réponse, Combat a terminé la moitié de ses étapes et Corrections est en panne.](docs/bureau.png)](docs/bureau.png)
 
-| Mode Sérieux | Mode Jeu |
+| Sérieux · Iris | Sérieux · Nacre |
 | --- | --- |
-| [![Tableau des conversations avec une question à traiter et les quatre étapes de la tâche « Carte des sentiers »](docs/tableau.png)](docs/tableau.png) | [![La clairière du mode Jeu : les équipes Atlas, Boréal, Comète et Delta devant leur champignon, avec deux travaux à achever](docs/jeu.png)](docs/jeu.png) |
-| Clique sur une conversation pour voir les étapes de la tâche. | Chaque projet combat son champignon. Valide un travail fini pour gagner des spores et équiper tes équipes. |
+| [![Tableau sombre avec une question à traiter](apercus/iris.png)](apercus/iris.png) | [![Le même tableau en clair](apercus/nacre.png)](apercus/nacre.png) |
 
 *Captures en mode démo avec des projets fictifs. Clique sur une image pour l’agrandir.*
 
@@ -131,7 +130,7 @@ Dans `moteur/socle/src/cartes.rs` :
 
 Un agent traité (« Fait », « Retirer », « Valider », ou « Ouvrir » s'il a terminé et qu'il n'y a rien à tester) quitte le bureau tout de suite, sauf si ses sous-conversations travaillent encore ou si un relais est commencé. « Annuler » le fait revenir.
 
-« Ouvrir » laisse en place celui qui attend quelque chose (ta réponse, ton essai, une autre conversation). Il laisse aussi celui dont le travail est à tester, pour que tu le retrouves après ton essai : depuis ta dernière demande, il a changé des fichiers, une de ses commandes a pu en changer, ou il te dit quoi essayer, sauf s'il a déclaré `"fini"` (`a_tester`, dans `moteur/src/fiches.rs`, et `part_ouvert`, dans `moteur/src/gestes.rs`). Ceux-là affichent « À relire », avec un œil, au-dessus d'eux en zone AFK, dans la liste et dans leur fiche (`aRelire`, dans `bilan.js`). « C'est fait » veut donc dire qu'il n'y a rien à regarder. Ensuite, « Retirer » ou « Valider après essai » le fait partir. En mode Jeu, « Ouvrir » ne fait partir que celui dont tu as validé le travail, pour ne pas perdre ses spores, et « Coup final » le laisse en place. Une conversation ouverte directement dans Claude ou Codex ne se voit pas d'ici : l'agent reste.
+« Ouvrir » laisse en place celui qui attend quelque chose (ta réponse, ton essai, une autre conversation). Il laisse aussi celui dont le travail est à tester, pour que tu le retrouves après ton essai : depuis ta dernière demande, il a changé des fichiers, une de ses commandes a pu en changer, ou il te dit quoi essayer, sauf s'il a déclaré `"fini"` (`a_tester`, dans `moteur/src/fiches.rs`, et `part_ouvert`, dans `moteur/src/gestes.rs`). Ceux-là affichent « À relire », avec un œil, au-dessus d'eux en zone AFK, dans la liste et dans leur fiche (`aRelire`, dans `bilan.js`). « C'est fait » veut donc dire qu'il n'y a rien à regarder. Ensuite, « Retirer » ou « Valider après essai » le fait partir. Une conversation ouverte directement dans Claude ou Codex ne se voit pas d'ici : l'agent reste.
 
 Quand tu archives ou supprimes une conversation dans Claude ou Codex, Open Space la retire du bureau et des tâches dès qu’il peut confirmer son état. Un relais commencé ou un brouillon reste accessible. Si tu désarchives la conversation, sa carte non traitée peut revenir pendant les sept jours qui suivent la réponse. Open Space ne marque pas la tâche « Fait » et ne change rien dans Claude ou Codex.
 
@@ -155,7 +154,7 @@ Un agent qui attend la fin d'un travail n'a pas terminé : il reste à son burea
 
 Dès la fin, la ligne résume les contrôles repérés. Sur une carte, il tient en quelques mots : tests, fichiers changés, essai à faire. Clique sur la tâche pour lire le bilan entier dans sa fiche. Tu y retrouves la compilation, les tests, les fichiers changés et ce que l’agent te laisse à essayer. Clique sur les fichiers pour les voir, puis sur l’un d’eux pour lire les changements.
 
-- **Travail rendu** indique que l’agent a fini. **Valider après essai** enregistre ton propre avis pour cette réponse seulement. L’agent part aussitôt, sauf en mode Jeu. « Annuler », affiché 8 secondes, le ramène, et sa fiche permet alors d’annuler la validation. Ni une lecture, ni un classement, ni la réussite des tests ne valent validation. Une attente de relecture reste visible. Une panne, un blocage ou une question à traiter restent prioritaires.
+- **Travail rendu** indique que l’agent a fini. **Valider après essai** enregistre ton propre avis pour cette réponse seulement. L’agent part aussitôt. « Annuler », affiché 8 secondes, le ramène, et sa fiche permet alors d’annuler la validation. Ni une lecture, ni un classement, ni la réussite des tests ne valent validation. Une attente de relecture reste visible. Une panne, un blocage ou une question à traiter restent prioritaires.
 - Pour demander une correction, « Ouvrir » mène à la conversation dans son app. La reprise se marque, avec ou sans motif, dans « Projets », sous-onglet « Conversations », par semaine. Le motif reste dans Open Space. Une reprise déjà marquée se modifie ou se retire aussi dans le bilan.
 - Les contrôles en échec, inconnus ou à relancer passent en tête. Si le journal montre du code modifié sans trace de tests, la fiche le signale même si la compilation a réussi. Le journal peut être incomplet.
 
@@ -199,9 +198,9 @@ En mode Sérieux, tire le bord gauche de la fiche pour régler sa largeur. Elle 
 
 Quand la lecture prend du temps, des silhouettes réservent la place des cartes, de la demande, du bilan et des photos ou vidéos. Les étapes déjà connues s’affichent dès l’ouverture. Les relevés suivants laissent les informations visibles pendant la lecture. Les silhouettes restent fixes si les animations de Windows sont désactivées.
 
-- **En Fun et en Jeu, elle prend la place de la liste.** « Toutes les tâches », Échap ou un clic dans le vide ramènent à la liste. Les flèches passent à l’agent précédent ou suivant, dans l’ordre de la liste. Le bouton à leur droite élargit la fiche (`situerFil`, dans `lire.js`). Si la liste était cachée, la fiche s’ouvre quand même.
+- **En Fun, elle prend la place de la liste.** « Toutes les tâches », Échap ou un clic dans le vide ramènent à la liste. Les flèches passent à l’agent précédent ou suivant, dans l’ordre de la liste. Le bouton à leur droite élargit la fiche (`situerFil`, dans `lire.js`). Si la liste était cachée, la fiche s’ouvre quand même.
 - **En mode Sérieux, elle est à droite du tableau.** Un second clic sur la ligne, la croix ou Échap la ferme. Ses boutons sont en haut.
-- **Elle montre toujours l’agent choisi**, dans les trois modes (`detailler`, dans `serieux.js`). Si tu as commencé à y écrire, elle reste sur le même agent (`retenirLecture`).
+- **Elle montre toujours l’agent choisi**, dans les deux modes (`detailler`, dans `serieux.js`). Si tu as commencé à y écrire, elle reste sur le même agent (`retenirLecture`).
 - **La liste, elle, résume.** Une carte dit en une ligne ce que montre le bilan, combien il y a de photos, si la conversation est longue et combien d’autres y sont liées. Une ligne en cours montre son IA, sa durée et son avancement.
 - **Ce qu’il fait, c’est maintenant.** S’il mène plusieurs gestes à la fois, l’app montre le dernier lancé qui tourne encore. Un geste terminé reste affiché trois secondes, puis « Réfléchit » (`en_ce_moment`, dans `moteur/src/journaux.rs`). Sa liste d’étapes et ses autres outils de rangement ne comptent pas. Codex ne dit pas toujours quelle commande il lance : « Lance des commandes » reste alors général.
 - **S’il attend quelque chose de toi**, son dernier message ou ses questions apparaissent en premier. S’il a fini, son bilan passe avant les étapes. « Ouvrir » mène à la conversation dans son app.
@@ -294,7 +293,7 @@ Depuis la racine, choisis les essais qui couvrent le changement. Pour du texte s
 | Avant fusion | `node tests/essais.mjs fusion notifications` | La cible et les contrôles essentiels de la page, des sons, du lanceur de tests, des accès au moteur, des réglages, de la recherche et de la fiche d'un agent. Viser 30 à 60 secondes. |
 | Publication | `app/publier.mjs` | Tous les essais, y compris les boutons, les thèmes, les mises à jour et les pannes. Suivre « Publier une version ». |
 
-Remplace la cible par un ou plusieurs noms de fichiers sans `tests/` ni `.test.mjs`, par exemple `dev page ressources`. Les raccourcis `interface` (réglages, recherche, fiche), `jeu` (la clairière et l’Atelier) et `notifications` (fin et question) ne lancent que les scénarios correspondants. `app` compile la fenêtre Windows, `rust` exécute les tests Rust. `fusion` sans cible lance les essentiels seuls.
+Remplace la cible par un ou plusieurs noms de fichiers sans `tests/` ni `.test.mjs`, par exemple `dev page ressources`. Les raccourcis `interface` (réglages, recherche, fiche), `apparence` (choix des modes et thèmes) et `notifications` (fin et question) ne lancent que les scénarios correspondants. `app` compile la fenêtre Windows, `rust` exécute les tests Rust. `fusion` sans cible lance les essentiels seuls.
 
 **Faire essayer un changement.** Depuis le dossier de la branche, `node app/essayer.mjs mon-sujet` fabrique une copie de l'app dans `Open Space\` et affiche la commande qui l'ouvre. Elle tourne à côté de l'app installée, montre les vrais agents et les versions des projets, sauf le suivi réservé à Open Space, et garde ses réglages dans `Open Space\essai-reglages`. Ferme-la avant de relancer le script. Elle disparaît avec le dossier de la branche.
 
@@ -303,7 +302,7 @@ Le lanceur compile le moteur de la branche quand un essai en a besoin. La premi�
 Quatre essais ouvrent la vraie page dans Edge, sans fenêtre ni son. Une erreur dans la page, une page figée, un fichier absent ou un bouton recouvert les fait échouer.
 
 - `tests/navigateur.test.mjs` : chaque thème s'affiche, en grand et dans la plus petite fenêtre, même avec des textes très longs ou vides. Chaque vue, rubrique et fenêtre principale s'ouvre à la souris. Dans Iris et Nacre, le menu « Plus tard » est vérifié à 16 h 59 et à 17 h pour couvrir le retrait de « Ce soir ».
-- `tests/boutons.test.mjs` clique sur tous les boutons, en Fun, en Sérieux et en Jeu, puis sur ceux que chaque clic fait apparaître. Un bouton de `index.html` que rien n'atteint le fait échouer. Environ trois minutes.
+- `tests/boutons.test.mjs` clique sur tous les boutons, en Fun et en Sérieux, puis sur ceux que chaque clic fait apparaître. Un bouton de `index.html` que rien n'atteint le fait échouer. Environ trois minutes.
 - `tests/arrivees.test.mjs` vérifie que la saisie ne fait venir personne et que Claude et Codex apparaissent après l'envoi.
 - `tests/poids.test.mjs` vérifie que la pièce rend la mémoire de ses anciennes images.
 - `tests/vrai.test.mjs` montre de fausses conversations lues par le vrai moteur, dans chaque thème, avec leurs changements, leurs images, la mémoire, la recherche et la semaine d'un projet.
@@ -312,7 +311,7 @@ Quatre essais ouvrent la vraie page dans Edge, sans fenêtre ni son. Une erreur 
 
 ## Se déplacer dans la pièce
 
-En modes Fun et Jeu, fais glisser le décor pour le déplacer et utilise la molette pour zoomer là où pointe la souris. Les boutons en bas à gauche et les touches `+` et `-` zooment aussi. Un double-clic dans le vide ou `0` ramène la vue d'ensemble. `F11` met l'app en plein écran, dans tous les modes.
+En mode Fun, fais glisser le décor pour le déplacer et utilise la molette pour zoomer là où pointe la souris. Les boutons en bas à gauche et les touches `+` et `-` zooment aussi. Un double-clic dans le vide ou `0` ramène la vue d'ensemble. `F11` met l'app en plein écran, dans tous les modes.
 
 ## Ouvrir une conversation
 
@@ -474,7 +473,7 @@ Une fenêtre d'accueil installe le bureau en quatre étapes (`accueil.js`) :
 3. les IA avec lesquelles tu travailles, les projets trouvés sur ce PC, et « + Ajouter un projet » ;
 4. les premiers gestes, et « Créer une première tâche » si l'une de ces apps a déjà servi.
 
-Dans Fun, Iris et Nacre, le bandeau suit le motif et la vitesse des réglages. La barre de progression indique où tu en es. Sur une petite fenêtre, fais défiler le contenu entre le titre et les boutons.
+Dans les deux modes, le bandeau suit le motif et la vitesse des réglages. La barre de progression indique où tu en es. Sur une petite fenêtre, fais défiler le contenu entre le titre et les boutons.
 
 Chaque choix s'applique et s'enregistre tout de suite. Un clic à côté ne ferme pas la fenêtre ; la croix ou Échap passe le reste. Elle revient à chaque ouverture tant qu'on ne l'a pas fermée. Pour retrouver les quatre étapes, ouvre « Réglages » → « Aide » → « Revoir l’accueil ». Pour l'essayer sans rien enregistrer : `?demo&accueil`.
 
@@ -556,7 +555,7 @@ La barre de titre de Windows est remplacée par celle de l'app : deux blocs (« 
 
 Elle se débloque seule (`app/Secours.cs`). La fenêtre demande deux fois par seconde à la page si elle va bien.
 
-- **Page figée** : sans réponse pendant 20 secondes, 8 dans la première minute, elle est rechargée. Si ça recommence, l'app passe sur un thème sobre, Light le plus souvent, cherche une mise à jour et dit pourquoi.
+- **Page figée** : sans réponse pendant 20 secondes, 8 dans la première minute, elle est rechargée. Si ça recommence, l'app passe de Fun à Iris ou de Sérieux à Geek, cherche une mise à jour et dit pourquoi.
 - **App fermée pendant le blocage** : après deux ouvertures ratées, la suivante part directement sur le thème sobre.
 - **Page plantée** : elle revient, avec le même thème.
 - **Moteur arrêté ou bloqué**. L’app relance un moteur arrêté. Avant même de lancer un agent, le moteur prévient la fenêtre. S’il cesse de répondre pendant le travail, elle lui laisse deux minutes de plus pour reprendre avant de le relancer, car une relance arrêterait les agents. Dès que le dernier agent a fini, le délai habituel s’applique à nouveau.
@@ -571,121 +570,51 @@ Chaque panne laisse une ligne dans `%LOCALAPPDATA%\LeBureau\pannes.txt` (`app/Pa
 
 « Chercher », ou `Ctrl + K`, cherche dans toutes les conversations de Claude, de Codex et d'Antigravity. L'index, `recherche.sqlite`, reste sur le PC avec les réglages. Il ne garde que les messages, pas les outils, et oublie les conversations supprimées. On peut l'effacer : il se refait tout seul.
 
-Dans Fun, Iris et Nacre, chaque résultat reprend le robot et la couleur du projet. Les mots trouvés sont surlignés. Une flèche indique une conversation que tu peux ouvrir, un cadenas une conversation qu’Open Space ne peut pas ouvrir. Les flèches ↑ et ↓ parcourent les résultats ouvrables. Entrée ouvre la sélection ou, depuis le champ de recherche, le premier résultat ouvrable. Échap ferme la fenêtre.
+Dans les deux modes, chaque résultat reprend le robot et la couleur du projet. Les mots trouvés sont surlignés. Une flèche indique une conversation que tu peux ouvrir, un cadenas une conversation qu’Open Space ne peut pas ouvrir. Les flèches ↑ et ↓ parcourent les résultats ouvrables. Entrée ouvre la sélection ou, depuis le champ de recherche, le premier résultat ouvrable. Échap ferme la fenêtre.
 
 ## Réglages
 
 « Réglages », en haut à droite de la fenêtre, ou `Ctrl + ,`. Cinq rubriques : « Apparence » (mode, thème et, dans Geek, Station, Usine, Labo et Planque, le chat), « Notifications » (et leur son), « Tes IA » (celles que propose « Nouvelle tâche »), « Projets » (leur dossier, en ajouter, retirer ceux ajoutés à la main) et « Aide » (l'accueil, la version et les raccourcis clavier). Chaque choix s'applique et s'enregistre tout de suite. Un nouveau raccourci s'ajoute aussi dans `#g-touches`, dans `index.html`.
 
-Dans Fun, Iris et Nacre, les flèches du clavier permettent de passer d’une rubrique à l’autre depuis le menu. Si la fenêtre est assez grande, le menu rappelle le bandeau et sa vitesse. Quand la vignette du bandeau choisi sort de l’écran, l’animation continue dans le menu. « Tes IA » reprend les robots de « Nouvelle tâche ».
+Dans les deux modes, les flèches du clavier permettent de passer d’une rubrique à l’autre depuis le menu. Si la fenêtre est assez grande, le menu rappelle le bandeau et sa vitesse. Quand la vignette du bandeau choisi sort de l’écran, l’animation continue dans le menu. « Tes IA » reprend les robots de « Nouvelle tâche ».
 
 ## Nouveautés
 
-Dans « Réglages » → « Aide » → « Nouveautés », Fun, Iris et Nacre affichent un sommaire quand plusieurs versions sont disponibles. Clique sur un numéro pour rejoindre ses notes. Dans le sommaire, les flèches changent de version, Début et Fin rejoignent la première et la dernière. Le repère suit aussi le défilement du texte.
+Dans « Réglages » → « Aide » → « Nouveautés », les deux modes affichent un sommaire quand plusieurs versions sont disponibles. Clique sur un numéro pour rejoindre ses notes. Dans le sommaire, les flèches changent de version, Début et Fin rejoignent la première et la dernière. Le repère suit aussi le défilement du texte.
 
 Si une mise à jour est prête, la fenêtre présente tous les changements depuis la version installée, y compris ceux des versions intermédiaires. Le même récapitulatif s’affiche après le redémarrage.
 
 ## Thèmes
 
-Il y a trois modes : « Fun », « Sérieux » et « Jeu », décrit plus bas. « Sérieux » et « Jeu » ont chacun un thème « Light » et un thème « Dark ». « Sérieux » propose aussi les paires « Iris » et « Nacre », « Brume » et « Brume Dark », décrites juste après. Le mode « Fun » a neuf thèmes, qui changent le décor, les meubles, les tenues et les couleurs : « Geek » (salle d'arcade), « Office » (bureaux sobres), « Taverne », « Station » (en orbite), « Jardin japonais », « Île », « Usine », « Labo » (laboratoire de recherche) et « Planque » (l'arrière-boutique d'un dealer de weed). Le plan et les places des agents sont les mêmes. Dans Geek et Office, les agents travaillent sur PC. Dans les sept autres, ils ont un métier : leur établi montre ce qu'ils font. Tous partagent le style de Geek : des robots à visage-écran, une pièce sombre à toute heure, des arêtes et une enseigne en néon. Mode « Sérieux » : la pièce et les personnages disparaissent. « Light » et « Dark » sont le même logiciel sobre, en clair ou en sombre, en trois panneaux : les listes à gauche, les conversations au milieu, l'agent choisi à droite. Ce qui t'attend est en cartes, en haut : le message, puis « Ouvrir ». Le reste tient sur une ligne : l'état, le nom, le projet, l'activité, l'avancement (une case par étape), la charge du PC et la durée ; ses boutons viennent au survol. Une seule couleur d'interface, celle de la visière du logo : les autres disent l'état d'un agent ou son projet. Les titres et les chiffres sont en Bahnschrift, livrée avec Windows. Un clic ouvre le panneau de droite, décrit dans « La tâche d'un agent ». Échap le ferme. Mêmes gestes, et rien n'est dessiné en arrière-plan. « Projets » a la même vue dans les trois modes, avec le titre, les marges et les cadres du tableau de « Sérieux ». Chaque thème y met ses couleurs, et chaque projet garde celle qu'il a au bureau (`avancement.css`). Chaque mode se souvient de son thème. Le choix est gardé dans `taches.json`, et la barre de titre de l'app suit. Pour essayer sans rien enregistrer : `?demo&theme=taverne`, ou un autre nom de `THEMES`.
+Deux modes sont disponibles dans « Réglages » → « Apparence » et à l’accueil. Open Space mémorise le dernier thème de chacun dans `taches.json`. La barre de titre et la vue Projets suivent le thème choisi.
+
+Le mode « Fun » a neuf thèmes, qui changent le décor, les meubles, les tenues et les couleurs : « Geek » (salle d'arcade), « Office » (bureaux sobres), « Taverne », « Station » (en orbite), « Jardin japonais », « Île », « Usine », « Labo » (laboratoire de recherche) et « Planque » (l'arrière-boutique d'un dealer de weed). Le plan et les places des agents sont les mêmes. Dans Geek et Office, les agents travaillent sur PC. Dans les sept autres, ils ont un métier : leur établi montre ce qu'ils font. Tous partagent le style de Geek : des robots à visage-écran, une pièce sombre à toute heure, des arêtes et une enseigne en néon.
+
+**Sérieux** ouvre le tableau Iris par défaut. Les anciens thèmes Dark, Brume Dark et Jeu de nuit passent à Iris. Light, Brume et Jeu de jour passent à Nacre. Les anciennes données de jeu restent dans la sauvegarde.
+
+Pour essayer le tableau avec des agents fictifs, lance `Open Space.exe --demo-iris`. La copie utilise des réglages isolés.
 
 En **Fun**, les cartes, la fiche et les résultats de recherche reprennent le visage du robot dans la pièce. Survole une carte pour le voir réagir. Une onde signale un changement de statut. Dans la fiche, la jauge suit les étapes. « Toutes les tâches » ramène à la liste. Les fenêtres et Projets reprennent les couleurs du thème et le bandeau choisi dans les réglages. La pièce reste dégagée.
 
-**Iris** (sombre) et **Nacre** (clair) partagent la même vue. Choisis-les dans « Réglages » → « Apparence » → « Sérieux » ou à l’accueil. Sur le bureau, clique sur le nom de la palette à côté de la recherche pour basculer de l’une à l’autre. La demande la plus ancienne passe en grand. Les autres demandes et les tâches terminées sont à droite ou juste dessous si la fenêtre est étroite. Sans demande, le tableau reprend la largeur disponible. Les projets à gauche ouvrent leur fiche dans « Projets ».
+Le tableau propose sept thèmes. **Iris**, **Lagon**, **Fjord** et **Velours** sont sombres. **Nacre**, **Argile** et **Sauge** sont clairs. Choisis-les à l’accueil, dans « Réglages » → « Apparence » → « Sérieux » ou avec la flèche à côté du nom du thème, près de la recherche. Un clic sur le nom alterne entre les deux dernières palettes claire et sombre utilisées depuis l’ouverture de l’app.
 
-Survole « Nouvelle tâche » ou sélectionne le bouton au clavier pour voir l’onde. Dans Projets, un trait suit la rubrique active. Les étapes des versions s’allument dans l’ordre, les conversations apparaissent progressivement et les fiches de mémoire se dévoilent depuis la droite. Ces effets sont disponibles dans Fun, Iris et Nacre. Ils se désactivent avec les animations de Windows.
+La demande la plus ancienne passe en grand. Les autres demandes et les tâches terminées sont à droite ou juste dessous si la fenêtre est étroite. Sans demande, le tableau reprend la largeur disponible. Les projets à gauche ouvrent leur fiche dans « Projets ».
+
+Survole « Nouvelle tâche » ou sélectionne le bouton au clavier pour voir l’onde. Dans Projets, un trait suit la rubrique active. Les étapes des versions s’allument dans l’ordre, les conversations apparaissent progressivement et les fiches de mémoire se dévoilent depuis la droite. Ces effets sont disponibles dans les deux modes. Ils se désactivent avec les animations de Windows.
 
 Dans « Nouvelle tâche », le paysage reprend ton choix de bandeau. Choisis le projet et l’IA, puis ouvre la conversation dans son application ou garde la tâche pour plus tard. Dans la fiche d’un agent, le robot reprend le visage de la carte. La jauge accompagne les changements d’étape sans repartir de zéro à chaque actualisation.
 
 Dans la vue d’ensemble, chaque carte montre l’état de l’agent. Le robot change d’expression et une onde accompagne les changements de statut. Le mouvement des petites barres signale une activité, seule la jauge chiffrée indique les étapes réellement terminées. Ouvre la liste « En cours » pour retrouver le tableau compact. Les effets suivent le réglage des animations de Windows.
 
-Dans « Réglages » → « Apparence » → « Bandeau », choisis Aurore, Lac, Voile ou Opaline. L’aperçu sélectionné s’anime à la vitesse choisie. Par défaut, Aurore fait un tour en 48 secondes (« Très lent »). « Lent » dure 24 secondes. Les fenêtres, Projets et le tableau d’Iris et Nacre partagent ces deux réglages. Ils sont conservés au redémarrage et au passage entre Fun, Iris et Nacre. Si les animations sont désactivées dans Windows, le bandeau reste fixe.
+Dans « Réglages » → « Apparence » → « Bandeau », choisis Aurore, Lac, Voile ou Opaline. Fun, Iris et Nacre partagent ce choix. Chacun des cinq autres thèmes mémorise son propre réglage. Pour retrouver son motif d’origine, clique sur le bandeau qui porte son nom. Lagon dessine des vagues turquoise, Argile des collines au soleil couchant, Fjord des montagnes au clair de lune, Sauge des feuillages et Velours des rubans cuivrés.
+
+La vitesse s’applique à tous les thèmes. Un cycle dure 48 secondes en « Très lent » et 24 secondes en « Lent ». Le bandeau suit ton choix dans les fenêtres et dans Projets. Il reste fixe si Windows désactive les animations.
 
 Pour une carte de choix à une seule question d’un agent lancé ici, tu peux choisir une option, ajouter une précision puis cliquer sur la flèche d’envoi. La fiche de la conversation reprend le même brouillon. Une série de questions se traite dans la fiche avec « Choisir ». Pour une conversation externe, « Ouvrir » permet de répondre dans son application. Pour essayer les choix sans envoi réel, utilise `?demo=charge&choix&theme=iris`.
 
-**Brume** (`brume.js`, `brume.css`) montre les mêmes listes et les mêmes gestes que Light et Dark, rangés en trois blocs :
-
-- **À toi de jouer** : ce qui attend une réponse. La demande la plus ancienne est en grand. Une carte garde ses boutons : « Ouvrir », « Plus tard », « Accepter »…
-- **Ce qui avance sans toi**, par projet. En bas, les quotas, le processeur et la carte graphique.
-- **À vérifier** : les tâches finies que tu n'as pas validées, avec leurs tests et leurs fichiers. « Valider » marche sans ouvrir la fiche. En dessous, « À lancer », « En attente », « Plus tard » et « En pause » s'affichent au centre d'un clic.
-
-**Brume Dark** (`brume-sombre`) est Brume sur fond sombre : même disposition, mêmes gestes. Seules les couleurs changent, à la fin de `brume.css`. Une nouvelle couleur de Brume passe donc par une variable, avec sa valeur sombre. `--voile` règle la force des blancs transparents.
-
-Une demande choisie prend tout l'écran, sa question devant le reste du message. Dès qu'elle est traitée, la suivante arrive (`avancerBrume`). Au clavier : `Entrée` montre la première demande, puis l'ouvre dans son app ; `P` la remet à plus tard, `T` la marque faite, `←` et `→` passent à une autre, `Échap` revient aux blocs. Un autre agent s'ouvre dans un volet à droite. Sous 940 pixels de large, les blocs s'empilent. `rangerBrume` reprend les listes dessinées par `bureau.js` : une nouvelle liste s'y range d'elle-même au centre, si on l'ajoute à `MILIEU`.
-
-Un thème Fun est un « habit » : une entrée de `HABITS`, avec ses dessins, ses couleurs et ses tenues. Ce qu'il ne définit pas vient de Geek (`dessin.js`). Taverne, Station, Jardin, Île, Usine, Labo et Planque partagent la charpente de `habits.js` (pièce, bureaux, canapé, lit, cuisine), et n'apportent que leurs matières et leurs détails. `animer`, appelé dans `decor`, ajoute au décor un élément qui bouge. `neons.js` leur donne le style de Geek : dans `DA`, chaque univers a sa gamme de couleurs, ses deux néons, ses coiffes et son enseigne. Toutes les matières passent dans cette gamme au moment du dessin (`ton`, dans `dessin.js`), sauf les néons, les écrans et les flammes. `neons.css` met la page aux mêmes couleurs. Le mode Jeu n'est pas concerné. Le début de `habits.js` dit ce qu'il faut toucher pour en ajouter un. Le jaune reste réservé aux agents qui t'attendent. Un nouveau meuble dans `dessin.js` doit avoir son équivalent dans chaque thème.
+Un thème Fun est un « habit » : une entrée de `HABITS`, avec ses dessins, ses couleurs et ses tenues. Ce qu'il ne définit pas vient de Geek (`dessin.js`). Taverne, Station, Jardin, Île, Usine, Labo et Planque partagent la charpente de `habits.js` (pièce, bureaux, canapé, lit, cuisine), et n'apportent que leurs matières et leurs détails. `animer`, appelé dans `decor`, ajoute au décor un élément qui bouge. `neons.js` leur donne le style de Geek : dans `DA`, chaque univers a sa gamme de couleurs, ses deux néons, ses coiffes et son enseigne. Toutes les matières passent dans cette gamme au moment du dessin (`ton`, dans `dessin.js`), sauf les néons, les écrans et les flammes. `neons.css` met la page aux mêmes couleurs. Le début de `habits.js` dit ce qu'il faut toucher pour en ajouter un. Le jaune reste réservé aux agents qui t'attendent. Un nouveau meuble dans `dessin.js` doit avoir son équivalent dans chaque thème.
 
 Dans Taverne, Station, Jardin, Île, Usine, Labo et Planque, l'activité de l'agent choisit son établi. Pour du code : le bois à fendre, une coupole à monter, un bonsaï, un château de sable, un mécanisme, une molécule, un plant. Pour une commande : la forge, un moteur de fusée, un tambour, des noix de coco, une presse, un ballon sur le feu, des sachets à sceller. Lire, chercher sur Internet, réfléchir et diriger d'autres agents ont aussi le leur. Souvent, l'ouvrage grandit avec l'avancement. Le liseré au pied de l'établi est à la couleur du projet. `gens.js` dessine les visages et assemble l'établi (`etabli`) et les bras (`manie`) ; chaque thème donne ses dessins dans `POSTES` et, sauf Station, `GESTES`.
-
-## Mode Jeu
-
-Le mode Jeu montre une clairière : en plein jour avec le thème « Light », la nuit avec « Dark », quelle que soit l'heure. Comme en mode Fun, tu vois les agents de tous tes projets en même temps, y compris les sous-agents. Chaque projet a son enseigne et combat son champignon géant.
-
-- **La taille du champignon** suit le nombre d'étapes des tâches en cours du projet : petit, costaud dès 4, gros dès 8, roi avec sa couronne dès 12. Un agent sans liste d'étapes compte pour une.
-- **Sa vie** est ce qu'il reste à faire. Chaque étape finie lui en enlève. Tant qu'un agent y travaille, il lui reste au moins un point de vie.
-- **La couleur du sort** dit ce que fait l'agent : feu pour écrire du code, foudre pour une commande, givre pour lire, runes pour réfléchir, sève pour chercher en ligne, lame pour tester.
-- **La forme du sort** dit sa classe. Le mage tire un projectile, le guerrier lance des lames, le savant fait surgir l'élément sous sa cible. Les agents se partagent les trois classes à parts égales.
-- **Le camp** accueille autour du feu les agents en pause.
-
-Tout ce que montre et permet la pièce du mode Fun marche aussi ici : c'est le même moteur, dans `bureau.js`. Le mode Jeu est un habit comme les autres (dans `jeu.js` : `HABITS.jeu` pour Dark, `HABITS['jeu-clair']` pour Light), avec sa propre disposition et ses propres dessins. Light reprend tout de Dark : `JOUR` y remplace chaque couleur de la nuit, et les couleurs de la page sont au début de `jeu.css`. Une nouvelle couleur sombre du décor ou d'un meuble s'ajoute donc aussi à `JOUR`. Une nouveauté de la pièce y arrive donc toute seule. Les étiquettes ne couvrent jamais l'enseigne d'une équipe quand une autre place existe.
-
-### Le coup final et les spores
-
-Quand tout est fini, le champignon est K.-O. et la carte dorée « À achever » apparaît dans la liste. Essaie le résultat, puis clique sur « Coup final ». C'est la même validation que « Valider après essai » dans les autres modes : le champignon disparaît et tu gagnes des spores. Un travail rendu depuis plus d'une heure n'a plus de champignon, mais il se valide toujours depuis la liste.
-
-La fiche estime l'ampleur du travail. Un résultat rapporte 20 spores, 40 à partir de trois étapes distinctes terminées ou de trois fichiers modifiés, 60 si les contrôles repérés sont tous réussis et à jour, avec au moins six étapes, six fichiers ou trois de chaque. Le temps passé et les relances ne rapportent rien de plus. Les questions, les blocages, les essais, les sous-agents et le simple retrait d'une tâche non plus. Un résultat compte une seule fois, même validé dans un autre mode. Annuler une validation retire ses spores, sans reprendre l'équipement déjà acheté.
-
-### L'Atelier
-
-Ouvre-le avec le bouton « Atelier », à gauche de « Nouvelle quête », ou en cliquant sur l'établi près du feu. Choisis une équipe, puis améliore son arme, sa coiffe et sa tenue, sur trois niveaux. Toute l'équipe porte ce que tu choisis, et tu peux remettre une pièce déjà acquise. « Mage », « Guerrier » et « Savant » changent seulement l'aperçu : il joue le sort choisi en bas, avec l'équipement porté. L'arme agrandit les sorts, la coiffe et la tenue changent l'allure. Chaque pièce achetée ajoute 1 à la force de l'équipe, même si tu ne la portes pas. Rien de tout cela ne change le travail des agents.
-
-Les dix-huit sorts sont dans `sorts.js` : `CLASSES` donne leurs noms, `SORTS_CLASSE` leur dessin.
-
-| | Niveau 2 | Niveau 3 |
-| --- | --- | --- |
-| Arme | 80 | 180 |
-| Coiffe | 100 | 220 |
-| Tenue | 140 | 320 |
-
-### Les maîtres
-
-Un champignon géant flotte au-dessus de la clairière. Chaque coup final, dans n'importe quel projet, lui enlève les spores du résultat multipliées par la force de l'équipe, de 1 à 7. C'est à cela que sert l'équipement : une équipe complète frappe sept fois plus fort. Clique sur lui, ou ouvre l'onglet « Maître » de l'Atelier, pour voir sa vie et la force de chaque équipe.
-
-| Maître | Points de vie | Butin en spores |
-| --- | --- | --- |
-| Truffe ancestrale | 300 | 60 |
-| Bolet de braise | 900 | 120 |
-| Morille des glaces | 2 400 | 240 |
-| Reine amanite | 6 000 | 500 |
-
-Ils reviennent ensuite, trois fois plus solides et avec un butin doublé. Rien ne presse : un maître ne se soigne pas et ne punit personne. La force est retenue au moment de la validation, donc un achat ne change pas les coups déjà donnés. Les validations d'avant comptent avec une force de 1. Annuler une validation rend sa vie au maître et reprend le butin qu'elle avait donné.
-
-La liste est dans `MAITRES` (`maitres.js`). Leur vie se recalcule à partir des dégâts (`degats` dans `exploits`, `moteur/src/suivi.rs`).
-
-### L'Arbre-cœur et les saisons
-
-Au fond de la clairière pousse un arbre, le même pour tous les projets. Il grandit avec toutes les spores gagnées depuis le début, butin des maîtres compris, même dépensées à l'Atelier. Les validations d'avant comptent. Clique dessus, ou ouvre l'onglet « Clairière » de l'Atelier, pour voir la prochaine étape et choisir le décor.
-
-| Spores gagnées | Ce qui arrive |
-| --- | --- |
-| 200 | Le jeune arbre, et l'automne |
-| 500 | Des lampions |
-| 1 000 | Le refuge, et l'hiver |
-| 1 800 | Un hamac |
-| 3 000 | L'Arbre-cœur, et les cerisiers |
-| 4 500 | Une balançoire |
-| 6 000 | Une guirlande |
-| 8 000 | Le grand ancien, et Les Profondeurs |
-
-Une saison change le sol, les arbres et ce qui vole dans l'air, en Light comme en Dark. La forêt d'origine reste toujours disponible. Annuler une validation peut faire redescendre l'arbre d'une étape, mais le décor choisi reste en place.
-
-Les étapes (`PALIERS`) et les décors (`SAISONS`) sont dans `clairiere.js`. La taille de l'arbre se recalcule, seul le décor choisi est enregistré (`jeu.saison`, absent pour la forêt). Une nouvelle saison s'ajoute aussi dans `SAISONS` de `moteur/src/suivi.rs`.
-
-### Ce qui est enregistré
-
-Les spores sont communes à tous les projets et se recalculent à partir des validations (`exploits`). L'équipement est enregistré par projet, dans `taches.json` (clé `jeu.atelier`, geste `jeu`, `lire_jeu` dans `moteur/src/suivi.rs`). Les pierres et les villages de l'ancienne Vallée y restent gardés, sans être affichés.
-
-Pour l'essayer sans rien enregistrer, ouvre `?demo=clairiere&theme=jeu`, ou `theme=jeu-clair`. Dans la fenêtre Windows, après fabrication, lance `"Open Space.exe" --demo-jeu`. Ajoute `--essai-jetable` pour partir d'un profil neuf.
 
 ## Où est quoi
 
@@ -728,13 +657,11 @@ Les fichiers en `.rs` sont ceux du moteur, dans `moteur/`. Les autres sont ceux 
 - `neons.js`, `neons.css` : le style de Geek dans les huit autres thèmes Fun.
 - `gens.js` : ce qui sert à dessiner les visages et les établis.
 - `taverne.js`, `station.js`, `jardin.js`, `ile.js`, `usine.js`, `labo.js`, `planque.js` : les dessins de chacun.
-- `jeu.js` : la clairière du mode Jeu, ses champignons et ses héros. `sorts.js` : leurs sorts. `maitres.js` : les maîtres et la force des équipes. `atelier.js` : les spores, l’Atelier et les panneaux de ce mode. `clairiere.js` : l'Arbre-cœur et les saisons. `jeu.css` : leur style.
 - `signaux.js` : les poses, les visages et les écrans de ceux qui t'attendent ou sont en panne, dans tous les thèmes.
 - `actions.js` : le clic et le double-clic sur un agent de la pièce.
 - `reglages.js`, `reglages.css` : la fenêtre des réglages.
-- `serieux.js`, `serieux.css` : le mode Sérieux, les couleurs de Light et de Dark, et ce qui garde la fiche sur l'agent choisi dans les trois modes.
-- `iris.js`, `iris.css`, `bandeaux.js` : fenêtres et animations communes à Fun, Iris et Nacre. Sur le tableau, la demande en avant, les raccourcis des projets et la réponse aux cartes simples.
-- `brume.js`, `brume.css` : les thèmes Brume et Brume Dark du mode Sérieux, en trois blocs, et une demande à la fois en plein écran.
+- `serieux.js`, `serieux.css` : le mode Sérieux, ses listes et la fiche de l’agent choisi dans les deux modes.
+- `iris.js`, `iris.css`, `bandeaux.js` : fenêtres et animations communes à Fun et Sérieux. Sur le tableau, la demande en avant, les raccourcis des projets et la réponse aux cartes simples.
 - `moteur/reseau/src/maj.rs`, `maj.js`, `maj.css` : la mise à jour et la fenêtre « Nouveautés ».
 - `NOUVEAUTES.md` : le numéro de version et les notes.
 - `moteur/CONVENTIONS.md` : comment écrire, compiler et essayer le moteur.

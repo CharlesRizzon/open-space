@@ -17,5 +17,5 @@ test('avant fusion, les essentiels et la cible utilisent le même moteur et évi
   assert.match(fenetres[2], /^--test-name-pattern=\^chaque rubrique/);
   assert.match(notifications[2], /^--test-name-pattern=\^une fin/);
   assert.equal(commandes('fusion', ['navigateur']).length, 2, 'le parcours complet couvre déjà les fenêtres');
-  assert.ok(commandes('dev', ['jeu']).at(-1).includes('--test-name-pattern=^Jeu :'));
+  assert.ok(commandes('dev', ['apparence']).at(-1).includes('--test-name-pattern=^Apparence :'));
 });

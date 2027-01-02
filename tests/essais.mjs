@@ -10,7 +10,7 @@ const suites = fs.readdirSync(import.meta.dirname).filter(f => f.endsWith('.test
 const fichier = nom => `tests/${nom}.test.mjs`;
 const raccourcis = new Map([
   ['interface', ['navigateur', 'chaque rubrique des réglages']],
-  ['jeu', ['navigateur', 'Jeu :']],
+  ['apparence', ['navigateur', 'Apparence :']],
   ['notifications', ['moteur', 'une fin et une question']],
 ]);
 const essentiels = ['page', 'sons', 'essais', 'acces', 'interface'];

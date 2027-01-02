@@ -5,16 +5,18 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as dormir } from 'node:timers/promises';
 import { MOTEUR } from './lancer.mjs';
 
+const motifsPropres = ['lagon', 'argile', 'fjord', 'sauge', 'velours'];
 const D = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'open-space-projets-'))), claude = path.join(D, 'claude'), codex = path.join(D, 'codex'), donnees = path.join(D, 'donnees'), procs = [];
 const dossier = (...l) => { const d = path.join(D, ...l); fs.mkdirSync(d, { recursive: true }); return d; };
 const acme = dossier('Clients', 'Acme'), site = dossier('Clients', 'Acme', 'site'), api = dossier('Clients', 'Acme', 'api'), autre = dossier('Clients', 'Autre', 'Acme');
 let moteur, port, reponses = [], choisir = 0;
 async function demarrer() {
-  port = 0; moteur = spawn(...MOTEUR, { cwd: path.join(import.meta.dirname, '..'), env: { ...process.env, BUREAU_NODE: process.execPath, BUREAU_APP: '1', BUREAU_DONNEES: donnees, CLAUDE_CONFIG_DIR: claude, CODEX_HOME: codex, BUREAU_ANTIGRAVITY: path.join(D, 'gemini', 'antigravity') }, stdio: ['pipe', 'pipe', 'inherit'] }); procs.push(moteur);
+  port = 0; moteur = spawn(...MOTEUR, { windowsHide: true, cwd: path.join(import.meta.dirname, '..'), env: { ...process.env, BUREAU_NODE: process.execPath, BUREAU_APP: '1', BUREAU_DISCRET: '1', BUREAU_DONNEES: donnees, CLAUDE_CONFIG_DIR: claude, CODEX_HOME: codex, BUREAU_ANTIGRAVITY: path.join(D, 'gemini', 'antigravity') }, stdio: ['pipe', 'pipe', 'inherit'] }); procs.push(moteur);
   let r = ''; moteur.stdout.setEncoding('utf8').on('data', d => { r += d; const l = r.split('\n'); r = l.pop(); for (const x of l) if (x.startsWith('PORT ')) port = +x.slice(5); else if (x.startsWith('PROJET ')) reponses.push(JSON.parse(x.slice(7))); else if (x === 'CHOISIRPROJET') choisir++; });
   while (!port) await dormir(50);
 }
@@ -33,8 +35,8 @@ test('premier lancement, sans Claude ni Codex, puis avec', { timeout: 60_000 }, 
   // les choix faits pendant l'accueil sont gardés, et il reste ouvert
   await page('', 'theme', 'office'); await page('', 'notif'); await page('', 'son', 'harpe'); assert.equal((await page('', 'chat', 'noir')).status, 200); assert.equal((await page('', 'chat', 'chien')).status, 400); r = await lire('agents');
   assert.deepEqual([r.theme, r.notif, r.son, r.chat, !!r.accueil], ['office', false, 'harpe', 'noir', true]);
-  for (const t of ['geek', 'office', 'taverne', 'station', 'jardin', 'ile', 'usine', 'labo', 'planque', 'light', 'dark', 'brume', 'brume-sombre', 'iris', 'nacre', 'jeu', 'jeu-clair']) { const i = await fetch(`http://localhost:${port}/apercus/${t}.png`); assert.equal(i.status, 200, t); assert.match(i.headers.get('content-type'), /^image\/png/); }
-  for (const f of ['reglages.js', 'reglages.css', 'iris.js', 'bandeaux.js', 'iris.css', 'actions.js', 'chats.js', 'papier.js', 'habits.css', 'habits.js', 'neons.js', 'neons.css', 'gens.js', 'taverne.js', 'station.js', 'jardin.js', 'ile.js', 'usine.js', 'labo.js', 'planque.js', 'jeu.js', 'sorts.js', 'clairiere.js', 'maitres.js', 'atelier.js', 'jeu.css']) assert.equal((await fetch(`http://localhost:${port}/${f}`)).status, 200, f);
+  for (const t of ['geek', 'office', 'taverne', 'station', 'jardin', 'ile', 'usine', 'labo', 'planque', 'iris', 'nacre', ...motifsPropres]) { const i = await fetch(`http://localhost:${port}/apercus/${t}.png`); assert.equal(i.status, 200, t); assert.match(i.headers.get('content-type'), /^image\/png/); }
+  for (const f of ['reglages.js', 'reglages.css', 'iris.js', 'bandeaux.js', 'iris.css', 'actions.js', 'chats.js', 'papier.js', 'habits.css', 'habits.js', 'neons.js', 'neons.css', 'gens.js', 'taverne.js', 'station.js', 'jardin.js', 'ile.js', 'usine.js', 'labo.js', 'planque.js']) assert.equal((await fetch(`http://localhost:${port}/${f}`)).status, 200, f);
   for (const t of ['taverne', 'station', 'jardin', 'ile', 'usine', 'labo', 'planque']) { assert.equal((await page('', 'theme', t)).status, 200, t); r = await lire('agents'); assert.deepEqual([r.theme, r.themes?.fun ?? t], [t, t]); } assert.equal((await page('', 'theme', 'pirate')).status, 400);
   await page('', 'accueilVu'); assert.equal((await lire('agents')).accueil, null);
   await page('', 'revoirAccueil'); assert.ok((await lire('agents')).accueil, 'rouvert depuis les réglages'); await page('', 'accueilVu'); assert.equal((await lire('agents')).accueil, null);
@@ -162,25 +164,72 @@ test('un projet créé pendant une conversation est proposé tout de suite', { t
   const l = (await liste()).map(p => p.nom); assert.equal(l[0], 'Inscrit'); assert.ok(l.indexOf('Vieux') > l.indexOf('Deplace')); assert.deepEqual(await chez(inscrit), [false, true]);
 });
 
-test('trois modes, chacun avec son thème, et les anciens thèmes repris', { timeout: 60_000 }, async () => {
-  const relancer = async j => { moteur.kill(); await dormir(300); fs.writeFileSync(path.join(donnees, 'taches.json'), JSON.stringify({ debut: Date.now(), ...j })); await demarrer(); };
+async function relancer(reglages) {
+  if (moteur) {
+    const fin = once(moteur, 'exit');
+    moteur.kill();
+    await fin;
+  }
+  if (reglages) {
+    dossier('donnees');
+    fs.writeFileSync(path.join(donnees, 'taches.json'), JSON.stringify({ debut: Date.now(), ...reglages }));
+  }
+  await demarrer();
+}
+
+test('deux modes, chacun avec son thème, et les anciens thèmes repris', { timeout: 60_000 }, async () => {
   const theme = async () => (await lire('agents')).theme, habit = async () => (await (await fetch(`http://localhost:${port}/`)).text()).match(/<html ([^>]*?) lang/)[1];
   await relancer({ theme: 'pro' }); assert.equal(await theme(), 'office'); assert.equal(await habit(), 'data-theme="office"');
-  await page('', 'mode', 'serieux'); assert.equal(await theme(), 'dark'); await page('', 'theme', 'light'); assert.equal(await habit(), 'data-theme="serieux" data-ton="light"'); await page('', 'theme', 'brume'); assert.equal(await habit(), 'data-theme="serieux" data-ton="brume"'); await page('', 'theme', 'brume-sombre'); assert.equal(await habit(), 'data-theme="serieux" data-ton="brume-sombre"'); await page('', 'mode', 'fun'); await page('', 'mode', 'serieux'); assert.equal(await theme(), 'brume-sombre', 'Sérieux retrouve Brume Dark'); await page('', 'theme', 'light');
-  await page('', 'mode', 'fun'); assert.equal(await theme(), 'office', 'Fun retrouve son thème'); await page('', 'mode', 'serieux'); assert.equal(await theme(), 'light', 'Sérieux aussi');
-  for (const [g, v] of [['theme', 'pro'], ['mode', 'autre'], ['mode', 'constructor']]) assert.equal((await page('', g, v)).status, 400, v); assert.equal(await theme(), 'light');
-  for (const ton of ['iris', 'nacre']) {
+  await page('', 'mode', 'serieux'); assert.equal(await theme(), 'iris');
+  await page('', 'theme', 'nacre'); assert.equal(await habit(), 'data-theme="serieux" data-ton="nacre"');
+  await page('', 'mode', 'fun'); assert.equal(await theme(), 'office', 'Fun retrouve son thème'); await page('', 'mode', 'serieux'); assert.equal(await theme(), 'nacre', 'Sérieux aussi');
+  for (const [g, v] of [['theme', 'pro'], ['mode', 'autre'], ['mode', 'constructor']]) assert.equal((await page('', g, v)).status, 400, v); assert.equal(await theme(), 'nacre');
+  for (const ton of ['iris', 'nacre', ...motifsPropres]) {
     assert.equal((await page('', 'theme', ton)).status, 200);
-    await page('', 'mode', 'fun'); moteur.kill(); await dormir(300); await demarrer();
+    await page('', 'mode', 'fun'); await relancer();
     assert.equal(await theme(), 'office', 'Fun reste sur Office au redémarrage');
     await page('', 'mode', 'serieux'); assert.equal(await theme(), ton, 'Sérieux retrouve ' + ton);
     assert.equal(await habit(), 'data-theme="serieux" data-ton="' + ton + '"', 'la bonne palette dès le premier affichage');
   }
-  await relancer({ theme: 'serieux' }); assert.equal(await theme(), 'dark'); await page('', 'mode', 'fun'); assert.equal(await theme(), 'geek');
-  await page('', 'mode', 'jeu'); assert.equal(await theme(), 'jeu'); assert.equal(await habit(), 'data-theme="jeu"'); await page('', 'mode', 'serieux'); assert.equal(await theme(), 'dark'); await page('', 'mode', 'fun'); assert.equal(await theme(), 'geek', 'Jeu ne change pas le thème de Fun');
-  await page('', 'theme', 'jeu-clair'); assert.equal(await habit(), 'data-theme="jeu" data-ton="jeu-clair"'); await page('', 'mode', 'fun'); await page('', 'mode', 'jeu'); assert.equal(await theme(), 'jeu-clair', 'Jeu retrouve Light');
-  await relancer({ theme: 'geek', themes: { fun: 'geek', serieux: 'light', jeu: 'jeu-clair' } }); await page('', 'mode', 'jeu'); assert.equal(await theme(), 'jeu-clair', 'même après un redémarrage'); await relancer({ theme: 'jeu', themes: { fun: 'geek', serieux: 'dark', jeu: 'jeu' } }); assert.equal(await habit(), 'data-theme="jeu"', 'les réglages d’avant restent en Dark');
-  // la partie : gardée après un redémarrage, sans rien d'autre que des nombres et un équipement possible
-  assert.equal((await page('', 'jeu', 'tout')).status, 400); assert.equal((await page('', 'jeu', { pierres: { Acme: 4, faux: 'x', moins: -1 }, pris: { 'codex:1': 2 }, autre: 1, atelier: { Acme: { acquis: [3, 1, 2], porte: [2, 1, 2] }, triche: { acquis: [1, 1, 1], porte: [3, 1, 1] }, faux: { acquis: [4, 1, 1], porte: [1, 1, 1] }, court: { acquis: [1], porte: [1] }, vide: null } })).status, 200);
-  moteur.kill(); await dormir(300); await demarrer(); assert.deepEqual((await lire('agents')).jeu, { pierres: { Acme: 4 }, pris: { 'codex:1': 2 }, atelier: { Acme: { acquis: [3, 1, 2], porte: [2, 1, 2] } } });
+  for (const [ancien, ton] of Object.entries({ serieux: 'iris', light: 'nacre', dark: 'iris', brume: 'nacre', 'brume-sombre': 'iris', jeu: 'iris', 'jeu-clair': 'nacre' })) {
+    await relancer({ theme: ancien, themes: { fun: 'geek' } });
+    assert.equal(await theme(), ton, ancien);
+    assert.equal(await habit(), 'data-theme="serieux" data-ton="' + ton + '"', ancien + ' dès le premier affichage');
+    await page('', 'mode', 'fun'); assert.equal(await theme(), 'geek');
+    await page('', 'mode', 'serieux'); assert.equal(await theme(), ton);
+  }
+  await relancer({ theme: 'geek', themes: { fun: 'geek', serieux: 'light', jeu: 'jeu-clair' } });
+  await page('', 'mode', 'serieux'); assert.equal(await theme(), 'nacre');
+});
+
+test('un bandeau indépendant par nouvelle palette et une vitesse commune', { timeout: 60_000 }, async () => {
+  const choisir = async (geste, valeur, statut = 200) => {
+    const r = await page('', geste, valeur);
+    assert.equal(r.status, statut, geste + ' ' + valeur);
+    return r.json();
+  };
+  const verifier = (r, theme, bandeau, vitesse = 'lent') => {
+    assert.deepEqual([r.theme, r.bandeau, r.vitesseBandeau], [theme, bandeau, vitesse]);
+    assert.ok(!('bandeauxParTheme' in r), 'la page reçoit seulement le bandeau actif');
+  };
+  await relancer({ theme: 'brume', bandeau: 'voile', vitesseBandeau: 'lent' });
+  verifier(await lire('agents'), 'nacre', 'voile');
+  for (const t of ['iris', 'nacre', 'geek']) {
+    verifier(await choisir('theme', t), t, 'voile');
+    verifier(await choisir('bandeau', 'theme', 400), t, 'voile');
+  }
+  const valeurs = ['aurore', 'lac', 'voile', 'opaline', 'theme'];
+  for (const [i, t] of motifsPropres.entries()) {
+    verifier(await choisir('theme', t), t, 'theme');
+    verifier(await choisir('bandeau', 'inconnu', 400), t, 'theme');
+    verifier(await choisir('bandeau', 'lac'), t, 'lac');
+    verifier(await choisir('bandeau', valeurs[i]), t, valeurs[i]);
+  }
+  verifier(await choisir('vitesseBandeau', 'tres-lent'), 'velours', 'theme', 'tres-lent');
+  await relancer();
+  verifier(await lire('agents'), 'velours', 'theme', 'tres-lent');
+  verifier(await choisir('mode', 'fun'), 'geek', 'voile', 'tres-lent');
+  verifier(await choisir('bandeau', 'opaline'), 'geek', 'opaline', 'tres-lent');
+  for (const [i, t] of motifsPropres.entries()) verifier(await choisir('theme', t), t, valeurs[i], 'tres-lent');
+  for (const t of ['iris', 'nacre']) verifier(await choisir('theme', t), t, 'opaline', 'tres-lent');
 });

@@ -1,5 +1,5 @@
 'use strict';
-// Le bilan de fin de tâche, dans la fiche d'un agent (fil.js), et son résumé sur sa carte, en Fun et en Jeu : tests, à relancer d'un clic, fichiers changés, à ouvrir (changements.js), et ce qu'il te reste à essayer.
+// Le bilan de fin de tâche, dans la fiche d'un agent (fil.js), et son résumé sur sa carte, en Fun : tests, à relancer d'un clic, fichiers changés, à ouvrir (changements.js), et ce qu'il te reste à essayer.
 // Chargé avant bureau.js, qui appelle poserBilans à chaque dessin de la liste.
 const fiches = new Map(); // id -> { t, vu, bilan, ouverte, sortie : l'essai dont on lit la sortie, zone }
 const NOM_ESSAI = { tests: ['Tests réussis', 'Tests échoués', 'Tests lancés, résultat inconnu'], build: ['Compilation réussie', 'Compilation échouée', 'Compilation lancée, résultat inconnu'], controle: ['Contrôle réussi', 'Contrôle échoué', 'Contrôle lancé, résultat inconnu'] };
@@ -72,9 +72,9 @@ async function noterMission(g, id, valeur) {
     if (g === 'motifReprise') reprisesDemo.set(lundiDe(valeur.t) + '|' + id, valeur.motif);
     missionsDemo.set(id, m);
   }
-  const adieu = g === 'validerResultat' && valeur.oui && preparerAdieu(id), ok = await envoyer(g, id, valeur); if (ok && adieu) adieu(); // en Jeu, le champignon tombe
+  const ok = await envoyer(g, id, valeur);
   if (!ok) signaler("Impossible d’enregistrer ce choix. Vérifie que le rendu est toujours le même.");
-  else if (g === 'validerResultat' && valeur.oui && !enJeu() && !/^(envoye|pret)$/.test(lesTaches.find(q => q.id === id)?.relais)) await geste(id, 'vu'); // testé et validé : il part. « Annuler » le ramène, et sa fiche annule la validation
+  else if (g === 'validerResultat' && valeur.oui && !/^(envoye|pret)$/.test(lesTaches.find(q => q.id === id)?.relais)) await geste(id, 'vu'); // testé et validé : il part. « Annuler » le ramène, et sa fiche annule la validation
   return ok;
 }
 function choixReprise(q, apres) {
@@ -92,9 +92,6 @@ function choixReprise(q, apres) {
   });
   return choix;
 }
-function quetePrincipale(q) {
-  return !q.essai && !q.chef && !q.parent && q.origine!=='Sous-agent';
-}
 function rendu(q) {
   return q?.type === 'fini' && !q.enCours && !q.autrui && !q.accord && !q.verification && !q.panne && !q.geste;
 }
@@ -106,7 +103,7 @@ function aRelire(q) {
 function actionsBilan(d, q, valide) {
   const l = [];
   if (q.motif || !q.lien) l.push(choixReprise(q, () => rafraichirBilans(q.id)));
-  if (valide) { const coup = !q.valide && enJeu() && quetePrincipale(q), b = bouton('valider', '', q.valide ? 'Annuler ma validation' : coup ? coupDe(q) : 'Valider après essai', coup ? 'Valider ce travail après ton essai' : ''); b.classList.toggle('coup', coup); l.push(b); }
+  if (valide) l.push(bouton('valider', '', q.valide ? 'Annuler ma validation' : 'Valider après essai'));
   return l.length ? [elt('div', 'f-actions', ...l)] : [];
 }
 // Sur la carte : ce qui a raté ou reste à vérifier, sinon le premier contrôle réussi, puis les fichiers et l'essai à faire. Le détail est dans la fiche.
@@ -146,8 +143,7 @@ function dessinerFiche(d) {
   for (const s of b.reste) if (!dit.includes(simple(s).slice(0, 60))) l.push(elt('p', 'essayer', elt('i', '', '→'), elt('span', '', elt('b', '', 'À essayer · '), s))); // déjà dit par la carte : on ne répète pas
   } else if (corrigeable) l.push(elt('small', '', 'Bilan indisponible'));
   if (fin) {
-    const quete = enJeu() && quetePrincipale(q);
-    l.push(elt('span', '', !q.valide ? 'Ton essai reste à valider' : quete ? `Validé par toi · ${sporesDe(q)} spores` : 'Validé par toi après essai'));
+    l.push(elt('span', '', !q.valide ? 'Ton essai reste à valider' : 'Validé par toi après essai'));
   }
   if (corrigeable) l.push(...actionsBilan(d, q, fin));
   const foyer = d.zone.contains(document.activeElement) && document.activeElement.dataset; d.zone.replaceChildren(...l); d.zone.hidden = !l.length; if (foyer) (foyer.fiche && d.zone.querySelector(`[data-fiche="${foyer.fiche}"][data-cle="${foyer.cle}"]`) || d.zone.querySelector('button'))?.focus({ preventScroll: true });
@@ -192,7 +188,7 @@ function nouvelleFiche(id, fil = false) {
   return d;
 }
 function actualiserFiche(d, q) {
-  const tour = DEMO ? q.id : q.t, vue = JSON.stringify([enJeu(), tour, q.type, q.verification, q.attente, q.autrui, q.geste, q.enCours, q.valide, q.prime, q.primeFixee, q.estimationEnCours, q.etapesFaites, q.fichiersQuete, q.controlesQuete, q.motif, q.accord, q.panne, q.lien]);
+  const tour = DEMO ? q.id : q.t, vue = JSON.stringify([tour, q.type, q.verification, q.attente, q.autrui, q.geste, q.enCours, q.valide, q.motif, q.accord, q.panne, q.lien]);
   if (d.tour !== tour) {
     if (d.fil) poserSquelette(d.zone, 'sq-bilan', 3);
     else poserSquelette(d.zone, 'sq-resume');
@@ -220,8 +216,6 @@ setInterval(() => { if (!document.hidden) poserBilans(parId('listes')); }, 15000
 // ---------- Démo ----------
 function bilanDemo(id) {
   const n = +id.replace(/\D/g, '') % 4, f = (nom, sorte = 'modifie') => ({ cle: nom, nom, sorte }), vide = { fichiers: [], total: 0, essais: [], reste: [], nonLance: false, flou: false, ancien: false };
-  const essai = essaiDeQuete(id);
-  if (essai) return vide;
   return [{ ...vide, fichiers: [f('src/menu.js'), f('src/pause.js', 'cree'), f('vieux.js', 'supprime')], total: 3, essais: [{ genre: 'tests', nom: 'vitest', etat: 'reussi', n: 2 }, { genre: 'build', nom: 'npm run build', etat: 'reussi', n: 1 }], reste: ['Il reste à essayer la manette dans le menu.'] },
     { ...vide, fichiers: [f('Combat.cpp'), f('Combat.h')], total: 2, nonLance: true, flou: true }, { ...vide, fichiers: [f('app/page.tsx')], total: 1, essais: [{ genre: 'tests', nom: 'npm run test', etat: 'echoue', n: 3, cle: 'a', relancable: true }, { genre: 'controle', nom: 'tsc', etat: 'reussi', n: 1, avant: true, cle: 'b', relancable: true }] }, vide][n];
 }

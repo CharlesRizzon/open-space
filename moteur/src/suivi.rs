@@ -15,101 +15,60 @@ pub const SONS: [&str; 28] = ["windows", "bulle", "verre", "pulse", "neon", "orb
 pub const BANDEAUX: [&str; 4] = ["aurore", "lac", "voile", "opaline"];
 pub const VITESSES_BANDEAU: [&str; 2] = ["tres-lent", "lent"];
 pub const CHATS: [&str; 7] = ["siamois", "roux", "noir", "tigre", "tricolore", "chartreux", "smoking"]; // le chat de la zone AFK ; dessinés dans chats.js
-pub const THEMES: [&str; 17] = ["geek", "office", "taverne", "station", "jardin", "ile", "usine", "labo", "planque", "light", "dark", "brume", "brume-sombre", "iris", "nacre", "jeu", "jeu-clair"]; // jeu : le mode Jeu en sombre, son nom depuis le début
-pub fn mode_de(theme: &str) -> &'static str { match theme { "light" | "dark" | "brume" | "brume-sombre" | "iris" | "nacre" => "serieux", "jeu" | "jeu-clair" => "jeu", _ => "fun" } }
-pub fn habit(t: &str) -> String { match (mode_de(t), t) { ("serieux", _) | (_, "jeu-clair") => format!("data-theme=\"{}\" data-ton=\"{t}\"", mode_de(t)), _ => format!("data-theme=\"{t}\"") } }
-fn lire_theme(t: &str) -> &str { match t { "pro" => "office", "serieux" => "dark", t if THEMES.contains(&t) => t, _ => "geek" } } // « pro » et « serieux » : les noms d'avant les modes
-/// La partie du mode Jeu : { atelier : projet -> { acquis, porte }, l'arme, la coiffe et la tenue, de 1 à 3 ; saison : le décor choisi, absent pour la forêt }. pierres et pris datent de la Vallée : on les garde. Le reste est ignoré.
-pub const SAISONS: [&str; 4] = ["automne", "hiver", "cerisiers", "profondeurs"]; // comme dans clairiere.js
-pub fn lire_jeu(v: &Value) -> Value {
-    let nombres = |v: &Value| v.as_object().map(|m| m.iter().filter(|(k, n)| k.len() <= 200 && n.as_u64().is_some_and(|n| n < 1_000_000)).take(500).map(|(k, n)| (k.clone(), n.clone())).collect::<Map<String, Value>>()).unwrap_or_default();
-    let niveaux = |v: &Value| v.as_array().filter(|l| l.len() == 3).and_then(|l| l.iter().map(|n| n.as_u64().filter(|n| (1..=3).contains(n))).collect::<Option<Vec<u64>>>());
-    let equipement = |e: &Value| {
-        let (acquis, porte) = (niveaux(&e["acquis"])?, niveaux(&e["porte"])?);
-        porte.iter().zip(&acquis).all(|(p, a)| p <= a).then(|| json!({ "acquis": acquis, "porte": porte })) // on ne porte que ce qu'on a
-    };
-    let cle = |k: &str| k.len() <= 200 && !matches!(k, "" | "__proto__" | "prototype" | "constructor");
-    let atelier = v["atelier"].as_object().map(|m| m.iter().filter(|(k, _)| cle(k)).filter_map(|(k, e)| Some((k.clone(), equipement(e)?))).take(500).collect::<Map<String, Value>>()).unwrap_or_default();
-    let mut jeu = json!({ "pierres": nombres(&v["pierres"]), "pris": nombres(&v["pris"]), "atelier": atelier });
-    if SAISONS.contains(&v["saison"].s()) { jeu["saison"] = v["saison"].clone(); }
-    jeu
+pub const THEMES: [&str; 16] = ["geek", "office", "taverne", "station", "jardin", "ile", "usine", "labo", "planque", "iris", "nacre", "lagon", "argile", "fjord", "sauge", "velours"];
+const MOTIF_PROPRE: [&str; 5] = ["lagon", "argile", "fjord", "sauge", "velours"];
+pub fn mode_de(theme: &str) -> &'static str {
+    if matches!(theme, "iris" | "nacre") || MOTIF_PROPRE.contains(&theme) { "serieux" } else { "fun" }
+}
+/// Fun, Iris et Nacre partagent le réglage historique. Les autres palettes ont chacune leur motif par défaut.
+fn lire_bandeaux(choix: &Value) -> Value {
+    let mut bandeaux = json!({});
+    for theme in MOTIF_PROPRE {
+        let motif = choix[theme].s();
+        bandeaux[theme] = if BANDEAUX.contains(&motif) { motif } else { "theme" }.into();
+    }
+    bandeaux
+}
+pub fn bandeau_actif(v: &Value) -> &Value {
+    v["bandeauxParTheme"].get(v["theme"].s()).unwrap_or(&v["bandeau"])
+}
+pub fn choisir_bandeau(v: &mut Value, motif: &str) -> bool {
+    let theme = v["theme"].texte();
+    let propre = MOTIF_PROPRE.contains(&theme.as_str());
+    if !BANDEAUX.contains(&motif) && !(propre && motif == "theme") { return false; }
+    if propre { v["bandeauxParTheme"][theme] = motif.into(); }
+    else { v["bandeau"] = motif.into(); }
+    true
+}
+pub fn habit(t: &str) -> String {
+    if mode_de(t) == "serieux" { format!(r#"data-theme="serieux" data-ton="{t}""#) } else { format!(r#"data-theme="{t}""#) }
+}
+/// Les anciens noms ne sont acceptés qu'à la lecture des réglages.
+fn lire_theme(t: &str) -> &str {
+    match t {
+        "pro" => "office",
+        "serieux" | "dark" | "brume-sombre" | "jeu" => "iris",
+        "light" | "brume" | "jeu-clair" => "nacre",
+        t if THEMES.contains(&t) => t,
+        _ => "geek",
+    }
+}
+fn lire_themes(j: &Value) -> Value {
+    let mut themes = json!({ "fun": "geek", "serieux": "iris" });
+    for mode in ["fun", "serieux"] {
+        let t = lire_theme(j["themes"][mode].s());
+        if mode_de(t) == mode { themes[mode] = t.into(); }
+    }
+    let actif = lire_theme(j["theme"].s());
+    themes[mode_de(actif)] = actif.into();
+    themes
 }
 /// La place choisie pour la fenêtre d'un agent : { cote, x, y }, x depuis ce côté de la page. Rien, ou une place abîmée : collée à la liste.
 pub fn lire_fenetre(v: &Value) -> Value {
     let pixels = |n: &Value| n.as_i64().filter(|n| n.abs() <= 20_000);
     match (v["cote"].s(), pixels(&v["x"]), pixels(&v["y"])) { (c @ ("gauche" | "droite"), Some(x), Some(y)) => json!({ "cote": c, "x": x, "y": y }), _ => Value::Null }
 }
-const MAX_VILLAGES: usize = 100;
-/// Chaque projet garde ses récoltes à part. Une entrée abîmée sur disque ne fait pas perdre les autres projets.
-fn lire_villages(v: &Value) -> Map<String, Value> {
-    let cle = |k: &str| !k.is_empty() && !matches!(k, "__proto__" | "prototype" | "constructor");
-    let entier = |n: &Value| n.as_u64().is_some_and(|n| n <= 9_007_199_254_740_991); // entier exact en JavaScript
-    let ressources = |r: &Value| r.as_object().is_some_and(|m| m.len() == 5 && ["bois", "fer", "savoir", "vivres", "influence"].iter().all(|k| entier(&r[*k])));
-    let valide = |p: &Value| {
-        p.as_object().is_some_and(|m| m.keys().all(|k| matches!(k.as_str(), "stock" | "reserve" | "niveaux" | "pris")))
-            && ressources(&p["stock"])
-            && p.get("reserve").is_none_or(ressources) // la récolte automatique n'a pas de réserve
-            && p["niveaux"].as_object().is_some_and(|m| {
-                // Les anciens villages n'ont que les trois bâtiments de départ.
-                ["chateau", "auberge", "ateliers"].iter().all(|k| m.contains_key(*k))
-                    && m.iter().all(|(k, n)| match k.as_str() {
-                        "chateau" | "auberge" | "ateliers" => matches!(n.as_u64(), Some(0..=2)),
-                        "moulin" | "laboratoire" | "observatoire" => matches!(n.as_u64(), Some(0..=1_000_000)),
-                        _ => false,
-                    })
-            })
-            && p["pris"].as_object().is_some_and(|m| m.len() <= 500 && m.iter().all(|(k, n)| cle(k) && js::longueur(k) <= 240 && entier(n)))
-    };
-    let Some(projets) = v.as_object() else { return Map::new() };
-    projets.iter().filter(|(k, p)| cle(k) && valide(p)).take(MAX_VILLAGES).map(|(k, p)| (k.clone(), p.clone())).collect()
-}
 fn objet(v: &Value) -> Value { if v.is_object() { v.clone() } else { json!({}) } }
-
-fn jour_local(t: i64) -> String {
-    chrono::DateTime::from_timestamp_millis(t).unwrap_or_default().with_timezone(&chrono::Local).date_naive().to_string()
-}
-/// Un rendu sans prime enregistrée vaut un point, comme avant les primes.
-pub fn prime_resultat(r: &Value) -> i64 {
-    r["prime"].as_i64().filter(|n| (1..=3).contains(n)).unwrap_or(1)
-}
-/// La force de l'équipe quand son résultat a été validé, de 1 à 7. Sans force enregistrée, comme avant les maîtres, elle vaut 1.
-fn force_resultat(r: &Value) -> i64 { r["force"].as_i64().filter(|n| (1..=7).contains(n)).unwrap_or(1) }
-/// Une force de base, plus une par pièce achetée à l'Atelier : comme forceDe, dans maitres.js.
-fn force_de(jeu: &Value, projet: &str) -> i64 {
-    1 + lire_jeu(jeu)["atelier"][projet]["acquis"].l().iter().map(|n| n.n() - 1).sum::<i64>()
-}
-/// Le registre démarre à la première utilisation. Une ancienne validation, même annulée
-/// puis rétablie, ne donne pas de coffre rétroactif. Seule sa clé est conservée.
-fn lire_registre(j: &Value) -> Value {
-    if j["registreValidations"].is_object() { return j["registreValidations"].clone(); }
-    let mut registre = Map::new();
-    if let Some(anciennes) = j["validations"].as_object() {
-        for (id, t) in anciennes {
-            if t.is_i64() && t.n() > 0 { registre.insert(format!("{id}|{t}"), Value::Null); }
-        }
-    }
-    Value::Object(registre)
-}
-/// Seuls les comptes par projet sont transmis à la page, jamais les clés des conversations.
-pub fn exploits(v: &Value, now: i64) -> Value {
-    let jour = jour_local(now);
-    let mut projets = Map::new();
-    if let Some(registre) = v["registreValidations"].as_object() {
-        for r in registre.values() {
-            let (Some(projet), Some(valide), Some(date)) = (r["projet"].as_str(), r["valide"].as_bool(), r["date"].as_str()) else { continue };
-            let prime = prime_resultat(r);
-            let p = projets.entry(projet).or_insert_with(|| json!({"valides":0, "aujourdhui":0, "coffres":0, "points":0, "degats":0}));
-            p["coffres"] = (p["coffres"].n() + prime).into();
-            if valide {
-                p["valides"] = (p["valides"].n() + 1).into();
-                p["points"] = (p["points"].n() + prime).into();
-                p["degats"] = (p["degats"].n() + prime * force_resultat(r)).into();
-                if date == jour { p["aujourdhui"] = (p["aujourdhui"].n() + 1).into(); }
-            }
-        }
-    }
-    Value::Object(projets)
-}
 
 /// Seule une fin ou une demande de relecture peut être validée après essai.
 pub fn rendu(q: &Value) -> bool {
@@ -128,15 +87,10 @@ fn dite(e: &Extrait, t: i64) -> Value {
 /// Une tâche qui t'attend dit où elle en est. `milieu` : il s'est arrêté en plein tour. Sinon, sa dernière étape est finie : l'app ne la coche qu'après lui.
 fn avec_etapes(mut q: Value, plan: &Value, milieu: bool) -> Value {
     if q["type"] == "question" && plan["etapes"].l().iter().any(|e| e["etat"] == "reste" || milieu && e["etat"] == "cours") { q["avancement"] = plan.clone(); }
-    if q["type"] == "fini" && let Some(etapes) = plan["etapes"].as_array() {
-        let titres: HashSet<_> = etapes.iter().filter(|e| e["etat"] == "fait")
-            .map(|e| js::serrer(e["titre"].s()).to_lowercase()).filter(|s| !s.is_empty()).collect();
-        q["etapesFaites"] = titres.len().into();
-    }
     q
 }
 /// `v` : { file : notes à lancer, absence, quota : celui de Codex, quotaClaude, choix : projet -> équipe, ia : celles choisies ou écartées, accueilVu, versionVue : celle dont tu connais les nouveautés,
-/// debut, notif, gestes : id -> { t, geste }, gardees : id -> tâche, actifs : agents vus au travail, relais : id -> { t, equipe, dossier, direct, resume }, messages : id -> { t, texte, rate }, à envoyer quand il aura fini, faites : id -> tâche finie, sept jours, jeu : la partie du mode Jeu, villages : projet -> { stock, niveaux, pris }, fenetre : la place de la fenêtre d'un agent }. trouves : dossier -> { t, claude }, les projets nés dans une conversation ouverte ailleurs. Les projets ajoutés à la main sont dans `lieux`.
+/// debut, notif, gestes : id -> { t, geste }, gardees : id -> tâche, actifs : agents vus au travail, relais : id -> { t, equipe, dossier, direct, resume }, messages : id -> { t, texte, rate }, à envoyer quand il aura fini, faites : id -> tâche finie, sept jours, fenetre : la place de la fenêtre d'un agent }. trouves : dossier -> { t, claude }, les projets nés dans une conversation ouverte ailleurs. Les projets ajoutés à la main sont dans `lieux`.
 pub struct Suivi {
     pub v: Value,
     pub departs: Vec<depart::Lien>, // agents démarrés d'ici ou à qui on a répondu d'ici
@@ -147,25 +101,27 @@ impl Suivi {
         let ecrit = std::fs::read_to_string(DONNEES.join("taches.json")).unwrap_or_default(); // vide : premier lancement
         let j = js::json(ecrit.as_bytes()).unwrap_or_default();
         lieux::lire_ajouts(&j["ajoutes"]);
-        let mut themes = json!({ "fun": "geek", "serieux": "dark", "jeu": "jeu" }); // le dernier thème de chaque mode
-        for t in [j["themes"]["fun"].s(), j["themes"]["serieux"].s(), j["themes"]["jeu"].s(), lire_theme(j["theme"].s())] { if THEMES.contains(&t) { themes[mode_de(t)] = t.into(); } }
         let ou = |v: &Value| if v.vrai() { v.clone() } else { Value::Null };
         let debut = j["debut"].as_f64().or_else(|| j["debut"].s().parse().ok()).unwrap_or(0.) as i64;
         let (mut messages, mut relais) = (objet(&j["messages"]), objet(&j["relais"]));
         if let Some(r) = relais.as_object_mut() { r.retain(|_, r| r["direct"].vrai() || r["resume"].vrai()); } // jusqu'à la 1.5.0, une demande à coller attendait aussi ici
         if let Some(m) = messages.as_object_mut() { m.retain(|id, _| !id.starts_with("claude:")); } // jusqu'à la 1.4.0, on écrivait aussi à Claude d'ici
-        let v = json!({
+        let mut v = json!({
             "file": j["file"].l().iter().filter(|n| n["id"].vrai() && n["texte"].is_string()).collect::<Vec<_>>(), "absence": ou(&j["absence"]), "quota": ou(&j["quota"]), "quotaClaude": ou(&j["quotaClaude"]),
             "choix": objet(&j["choix"]), "dernierProjet": j["dernierProjet"].texte(), "ia": objet(&j["ia"]), "ajoutes": [], "departs": [], "trouves": objet(&j["trouves"]),
             "accueilVu": !ecrit.is_empty() && j["accueilVu"] != false, "versionVue": if motif!(r"^\d+\.\d+\.\d+$").test(j["versionVue"].s()) { j["versionVue"].s() } else { version }, "debut": if debut != 0 { debut } else { now - 24 * 60 * MIN },
-            "notif": j["notif"] != false, "panneau": j["panneau"] != false, "theme": lire_theme(j["theme"].s()), "themes": themes, "son": if SONS.contains(&j["son"].s()) { j["son"].s() } else { "windows" }, "nomSon": j["nomSon"].s(), "bandeau": if BANDEAUX.contains(&j["bandeau"].s()) { j["bandeau"].s() } else { BANDEAUX[0] },
+            "notif": j["notif"] != false, "panneau": j["panneau"] != false, "theme": lire_theme(j["theme"].s()), "themes": lire_themes(&j), "son": if SONS.contains(&j["son"].s()) { j["son"].s() } else { "windows" }, "nomSon": j["nomSon"].s(), "bandeau": if BANDEAUX.contains(&j["bandeau"].s()) { j["bandeau"].s() } else { BANDEAUX[0] },
+            "bandeauxParTheme": lire_bandeaux(&j["bandeauxParTheme"]),
             "vitesseBandeau": if VITESSES_BANDEAU.contains(&j["vitesseBandeau"].s()) { j["vitesseBandeau"].s() } else { VITESSES_BANDEAU[0] },
             "chat": if CHATS.contains(&j["chat"].s()) { j["chat"].s() } else { CHATS[0] },
-            "gestes": objet(&j["gestes"]), "gardees": objet(&j["gardees"]), "actifs": objet(&j["actifs"]), "relais": relais, "messages": messages, "faites": objet(&j["faites"]), "jeu": lire_jeu(&j["jeu"]), "fenetre": lire_fenetre(&j["fenetre"]),
-            "criteres": objet(&j["criteres"]), "validations": objet(&j["validations"]), "reprises": objet(&j["reprises"]), "villages": lire_villages(&j["villages"]), // criteres : retirés de la fiche, on garde ceux déjà écrits
-            "registreValidations": lire_registre(&j),
+            "gestes": objet(&j["gestes"]), "gardees": objet(&j["gardees"]), "actifs": objet(&j["actifs"]), "relais": relais, "messages": messages, "faites": objet(&j["faites"]), "fenetre": lire_fenetre(&j["fenetre"]),
+            "criteres": objet(&j["criteres"]), "validations": objet(&j["validations"]), "reprises": objet(&j["reprises"]), // criteres : retirés de la fiche, on garde ceux déjà écrits
             "echeanceVersion": objet(&j["echeanceVersion"]),
         });
+        // Conserver les parties des anciennes versions sans les utiliser ni les transmettre à la page.
+        for cle in ["jeu", "villages", "registreValidations"] {
+            if let Some(partie) = j.get(cle) { v[cle] = partie.clone(); }
+        }
         Suivi { v, departs: j["departs"].l().iter().filter_map(depart::Depart::lire).filter(|d| d.equipe == "codex").map(|d| depart::Lien::new(d.into())).collect(), ecrit }
     }
     pub fn ecrire(&mut self) {
@@ -183,30 +139,6 @@ impl Suivi {
         self.v[nom].as_object_mut().unwrap()
     }
     pub fn garder(&mut self, id: &str, q: Value) { self.table("gardees").insert(id.into(), q); }
-    /// La première validation fixe le projet, le jour et la prime. Une annulation (sans accord)
-    /// ne change que le statut de ce rendu, sans toucher aux autres réponses de l'agent.
-    pub fn noter_exploit(&mut self, id: &str, t: i64, accord: Option<(&str, i64)>, now: i64) {
-        let cle = format!("{id}|{t}");
-        let force = accord.map_or(1, |(nom, _)| force_de(&self.v["jeu"], nom));
-        let registre = self.table("registreValidations");
-        if let Some(r) = registre.get_mut(&cle) {
-            if r.is_object() { r["valide"] = accord.is_some().into(); }
-        } else if let Some((nom, prime)) = accord {
-            let nom = if nom.is_empty() { HORS } else { nom };
-            registre.insert(cle, json!({"projet":nom, "date":jour_local(now), "valide":true, "prime":prime, "force":force}));
-        }
-    }
-    /// La page envoie seulement les villages qui changent. Refuser tout le geste si une entrée serait perdue.
-    pub fn garder_villages(&mut self, valeur: &Value) -> bool {
-        let Some(projets) = valeur.as_object() else { return false };
-        let recus = lire_villages(valeur);
-        if recus.len() != projets.len() { return false; }
-        let villages = self.table("villages");
-        let nouveaux = recus.keys().filter(|k| !villages.contains_key(*k)).count();
-        if villages.len() + nouveaux > MAX_VILLAGES { return false; }
-        villages.extend(recus);
-        true
-    }
     pub fn retirer(&mut self, table: &str, id: &str) -> bool { self.table(table).shift_remove(id).is_some() }
     pub fn geste(&mut self, id: &str, t: i64, geste: &str, a: Option<i64>) {
         let mut g = json!({ "t": t, "geste": geste });
@@ -510,12 +442,26 @@ mod essais {
     use super::*;
     use machine::mesure::{EPOQUE, Programme};
     #[test]
-    fn iris_et_nacre_restent_en_mode_serieux_au_demarrage() {
-        for t in ["iris", "nacre"] {
+    fn les_palettes_restent_en_mode_serieux_au_demarrage() {
+        for t in ["iris", "nacre", "lagon", "argile", "fjord", "sauge", "velours"] {
             assert_eq!(lire_theme(t), t);
             assert_eq!(mode_de(t), "serieux");
             assert_eq!(habit(t), format!(r#"data-theme="serieux" data-ton="{t}""#));
         }
+    }
+    #[test]
+    fn bandeaux_inconnus_ou_abimes() {
+        let defaut = lire_bandeaux(&Value::Null);
+        for t in MOTIF_PROPRE { assert_eq!(defaut[t], "theme"); }
+        assert_eq!(lire_bandeaux(&json!({"iris":"voile","geek":"lac","lagon":5,"sauge":"inconnu","fjord":"theme"})), defaut);
+        let mut v = json!({"theme":"lagon", "bandeau":"aurore", "bandeauxParTheme":defaut});
+        assert!(!choisir_bandeau(&mut v, "inconnu"));
+        assert_eq!(bandeau_actif(&v), "theme");
+        assert!(choisir_bandeau(&mut v, "lac"));
+        assert_eq!(bandeau_actif(&v), "lac");
+        v["theme"] = "iris".into();
+        assert!(!choisir_bandeau(&mut v, "theme"));
+        assert_eq!(bandeau_actif(&v), "aurore");
     }
     #[test]
     fn place_de_la_fenetre() {
@@ -523,94 +469,27 @@ mod essais {
         for v in [Value::Null, json!("droite"), json!({"cote":"haut","x":1,"y":1}), json!({"cote":"gauche","x":1}), json!({"cote":"gauche","x":1.5,"y":1}), json!({"cote":"gauche","x":1,"y":i64::MIN + 1})] { assert_eq!(lire_fenetre(&v), Value::Null); }
     }
     #[test]
-    fn partie_d_avant_l_atelier_et_equipements_impossibles() {
-        assert_eq!(lire_jeu(&json!({"pierres":{"A":4},"pris":{"x":2}})), json!({"pierres":{"A":4},"pris":{"x":2},"atelier":{}}));
-        let bon = json!({"acquis":[3,1,2],"porte":[2,1,2]});
-        let recu = json!({"atelier":{"A":bon,"trop":{"acquis":[4,1,1],"porte":[1,1,1]},"triche":{"acquis":[1,1,1],"porte":[2,1,1]},"court":{"acquis":[1,1],"porte":[1,1]},"":bon,"__proto__":bon,"rien":null}});
-        assert_eq!(lire_jeu(&recu)["atelier"], json!({"A":bon}));
-        for s in SAISONS { assert_eq!(lire_jeu(&json!({"saison":s}))["saison"], s); }
-        for s in [json!("ete"), json!(""), json!(2), Value::Null] { assert!(lire_jeu(&json!({"saison":s})).get("saison").is_none(), "une saison inconnue rend la forêt"); }
-    }
-    #[test]
-    fn exploits_du_jour_local_et_prime_figee() {
-        let mut s = Suivi { v: json!({}), departs: vec![], ecrit: String::new() };
-        let hier = js::date("2026-03-15T23:59:59");
-        let ce_jour = js::date("2026-03-16T00:00:01");
-        s.noter_exploit("codex:a", 1, Some(("A", 2)), hier);
-        assert_eq!(exploits(&s.v, hier)["A"], json!({"valides":1,"aujourdhui":1,"coffres":2,"points":2,"degats":2}));
-        s.noter_exploit("codex:a", 1, Some(("B", 3)), ce_jour);
-        assert_eq!(exploits(&s.v, ce_jour), json!({"A":{"valides":1,"aujourdhui":0,"coffres":2,"points":2,"degats":2}}));
-        s.noter_exploit("codex:a", 1, None, ce_jour);
-        assert_eq!(exploits(&s.v, ce_jour)["A"], json!({"valides":0,"aujourdhui":0,"coffres":2,"points":0,"degats":0}));
-        s.noter_exploit("codex:a", 1, Some(("A", 1)), ce_jour);
-        s.noter_exploit("codex:a", 2, Some(("A", 3)), ce_jour);
-        assert_eq!(exploits(&s.v, ce_jour)["A"], json!({"valides":2,"aujourdhui":1,"coffres":5,"points":5,"degats":5}));
-    }
-    #[test]
-    fn force_figee_a_la_validation() {
-        let mut s = Suivi { v: json!({"jeu":{"atelier":{"A":{"acquis":[3,2,1],"porte":[1,1,1]}}}}), departs: vec![], ecrit: String::new() };
-        s.noter_exploit("codex:a", 1, Some(("A", 3)), 0); // force 4 : ce qui est acheté compte, même sans le porter
-        s.noter_exploit("codex:b", 1, Some(("B", 2)), 0);
-        assert_eq!((exploits(&s.v, 0)["A"]["degats"].n(), exploits(&s.v, 0)["B"]["degats"].n()), (12, 2));
-        s.v["jeu"]["atelier"]["A"]["acquis"] = json!([3,3,3]);
-        s.noter_exploit("codex:a", 1, None, 0);
-        assert_eq!(exploits(&s.v, 0)["A"]["degats"], 0);
-        s.noter_exploit("codex:a", 1, Some(("A", 3)), 0);
-        assert_eq!(exploits(&s.v, 0)["A"]["degats"], 12, "un achat ne change pas les coups déjà donnés");
-        s.noter_exploit("codex:c", 1, Some(("A", 1)), 0);
-        assert_eq!(exploits(&s.v, 0)["A"]["degats"], 19);
-        for force in [Value::Null, json!(0), json!(8), json!("3")] { assert_eq!(force_resultat(&json!({"force":force})), 1); }
-    }
-    #[test]
-    fn anciennes_primes_et_primes_invalides() {
-        let mut r = json!({"projet":"A","date":"2001-01-01","valide":true});
-        assert_eq!(prime_resultat(&r), 1);
-        for prime in [Value::Null, json!(0), json!(-1), json!(4), json!(2.5), json!("3"), json!(true)] {
-            r["prime"] = prime;
-            assert_eq!(prime_resultat(&r), 1);
+    fn anciens_themes_sans_perdre_la_palette_ni_le_decor() {
+        for (ancien, cible) in [
+            ("serieux", "iris"), ("dark", "iris"), ("brume-sombre", "iris"), ("jeu", "iris"),
+            ("light", "nacre"), ("brume", "nacre"), ("jeu-clair", "nacre")
+        ] {
+            assert!(!THEMES.contains(&ancien));
+            assert_eq!(lire_theme(ancien), cible);
+            let mut j = json!({"theme":ancien, "themes":{"fun":"station", "serieux":"dark", "jeu":"jeu-clair"}});
+            assert_eq!(lire_themes(&j), json!({"fun":"station", "serieux":cible}));
+            j["theme"] = "pro".into();
+            j["themes"]["serieux"] = ancien.into();
+            assert_eq!(lire_themes(&j), json!({"fun":"office", "serieux":cible}));
         }
+        assert_eq!(lire_themes(&json!({})), json!({"fun":"geek", "serieux":"iris"}));
+        assert_eq!(lire_themes(&json!({"theme":"office","themes":{"serieux":"geek"}})), json!({"fun":"office", "serieux":"iris"}));
     }
     #[test]
-    fn etapes_finies_distinctes_sans_changer_avancement() {
-        let plan = json!({"etapes":[
-            {"etat":"fait","titre":"  Écrire  le code "}, {"etat":"fait","titre":"ÉCRIRE le\tcode"},
-            {"etat":"fait","titre":" "}, {"etat":"fait"}, {"etat":"fait","titre":"Tester"},
-            {"etat":"cours","titre":"Relire"}, {"etat":"reste","titre":"Publier"}
-        ]});
-        assert_eq!(avec_etapes(json!({"type":"fini"}), &plan, false), json!({"type":"fini","etapesFaites":2}));
-        assert_eq!(avec_etapes(json!({"type":"fini"}), &Value::Null, false), json!({"type":"fini"}));
+    fn seules_les_questions_conservent_les_etapes_a_faire() {
+        let plan = json!({"etapes":[{"etat":"fait","titre":"Lire"}, {"etat":"reste","titre":"Tester"}]});
+        assert_eq!(avec_etapes(json!({"type":"fini"}), &plan, false), json!({"type":"fini"}));
         assert_eq!(avec_etapes(json!({"type":"question"}), &plan, false), json!({"type":"question","avancement":plan}));
-    }
-    #[test]
-    fn villages_limites_et_refus_sans_perte() {
-        let mut s = Suivi { v: json!({ "villages": {} }), departs: vec![], ecrit: String::new() };
-        let mut p = json!({ "stock": {"bois":0,"fer":4,"savoir":1,"vivres":5,"influence":0}, "niveaux": {"chateau":2,"auberge":1,"ateliers":0}, "pris": {} });
-        for i in 0..499 { p["pris"][i.to_string()] = i.into(); }
-        p["pris"]["é".repeat(240)] = 0.into();
-        assert!(s.garder_villages(&json!({"Village":p})));
-        let avant = s.v.clone();
-        p["pris"]["de trop"] = 1.into();
-        assert!(!s.garder_villages(&json!({"Village":p})));
-        p["pris"] = json!({});
-        for cle in ["__proto__", "constructor", "prototype", ""] {
-            assert!(!s.garder_villages(&json!({(cle): p})));
-            let mut invalide = p.clone();
-            invalide["pris"][cle] = 0.into();
-            assert!(!s.garder_villages(&json!({"Village":invalide})));
-        }
-        for (table, cle, n) in [("stock","bois",json!(-1)), ("stock","fer",json!(0.5)), ("niveaux","chateau",json!(3)), ("pris","agent",json!("1")), ("pris",&"é".repeat(241),json!(1))] {
-            let mut invalide = p.clone();
-            invalide[table][cle] = n;
-            assert!(!s.garder_villages(&json!({"Village":p, "Autre":invalide})));
-            assert_eq!(lire_villages(&json!({"Village":p, "Autre":invalide})).len(), 1);
-        }
-        assert_eq!(s.v, avant);
-        let mut autres = json!({});
-        for i in 1..100 { autres[i.to_string()] = p.clone(); }
-        assert!(s.garder_villages(&autres));
-        assert!(!s.garder_villages(&json!({"Village":p, "Autre":p})));
-        assert_eq!(s.v["villages"]["Village"], avant["villages"]["Village"]);
-        assert!(s.garder_villages(&json!({"Village":p})));
     }
     #[test]
     fn un_agent_qui_se_ferme_pendant_un_releve_laisse_sa_tache() {

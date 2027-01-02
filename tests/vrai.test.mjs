@@ -46,10 +46,10 @@ test.after(async () => { await p?.fermer(); for (const x of procs) x.kill(); awa
 
 test('chaque thème montre les vraies conversations', { timeout: 180_000 }, async t => {
   await ouvrir();
-  for (const theme of ['geek', 'office', 'taverne', 'station', 'jardin', 'ile', 'usine', 'labo', 'planque', 'light', 'dark', 'brume', 'brume-sombre', 'iris', 'nacre', 'jeu-clair', 'jeu', 'la clairière agrandie']) await t.test(theme, async () => {
-    if (theme === 'la clairière agrandie') await p.cliquer('#plus'); else await geste('theme', theme);
+  for (const theme of ['geek', 'office', 'taverne', 'station', 'jardin', 'ile', 'usine', 'labo', 'planque', 'iris', 'nacre', 'lagon', 'argile', 'fjord', 'sauge', 'velours']) await t.test(theme, async () => {
+    await geste('theme', theme);
     await p.evaluer('relever()'); // lire le choix sans attendre le prochain relevé périodique
-    if (theme !== 'la clairière agrandie') await p.voir(`(document.documentElement.dataset.ton || document.documentElement.dataset.theme) === '${theme}'`, theme);
+    await p.voir(`(document.documentElement.dataset.ton || document.documentElement.dataset.theme) === '${theme}'`, theme);
     await p.evaluer('new Promise(r => requestAnimationFrame(() => r(1)))');
     await p.voir("document.getElementById('listes').textContent.includes(\"qu'est-ce qu'on peut améliorer\")", theme + ' : la question');
     await bien(theme);

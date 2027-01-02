@@ -1,6 +1,6 @@
 'use strict';
 // ---------- Des gens, et leur métier ----------
-// Dans Taverne, Station, Jardin, Île, Usine, Labo et Planque, les agents travaillent debout, sans PC : l'établi montre ce qu'ils font. Leurs visages ne servent plus qu'au mode Jeu : en Fun, `neons.js` remet les robots de Geek.
+// Dans Taverne, Station, Jardin, Île, Usine, Labo et Planque, les agents travaillent debout, sans PC : l'établi montre ce qu'ils font. `neons.js` remet les robots de Geek.
 // Un habit prend GENS, donne à `tenue` les traits de chacun (`traits`), et ses établis : `etabli` (ce qui est posé, voir `etablisDe`) et `manie` (les bras et l'outil, voir `manieDe`).
 // Genres : code, terminal, outil, lit, web, pense, equipe, parle, cafe, attend, et panne, vide. Un établi reçoit la couleur du projet (k), l'image (f, de 0 à 3) et l'avancement (av, de 0 à 1).
 const TEINTS = [['#ffd3ad', '#dd9a78'], ['#f2b98c', '#c98560'], ['#c98a5c', '#96593a'], ['#8f5a3c', '#643824'], ['#ffdcc0', '#e0a488']], TIFS = [['#6b3a26', '#43201a'], ['#33232a', '#1c1420'], ['#f2bd52', '#c4822f'], ['#d9612f', '#9c3a24'], ['#a5704a', '#6f4430'], ['#d8d4d0', '#a09ba6']];

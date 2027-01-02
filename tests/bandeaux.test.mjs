@@ -77,8 +77,9 @@ test('Iris et Nacre partagent le bandeau, sa vitesse et le respect des animation
     await choix('opaline', 'lent');
     assert.equal(await p.evaluer('document.documentElement.dataset.ton'), 'nacre');
     await p.cliquer('#regler');
-    await p.cliquer('#reglages [data-theme-choix=dark]');
-    await p.voir("!parId('g-bandeau').checkVisibility()", 'réglages masqués dans Dark');
+    await p.cliquer('#reglages [data-theme-choix=iris]');
+    await p.voir("document.documentElement.dataset.ton === 'iris' && parId('g-bandeau').checkVisibility()", 'Iris garde le bandeau');
+    await choix('opaline', 'lent');
     await p.cliquer('#reglages [data-mode-choix=fun]');
     await p.voir("parId('g-bandeau').checkVisibility() && parId('g-chat').checkVisibility()", 'Geek garde ses chats et son bandeau');
     await choix('opaline', 'lent');
