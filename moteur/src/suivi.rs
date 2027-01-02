@@ -114,7 +114,7 @@ impl Suivi {
             "bandeauxParTheme": lire_bandeaux(&j["bandeauxParTheme"]),
             "vitesseBandeau": if VITESSES_BANDEAU.contains(&j["vitesseBandeau"].s()) { j["vitesseBandeau"].s() } else { VITESSES_BANDEAU[0] },
             "chat": if CHATS.contains(&j["chat"].s()) { j["chat"].s() } else { CHATS[0] },
-            "gestes": objet(&j["gestes"]), "gardees": objet(&j["gardees"]), "actifs": objet(&j["actifs"]), "relais": relais, "messages": messages, "faites": objet(&j["faites"]), "fenetre": lire_fenetre(&j["fenetre"]),
+            "gestes": objet(&j["gestes"]), "arretsRetires": objet(&j["arretsRetires"]), "gardees": objet(&j["gardees"]), "actifs": objet(&j["actifs"]), "relais": relais, "messages": messages, "faites": objet(&j["faites"]), "fenetre": lire_fenetre(&j["fenetre"]),
             "criteres": objet(&j["criteres"]), "validations": objet(&j["validations"]), "reprises": objet(&j["reprises"]), // criteres : retirés de la fiche, on garde ceux déjà écrits
             "echeanceVersion": objet(&j["echeanceVersion"]),
         });
@@ -279,6 +279,7 @@ impl Moteur {
         }
         let s = self.s();
         for m in ["gestes", "relais", "messages"] { s.table(m).retain(|_, g| now - g["t"].n() <= OUBLI); }
+        s.table("arretsRetires").retain(|_, t| t.n() >= now - DEPART);
         s.ecrire();
         s.v["gardees"].as_object().into_iter().flat_map(|m| m.values()).filter_map(|q| {
             if q["rangee"].vrai() { return None; }

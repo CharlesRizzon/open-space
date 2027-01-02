@@ -418,6 +418,16 @@ impl Moteur {
         libre && !v["relais"][id].vrai() && !v["messages"][id].vrai() && (valide || lu)
     }
     fn ranger(&mut self, id: &str, geste: &str, valeur: &Value, now: i64) -> bool {
+        // Arrêt avant la première réponse : aucun message à classer. Un clic tardif
+        // ne doit retirer ni un nouvel arrêt ni une réponse arrivée entre-temps.
+        if matches!(geste, "vu" | "annuler") && !valeur.is_null() {
+            if !self.dernier.agents.iter().any(|a| a.id == id && a.arret_retirable && a.depuis == *valeur) { return false; }
+            let s = self.s();
+            if geste == "vu" { s.table("arretsRetires").insert(id.into(), valeur.clone()); }
+            else { s.retirer("arretsRetires", id); }
+            s.ecrire();
+            return true;
+        }
         let q = self.s().v["gardees"][id].clone();
         if !q.vrai() { // en cours ou en pause : on l'ouvre, sans rien ranger
             let Some(l) = self.connus.get(id).filter(|_| geste == "ouvrir").map(|c| c.lien.clone()).filter(|l| !l.is_empty()) else { return false };

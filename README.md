@@ -140,6 +140,8 @@ Un agent arrêté qui attend quelque chose de toi reste à son poste, en jaune, 
 
 Un agent que tu arrêtes toi-même, chez Claude, Codex ou Antigravity, quitte son poste au relevé suivant. Il va en zone AFK avec « Arrêté », est rangé dans « En pause », et part 15 minutes après. Rien ne sonne. Ses sous-agents arrêtés avec lui partent aussi. Une commande que Claude avait laissée en arrière-plan continue de tourner, mais ne le retient plus : à sa fin, Claude reprend la main tout seul, et l'agent retourne à son poste.
 
+Même si tu l’as arrêté avant sa première réponse, clique sur sa carte puis sur « Retirer » dans sa fiche pour le faire partir tout de suite. La conversation reste dans son application. « Annuler » rétablit la carte. Si l’agent reprend, elle revient automatiquement. Tant que son équipe travaille ou qu’un relais est en cours, la carte reste visible.
+
 Dans la pièce, chaque blocage a sa pose (`signaux.js`) : la main levée pour une question, une feuille à cocher pour un accord, un plan déroulé pour un plan à valider. Après 10 minutes, l'agent s'impatiente et sa bulle dit depuis quand. Après 30 minutes, il s'endort en tenant toujours sa demande. En rouge, une panne ou un arrêt : il est affalé sur son bureau, avec des croix à la place des yeux, ou le visage éteint si sa conversation s'est coupée. Antigravity ne dit pas s'il attend un accord ou une réponse : il lève la main. Pour tout voir : `?demo=signaux`.
 
 « Plus tard » demande quand la remettre dans « À traiter » : dans 1 h, ce soir (18 h, proposé jusqu'à 17 h), demain (9 h), ou sans rappel.
