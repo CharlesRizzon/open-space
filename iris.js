@@ -17,17 +17,6 @@ accorderSillage();
 const rangerIris = (() => {
   const titre = elt('p'), total = elt('p'), entete = elt('div', '', elt('div', '', titre, total));
   entete.id = 'ir-entete'; grille.append(entete);
-  const palette = elt('button'); palette.id = 'ir-palette';
-  const choix = elt('select'); choix.id = 'ir-choix';
-  choix.title = 'Choisir un thème'; choix.setAttribute('aria-label', choix.title);
-  for (const [ton, nom] of palettes) choix.add(new Option(nom, ton));
-  const groupe = elt('span', '', palette, choix); groupe.id = 'ir-palettes';
-  boutonChercher.after(groupe);
-  // Le nom alterne entre les deux dernières palettes claire et sombre, la flèche donne accès à toutes.
-  const recentes = { claire: 'nacre', sombre: 'iris' };
-  const autre = () => CLAIR ? recentes.sombre : recentes.claire;
-  palette.addEventListener('click', () => geste('', 'theme', autre()));
-  choix.addEventListener('change', () => geste('', 'theme', choix.value));
   const projets = elt('div'); projets.id = 'ir-projets'; navVues.after(projets);
   projets.addEventListener('click', e => {
     const b = e.target.closest('button[data-projet]');
@@ -136,12 +125,6 @@ const rangerIris = (() => {
     if (titreVue.parentElement.dataset.vue !== chemin) titreVue.parentElement.dataset.vue = chemin;
     if (titre.textContent !== texte) titre.textContent = texte;
     if (total.textContent !== sous) total.textContent = sous;
-    const ton = tonActif(), nom = palettes.get(ton);
-    recentes[CLAIR ? 'claire' : 'sombre'] = ton;
-    if (choix.value !== ton) choix.value = ton;
-    if (palette.textContent !== nom) {
-      palette.textContent = nom; palette.title = 'Passer à ' + palettes.get(autre()); palette.setAttribute('aria-label', palette.title);
-    }
     menu();
     const zone = parId('listes'), demandes = zone.querySelector(':scope > .urgent');
     if (demandes) organiser(zone, demandes);
