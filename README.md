@@ -192,6 +192,8 @@ Les règles sont en haut de `moteur/fiche/src/relance.rs`.
 
 Clique sur un personnage ou sur sa ligne : sa fiche s’ouvre à droite. Elle réunit tout ce qu’Open Space sait de lui : son état, ce qu’il fait ou ce qu’il te demande, ses étapes, ta demande de départ, son bilan, ses photos et vidéos, la longueur de la conversation et les conversations liées. Ses boutons restent visibles. Elle montre aussi ta dernière précision distincte trouvée dans la fin du journal, en écartant les simples acquiescements et les commandes de réglage reconnues. Le fil complet reste dans l’app de l’agent.
 
+En mode Sérieux, tire le bord gauche de la fiche pour régler sa largeur. Elle garde cette largeur quand tu changes de tâche ou de liste, jusqu’à la fermeture de l’app. Un double-clic sur le bord rétablit la largeur du thème. Au clavier, sélectionne la poignée avec Tab, ajuste avec les flèches gauche et droite et rétablis la largeur avec Entrée.
+
 À la fin, le bilan apparaît dans la même fiche.
 
 Quand la lecture prend du temps, des silhouettes réservent la place des cartes, de la demande, du bilan et des photos ou vidéos. Les étapes déjà connues s’affichent dès l’ouverture. Les relevés suivants laissent les informations visibles pendant la lecture. Les silhouettes restent fixes si les animations de Windows sont désactivées.
