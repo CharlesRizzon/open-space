@@ -13,7 +13,7 @@ import { MOTEUR } from './lancer.mjs';
 const D = fs.mkdtempSync(path.join(os.tmpdir(), 'open-space-')), claude = path.join(D, 'claude'), codex = path.join(D, 'codex'), appli = path.join(D, 'appdata'), local = path.join(D, 'local'), boites = path.join(appli, 'Claude', 'claude-code-sessions', 'compte', 'orga'), donnees = path.join(D, 'donnees'), projet = path.join(D, 'x'), procs = [];
 for (const d of [path.join(claude, 'sessions'), path.join(claude, 'projects', 'p'), codex, donnees, boites]) fs.mkdirSync(d, { recursive: true });
 const h = (s = 0) => new Date(Date.now() - s * 1000).toISOString(), ecrire = (f, l) => fs.writeFileSync(f, l.map(x => JSON.stringify(x) + '\n').join('')), journal = id => path.join(claude, 'projects', 'p', id + '.jsonl');
-const vivant = () => { const p = spawn(process.execPath, ['-e', 'setInterval(()=>{},1e9)'], { stdio: 'ignore' }); procs.push(p); return p; };
+const vivant = () => { const p = spawn(process.execPath, ['-e', 'setInterval(()=>{},1e9)'], { windowsHide: true, stdio: 'ignore' }); procs.push(p); return p; };
 const session = (id, p, status) => fs.writeFileSync(path.join(claude, 'sessions', p.pid + '.json'), JSON.stringify({ pid: p.pid, sessionId: id, cwd: projet, name: id, status, startedAt: Date.now(), statusUpdatedAt: Date.now(), entrypoint: 'claude-desktop', hostSessionId: 'local_' + id }));
 const moi = (texte, s) => ({ type: 'user', timestamp: h(s), message: { role: 'user', content: texte } }), dit = (texte, s, stop = 'end_turn', x = {}) => ({ type: 'assistant', timestamp: h(s), message: { model: 'claude-x', stop_reason: stop, content: [{ type: 'text', text: texte }] }, ...x }), outil = s => ({ type: 'assistant', timestamp: h(s), message: { model: 'claude-x', stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 't', name: 'Bash', input: { description: 'Teste' } }] } });
 
@@ -21,11 +21,11 @@ const boite = (id, ask, apres = id) => fs.writeFileSync(path.join(boites, `local
 
 let moteur, port, notifs = [];
 async function demarrer() {
-  notifs = []; port = 0; moteur = spawn(...MOTEUR, { cwd: path.join(import.meta.dirname, '..'), env: { ...process.env, BUREAU_NODE: process.execPath, BUREAU_APP: '1', BUREAU_DONNEES: donnees, APPDATA: appli, LOCALAPPDATA: local, CLAUDE_CONFIG_DIR: claude, CODEX_HOME: codex, BUREAU_ANTIGRAVITY: path.join(D, 'gemini', 'antigravity') }, stdio: ['pipe', 'pipe', 'inherit'] }); procs.push(moteur);
+  notifs = []; port = 0; moteur = spawn(...MOTEUR, { windowsHide: true, cwd: path.join(import.meta.dirname, '..'), env: { ...process.env, BUREAU_NODE: process.execPath, BUREAU_APP: '1', BUREAU_DISCRET: '1', BUREAU_DONNEES: donnees, APPDATA: appli, LOCALAPPDATA: local, CLAUDE_CONFIG_DIR: claude, CODEX_HOME: codex, BUREAU_ANTIGRAVITY: path.join(D, 'gemini', 'antigravity') }, stdio: ['pipe', 'pipe', 'inherit'] }); procs.push(moteur);
   let r = ''; moteur.stdout.setEncoding('utf8').on('data', d => { r += d; const l = r.split('\n'); r = l.pop(); for (const x of l) if (x.startsWith('PORT ')) port = +x.slice(5); else if (x.startsWith('NOTIF ')) notifs.push(JSON.parse(x.slice(6))); });
   while (!port) await dormir(50);
 }
-const releve = async () => (await fetch(`http://localhost:${port}/api/agents`)).json(), geste = (id, geste, valeur) => fetch(`http://localhost:${port}/api/tache`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: `http://localhost:${port}` }, body: JSON.stringify({ id, geste, valeur }) }).then(r => r.json());
+const releve = async () => (await fetch(`http://localhost:${port}/api/agents`)).json(), envoyer = (id, geste, valeur) => fetch(`http://localhost:${port}/api/tache`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: `http://localhost:${port}` }, body: JSON.stringify({ id, geste, valeur }) }), geste = (id, geste, valeur) => envoyer(id, geste, valeur).then(r => r.json());
 const tache = async id => (await releve()).taches.find(t => t.nom === id), jusque = async (f, s = 45) => { for (const fin = Date.now() + s * 1000; Date.now() < fin; await dormir(500)) { const r = await f(); if (r) return r; } };
 const viderCodex = () => { for (const f of fs.readdirSync(codex)) fs.rmSync(path.join(codex, f), { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }; // Windows garde parfois un fichier un instant après la fermeture du moteur ; sans « recursive », Node ne réessaie pas
 const annonce = nom => notifs.flatMap(n => n.taches).find(t => t.titre.endsWith('· ' + nom));
@@ -166,7 +166,7 @@ test('un agent stoppé se voit arrêté dès le relevé suivant, avec ou sans é
 });
 
 test('le moteur distingue fin, interruption, erreur et arrêt brutal', { timeout: 240_000 }, async () => {
-  fs.writeFileSync(path.join(donnees, 'taches.json'), JSON.stringify({ debut: Date.now() - 3600_000, faites: Object.fromEntries([['hier', 2], ['oubliee', 8]].map(([n, j]) => ['claude:' + n, { id: 'claude:' + n, nom: n, projet: 'Demo', equipe: 'claude', lien: 'claude://secret', t: Date.now() - j * 864e5, texte: 'Fait.' }])) }));
+  fs.writeFileSync(path.join(donnees, 'taches.json'), JSON.stringify({ debut: Date.now() - 3600_000, theme: 'jeu', faites: Object.fromEntries([['hier', 2], ['oubliee', 8]].map(([n, j]) => ['claude:' + n, { id: 'claude:' + n, nom: n, projet: 'Demo', equipe: 'claude', lien: 'claude://secret', t: Date.now() - j * 864e5, texte: 'Fait.' }])) }));
   // Codex : la table et les journaux que l'app lit
   const base = new DatabaseSync(path.join(codex, 'state_1.sqlite'), { timeout: 5000 }); base.exec('CREATE TABLE threads (id TEXT, rollout_path TEXT, source TEXT, thread_source TEXT, archived INT, updated_at INT, name TEXT, title TEXT, cwd TEXT, model TEXT, originator TEXT, agent_nickname TEXT, agent_path TEXT)');
   const cx = (id, l) => { const f = path.join(codex, id + '.jsonl'); ecrire(f, l.map(([s, payload]) => ({ timestamp: h(s), payload }))); base.prepare('INSERT INTO threads (id, rollout_path, source, archived, updated_at, name, cwd) VALUES (?,?,?,0,?,?,?)').run(id, f, 'vscode', Math.floor(Date.now() / 1000), id, projet); };
@@ -276,8 +276,16 @@ test('le moteur distingue fin, interruption, erreur et arrêt brutal', { timeout
   // quelque chose à tester : l'ouvrir le laisse là, pour le retrouver après l'essai. Validé, il part.
   assert.ok(!(await geste('claude:fini-dit', 'ouvrir')).agents.some(x => x.nom === 'fini-dit'), 'il a déclaré avoir fini : rien à relire, malgré ses fichiers');
   for (const n of ['fini-code', 'fini-essai']) { const id = 'claude:' + n, ici = r => r.agents.some(x => x.nom === n) && r.taches.some(x => x.nom === n); assert.equal((await tache(n)).type, 'fini', n); assert.ok(ici(await geste(id, 'ouvrir')), n + ' : il reste'); await geste(id, 'validerResultat', { t: (await tache(n)).t, oui: true }); await releve(); assert.ok(!ici(await geste(id, 'ouvrir')), n + ' : validé, il part'); }
-  // en Jeu, il attend ta validation : partir lui ferait perdre ses spores
-  await geste('', 'theme', 'jeu'); assert.ok(la(await geste('claude:fini-vieux', 'ouvrir')), 'pas encore validé : il reste'); await geste('claude:fini-vieux', 'validerResultat', { t: T('fini-vieux').t, oui: true }); await releve();
+  // Un ancien joueur retrouve Iris. Il peut ouvrir un travail terminé sans devoir le valider.
+  assert.equal(r.theme, 'iris');
+  for (const [action, choix] of [['mode', 'jeu'], ...['jeu', 'jeu-clair', 'light', 'dark', 'brume', 'brume-sombre'].map(t => ['theme', t])]) {
+    const reponse = await envoyer('', action, choix);
+    assert.equal(reponse.status, 400, choix);
+    assert.equal((await reponse.json()).theme, 'iris');
+  }
+  assert.ok(!la(await geste('claude:fini-vieux', 'ouvrir')), 'rien à tester : il part même sans validation');
+  await geste('claude:fini-vieux', 'annuler');
+  await geste('claude:fini-vieux', 'validerResultat', { t: T('fini-vieux').t, oui: true }); await releve();
   assert.ok(!la(await geste('claude:fini-vieux', 'ouvrir')), 'validé : il part'); await geste('claude:fini-vieux', 'annuler'); await geste('claude:fini-vieux', 'validerResultat', { t: T('fini-vieux').t, oui: false }); await geste('', 'theme', 'geek');
   const lieu = id => r.agents.find(x => x.id === 'claude:' + id).projet; assert.equal(lieu('generale'), 'Hors projet');
   if (!/\\Temp\\/i.test(ici)) { assert.notEqual(lieu('ailleurs'), 'Hors projet'); assert.equal(lieu('aide'), lieu('ailleurs')); assert.equal(lieu('fille'), lieu('ailleurs')); } // le dossier temporaire n'est jamais un projet

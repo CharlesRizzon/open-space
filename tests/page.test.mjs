@@ -175,26 +175,9 @@ test("la fenêtre d'un agent montre sa tâche, et son message seulement quand tu
   assert.equal(message(pose, { type: 'question' }, true, false), 'A ou B ?\n\nQuand ?', "sans réponse possible d'ici, la question seule, sans ses choix"); assert.equal(message(f, undefined, true, true), '', 'il travaille');
 });
 
-
-
-// Le mode Jeu, sans dessin : un champignon par projet, d'autant plus gros qu'il lui reste d'étapes en tout.
-function clairiere() {
-  const page = source('jeu.js'), prendre = de => page.slice(page.indexOf(de), page.indexOf('\n}\n', page.indexOf(de)) + 3), ligne = de => page.match(new RegExp('^const ' + de + ' .*$', 'm'))[0];
-  return vm.runInNewContext([ligne('TAILLES'), ligne('champis'), ligne('rendus'), ligne('grosseur'), prendre('function compter('), prendre('function suivreChampis(')].join('\n') + '\n;({ compter, suivreChampis, champis, degats, grosseur })', { heure: () => 1e9, quetePrincipale: q => q.type === 'fini' && !q.essai, rendu: q => q.type === 'fini' });
-}
-const agent = (id, projet, fait, total, x) => ({ id, projet, etat: 'travail', ...(total && { avancement: { fait, total } }), ...x }), tache = (id, projet, x) => ({ id, projet, type: 'fini', t: 1e9 - 6e4, ...x });
-
-test('Jeu : chaque projet a son champignon, plus gros quand il a plus d’étapes', () => {
-  const j = clairiere(), l = j.compter([agent('a', 'Acme', 3, 8), agent('b', 'Acme', 1, 6), agent('c', 'Bois', 1, 3), agent('d', 'Repos', 0, 9, { etat: 'pause' })], []);
-  assert.deepEqual([...l.keys()], ['Acme', 'Bois'], 'aucun champignon pour un projet au repos');
-  assert.deepEqual([l.get('Acme').total, l.get('Acme').pv, l.get('Acme').titre, l.get('Acme').roi], [14, 10, 'Roi amanite', true]); assert.deepEqual([l.get('Bois').total, l.get('Bois').pv, l.get('Bois').roi], [3, 2, false]);
-  assert.ok(j.grosseur(l.get('Acme'), 9) > j.grosseur(l.get('Bois'), 9));
-});
-
-test('Jeu : une étape finie enlève de la vie, et seul un travail rendu met K.-O.', () => {
-  const j = clairiere(); j.suivreChampis([agent('a', 'Acme', 1, 4)], []); assert.equal(j.degats.size, 0, 'rien en arrivant');
-  j.suivreChampis([agent('a', 'Acme', 3, 4)], []); assert.equal(j.degats.get('Acme').n, 2); assert.equal(j.champis.get('Acme').pv, 1);
-  j.suivreChampis([agent('a', 'Acme', 4, 4)], []); assert.deepEqual([j.champis.get('Acme').pv, j.champis.get('Acme').ko], [1, false], 'tant qu’on y travaille, il tient');
-  j.suivreChampis([], [tache('a', 'Acme', { etapesFaites: 4 })]); assert.deepEqual([j.champis.get('Acme').pv, j.champis.get('Acme').ko], [0, true]);
-  for (const x of [{ valide: true }, { essai: true }, { t: 1e9 - 2 * 36e5 }, { type: 'question' }]) { j.suivreChampis([], [tache('a', 'Acme', x)]); assert.equal(j.champis.size, 0, JSON.stringify(x)); }
+test('la démo Iris et les anciens raccourcis du jeu démarrent sur des agents fictifs avec un profil isolé', () => {
+  const app = source('app/Programme.cs');
+  assert.match(app, /DemoIris = args\.Contains\("--demo-iris"\) \|\| args\.Contains\("--demo-jeu"\)/);
+  assert.match(app, /if \(DemoIris \|\| DemoVersions\)\s*\{[^}]*Directory\.CreateTempSubdirectory\([^}]*"BUREAU_DONNEES", profil/);
+  assert.match(app, /Programme\.DemoIris \? "\?demo=charge&choix&theme=iris"/);
 });

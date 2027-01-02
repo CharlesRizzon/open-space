@@ -307,7 +307,7 @@ impl Moteur {
             "notif" | "panneau" => { let v = !self.s().v[geste].vrai(); self.s().v[geste] = v.into(); garder(self, true) }
             "absent" => { self.absent = true; true }
             "theme" | "mode" => {
-                let t = if geste == "mode" { if matches!(valeur.s(), "fun" | "serieux" | "jeu") { self.s().v["themes"][valeur.s()].texte() } else { return false } } else { valeur.s().to_string() };
+                let t = if geste == "mode" { if matches!(valeur.s(), "fun" | "serieux") { self.s().v["themes"][valeur.s()].texte() } else { return false } } else { valeur.s().to_string() };
                 if !THEMES.contains(&t.as_str()) { return false; }
                 let s = self.s();
                 (s.v["theme"], s.v["themes"][mode_de(&t)]) = (t.as_str().into(), t.as_str().into());
@@ -321,21 +321,15 @@ impl Moteur {
                 if *APP { dire(&format!("SON {v}")); } // l'app le fait écouter
                 garder(self, true)
             }
-            "jeu" => { if !valeur.is_object() { return false; } self.s().v["jeu"] = lire_jeu(valeur); garder(self, true) }
             "fenetre" => {
                 let place = lire_fenetre(valeur);
                 if place.is_null() && !valeur.is_null() { return false; }
                 self.s().v["fenetre"] = place;
                 garder(self, true)
             }
-            "villages" => {
-                let ok = self.s().garder_villages(valeur);
-                garder(self, ok)
-            }
             "bandeau" => {
-                if !BANDEAUX.contains(&valeur.s()) { return false; }
-                self.s().v["bandeau"] = valeur.s().into();
-                garder(self, true)
+                let ok = choisir_bandeau(&mut self.s().v, valeur.s());
+                garder(self, ok)
             }
             "vitesseBandeau" => {
                 if !VITESSES_BANDEAU.contains(&valeur.s()) { return false; }
@@ -392,16 +386,10 @@ impl Moteur {
                         let (t, Some(oui)) = (&valeur["t"], valeur["oui"].as_bool()) else { return false };
                         if !t.is_i64() || t.n() <= 0 { return false; }
                         if oui {
-                            let Some(q) = self.dernier.taches.iter().find(|q| q["id"] == id.as_str() && q["t"] == *t && rendu(q)) else { return false };
-                            if !q["essai"].vrai() && !q["parent"].vrai() && !q["chef"].vrai() && q["origine"] != "Sous-agent" {
-                                // La prime vient du dernier relevé du moteur, jamais du geste envoyé par la page.
-                                let (projet, prime) = (q["projet"].s().to_owned(), prime_resultat(q));
-                                self.s().noter_exploit(id, t.n(), Some((&projet, prime)), now);
-                            }
+                            if !self.dernier.taches.iter().any(|q| q["id"] == id.as_str() && q["t"] == *t && rendu(q)) { return false; }
                             self.s().table("validations").insert(id.clone(), t.clone());
                         } else if self.s().v["validations"][id] == *t {
                             self.s().retirer("validations", id);
-                            self.s().noter_exploit(id, t.n(), None, now);
                         }
                         else { return false; }
                     }
@@ -423,12 +411,11 @@ impl Moteur {
     }
     /// Un agent qui a fini part dès que tu l'ouvres, s'il n'y a rien à tester ou si tu l'as déjà validé.
     /// Il reste s'il attend encore quelque chose, relecture comprise, si un relais est commencé ou si ton message attend de partir.
-    /// En Jeu, il attend toujours ta validation : partir lui ferait perdre ses spores.
     fn part_ouvert(&mut self, id: &str, t: &Value) -> bool {
         let Some(q) = self.dernier.taches.iter().find(|q| q["id"] == id && q["t"] == *t) else { return false };
         let (libre, valide, lu) = (rendu(q) && !q["attente"].vrai(), q["valide"].vrai(), q["aTester"] == false && !q["aVoir"].vrai()); // aTester absent : son bilan n'est pas lu ; aVoir : il te reste un essai ou un avis à donner
         let v = &self.s().v;
-        libre && !v["relais"][id].vrai() && !v["messages"][id].vrai() && (valide || lu && mode_de(v["theme"].s()) != "jeu")
+        libre && !v["relais"][id].vrai() && !v["messages"][id].vrai() && (valide || lu)
     }
     fn ranger(&mut self, id: &str, geste: &str, valeur: &Value, now: i64) -> bool {
         let q = self.s().v["gardees"][id].clone();

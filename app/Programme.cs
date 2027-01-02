@@ -9,7 +9,7 @@ namespace OpenSpace;
 
 static class Programme
 {
-    internal static bool DemoJeu { get; private set; }
+    internal static bool DemoIris { get; private set; }
     internal static bool DemoVersions { get; private set; }
 
     [STAThread]
@@ -17,12 +17,12 @@ static class Programme
     {
         if (args is ["--poser", var cible, var pid] && int.TryParse(pid, out int n)) { ApplicationConfiguration.Initialize(); MiseAJour.Poser(cible, n); return; }
         if (args is ["--rouvrir", var avant] && int.TryParse(avant, out int a)) try { using var p = Process.GetProcessById(a); p.WaitForExit(30_000); } catch (ArgumentException) { /* déjà fermée */ }
-        DemoJeu = args.Contains("--demo-jeu");
-        DemoVersions = !DemoJeu && args.Contains("--demo-versions");
-        if (DemoJeu || DemoVersions)
+        DemoIris = args.Contains("--demo-iris") || args.Contains("--demo-jeu"); // un ancien raccourci de démo doit rester isolé
+        DemoVersions = !DemoIris && args.Contains("--demo-versions");
+        if (DemoIris || DemoVersions)
         {
             // Les essais ont une sauvegarde indépendante et aucun journal d'agent réel.
-            var profil = Path.Combine(Path.GetTempPath(), DemoVersions ? "OpenSpace-Versions-" + Guid.NewGuid().ToString("N") : "OpenSpace-Jeu-" + (args.Contains("--essai-jetable") ? Guid.NewGuid().ToString("N") : "demo"));
+            var profil = Directory.CreateTempSubdirectory(DemoVersions ? "OpenSpace-Versions-" : "OpenSpace-Iris-").FullName;
             Environment.SetEnvironmentVariable("BUREAU_DONNEES", profil);
             Environment.SetEnvironmentVariable("CODEX_HOME", Path.Combine(profil, "codex"));
             Environment.SetEnvironmentVariable("CLAUDE_CONFIG_DIR", Path.Combine(profil, "claude"));
@@ -33,7 +33,7 @@ static class Programme
         using var reveil = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\LeBureau.Reveil" + (Environment.GetEnvironmentVariable("BUREAU_DONNEES") is { } essai ? "." + essai.Replace('\\', '_') : ""), out bool premier); // une copie d'essai peut tourner à côté de la vraie
         if (!premier) { reveil.Set(); return; }
         var temoin = args is ["--apres-maj", var nom] ? nom : null; // première ouverture d'une version qui vient de se poser
-        if (temoin == null && !DemoJeu && !DemoVersions && !args.Contains("--sans-maj") && MiseAJour.AuDemarrage()) return;
+        if (temoin == null && !DemoIris && !DemoVersions && !args.Contains("--sans-maj") && MiseAJour.AuDemarrage()) return;
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Pannes.Noter("App arrêtée : " + (e.ExceptionObject as Exception)?.GetType().Name);
         Identite.Declarer();
         ApplicationConfiguration.Initialize(); if (temoin != null) Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException); // une panne arrête l'app au lieu d'ouvrir une fenêtre d'erreur : l'ancienne version revient
@@ -106,7 +106,7 @@ sealed partial class Fenetre : Form
     public Fenetre(string? temoin)
     {
         this.temoin = temoin;
-        Text = Programme.DemoJeu ? "Open Space · mode Jeu en démo" : "Open Space"; BackColor = Fond; MinimumSize = new Size(760, 520);
+        Text = Programme.DemoIris ? "Open Space · agents fictifs" : "Open Space"; BackColor = Fond; MinimumSize = new Size(760, 520);
         using (var ico = typeof(Fenetre).Assembly.GetManifestResourceStream("icone.ico")!) Icon = new Icon(ico, SystemInformation.IconSize); // toutes les tailles, pour une barre des tâches nette
         StartPosition = FormStartPosition.CenterScreen; ClientSize = LogicalToDeviceUnits(new Size(1500, 860));
         if (Discretion.Active) Discretion.Ecarter(this); else Restaurer();
@@ -134,13 +134,13 @@ sealed partial class Fenetre : Form
         theme = choix;
         var (fond, trait, clair) = choix switch // fond : la couleur --barre du thème
         {
-            "light" => (Color.FromArgb(237, 241, 241), Color.FromArgb(169, 183, 184), true),
-            "brume" => (Color.FromArgb(207, 222, 234), Color.FromArgb(143, 160, 178), true),
-            "brume-sombre" => (Color.FromArgb(19, 26, 38), Color.FromArgb(86, 100, 126), false),
             "iris" => (Color.FromArgb(12, 13, 20), Color.FromArgb(89, 84, 125), false),
             "nacre" => (Color.FromArgb(247, 248, 254), Color.FromArgb(173, 174, 206), true),
-            "dark" => (Color.FromArgb(15, 20, 22), Color.FromArgb(74, 90, 94), false),
-            "jeu-clair" => (Color.FromArgb(233, 241, 226), Color.FromArgb(150, 176, 134), true),
+            "lagon" => (Color.FromArgb(6, 20, 24), Color.FromArgb(32, 63, 69), false),
+            "argile" => (Color.FromArgb(251, 245, 237), Color.FromArgb(230, 216, 204), true),
+            "fjord" => (Color.FromArgb(7, 17, 38), Color.FromArgb(36, 59, 93), false),
+            "sauge" => (Color.FromArgb(245, 248, 242), Color.FromArgb(213, 223, 211), true),
+            "velours" => (Color.FromArgb(22, 15, 27), Color.FromArgb(72, 48, 68), false),
             "office" => (Color.FromArgb(7, 9, 14), Color.FromArgb(86, 97, 130), false),
             "taverne" => (Color.FromArgb(14, 4, 6), Color.FromArgb(138, 59, 42), false),
             "station" => (Color.FromArgb(3, 5, 18), Color.FromArgb(35, 82, 168), false),
@@ -215,6 +215,7 @@ sealed partial class Fenetre : Form
             if (origine == "" || !e.Source.StartsWith(origine, StringComparison.Ordinal)) return;
             var m = e.TryGetWebMessageAsString();
             if (m == "fini") Rendre();
+            else if (Programme.DemoIris && m.StartsWith("themeDemo ", StringComparison.Ordinal)) Habiller(m[10..]); // en démo, seule la page connaît le thème
             else if (m == "dicterIdee" && !DicterIdee()) c.PostWebMessageAsString("dicteeManuelle");
         };
         c.ContainsFullScreenElementChanged += (_, _) => PleinEcran(c.ContainsFullScreenElement);
@@ -235,6 +236,12 @@ sealed partial class Fenetre : Form
             },
         };
         p.StartInfo.Environment["BUREAU_APP"] = "1"; p.StartInfo.Environment["BUREAU_CLE"] = "1"; // la clé elle-même passe par l'entrée, que personne d'autre ne lit
+        if (Programme.DemoIris || Programme.DemoVersions)
+        {
+            // Claude et Codex ont aussi des journaux de bureau en dehors de leurs dossiers de configuration.
+            foreach (var nom in new[] { "LOCALAPPDATA", "APPDATA", "USERPROFILE" }) p.StartInfo.Environment[nom] = Path.Combine(Donnees, nom);
+            p.StartInfo.Environment.Remove("BUREAU_SUIVI");
+        }
         var erreurs = "";
         p.ErrorDataReceived += (_, e) => { if (e.Data != null && erreurs.Length < 1500) erreurs += e.Data + "\n"; };
         p.OutputDataReceived += (_, e) =>
@@ -244,7 +251,7 @@ sealed partial class Fenetre : Form
             if (d.StartsWith("SECOURS ")) { SurFenetre(() => { if (!fermeture && vivants == 0 && MiseAJour.Lancer(d[8..])) Close(); }); return; }
             if (d.StartsWith("VIVANTS ")) { if (int.TryParse(d[8..], out var n)) SurFenetre(() => vivants = n); return; }
             var m = Regex.Match(d, @"^PORT (\d+)$");
-            if (m.Success) SurFenetre(async () => { absent = false; origine = $"http://localhost:{m.Groups[1].Value}/"; DonnerCle(vue.CoreWebView2.CookieManager); if (mauvaises > 1 && !saine && temoin == null) { mauvaises = 0; await Sobre(); } vue.CoreWebView2.Navigate(origine + (Programme.DemoVersions ? "?demo=calme&theme=geek&replie&versions" : Programme.DemoJeu ? "?demo=clairiere&theme=jeu" : "")); });
+            if (m.Success) SurFenetre(async () => { absent = false; origine = $"http://localhost:{m.Groups[1].Value}/"; DonnerCle(vue.CoreWebView2.CookieManager); if (mauvaises > 1 && !saine && temoin == null) { mauvaises = 0; await Sobre(); } vue.CoreWebView2.Navigate(origine + (Programme.DemoVersions ? "?demo=calme&theme=geek&replie&versions" : Programme.DemoIris ? "?demo=charge&choix&theme=iris" : "")); });
         };
         p.Exited += (_, _) => SurFenetre(async () =>
         {
@@ -457,6 +464,7 @@ sealed partial class Fenetre : Form
     // Le titre de la page porte le nombre de tâches à traiter ; ici, il devient la pastille de la barre des tâches.
     void Titre(string t)
     {
+        if (Discretion.Active || Programme.DemoIris) return; // aucune alerte Windows pour les agents fictifs
         var m = Regex.Match(t, @"^\((\d+)\)"); int n = m.Success ? int.Parse(m.Groups[1].Value) : 0;
         if (n > attendent && ActiveForm != this) { var f = new FLASHWINFO { cbSize = (uint)Marshal.SizeOf<FLASHWINFO>(), hwnd = Handle, dwFlags = 2 | 12, uCount = 4 }; FlashWindowEx(ref f); }
         if (n != attendent) { attendent = n; Pastille(); }

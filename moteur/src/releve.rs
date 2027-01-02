@@ -83,13 +83,6 @@ impl Moteur {
         // En zone AFK s'il a fini, même s'il te reste un essai ou un avis à donner (`aVoir`) ; à son poste s'il attend autre chose (`autrui`).
         let mut restent = HashSet::new();
         for q in &mut a_faire {
-            // Même après annulation, un bilan plus récent ne peut plus changer la prime du rendu.
-            let cle = format!("{}|{}", q["id"].s(), q["t"].n());
-            if let Some(r) = self.s().v["registreValidations"].get(&cle) {
-                q["prime"] = prime_resultat(r).into();
-                q["primeFixee"] = true.into();
-                if let Some(m) = q.as_object_mut() { m.shift_remove("estimationEnCours"); }
-            }
             if q["type"] != "fini" || q["geste"].vrai() || q["enCours"].vrai() { continue; }
             if q["attente"].vrai() && annonces::a_voir(q) {
                 if let Some(a) = q.as_object_mut().and_then(|m| m.shift_remove("attente")) { q["aVoir"] = a; }
@@ -124,8 +117,7 @@ impl Moteur {
         let v = &self.s().v;
         let mut corps = json!({ "heure": now, "agents": reste.iter().map(Agent::json).collect::<Vec<_>>(), "erreurs": erreurs, "git": etats_git(), "file": file, "absence": absence, "machine": travail::machine(vue.as_ref().map(|v| &v.seuls)) });
         if let Some(c) = &vue { corps["pc"] = c.pc.clone(); }
-        corps["exploits"] = exploits(v, now);
-        let corps = avec(corps, json!({ "quotas": quota::quotas(&v["quotaClaude"], &v["quota"], now), "vigile": vigile, "paroles": crate::paroles::paroles(&reste, now), "taches": a_faire, "notif": v["notif"], "panneau": v["panneau"], "fenetre": v["fenetre"], "theme": v["theme"], "son": v["son"], "nomSon": v["nomSon"], "chat": v["chat"], "bandeau": v["bandeau"], "vitesseBandeau": v["vitesseBandeau"], "jeu": v["jeu"], "villages": v["villages"], "accueil": accueil, "maj": etat_maj, "couleurs": couleurs }));
+        let corps = avec(corps, json!({ "quotas": quota::quotas(&v["quotaClaude"], &v["quota"], now), "vigile": vigile, "paroles": crate::paroles::paroles(&reste, now), "taches": a_faire, "notif": v["notif"], "panneau": v["panneau"], "fenetre": v["fenetre"], "theme": v["theme"], "son": v["son"], "nomSon": v["nomSon"], "chat": v["chat"], "bandeau": bandeau_actif(v), "vitesseBandeau": v["vitesseBandeau"], "accueil": accueil, "maj": etat_maj, "couleurs": couleurs }));
         (self.dernier.t, self.dernier.taches, self.dernier.corps) = (now, a_faire, corps.to_string());
         self.dernier.corps.clone()
     }

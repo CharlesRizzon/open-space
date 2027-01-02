@@ -1,12 +1,16 @@
 'use strict';
-// Iris et Nacre réutilisent les listes, boutons et gestes du tableau Sérieux.
-const enIris = () => ['iris', 'nacre'].includes(document.documentElement.dataset.ton);
+// Un même tableau pour les sept palettes. Les noms suivent les vignettes des réglages.
+const palettes = new Map([...document.querySelectorAll('.g-themes .x-seul')].map(b => [b.dataset.themeChoix, b.querySelector('b').textContent]));
+const tonActif = () => document.documentElement.dataset.ton;
+const paletteClaire = ton => ['nacre', 'argile', 'sauge'].includes(ton);
+const motifPropre = ton => palettes.has(ton) && ton !== 'iris' && ton !== 'nacre';
+const enIris = () => palettes.has(tonActif());
 const enSillage = () => document.documentElement.dataset.sillage;
 // Le moteur pose déjà le thème avant le premier relevé. Fun garde la pièce et sa liste.
 function accorderSillage() {
   const page = document.documentElement.dataset;
   if (enIris()) page.sillage = 'tableau';
-  else if (page.theme && !['serieux', 'jeu'].includes(page.theme)) page.sillage = 'fun';
+  else if (page.theme && page.theme !== 'serieux') page.sillage = 'fun';
   else delete page.sillage;
 }
 accorderSillage();
@@ -14,8 +18,16 @@ const rangerIris = (() => {
   const titre = elt('p'), total = elt('p'), entete = elt('div', '', elt('div', '', titre, total));
   entete.id = 'ir-entete'; grille.append(entete);
   const palette = elt('button'); palette.id = 'ir-palette';
-  boutonChercher.after(palette);
-  palette.addEventListener('click', () => geste('', 'theme', CLAIR ? 'iris' : 'nacre'));
+  const choix = elt('select'); choix.id = 'ir-choix';
+  choix.title = 'Choisir un thème'; choix.setAttribute('aria-label', choix.title);
+  for (const [ton, nom] of palettes) choix.add(new Option(nom, ton));
+  const groupe = elt('span', '', palette, choix); groupe.id = 'ir-palettes';
+  boutonChercher.after(groupe);
+  // Le nom alterne entre les deux dernières palettes claire et sombre, la flèche donne accès à toutes.
+  const recentes = { claire: 'nacre', sombre: 'iris' };
+  const autre = () => CLAIR ? recentes.sombre : recentes.claire;
+  palette.addEventListener('click', () => geste('', 'theme', autre()));
+  choix.addEventListener('change', () => geste('', 'theme', choix.value));
   const projets = elt('div'); projets.id = 'ir-projets'; navVues.after(projets);
   projets.addEventListener('click', e => {
     const b = e.target.closest('button[data-projet]');
@@ -124,9 +136,11 @@ const rangerIris = (() => {
     if (titreVue.parentElement.dataset.vue !== chemin) titreVue.parentElement.dataset.vue = chemin;
     if (titre.textContent !== texte) titre.textContent = texte;
     if (total.textContent !== sous) total.textContent = sous;
-    const nom = CLAIR ? 'Nacre' : 'Iris';
+    const ton = tonActif(), nom = palettes.get(ton);
+    recentes[CLAIR ? 'claire' : 'sombre'] = ton;
+    if (choix.value !== ton) choix.value = ton;
     if (palette.textContent !== nom) {
-      palette.textContent = nom; palette.title = 'Passer à ' + (CLAIR ? 'Iris' : 'Nacre'); palette.setAttribute('aria-label', palette.title);
+      palette.textContent = nom; palette.title = 'Passer à ' + palettes.get(autre()); palette.setAttribute('aria-label', palette.title);
     }
     menu();
     const zone = parId('listes'), demandes = zone.querySelector(':scope > .urgent');
@@ -576,8 +590,7 @@ const presenterAgentIris = (() => {
   const symboles = [
     ['#g-titre', 'M4 7h3m4 0h9M4 17h9m4 0h3M7 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0M13 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0'],
     ['[data-mode-choix=fun] b', 'M3 10V4h6v6zM15 4h6v6h-6zM3 15h6v6H3zM15 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0'],
-    ['[data-mode-choix=serieux] b', 'M3 4h18v16H3zM3 9h18M9 9v11'],
-    ['[data-mode-choix=jeu] b', 'M8 6h8q4 0 5 7l.5 4c0 3-3 3-6-1h-7c-3 4-6 4-6 1l.5-4q1-7 5-7ZM6 11h4m-2-2v4m7-1h.1m2-2h.1']
+    ['[data-mode-choix=serieux] b', 'M3 4h18v16H3zM3 9h18M9 9v11']
   ];
   for (const [selecteur, trace] of symboles) {
     const icone = dessinIcone(trace);
