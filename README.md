@@ -417,9 +417,10 @@ Le champ **Idée** est visible dès l’ouverture. Clique directement sur **Dict
 
 **Dicter** ouvre la saisie vocale de Windows au curseur. Il faut Internet et un micro. Windows transmet la voix à Microsoft pour la transcription. Open Space reçoit uniquement le texte et n’installe aucun modèle. Attends « Écoute », parle, puis dis « Arrêter la dictée » ou coupe le micro dans la barre Windows avant de relire et garder l’idée. Si la barre ne s’ouvre pas, clique dans le champ et appuie sur `Win + H`. La langue dépend du clavier sélectionné dans Windows.
 
-- **Garder pour plus tard** (`Ctrl + Entrée`) ajoute l’idée à « À lancer » et ferme la fenêtre.
+- **Garder pour plus tard** (`Ctrl + Entrée`) apparaît dès que tu écris ou dictes du texte. Il ajoute l’idée à « À lancer » et ferme la fenêtre. Si le champ est vide, tu peux toujours ouvrir une conversation.
 - **Garder et continuer** (`Ctrl + Maj + Entrée`) garde le projet et l’IA sélectionnés pour noter la suivante.
 - **Idées en attente** affiche à droite les notes du projet choisi, les plus récentes en premier, avec leur date et leur IA. Dans une petite fenêtre, la liste passe sous le formulaire. Clique sur une idée pour la relire, la modifier ou changer d’IA, puis sur « Enregistrer ». Garde ton brouillon avant d’ouvrir une autre idée.
+- Survole une idée ou utilise la touche Tab pour faire apparaître sa **corbeille**. Un clic la supprime aussi de « À lancer ». Tu as huit secondes pour annuler la dernière suppression.
 
 Enregistrer ne démarre aucun agent. Si aucune IA activée ne connaît encore le projet, tu peux quand même écrire et garder une idée. « Reprendre l’idée » permet de choisir l’IA une fois le dossier ouvert dans son app.
 
@@ -600,7 +601,7 @@ Le tableau propose sept thèmes. **Iris**, **Lagon**, **Fjord** et **Velours** s
 
 La demande la plus ancienne passe en grand. Les autres demandes et les tâches terminées sont à droite ou juste dessous si la fenêtre est étroite. Sans demande, le tableau reprend la largeur disponible. Les projets à gauche ouvrent leur fiche dans « Projets ».
 
-Survole « Nouvelle tâche » ou sélectionne le bouton au clavier pour voir l’onde. Dans Projets, un trait suit la rubrique active. Les étapes des versions s’allument dans l’ordre, les conversations apparaissent progressivement et les fiches de mémoire se dévoilent depuis la droite. Ces effets sont disponibles dans les deux modes. Ils se désactivent avec les animations de Windows.
+Survole « Nouvelle tâche » ou sélectionne le bouton au clavier pour voir le « + » s’éclairer. Dans Projets, un trait suit la rubrique active. Les étapes des versions s’allument dans l’ordre, les conversations apparaissent progressivement et les fiches de mémoire se dévoilent depuis la droite. Ces effets sont disponibles dans les deux modes. Ils se désactivent avec les animations de Windows.
 
 Dans « Nouvelle tâche », le paysage reprend ton choix de bandeau. Choisis le projet et l’IA, puis ouvre la conversation dans son application ou garde la tâche pour plus tard. Dans la fiche d’un agent, le robot reprend le visage de la carte. La jauge accompagne les changements d’étape sans repartir de zéro à chaque actualisation.
 

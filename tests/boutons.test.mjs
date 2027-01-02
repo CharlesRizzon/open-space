@@ -71,6 +71,11 @@ test('accueil, notifications coupées, remarques sur les changements', { timeout
     assert.deepEqual(await p.evaluer('[idee.value, fileDemo.length]'), ['Créer une boussole', avant]);
     await clic('#l-suite'); await p.voir("idee.value === '' && fileDemo.at(-1).texte === 'Créer une boussole'", 'idée gardée');
     assert.deepEqual(await p.evaluer('voix'), ['dicterIdee'], 'aucun redémarrage du micro');
+    await p.evaluer("listeIdees.querySelector('.l-supprimer').focus()");
+    await clic('#l-liste .l-supprimer');
+    await p.voir("fileDemo.length === " + avant, 'idée supprimée');
+    await clic('#l-annuler');
+    await p.voir("fileDemo.at(-1).texte === 'Créer une boussole'", 'suppression annulée');
     await clic('#l-fermer', '#nouvelle', '#l-dicter');
     assert.deepEqual(await p.evaluer("voix"), ['dicterIdee', 'dicterIdee']);
     await p.envoyer('Input.insertText', { text: 'Afficher une boussole' });

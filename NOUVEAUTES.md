@@ -6,6 +6,7 @@ La version la plus récente en haut. Son numéro est celui de l'app.
 
 - **Cinq thèmes rejoignent Iris et Nacre** en mode Sérieux. Lagon, Argile, Fjord, Sauge et Velours ont chacun leur bandeau animé. Utilise la flèche près de la recherche pour choisir ton thème et clique sur son nom pour alterner entre clair et sombre.
 - Le mode Jeu et les thèmes Light, Dark, Brume et Brume Dark de Sérieux sont retirés. Tu retrouves automatiquement Iris en sombre ou Nacre en clair. Fun conserve ses neuf décors.
+- Dans « Nouvelle tâche », « Garder pour plus tard » apparaît dès la saisie. Survole une idée en attente pour la supprimer avec la corbeille. Tu as huit secondes pour annuler. La vague qui arrivait par la droite au survol du bouton « Nouvelle tâche » a été retirée.
 
 ## 1.30.0 · 2 janvier 2027
 
