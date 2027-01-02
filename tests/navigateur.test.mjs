@@ -60,6 +60,49 @@ test('Nouvelle tâche adapte les IA au projet et écarte un choix mémorisé ind
   await p.cliquer('#l-fermer'); await bien('Nouvelle tâche');
 });
 
+test('Nouvelle tâche : garder seulement si une idée est écrite', async () => {
+  await visiter('iris');
+  await p.cliquer('#nouvelle'); await p.cliquer('#l-idee');
+  const avant = await p.evaluer('fileDemo');
+  const visible = () => p.evaluer("parId('l-garder').checkVisibility()");
+  assert.equal(await visible(), false);
+  await p.touche('Enter', 'Enter', 2);
+  await p.envoyer('Input.insertText', { text:'  \n' });
+  assert.equal(await visible(), false);
+  await p.touche('Enter', 'Enter', 2);
+  assert.deepEqual(await p.evaluer('fileDemo'), avant);
+  assert.ok(await p.evaluer("lanceur.open && !parId('l-lancer').disabled"));
+  await p.envoyer('Input.insertText', { text:'A' });
+  assert.equal(await visible(), true);
+  await p.evaluer('idee.select()'); await p.envoyer('Input.insertText', { text:'' });
+  assert.equal(await visible(), false);
+  await bien('idée vide');
+});
+
+test('Idées en attente : corbeille au survol, suppression et annulation sans perdre le brouillon', async () => {
+  await visiter('nacre');
+  await p.cliquer('#nouvelle'); await p.cliquer('#l-projet label:has(input[value="Projet B"])');
+  await p.cliquer('#l-idee'); await p.envoyer('Input.insertText', { text:'Autre idée' });
+  const avant = await p.evaluer('fileDemo.map(n => n.id)');
+  const cible = await p.evaluer("fileDemo.find(n => n.projet === 'Projet B').id");
+  const visible = () => p.evaluer("listeIdees.querySelector('.l-supprimer')?.checkVisibility({ opacityProperty:true, visibilityProperty:true })");
+  assert.equal(await visible(), false);
+  const point = await p.evaluer("(() => { const r = listeIdees.firstChild.getBoundingClientRect(); return {x:r.x+30,y:r.y+20}; })()");
+  await p.envoyer('Input.dispatchMouseEvent', { type:'mouseMoved', ...point });
+  assert.equal(await visible(), true);
+  await p.evaluer("window.initial = envoyer; envoyer = async () => false");
+  await p.cliquer('#l-liste .l-supprimer');
+  assert.ok(await p.evaluer("erreurLanceur.textContent && listeIdees.children.length === 1"));
+  await p.evaluer('envoyer = initial');
+  await p.cliquer('#l-liste .l-supprimer');
+  assert.ok(await p.evaluer("lanceur.open && !noteOuverte && idee.value === 'Autre idée' && parId('l-vide').checkVisibility() && parId('l-nombre').innerText === '0'"));
+  assert.deepEqual(await p.evaluer('fileDemo.map(n => n.id)'), avant.filter(id => id !== cible));
+  await p.cliquer('#l-annuler');
+  assert.deepEqual(await p.evaluer('fileDemo.map(n => n.id).sort()'), avant.sort());
+  assert.ok(await p.evaluer("listeIdees.children.length === 1 && idee.value === 'Autre idée' && parId('l-annuler').hidden"));
+  await bien('corbeille');
+});
+
 test('Idées en attente : enchaîner, retrouver par projet et modifier sans lancer un agent', async () => {
   await visiter('iris');
   await p.evaluer("window.gestesIdees = []; window.gesteInitial = envoyer; envoyer = (...args) => { gestesIdees.push(args[0]); return gesteInitial(...args); }");
@@ -72,7 +115,7 @@ test('Idées en attente : enchaîner, retrouver par projet et modifier sans lanc
   assert.equal(await p.evaluer("getComputedStyle(parId('l-lancer')).backgroundImage"), 'none', 'quand on écrit une idée, ouvrir est secondaire');
   await p.cliquer('#l-suite');
   await p.voir("lanceur.open && document.activeElement === idee && !idee.value && carnet.checkVisibility()", 'prêt à noter la suite');
-  assert.equal(await p.evaluer('listeIdees.firstChild.firstChild.textContent'), premiere);
+  assert.equal(await p.evaluer("listeIdees.firstChild.querySelector('.l-texte').textContent"), premiere);
   await saisir(seconde); await p.touche('Enter', 'Enter', 2); await p.voir(fermee('lanceur'), 'Ctrl + Entrée garde et ferme');
   assert.deepEqual(await notes(), [premiere, seconde].map(t => ['Projet A', 'codex', t]));
   await p.cliquer('#nouvelle'); await p.cliquer('#l-projet label:has(input[value="Projet B"])');
@@ -99,7 +142,7 @@ test('Idées en attente : liste longue, anciens formats et brouillon protégé',
   await p.evaluer("travailVu.file = Array.from({length: 40}, (_,i) => ({id:'exemple' + i, texte:'A'.repeat(300), projet:projetChoisi(), equipe:'codex'})); montrerIdees()");
   assert.ok(await p.evaluer("listeIdees.children.length === 40 && listeIdees.scrollHeight > listeIdees.clientHeight && listeIdees.scrollWidth <= listeIdees.clientWidth && !listeIdees.querySelector('time').textContent && !listeIdees.querySelector('.ir-portrait').checkVisibility()"));
   await p.cliquer('#l-idee'); await p.envoyer('Input.insertText', {text:'Ne pas perdre cette idée'});
-  assert.ok(await p.evaluer("[...listeIdees.children].every(b => b.disabled) && !parId('l-garder').disabled && idee.value === 'Ne pas perdre cette idée'"));
+  assert.ok(await p.evaluer("[...listeIdees.children].every(ligne => ligne.querySelector('.l-reprendre').disabled) && !parId('l-garder').disabled && idee.value === 'Ne pas perdre cette idée'"));
   await p.cliquer('#l-fermer'); await bien('liste longue');
 });
 
@@ -765,7 +808,12 @@ test('Iris et Nacre : tous les choix de « Plus tard » se cliquent', { timeout:
   }
 });
 
-test('Iris et Nacre : onde de Nouvelle tâche, navigation et animations réduites dans Projets', async t => {
+async function verifierSurvolNouvelle() {
+  await p.voir("parId('nouvelle').matches(':hover') && getComputedStyle(parId('nouvelle'), '::before').opacity === '1' && getComputedStyle(parId('nouvelle'), '::after').opacity === '1'", 'reflet et éclairage du +');
+  assert.ok(await p.evaluer("!document.querySelector('#nouvelle canvas') && getComputedStyle(parId('nouvelle').querySelector('svg')).transform !== 'none'"), 'le + tourne sans vague à droite');
+}
+
+test('Iris et Nacre : survol de Nouvelle tâche, navigation et animations réduites dans Projets', async t => {
   t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride'));
   t.after(() => p.envoyer('Emulation.setEmulatedMedia', { features: ANIMEE }));
   const taille = width => p.envoyer('Emulation.setDeviceMetricsOverride', { width, height: 900, mobile: false, deviceScaleFactor: 1 });
@@ -781,13 +829,12 @@ test('Iris et Nacre : onde de Nouvelle tâche, navigation et animations réduite
     await p.evaluer("Object.assign(parId('nouvelle').querySelector('kbd'), {hidden:false, textContent:'Ctrl + Alt + N'})");
     const avant = await places(), [x, y, w, h] = avant[0];
     await pointer(x + w * .6, y + h / 2);
-    await p.voir("getComputedStyle(document.querySelector('.ir-ruban')).opacity === '1'", 'apparition du ruban');
+    await verifierSurvolNouvelle();
     assert.deepEqual(await places(), avant, 'survol sans déplacement');
     assert.ok(await p.evaluer(`(() => {
-      const toile = document.querySelector('.ir-ruban'), debut = toile.getBoundingClientRect().left;
-      return [parId('nom-nouvelle'), parId('nouvelle').querySelector('kbd')].every(e => e.getBoundingClientRect().right <= debut)
-        && toile.getContext('2d').getImageData(0,0,200,80).data.some(x => x);
-    })()`), 'ruban dessiné à droite du texte');
+      const bouton = parId('nouvelle');
+      return [parId('nom-nouvelle'), bouton.querySelector('kbd')].every(e => e.checkVisibility() && e.getBoundingClientRect().right <= bouton.getBoundingClientRect().right);
+    })()`), 'libellé et raccourci visibles dans le bouton');
     await p.cliquer('#nouvelle');
     await p.voir(ouverte('lanceur'), 'ouverture en un clic');
     await p.cliquer('#l-fermer');
@@ -814,7 +861,7 @@ test('Iris et Nacre : onde de Nouvelle tâche, navigation et animations réduite
   await p.evaluer("allerOnglet('bureau')");
   const [[x, y]] = await places();
   await pointer(x + 24, y + 20);
-  assert.deepEqual(await p.evaluer(`[getComputedStyle(document.querySelector('.ir-ruban')).opacity, parId('nouvelle').getAnimations({subtree:true}).length]`), ['1', 0]);
+  assert.deepEqual(await p.evaluer(`[getComputedStyle(parId('nouvelle'), '::before').opacity, !!document.querySelector('#nouvelle canvas'), parId('nouvelle').getAnimations({subtree:true}).length]`), ['1', false, 0]);
   await bien('réduction des animations');
 });
 
@@ -850,7 +897,7 @@ test('Fun : les portraits, les statuts et les fenêtres suivent la pièce', { ti
   const cadre = () => p.evaluer("['jeu','panneau','nouvelle'].map(id => parId(id).getBoundingClientRect().toJSON())");
   const avant = await cadre();
   await p.envoyer('Input.dispatchMouseEvent', { type: 'mouseMoved', x: avant[2].x + 20, y: avant[2].y + 20 });
-  await p.voir("getComputedStyle(document.querySelector('.ir-ruban')).opacity === '1'", 'onde de Nouvelle tâche');
+  await verifierSurvolNouvelle();
   assert.deepEqual(await cadre(), avant);
   await p.cliquer('#nouvelle');
   await p.voir("document.querySelector('#lanceur .ir-paysage')?.checkVisibility()", 'paysage du lanceur');

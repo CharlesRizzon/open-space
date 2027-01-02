@@ -25,7 +25,7 @@ async function envoyer(g, id = '', valeur, conflit) {
 }
 
 // ---------- Nouvelle tâche ----------
-// Le texte est facultatif. On peut toujours ouvrir une conversation vide ou garder le projet seul.
+// On peut ouvrir une conversation vide et reprendre les anciennes notes sans texte.
 const titreNote = n => n.texte || `Nouvelle tâche avec ${nomIA(n.equipe)}`;
 const lanceur = parId('lanceur'), choixProjet = parId('l-projet'), erreurLanceur = parId('l-erreur');
 let projetsLanceur = new Map(), iaActives = [], noteOuverte = null, parRaccourci = false;
@@ -46,12 +46,41 @@ function dateIdee(t, maintenant = Date.now()) {
   if (date >= debut) return 'Hier';
   return date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: date.getFullYear() === new Date(maintenant).getFullYear() ? undefined : 'numeric' });
 }
-let minuteIdees = 0;
+const annulerIdee = parId('l-annuler');
+let minuteIdees = 0, delaiAnnulation;
+async function retirerIdee(id, annuler = false) {
+  if (envoiEnCours) return;
+  const lecture = lectureProjets;
+  erreurLanceur.textContent = '';
+  envoiEnCours = parId('l-form').inert = true;
+  const ok = await envoyer(annuler ? 'remettreNote' : 'oublierNote', id);
+  envoiEnCours = parId('l-form').inert = false;
+  if (!lanceur.open || lecture !== lectureProjets) return;
+  if (!ok) {
+    erreurLanceur.textContent = annuler ? 'Impossible de rétablir cette idée.' : 'Impossible de supprimer cette idée. Réessaie.';
+    return;
+  }
+  if (!annuler && noteOuverte?.id === id) {
+    // Une modification non enregistrée reste dans le champ comme nouvelle idée.
+    const saisie = idee.value !== idee.defaultValue ? idee.value : '';
+    remplirIdee(null);
+    idee.value = saisie;
+    if (saisie) retenirBrouillon();
+    expliquer(); chercherBase();
+  }
+  montrerIdees();
+  clearTimeout(delaiAnnulation);
+  annulerIdee.hidden = annuler;
+  if (!annuler) {
+    annulerIdee.onclick = () => retirerIdee(id, true);
+    delaiAnnulation = setTimeout(() => { annulerIdee.hidden = true; }, 8000);
+  }
+}
 function montrerIdees() {
   const projet = projetChoisi(), notes = travailVu.file.filter(n => n.projet === projet).reverse();
   idee.placeholder = projet ? 'Écrire une idée pour ' + projet + '…' : 'Dicte ou écris une idée…';
   const pour = parId('l-pour');
-  if (pour.textContent !== (projet || 'Sans projet')) listeIdees.scrollTop = 0;
+  if (pour.textContent !== (projet || 'Sans projet')) { listeIdees.scrollTop = 0; annulerIdee.hidden = true; }
   pour.textContent = projet || 'Sans projet';
   pour.style.setProperty('--projet', nuance(rangs.has(projet) ? teinte(projet) : GRIS));
   parId('l-nombre').textContent = String(notes.length);
@@ -66,11 +95,15 @@ function montrerIdees() {
       date.dataset.t = n.t;
       date.title = new Date(n.t).toLocaleString('fr-FR');
     }
-    const b = elt('button', '', elt('span', 'l-texte', titreNote(n)), dessinIcone('M9 6l6 6-6 6'), agent, date);
+    const b = elt('button', 'l-reprendre', elt('span', 'l-texte', titreNote(n)), dessinIcone('M9 6l6 6-6 6'), agent, date);
     b.title = titreNote(n);
     if (n.id === noteOuverte?.id) b.setAttribute('aria-current', 'true');
     b.addEventListener('click', () => ouvrirLanceur(n));
-    return b;
+    const supprimer = elt('button', 'l-supprimer', dessinIcone('M3 6h18M9 6V3h6v3M5 6l1 14q0 1 1 1h10q1 0 1-1l1-14M10 10v7m4-7v7'));
+    supprimer.title = 'Supprimer cette idée';
+    supprimer.setAttribute('aria-label', 'Supprimer l’idée « ' + titreNote(n) + ' »');
+    supprimer.addEventListener('click', () => retirerIdee(n.id));
+    return elt('div', 'l-note', b, supprimer);
   }));
   actualiserIdee();
 }
@@ -78,12 +111,13 @@ function actualiserIdee() {
   const texte = idee.value.trim(), modifiee = idee.value !== idee.defaultValue;
   lanceur.classList.toggle('avec-idee', !!texte && (!noteOuverte || !!noteOuverte.id || modifiee));
   suiteIdee.hidden = !texte;
+  parId('l-garder').hidden = !texte && !noteOuverte?.id;
   const destination = choixProjet.querySelector('label:not([hidden]) input:checked');
   parId('l-dicter').disabled = !destination;
   parId('l-lancer').disabled = !destination || !equipeChoisie();
   suiteIdee.disabled = parId('l-garder').disabled = !destination || !equipeChoisie() && !(texte && projetChoisi());
   // Ne jamais remplacer un brouillon par une autre note ou une demande de fusion.
-  for (const b of listeIdees.children) b.disabled = modifiee || b.hasAttribute('aria-current');
+  for (const b of listeIdees.querySelectorAll('.l-reprendre')) b.disabled = modifiee || b.hasAttribute('aria-current');
   const fusion = corpsBase.querySelector('[data-confier]');
   if (fusion) fusion.disabled = !!texte;
 }
@@ -311,7 +345,8 @@ async function chargerProjets(voulu) {
   for (const b of lanceur.querySelectorAll('[data-equipe]')) b.setAttribute('aria-pressed', false);
   parId('l-lancer').disabled = parId('l-garder').disabled = suiteIdee.disabled = true;
   listeIdees.replaceChildren(); parId('l-pour').textContent = ''; parId('l-nombre').textContent = '0';
-  parId('l-vide').hidden = true; suiteIdee.hidden = !idee.value.trim();
+  parId('l-vide').hidden = annulerIdee.hidden = true;
+  actualiserIdee();
   let d;
   try { d = await lireProjets(); } catch { if (lecture === lectureProjets) erreurLanceur.textContent = "Les projets n'ont pas pu être lus. Ferme et réessaie."; return; }
   if (lecture !== lectureProjets || !lanceur.open) return;
@@ -341,6 +376,7 @@ idee.addEventListener('input', retenirBrouillon);
 async function valider(g, demande, continuer = false) {
   if (envoiEnCours || parId(g === 'noter' ? 'l-garder' : 'l-lancer').disabled) return;
   const note = demande ? null : noteOuverte, texte = demande || idee.value.trim();
+  if (g === 'noter' && !note?.id && !texte) return;
   if (g === 'noter' && !note?.id && travailVu.file.length >= 200) { erreurLanceur.textContent = 'Les 200 places sont prises. Retire une tâche dans « À lancer » pour en garder une autre.'; return; }
   if (!texte && (continuer || idee.value || note?.texte)) { erreurLanceur.textContent = 'Écris ton idée avant de continuer.'; idee.focus(); return; }
   if (texte.length > 13000 || encodeURIComponent(texte.toWellFormed()).length >= 27000) { erreurLanceur.textContent = 'Ce texte est trop long. Répartis-le en plusieurs idées.'; idee.focus(); return; }

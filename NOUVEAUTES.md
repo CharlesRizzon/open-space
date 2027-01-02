@@ -2,6 +2,8 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
+<!-- Prochaine version : retrait de la vague qui arrivait par la droite au survol de « Nouvelle tâche ». Les autres effets du bouton restent en place. -->
+
 ## 1.30.0 · 2 janvier 2027
 
 - **Note tes idées par projet.** Dans « Nouvelle tâche », écris une idée ou clique sur « Dicter » pour utiliser la saisie vocale de Windows. « Garder et continuer » permet d’en noter plusieurs de suite sans lancer d’agent. Retrouve et modifie les notes du projet dans « Idées en attente ». Le champ « Idée » et le bouton « Dicter » remplacent le rappel des raccourcis clavier. Les raccourcis restent actifs.

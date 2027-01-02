@@ -177,16 +177,24 @@ dialog{top:var(--haut);width:min(560px,calc(100vw - 32px));max-height:calc(100vh
 #l-idees{display:flex;flex-direction:column;min-width:0;background:color-mix(in srgb,var(--fond) 52%,var(--carte));padding:20px;border-top:1px solid var(--trait)}
 #l-attente{display:flex;align-items:center;gap:10px;font-size:16px;font-weight:600;margin:0}
 #l-nombre{margin-left:auto;line-height:22px;min-width:24px;padding:0 6px;background:color-mix(in srgb,var(--inter-on) 16%,var(--carte));font-size:12px;border-radius:8px;text-align:center}
-#l-pour{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--texte2);margin:12px 0 16px;overflow-wrap:anywhere}
+.l-projet-idees{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0 12px;min-height:26px}
+#l-annuler{flex:none;padding:4px 8px;border-radius:7px;background:var(--bouton);color:var(--bouton-texte);font-size:13px}
+#l-annuler:hover{background:var(--bouton-survol)}
+#l-pour{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--texte2);overflow-wrap:anywhere}
 #l-pour::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--projet);flex:none}
 #l-liste{display:grid;align-content:start;gap:10px;overflow:auto;scrollbar-width:thin;max-height:40vh;scrollbar-color:var(--rail) transparent}
-#l-liste button{display:grid;align-items:center;grid-template-columns:auto minmax(0,1fr) 16px;gap:10px 12px;padding:13px 15px;min-width:0;text-align:left;border:1px solid var(--trait);background:var(--carte);border-radius:13px;font-size:14px;color:var(--texte)}
+#l-liste .l-note{position:relative;min-width:0}
+#l-liste .l-reprendre{display:grid;width:100%;align-items:center;grid-template-columns:auto minmax(0,1fr) 16px;gap:10px 12px;padding:13px 15px;text-align:left;border:1px solid var(--trait);background:var(--carte);border-radius:13px;font-size:14px;color:var(--texte)}
 #l-liste button:focus-visible{outline-offset:-3px}
-#l-liste button:hover:enabled{background:var(--survol)}
+#l-liste .l-reprendre:hover:enabled{background:var(--survol)}
 #l-liste button[aria-current]{border-color:var(--inter-on);background:var(--rangee);opacity:1}
 #l-liste button:disabled{cursor:default}
 #l-liste .l-texte{grid-column:1/3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;font-weight:600;line-height:21px}
-#l-liste button>svg{grid-column:3;grid-row:1;color:var(--doux);width:16px}
+#l-liste .l-reprendre>svg{grid-column:3;grid-row:1;color:var(--doux);width:16px}
+#l-liste .l-supprimer{position:absolute;right:8px;top:8px;display:grid;place-items:center;width:32px;height:32px;padding:0;border-radius:9px;color:var(--texte2);opacity:0;pointer-events:none}
+#l-liste .l-note:is(:hover,:focus-within) .l-reprendre>svg{visibility:hidden}
+#l-liste .l-note:is(:hover,:focus-within) .l-supprimer{opacity:1;pointer-events:auto}
+#l-liste .l-supprimer:is(:hover,:focus-visible){color:var(--texte-n2);background:color-mix(in srgb,currentColor 14%,transparent)}
 #l-liste small,#l-liste time{color:var(--doux);font-size:12px;font-weight:400}
 #l-liste small{display:flex;align-items:center;gap:6px;min-height:22px}
 #l-liste time{grid-column:2/-1;text-align:right}
@@ -282,12 +290,12 @@ dialog{top:var(--haut);width:min(560px,calc(100vw - 32px));max-height:calc(100vh
 <div id="l-voix"><button type="button" id="l-dicter" aria-describedby="l-confidentialite" title="Saisie vocale Windows (Win + H)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="2" width="8" height="13" rx="4"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6"/></svg>Dicter</button><span id="l-confidentialite">Dictée Windows · Audio transmis à Microsoft</span></div>
 </div></div></div>
 <p id="l-erreur" role="alert"></p>
-<div class="l-bas"><button type="button" id="l-suite" title="Ctrl + Maj + Entrée" hidden>Garder et continuer</button><button type="button" id="l-garder" title="Ctrl + Entrée"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4Q6 3 8 3H16Q18 3 18 5V21L12 17L6 21Z"/></svg><span>Garder pour plus tard</span></button><button type="submit" id="l-lancer" title="Entrée">Ouvrir dans Claude</button></div>
+<div class="l-bas"><button type="button" id="l-suite" title="Ctrl + Maj + Entrée" hidden>Garder et continuer</button><button type="button" id="l-garder" title="Ctrl + Entrée" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4Q6 3 8 3H16Q18 3 18 5V21L12 17L6 21Z"/></svg><span>Garder pour plus tard</span></button><button type="submit" id="l-lancer" title="Entrée">Ouvrir dans Claude</button></div>
 <p class="d-aide" id="l-aide" aria-live="polite"></p>
 </div>
 <aside id="l-idees" aria-labelledby="l-attente">
 <h3 id="l-attente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5H20V15H4ZM6 18H18M8 21H16"/></svg>Idées en attente<strong id="l-nombre">0</strong></h3>
-<div id="l-pour"></div>
+<div class="l-projet-idees"><div id="l-pour"></div><button type="button" id="l-annuler" hidden>Annuler</button></div>
 <div id="l-liste"></div>
 <p id="l-vide">Aucune idée en attente pour ce projet.</p>
 </aside></div>

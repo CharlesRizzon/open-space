@@ -280,38 +280,8 @@ const montrerBandeau = (() => {
   };
 })();
 
-
-// L'onde de Nouvelle tâche reste indépendante du paysage choisi pour le bandeau.
-(() => {
-  const bouton = parId('nouvelle'), ruban = elt('canvas', 'ir-ruban');
-  const reduire = matchMedia('(prefers-reduced-motion: reduce)');
-  ruban.width = 200;
-  ruban.height = 80;
-  ruban.setAttribute('aria-hidden', 'true');
-  bouton.append(ruban);
-  const c = ruban.getContext('2d'), motif = Paysages.noms.indexOf('Voile');
-  let image, depart, dernier;
-  function peindre(t) {
-    if (!enSillage() || document.hidden || !parId('avancement').hidden || !bouton.matches(':hover,:focus-visible')) return;
-    if (!dernier || t - dernier >= 32) {
-      dernier = t;
-      Paysages.peindre(c, motif, (t - depart) / 220, document.documentElement.dataset.ton === 'nacre', ruban.width, ruban.height);
-    }
-    if (!reduire.matches) image = requestAnimationFrame(peindre);
-  }
-  function reprendre() {
-    cancelAnimationFrame(image);
-    depart = performance.now();
-    dernier = 0;
-    peindre(depart);
-  }
-  for (const evenement of ['pointerenter', 'focus']) bouton.addEventListener(evenement, reprendre);
-  bouton.addEventListener('click', () => {
-    if (!enSillage() || reduire.matches) return;
-    bouton.animate([{ boxShadow: '0 0 0 0 var(--violet)' }, { boxShadow: '0 0 0 13px transparent' }],
-      { pseudoElement: '::after', duration: 460, easing: 'ease-out' });
-  });
-  reduire.addEventListener('change', reprendre);
-  document.addEventListener('visibilitychange', reprendre);
-  new MutationObserver(reprendre).observe(document.documentElement, { attributeFilter: ['data-ton', 'data-theme'] });
-})();
+parId('nouvelle').addEventListener('click', e => {
+  if (!enSillage() || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  e.currentTarget.animate([{ boxShadow: '0 0 0 0 var(--violet)' }, { boxShadow: '0 0 0 13px transparent' }],
+    { pseudoElement: '::after', duration: 460, easing: 'ease-out' });
+});
