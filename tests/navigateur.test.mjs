@@ -646,6 +646,39 @@ test('ouvrir un agent qui a fini le fait partir tout de suite, et « Annuler » 
   }
 });
 
+test('en Sérieux, le bord gauche règle la largeur de la fiche dans toutes les listes', async t => {
+  t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride'));
+  const taille = width => p.envoyer('Emulation.setDeviceMetricsOverride', { width, height: 840, deviceScaleFactor: 1, mobile: false });
+  const largeur = () => p.evaluer('lecture.offsetWidth');
+  const tirer = async (delta, clics = 1) => {
+    const x = await p.evaluer('lecture.getBoundingClientRect().left + 4');
+    const souris = (type, x, clickCount = 0) => p.envoyer('Input.dispatchMouseEvent', { type, x, y: 380, button: 'left', clickCount });
+    await souris('mousePressed', x, clics);
+    if (delta) await souris('mouseMoved', x + delta);
+    await souris('mouseReleased', x + delta, clics);
+  };
+  await taille(1500); await visiter('dark');
+  await p.cliquer('#listes .urgent .corps'); await p.voir('lecture.open && !!filVu', 'la fiche depuis la vue d’ensemble');
+  assert.equal(await largeur(), 420);
+  await tirer(-200); assert.equal(await largeur(), 620);
+  assert.equal(await p.evaluer("parId('panneau').getBoundingClientRect().right === lecture.getBoundingClientRect().left"), true);
+  await p.cliquer('#x-vues [data-vue="En cours"]'); await p.cliquer('#listes section[data-liste="En cours"] .corps');
+  assert.equal(await largeur(), 620, 'la largeur suit le changement de liste');
+  await tirer(100); assert.equal(await largeur(), 520);
+  await tirer(-900); assert.ok(await p.evaluer("parId('panneau').offsetWidth >= 480"), 'la liste garde sa place');
+  await taille(1900); assert.equal(await largeur(), 780, 'la largeur retenue est celle affichée');
+  await taille(600); assert.ok(await largeur() <= 600);
+  await taille(1500); await tirer(0); await tirer(0, 2); assert.equal(await largeur(), 420, 'double-clic');
+  await p.evaluer("parId('i-largeur').focus()"); await p.touche('ArrowLeft', 'ArrowLeft'); assert.ok(await largeur() > 420);
+  await p.touche('ArrowRight', 'ArrowRight'); assert.equal(await largeur(), 420);
+  await tirer(280); assert.equal(await largeur(), 360);
+  await p.touche('Enter', 'Enter'); assert.equal(await largeur(), 420);
+  await visiter('brume'); await p.cliquer('.br-fini .corps'); await tirer(-120); assert.equal(await largeur(), 580);
+  await p.cliquer('#i-fermer'); await p.cliquer('.br-appel .corps');
+  assert.deepEqual(await p.evaluer("[lecture.offsetWidth, parId('i-largeur').offsetWidth]"), [1500, 0], 'pas de poignée en plein écran');
+  await bien('largeur du panneau');
+});
+
 test('en Sérieux, un seul panneau à droite suit la ligne choisie, et répond sur place', { timeout: 60_000 }, async t => {
   t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride')); await p.envoyer('Emulation.setDeviceMetricsOverride', { width: 1500, height: 820, deviceScaleFactor: 1, mobile: false });
   const ligne = id => `#listes .corps[data-id="${id}"]`, sur = id => p.voir(`lecture.open && !!filVu && filDe === '${id}' && choisi === filDe && document.querySelector('#listes li.vise > .corps')?.dataset.id === filDe`, 'le panneau et la ligne : ' + id), lu = () => p.evaluer('lecture.innerText'), choix = async sel => { await p.evaluer(`document.querySelector(${JSON.stringify(sel)}).scrollIntoView({ block: 'center' })`); await p.cliquer(sel); }; // au milieu : l'en-tête du tableau reste en haut

@@ -10,7 +10,8 @@
   --alerte:#f3bd57;--alerte-texte:#f3bd57;--fini:#7ccf9f;--texte-n1:#f3a765;--texte-n2:#ff8b7d;--plein1:#f3a765;--plein2:#ff8b7d;--manque:#382b16;--manque-texte:#f7d596;--relais:#43211e;--relais-texte:#ffd4cd;--relais-survol:#552b27;
   --portee:rgba(0,0,0,.5);--code:#0f1416;--toast:#e9efef;--toast-texte:#142022;--toast-lien:#0b6472;
   --fond-memoire:#151b1d;--fil-base:#36454a;--branche:#222c2f;--branche-survol:#2c383c;--branche-pli:#1a2124;--feuille:#1a2124;--feuille-bord:#303d41;--feuille-survol:#222c2f;--m-survol:#222c2f;--age-actif:#1f4f57;
-  --l-menu:240px;--l-detail:420px}
+  --l-menu:240px;--l-defaut:420px;--l-limite:calc(100vw - var(--l-menu) - 480px);
+  --l-detail:clamp(360px,var(--l-choisie,var(--l-defaut)),var(--l-limite))}
 :root:is([data-ton=light],[data-ton=nacre]){color-scheme:light;--menu:#edf1f1;--barre:#edf1f1;--fond:#fbfcfc;--verre:#fff;--carte:#fff;--rangee:#f1f5f5;--survol:#e2e9e9;--trait:#dae1e1;--bord:#d0d9d9;--rail:#a9b7b8;--inter:#d5dede;
   --texte:#132124;--texte2:#3b4a4d;--texte3:#3b4a4d;--doux:#5a6a6d;--pale:#66767a;--texte-fiche:#26363a;
   --inter-on:#0b7285;--lien:#0a6374;--fort:#0b6475;--fort-texte:#fff;--fort-survol:#084f5d;--tonal:#d6ebee;--tonal-texte:#07424e;--tonal-survol:#c3e0e5;--bouton:#e6ecec;--bouton-texte:#23343a;--bouton-survol:#d8e1e1;--fort-bouton:#fff;
@@ -145,6 +146,11 @@
 /* Le panneau de droite : la fiche d'un agent (fil.css), à côté du tableau. Son état et ses boutons en haut, le reste défile, sa réponse en bas */
 :root[data-theme=serieux]{
   #lire{left:auto;right:0;top:var(--haut);bottom:0;z-index:5;width:var(--l-detail);height:auto;max-width:100%;max-height:none;border-width:0 0 0 1px;border-radius:0;box-shadow:none;background:var(--verre)}#i-barre{display:none}
+  #i-largeur{position:absolute;inset:0 auto 0 0;z-index:3;width:10px;display:grid;place-items:center;cursor:ew-resize;touch-action:none;user-select:none}
+  #i-largeur::after{content:"";width:3px;height:40px;border-radius:3px;background:var(--rail)}
+  #i-largeur:is(:hover,:focus-visible,:active){background:color-mix(in srgb,var(--inter-on) 12%,transparent);outline:none}
+  #i-largeur:is(:hover,:focus-visible,:active)::after{background:var(--inter-on)}
+  #lire.br-plein #i-largeur{display:none}
   #lire .d-tete{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px 8px;padding:14px 14px 4px 20px}
   #i-titre{grid-area:2/1/3/-1;font-size:24px;line-height:29px}#i-fermer{grid-area:1/2}
   #lire .proj::before{content:"";display:inline-block;width:8px;height:8px;margin-right:8px;border-radius:2px;background:var(--projet)}
@@ -171,6 +177,6 @@
 @container table (max-width:860px){:root[data-theme=serieux] #listes{.n-corps{padding-right:24px}.prete:not(:hover,:has(:focus-visible))>.gestes{opacity:0!important}}}
 @container table (max-width:620px){#x-entetes{display:none}:root[data-theme=serieux] #listes{--cols:18px minmax(0,1fr) auto!important;& section:not(.urgent){.corps{gap:0 12px;padding-block:8px}.corps>.x-icone{grid-row:1/3}.x-conv>.x-info{grid-area:2/2/3/-1}.corps>.act{display:none}.quand{grid-area:1/3}}
   .n-corps{grid-template-columns:18px minmax(0,1fr) auto;padding-block:8px}.n-corps .n-texte{grid-area:1/2/2/-1}.n-corps .proj{grid-area:2/2}.n-corps .n-etat{grid-area:2/3}}}
-@media(max-width:1240px){:root[data-theme=serieux]{body:has(#lire[open]) #panneau{right:0}#lire{width:min(var(--l-detail),100%);box-shadow:-12px 0 32px var(--portee)}}}
+@media(max-width:1240px){:root[data-theme=serieux]{--l-limite:max(var(--l-defaut),100vw - 48px);body:has(#lire[open]) #panneau{right:0}#lire{width:min(var(--l-detail),100%);box-shadow:-12px 0 32px var(--portee)}}}
 @media(max-width:1040px){:root[data-theme=serieux]{--l-menu:204px;#nouvelle kbd{display:none}#tableau{padding-inline:22px 16px}}}
 @media(max-height:760px){:root[data-theme=serieux]{#quotas{grid-template-columns:auto minmax(0,1fr) 36px;gap:4px 8px}#quotas p:not(.titre,.alerte)>:is(i,b,small){grid-area:auto}#quotas small{display:none}#quotas p:not(.alerte){row-gap:0}}}

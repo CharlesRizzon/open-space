@@ -13,7 +13,8 @@
   --fini-texte:#143b2a;--fini-doux:#3c5a4b;--fini-manque:#85400a;--fini-vise:#fff;--creer:#123f2b;--creer-texte:#fff;--creer-survol:#1c5a3f;--touche:#1f243317;--touche-fort:#ffffff2e;--contour:#1f243359;--ombre:#5a3a4a1f;--rond:#fff;--rond-trait:#000;
   --ciel:linear-gradient(180deg,#cfdeea 0,#dcdfe9 50%,#efd9d2 100%);
   --ciel-plein:radial-gradient(900px 620px at 74% 88%,#ffb98a 0,#ffc9ae99 38%,transparent 72%),radial-gradient(1000px 700px at 12% 0,#a9cdf0 0,transparent 70%),linear-gradient(170deg,#bcd6ef 0,#d9d8ea 42%,#f7cfc4 78%,#f6b9a4 100%);
-  --g:12px;--c1:clamp(360px,31.5vw,478px);--c3:clamp(248px,20vw,300px);--br-pied:110px;--l-detail:460px;
+  --g:12px;--c1:clamp(360px,31.5vw,478px);--c3:clamp(248px,20vw,300px);--br-pied:110px;
+  --l-defaut:460px;--l-limite:max(var(--l-defaut),100vw - var(--g)*2 - 48px);
   body{background:var(--ciel) fixed}
   #avancement{--chiffres:Chiffres,"DIN Alternate","Segoe UI Variable Display","Segoe UI",sans-serif} /* « Projets » garde la même forme dans tous les thèmes */
   .interrupteur[aria-checked=true] i::after{background:var(--fort-texte)}
