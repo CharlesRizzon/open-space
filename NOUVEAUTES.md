@@ -2,11 +2,16 @@
 
 La version la plus récente en haut. Son numéro est celui de l'app.
 
-**Pour la prochaine version**
+## 1.31.0 · 2 janvier 2027
 
-- **Cinq thèmes rejoignent Iris et Nacre** en mode Sérieux. Lagon, Argile, Fjord, Sauge et Velours ont chacun leur bandeau animé. Utilise la flèche près de la recherche pour choisir ton thème et clique sur son nom pour alterner entre clair et sombre.
-- Le mode Jeu et les thèmes Light, Dark, Brume et Brume Dark de Sérieux sont retirés. Tu retrouves automatiquement Iris en sombre ou Nacre en clair. Fun conserve ses neuf décors.
-- Dans « Nouvelle tâche », « Garder pour plus tard » apparaît dès la saisie. Survole une idée en attente pour la supprimer avec la corbeille. Tu as huit secondes pour annuler. La vague qui arrivait par la droite au survol du bouton « Nouvelle tâche » a été retirée.
+- **Cinq thèmes rejoignent Iris et Nacre** en mode Sérieux. Lagon, Argile, Fjord, Sauge et Velours ont chacun leur bandeau animé. Choisis ton thème avec la flèche près de la recherche. Clique sur son nom pour alterner entre clair et sombre.
+- **Le mode Jeu et les thèmes Light, Dark, Brume et Brume Dark sont retirés.** Si tu utilisais l’un d’eux, tu retrouves automatiquement Iris en sombre ou Nacre en clair. Fun conserve ses neuf décors.
+- **Ajuste la largeur de la fiche** en mode Sérieux en tirant son bord gauche. Elle garde sa largeur quand tu changes de tâche ou de liste. Un double-clic rétablit la largeur de départ.
+- **Garde ou supprime une idée en quelques gestes.** Dans « Nouvelle tâche », « Garder pour plus tard » apparaît dès la saisie. Survole une idée en attente ou utilise Tab pour afficher sa corbeille. Tu as huit secondes pour annuler la suppression. La vague au survol du bouton « Nouvelle tâche » a été retirée.
+- **Retrouve tes projets actifs en premier.** Les dix premiers projets s’affichent avec le projet sélectionné. « Autres » déplie le reste. Le filtre cherche dans toute la liste.
+- **Le bureau suit les changements dans Claude et Codex.** Les conversations archivées ou supprimées quittent le bureau et la liste courante des projets. Les brouillons et les relais en cours restent accessibles. Tu peux toujours retrouver les conversations archivées dans la recherche et les bilans de la semaine.
+- **Neuf sons graves** sont disponibles dans Réglages → Notifications, après Hibou. Ton choix actuel reste inchangé.
+- **Un seul redémarrage suffit pour passer à la dernière version.** « Mettre à jour » regroupe les nouveautés de toutes les versions intermédiaires. Si une nouvelle version arrive pendant ta lecture, tu peux consulter les notes actualisées avant de confirmer.
 
 ## 1.30.0 · 2 janvier 2027
 
