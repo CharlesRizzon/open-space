@@ -44,6 +44,13 @@ test('Projets sépare les conversations anciennes, les pages, les dossiers et le
     await dormir(100);
   }
   assert.equal(r.total,9);
+  const lanceur = (await lire('projets')).projets;
+  for (const nom of ['Atelier','Notes','Sans activité']) {
+    const p = lanceur.find(p => p.nom === nom), h = r.projets.find(p => p.nom === nom);
+    assert.deepEqual([p.nombre,p.t], [h.nombre,h.t], nom + ' a le même rang dans le lanceur et dans Projets');
+  }
+  assert.equal(lanceur.find(p => p.nom === 'Sans activité').t, 0, 'un ajout manuel ne crée pas d’activité');
+  assert.equal(lanceur.find(p => p.nom === 'Atelier').t, r.conversations[0].t, 'seul le dernier échange compte');
   const tous = await lire(historique+'&page=1');
   assert.equal(tous.total,10);
   assert.deepEqual(tous.conversations.map(c=>[c.projet,c.id]),[['Atelier','claude:fil-8'],['Notes','claude:fil-9']]);

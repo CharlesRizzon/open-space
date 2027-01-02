@@ -974,7 +974,7 @@
   #n-corps code{font-size:.92em;color:var(--texte);padding:1px 4px;background:var(--bouton);border-radius:5px}
   #n-corps pre{max-width:100%;overflow:auto;white-space:pre-wrap;background:var(--saisie);padding:12px;border-radius:10px}
   #n-corps>p:only-child{padding:20px;text-align:center;border-radius:14px;background:var(--fond)}
-  #n-bas{padding:16px var(--ir-marge-notes);border-top:1px solid var(--trait);background:var(--menu);flex:none;justify-content:space-between}
+  #n-bas{grid-column:1/-1;padding:16px var(--ir-marge-notes);border-top:1px solid var(--trait);background:var(--menu);flex:none;justify-content:space-between}
   #n-redemarrer{height:42px;background:linear-gradient(115deg,var(--fort),var(--fort-survol))}
   #n-redemarrer:hover{box-shadow:0 3px 18px color-mix(in srgb,var(--marque) 28%,transparent);background:var(--fort-survol)}
   &[open]:has(#n-index:not([hidden])){

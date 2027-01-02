@@ -353,7 +353,14 @@ impl Moteur {
             "retirerProjet" => { let ok = self.retirer_projet(id); garder(self, ok) }
             "ia" => { let ok = self.choisir_ia(cle, valeur); garder(self, ok) }
             "accueilVu" | "revoirAccueil" => { self.s().v["accueilVu"] = (geste == "accueilVu").into(); garder(self, true) }
-            "majVerifier" | "majInstaller" | "majPage" | "nouveautesVues" => self.geste_maj(geste),
+            "majSecours" if app => {
+                std::thread::spawn(|| {
+                    maj().verifier(false).attendre();
+                    if let Some(v) = maj().confirmee() { dire(&format!("SECOURS {v}")); }
+                });
+                true
+            }
+            "majVerifier" | "majInstaller" | "majPage" | "nouveautesVues" => self.geste_maj(geste, valeur),
             "fichierSon" => { let s = self.s(); (s.v["nomSon"], s.v["son"]) = (court(&valeur.texte(), 80).into(), "perso".into()); garder(self, true) }
             "lancer" | "demarrer" | "arreter" | "noter" | "lancerNote" | "oublierNote" | "remettreNote" | "retour" | "absenceVue" | "ouvrirTrouve" => {
                 if geste == "retour" { self.absent = false; } // les rappels attendent le retour
@@ -436,12 +443,15 @@ impl Moteur {
     }
 
     // ---------- Mise à jour ----------
-    fn geste_maj(&mut self, geste: &str) -> bool {
+    fn geste_maj(&mut self, geste: &str, valeur: &Value) -> bool {
         if geste == "nouveautesVues" { self.s().v["versionVue"] = maj().version().into(); self.s().ecrire(); return true; }
         if !*APP { return false; }
         match geste {
             "majPage" => self.ouvrir_lien(reseau::maj::PAGE),
-            "majInstaller" => { if maj().prete().is_empty() { return false; } dire("REDEMARRER"); } // l'app se ferme, pose la version prête et se rouvre
+            "majInstaller" => {
+                let Some(v) = maj().confirmee().filter(|v| v == valeur.s()) else { return false };
+                dire(&format!("REDEMARRER {v}"));
+            }
             _ => { maj().verifier(true); }
         }
         true

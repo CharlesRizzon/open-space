@@ -1265,6 +1265,33 @@ test('Iris et Nacre : le sommaire des nouveautés suit le clavier et le défilem
   }
 });
 
+test('Mise à jour : une publication pendant la lecture exige de revoir les nouveautés avant de redémarrer', async () => {
+  await p.aller(`http://localhost:${port}/?demo=charge&replie&theme=iris&maj=prete`);
+  await p.cliquer('#maj');
+  await p.voir("nouveautes.open && redemarrerMaj.dataset.version === '1.1.0'", 'la première version');
+  await p.evaluer(`{
+    window.installations = [];
+    envoyer = async (g, id, v) => { if (g === 'majInstaller') installations.push(v); return true; };
+    lireNouveautes = async verifier => verifier ? { version:'1.0.0', neuve:{ version:'1.3.0', texte:'Trois',
+      entre:[{version:'1.2.0', texte:'Deux'}, {version:'1.1.0', texte:'Un'}] } } : notesDemo();
+  }`);
+  await p.cliquer('#n-redemarrer');
+  await p.voir("redemarrerMaj.dataset.version === '1.3.0'", 'la nouvelle cible');
+  assert.deepEqual(await p.evaluer('installations'), []);
+  assert.deepEqual(await p.evaluer("[...document.querySelectorAll('#n-corps h3')].map(e => e.textContent)"), ['Version 1.3.0', 'Version 1.2.0', 'Version 1.1.0']);
+  assert.equal(await p.evaluer("parId('n-index').childElementCount"), 3);
+  assert.ok(await p.evaluer("parId('n-bas').clientWidth === nouveautes.clientWidth && redemarrerMaj.getBoundingClientRect().right <= nouveautes.getBoundingClientRect().right"), 'le pied de fenêtre occupe les deux colonnes');
+  await p.cliquer('#n-redemarrer');
+  await p.voir("installations.length === 1", 'une seule installation');
+  assert.deepEqual(await p.evaluer('installations'), ['1.3.0']);
+  await p.evaluer("lireNouveautes = async () => ({ erreur: 'Hors ligne' })");
+  await p.cliquer('#n-redemarrer');
+  await p.voir("infoMaj.textContent === 'Hors ligne' && !redemarrerMaj.dataset.version", 'le cache ne suffit pas');
+  assert.deepEqual(await p.evaluer('installations'), ['1.3.0']);
+  await p.cliquer('#n-fermer');
+  await bien('mise à jour cumulée');
+});
+
 test('Iris et Nacre : les nouveautés avant et après une mise à jour simulée', async t => {
   t.after(() => p.envoyer('Emulation.clearDeviceMetricsOverride'));
   await p.envoyer('Emulation.setDeviceMetricsOverride', { width: 400, height: 512, deviceScaleFactor: 1, mobile: false });
@@ -1341,6 +1368,51 @@ test('versions : Git et la publication restent distincts par projet et par dép�
   assert.equal(await p.evaluer("performance.getEntriesByType('resource').some(r => r.name.endsWith('/api/suivi-projets'))"),false);
   await p.cliquer('#g-fermer');
   await bien('versions par projet');
+});
+
+test('Projets : dix projets récents, les autres accessibles et la sélection conservée', async () => {
+  await p.aller(`http://localhost:${port}/?projets`);
+  await p.evaluer(`{
+    accueilFerme = true; if (accueil.open) accueil.close();
+    const origine = window.fetch;
+    const projets = Array.from({length:13}, (_,i) => ({nom:'Atelier ' + i, t:i, nombre:13-i, claude:true}));
+    window.fetch = async (url, options) => {
+      if (url === '/api/projets') return Response.json({projets, ia:iaDemo, dernier:'Atelier 12'});
+      if (url.startsWith('/api/conversations-projet?')) return Response.json({projets, conversations:[], total:0, page:0, etat:{}});
+      if (url.startsWith('/api/suivi-projets')) return Response.json(projets.map(p => ({projet:p.nom, depots:[{nom:p.nom,etat:'local'}]})));
+      return origine(url,options);
+    };
+  }`);
+  await p.cliquer('#ouvrir-avancement');
+  await p.voir("!!parId('a-autres-versions')", 'les dépôts sont chargés');
+  const noms = (selecteur, champ) => p.evaluer(`[...document.querySelectorAll('${selecteur}')].filter(b => b.checkVisibility()).map(b => b.${champ})`);
+  const dix = Array.from({length:10}, (_,i) => 'Atelier ' + (12-i));
+  const menu = () => noms('#a-projets [data-projet]:not(:first-child)', 'dataset.projet');
+  assert.deepEqual(await menu(), dix);
+  assert.deepEqual(await noms('[data-bilan]', 'dataset.bilan'), dix);
+  await p.cliquer('#a-autres-versions');
+  await p.cliquer('[data-bilan="Atelier 0"]');
+  assert.deepEqual(await menu(), [...dix,'Atelier 0']);
+  assert.equal(await p.evaluer("parId('a-autres').textContent"), 'Autres (2)');
+  await p.cliquer('#a-autres');
+  assert.equal((await menu()).length, 13);
+  await p.cliquer('#a-autres');
+  await p.cliquer('#a-filtre'); await p.envoyer('Input.insertText',{text:'atelier 1'});
+  assert.deepEqual(await menu(), ['Atelier 12','Atelier 11','Atelier 10','Atelier 1']);
+  await p.evaluer("afficherProjet(''); ouvrirLanceur()");
+  await p.voir("!!parId('l-autres')", 'lanceur chargé');
+  const lanceur = () => noms('#l-projet label:has(input:not([value=""]))', 'title');
+  assert.deepEqual(await lanceur(), dix);
+  await p.cliquer('#l-autres'); await p.cliquer('#l-projet label[title="Atelier 0"]'); await p.cliquer('#l-autres');
+  assert.deepEqual(await lanceur(), [...dix,'Atelier 0']);
+  await p.cliquer('#l-fermer');
+  await p.cliquer('#regler'); await p.cliquer('#g-o-projets');
+  await p.voir("!!parId('g-autres')", 'réglages chargés');
+  assert.deepEqual(await noms('#g-projets [data-suivi]', 'dataset.suivi'), dix);
+  await p.cliquer('#g-autres');
+  assert.equal((await noms('#g-projets [data-suivi]', 'dataset.suivi')).length, 13);
+  await p.cliquer('#g-fermer');
+  await bien('dix projets récents');
 });
 
 test('Projets : filtrer, parcourir les conversations et distinguer commits, fichiers et arrivées', async () => {

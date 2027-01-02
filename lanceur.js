@@ -169,23 +169,51 @@ function baseDemo(projet) {
   const dossier = 'C:\\Projets\\' + projet, courant = { branche: i ? 'nouvel-atelier' : 'main', dossier };
   return { reference: 'origin/main', principale: 'main', manque: l[i].retard, avance: i ? 2 : 0, avancer: !i, courant, copies: i ? [{ branche: 'nuit', dossier: dossier + '\\Essais\\nuit' }] : [] };
 }
-// Les projets restent au même endroit pendant la saisie.
-const PROJETS_VUS = 8;
+// Seuls les agents au travail passent devant les derniers échanges des conversations.
+// Ni l'âge d'un dossier ni une ancienne tâche du bureau ne font remonter un projet.
+const PROJETS_VUS = 10;
+function classerProjets(projets) {
+  const enCours = new Map();
+  for (const a of derniers) if (a.etat === 'travail' && !a.essai && !a.chef)
+    enCours.set(a.projet, (enCours.get(a.projet) || 0) + 1);
+  return [...projets].sort((a, b) => (enCours.get(b.nom) || 0) - (enCours.get(a.nom) || 0)
+    || (b.t || 0) - (a.t || 0) || (b.nombre || 0) - (a.nombre || 0) || a.nom.localeCompare(b.nom, 'fr'));
+}
+// Chaque liste conserve son état lors d'une actualisation. La sélection reste accessible une fois repliée.
+const listesDepliees = new Set();
+function regrouperProjets(id, lignes, choisi = () => false) {
+  const suite = lignes.slice(PROJETS_VUS);
+  if (!suite.length) return lignes;
+  const b = elt('button', 'autres-projets');
+  b.type = 'button'; b.id = id;
+  const commande = lignes[0].matches('li') ? elt('li', 'g-autres', b) : b;
+  function montrer() {
+    const ouvert = listesDepliees.has(id), autres = suite.filter(x => !choisi(x));
+    commande.hidden = !autres.length && !ouvert;
+    b.setAttribute('aria-expanded', ouvert);
+    b.textContent = ouvert ? 'Réduire' : `Autres (${autres.length})`;
+    for (const x of suite) x.hidden = !ouvert && !choisi(x);
+  }
+  b.onclick = () => { if (listesDepliees.has(id)) listesDepliees.delete(id); else listesDepliees.add(id); montrer(); };
+  b.actualiser = montrer;
+  montrer();
+  return [...lignes.slice(0, PROJETS_VUS), commande, ...suite];
+}
 const avecApp = () => !!window.chrome?.webview; // le sélecteur de dossier est celui de Windows : l'app l'ouvre, un navigateur ne peut pas
 function boutonAjouter(id) {
   const b = elt('button', 'ajouter', '+ Ajouter un projet'); if (id) b.id = id; b.title = 'Choisir le dossier du projet'; b.addEventListener('click', () => envoyer('choisirProjet')); return b;
 }
 function dessinerProjets(noms, choix, ajoutes = new Set()) {
-  const pastille = (nom, i) => {
+  const pastille = nom => {
     const o = elt('input'), l = elt('label', '', o, elt('i'), elt('span', '', nom || 'Sans projet')); o.type = 'radio'; o.name = 'projet'; o.value = nom; o.checked = nom === choix;
-    l.title = nom; l.hidden = i >= PROJETS_VUS && nom !== choix; l.style.setProperty('--projet', nuance(rangs.has(nom) ? teinte(nom) : GRIS));
+    l.title = nom; l.style.setProperty('--projet', nuance(rangs.has(nom) ? teinte(nom) : GRIS));
     if (ajoutes.has(nom)) { const x = elt('button', 'retirer', '×'); x.title = "Retirer ce projet ajouté à la main. Le dossier n'est pas touché."; x.setAttribute('aria-label', `Retirer ${nom}`); x.addEventListener('click', async e => { e.preventDefault(); erreurLanceur.textContent = ''; if (await envoyer('retirerProjet', nom)) await chargerProjets(nom === projetChoisi() ? null : projetChoisi()); else erreurLanceur.textContent = "Le projet n'a pas pu être retiré. Réessaie."; }); l.append(x); }
     return l;
   };
-  const l = noms.map(pastille), caches = l.filter(x => x.hidden), plus = caches.length > 0 && elt('button', '', caches.length > 1 ? `${caches.length} autres` : '1 autre');
-  if (plus) { plus.id = 'l-autres'; plus.addEventListener('click', () => { for (const x of caches) x.hidden = false; plus.remove(); caches[0].querySelector('input').focus(); }); }
+  listesDepliees.delete('l-autres');
   filtreProjet.value = ''; filtreProjet.hidden = noms.length <= 6;
-  choixProjet.replaceChildren(...l, ...(plus ? [plus] : []), pastille('', 0), ...(avecApp() ? [boutonAjouter('l-ajouter')] : []));
+  const cartes = regrouperProjets('l-autres', noms.map(pastille), x => x.querySelector('input').checked);
+  choixProjet.replaceChildren(...cartes, pastille(''), ...(avecApp() ? [boutonAjouter('l-ajouter')] : []));
   choixProjet.scrollTop = 0;
 }
 function filtrerProjets() {
@@ -194,11 +222,11 @@ function filtrerProjets() {
   const plus = parId('l-autres');
   if (plus) plus.hidden = !!recherche;
   const cartes = [...choixProjet.querySelectorAll('label')];
-  for (const [i, carte] of cartes.entries()) {
+  for (const carte of cartes) {
     const radio = carte.querySelector('input');
-    carte.hidden = recherche ? !normaliser(radio.value || 'Sans projet').includes(recherche)
-      : !!plus && i >= PROJETS_VUS && !!radio.value && !radio.checked;
+    carte.hidden = !normaliser(radio.value || 'Sans projet').includes(recherche);
   }
+  if (!recherche) plus?.actualiser();
   choixProjet.querySelector('p')?.remove();
   if (!cartes.some(c => !c.hidden)) choixProjet.prepend(elt('p', '', 'Aucun projet correspondant.'));
   actualiserIdee();
@@ -287,6 +315,7 @@ async function chargerProjets(voulu) {
   let d;
   try { d = await lireProjets(); } catch { if (lecture === lectureProjets) erreurLanceur.textContent = "Les projets n'ont pas pu être lus. Ferme et réessaie."; return; }
   if (lecture !== lectureProjets || !lanceur.open) return;
+  d.projets = classerProjets(d.projets);
   projetsLanceur = new Map(d.projets.map(p => [p.nom, p])); projetsLanceur.set('', { equipe: d.iaSansProjet });
   iaActives = d.ia.filter(x => x.active).map(x => x.id);
   for (const [p, r] of d.couleurs || []) rangs.set(p, r);
@@ -342,7 +371,7 @@ choixProjet.addEventListener('change', () => {
   if (filtreProjet.value) {
     filtreProjet.value = ''; filtrerProjets();
     choixProjet.querySelector('input:checked')?.closest('label').scrollIntoView({ block: 'nearest' });
-  }
+  } else parId('l-autres')?.actualiser();
   erreurLanceur.textContent = ''; choisirEquipe(); retenirBrouillon(); chercherBase();
 });
 for (const b of lanceur.querySelectorAll('[data-equipe]')) b.addEventListener('click', () => { choisirEquipe(b.dataset.equipe); retenirBrouillon(); });

@@ -4,9 +4,9 @@ use socle::cartes;
 use socle::js::{self, Lire};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
+use std::time::{Duration, Instant, SystemTime};
 
-struct Vue { fichier: PathBuf, date: Option<SystemTime>, boite: Option<(String, String, Value)>, archivee: bool } // boite : le message qu'elle suit, sa question, ses boutons
+struct Vue { fichier: PathBuf, date: Option<SystemTime>, boite: Option<(String, String, Value)>, archivee: bool, absente: Option<Instant> } // boite : le message qu'elle suit, sa question, ses boutons
 #[derive(Default)]
 pub struct Boites(HashMap<String, Vue>);
 
@@ -25,17 +25,33 @@ impl Boites {
     fn vue(&mut self, session: &str) -> Option<&Vue> {
         if !self.0.contains_key(session) {
             if self.0.len() > 500 { self.0.clear(); }
-            self.0.insert(session.into(), Vue { fichier: chercher(session)?, date: None, boite: None, archivee: false });
+            self.0.insert(session.into(), Vue { fichier: chercher(session)?, date: None, boite: None, archivee: false, absente: None });
         }
-        let d = date(&self.0.get(session)?.fichier);
-        if d.is_none() { self.0.remove(session); return None; }
         let v = self.0.get_mut(session)?;
+        // Un fichier déjà lu peut disparaître brièvement pendant son remplacement, ou changer de dossier.
+        // Ne pas confondre une suppression avec un premier démarrage ou un compte inaccessible.
+        let d = match std::fs::metadata(&v.fichier) {
+            Ok(m) => Some(m.modified().ok()?),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                if let Some(f) = chercher(session) { v.fichier = f; v.date = None; Some(date(&v.fichier)?) }
+                else if v.date.is_some() && v.fichier.parent().is_some_and(|p| std::fs::read_dir(p).is_ok()) {
+                    if v.absente.get_or_insert_with(Instant::now).elapsed() < Duration::from_secs(2) { return None; }
+                    return Some(v);
+                } else { return None; }
+            }
+            Err(_) => return None,
+        };
+        v.absente = None;
         if d != v.date && let Some(j) = std::fs::read(&v.fichier).ok().and_then(|b| js::json(&b)) { (v.date, v.boite, v.archivee) = (d, lire(&j), j["isArchived"] == true); } // en cours d'écriture : au prochain relevé
         Some(v)
     }
-    pub fn archivee(&mut self, session: &str) -> bool { self.vue(session).is_some_and(|v| v.archivee) }
+    pub fn archivee(&mut self, session: &str) -> Option<bool> {
+        let v = self.vue(session)?;
+        v.date.map(|_| v.archivee || v.absente.is_some())
+    }
     /// La question posée sous ce message, et ses choix. Une boîte plus ancienne ne compte plus : tu y as répondu.
     pub fn question(&mut self, session: &str, message: &str) -> Option<(String, Value)> {
-        self.vue(session)?.boite.as_ref().filter(|b| !message.is_empty() && b.0 == message).map(|b| (b.1.clone(), b.2.clone()))
+        let v = self.vue(session)?;
+        v.boite.as_ref().filter(|b| v.absente.is_none() && !message.is_empty() && b.0 == message).map(|b| (b.1.clone(), b.2.clone()))
     }
 }

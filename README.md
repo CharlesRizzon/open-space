@@ -25,7 +25,11 @@ Télécharger `Open-Space.zip` sur la [page des versions](https://github.com/Cha
 
 ## Mises à jour
 
-L'app regarde la dernière version publiée sur GitHub 30 secondes après son ouverture, puis toutes les quatre heures. Une nouvelle version est téléchargée en silence et vérifiée avec l'empreinte donnée par GitHub (`moteur/reseau/src/maj.rs`). « Mettre à jour » apparaît alors dans la barre du haut : il montre les nouveautés et redémarre l'app. Sinon, la version se pose à la prochaine ouverture. Ensuite, une fenêtre dit ce qui a changé. Tout se retrouve dans Réglages, « Aide ».
+L'app regarde la dernière version publiée sur GitHub 30 secondes après son ouverture, puis toutes les quatre heures. Une nouvelle version est téléchargée en silence et vérifiée avec l'empreinte donnée par GitHub (`moteur/reseau/src/maj.rs`).
+
+« Mettre à jour » vérifie qu’il s’agit toujours de la dernière version, puis regroupe les nouveautés de toutes les versions depuis celle installée, de la plus récente à la plus ancienne. Si une autre version paraît pendant la lecture, le clic sur « Redémarrer et mettre à jour » affiche les notes actualisées avant de demander à nouveau ton accord. Un seul redémarrage suffit. Après l’installation, la fenêtre récapitule les changements. Tout se retrouve dans Réglages, « Aide ».
+
+Si une mise à jour attend à l’ouverture, Open Space vérifie aussi la dernière publication et remplace au besoin le téléchargement en attente. Si GitHub est inaccessible ou si l’opération prend plus de douze secondes, l’app démarre avec la version installée et reprend la recherche en arrière-plan.
 
 - La nouvelle version se pose elle-même (`MiseAJour`, dans `app/Programme.cs`). Si un fichier refuse, si la nouvelle s'arrête trop tôt, se fige, ou si sa page n'a pas répondu dix secondes de suite en 90 secondes, l'ancienne revient entière, seule, et l'app ne réessaie que sur un clic.
 - Les réglages et les autres fichiers du dossier ne sont pas touchés. Un nouveau dessin d'icône n'arrive sur le raccourci du Bureau qu'avec `installer.ps1`.
@@ -128,7 +132,7 @@ Un agent traité (« Fait », « Retirer », « Valider », ou « Ouvrir » s'il
 
 « Ouvrir » laisse en place celui qui attend quelque chose (ta réponse, ton essai, une autre conversation). Il laisse aussi celui dont le travail est à tester, pour que tu le retrouves après ton essai : depuis ta dernière demande, il a changé des fichiers, une de ses commandes a pu en changer, ou il te dit quoi essayer, sauf s'il a déclaré `"fini"` (`a_tester`, dans `moteur/src/fiches.rs`, et `part_ouvert`, dans `moteur/src/gestes.rs`). Ceux-là affichent « À relire », avec un œil, au-dessus d'eux en zone AFK, dans la liste et dans leur fiche (`aRelire`, dans `bilan.js`). « C'est fait » veut donc dire qu'il n'y a rien à regarder. Ensuite, « Retirer » ou « Valider après essai » le fait partir. Une conversation ouverte directement dans Claude ou Codex ne se voit pas d'ici : l'agent reste.
 
-Une conversation archivée dans l'app Claude ou Codex quitte aussi le bureau et la liste des tâches dès qu'elle se ferme, sauf si un relais est commencé (`ranger_archivees`, dans `moteur/src/suivi.rs`). Ce qu'elle avait fini reste sept jours dans « Où on en est ».
+Quand tu archives ou supprimes une conversation dans Claude ou Codex, Open Space la retire du bureau et des tâches dès qu’il peut confirmer son état. Un relais commencé ou un brouillon reste accessible. Si tu désarchives la conversation, sa carte non traitée peut revenir pendant les sept jours qui suivent la réponse. Open Space ne marque pas la tâche « Fait » et ne change rien dans Claude ou Codex.
 
 La zone AFK s'agrandit pour accueillir tous les agents qui ont fini, et seulement eux. Ceux qui attendent une commande, leur équipe, une relecture ou quelqu'un d'autre gardent leur poste. Chaque conversation principale garde son personnage sans limite de durée ni de nombre, même si tu fermes la conversation, sans l'archiver, ou redémarres Open Space. Le choisir ou lire son suivi le laisse en place. Après 15 minutes, des « Zzz » flottent au-dessus de lui, sauf dans Office, plus sobre (`ronfle`, dans `signaux.js`). Une sous-conversation ou une tâche finie mise dans « Plus tard » part 5 minutes après sa fin.
 
@@ -327,7 +331,11 @@ La liste des tâches ne montre pas les étapes. La fenêtre de l'agent les donne
 
 ## Projets
 
-**Tous les projets** réunit le suivi des dépôts et les conversations de tous les projets, du dernier échange au plus ancien. Sélectionne un projet en haut ou clique sur sa ligne dans le suivi. Quand les projets sont nombreux, tu peux les filtrer par nom. Sans Git, la fiche ne montre que les conversations. Pour une seule semaine, voir « La semaine d'un projet ».
+**Tous les projets** réunit le suivi des dépôts et les conversations de tous les projets, du dernier échange au plus ancien. Sélectionne un projet en haut ou clique sur sa ligne dans le suivi. Sans Git, la fiche ne montre que les conversations. Pour une seule semaine, voir « La semaine d'un projet ».
+
+Les projets qui ont le plus d’agents au travail viennent en tête, puis ceux du dernier échange le plus récent. À date égale, le nombre de conversations les départage. Les dix premiers sont visibles, ainsi que le projet sélectionné. **Autres** déplie le reste. Le filtre cherche dans toute la liste. L’accueil, les réglages et « Nouvelle tâche » suivent le même ordre. Le bilan par semaine garde le classement par demandes de la semaine choisie.
+
+Les conversations archivées ou supprimées dans Claude et Codex quittent la liste courante et ne comptent plus dans le classement à la prochaine actualisation de l’index (environ une minute). Une conversation désarchivée y revient. La recherche et les bilans par semaine conservent les échanges archivés. Un journal Claude sans lien connu avec l’application peut venir du terminal et reste visible. Les dossiers connus sans échange restent disponibles pour démarrer une tâche.
 
 - **Versions** distingue la branche du dossier et la dernière publication. Pour un dépôt GitHub reconnu, le tableau montre les branches sans PR, les PR ouvertes et les changements fusionnés ou envoyés directement depuis la dernière publication. Le compteur « PR à publier » ne compte que les fusions reconnues. Les données se mettent à jour automatiquement. Si la liste est partielle, le tableau le signale. Sur un autre serveur Git, il montre les changements depuis la dernière étiquette de version. « Préparer la version » apparaît si ton compte GitHub peut écrire dans le dépôt. Le suivi de l’installation est réservé au dépôt d’Open Space. Clique sur la dernière version pour lire ses notes.
 
@@ -433,13 +441,13 @@ Dans l'app Windows, une nouvelle tâche vide sans projet utilise la commande de 
 
 Pour un projet, Claude est proposé si une conversation Claude a déjà utilisé ce dossier ou un de ses sous-dossiers. Pour Codex, Open Space vérifie les dossiers enregistrés dans l’app. Avec les anciennes versions de Codex sans liste de projets, il se fie aux conversations. La vérification se répète avant de garder ou d’ouvrir la tâche. Si aucune IA activée ne convient, ouvre d’abord le dossier dans ton logiciel puis rouvre « Nouvelle tâche ». « Sans projet » garde toutes les IA activées.
 
-Les projets s'affichent en pastilles, à leur couleur, du plus récent au plus ancien. Au-delà de huit, un bouton montre les autres. Ils viennent des traces de Claude, de Codex et d'Antigravity et des dossiers enregistrés dans Codex. Les copies de travail de Git n'y sont pas.
+Les pastilles reprennent le classement de « Projets ». Au-delà de dix, **Autres** montre la suite. La liste reste stable pendant la saisie. Elle vient des traces de Claude, de Codex et d'Antigravity et des dossiers enregistrés dans Codex. Les copies de travail de Git n'y sont pas.
 
 La liste est relue à chaque ouverture de « Nouvelle tâche ». Un projet créé pendant une conversation y apparaît donc tout de suite :
 
 - **Claude a déplacé la conversation dans le nouveau dossier** : elle suit le projet, dans « Projets » aussi. Son journal commence encore par l'ancien dossier, c'est le nom du dossier de Claude qui départage (`lieu_de`, dans `moteur/archives/src/memoire.rs`).
 - **La conversation, ouverte sans dossier, y travaille par ses commandes** : dès qu'elle rejoint le projet au bureau (« Conversations sans dossier »), il est proposé. Il le reste ensuite, tant que son dossier existe (`trouves`, dans `taches.json`, cent au plus).
-- **Tu l'as ajouté dans Codex** : il prend sa date de création, sans attendre une première conversation. Un projet créé par Codex mais pas encore ajouté chez lui est visible, sans être proposé avec Codex.
+- **Tu l'as ajouté dans Codex** : il est disponible dès sa création. Son premier échange le fera remonter. Un projet créé par Codex mais pas encore ajouté chez lui est visible, sans être proposé avec Codex.
 
 « + Ajouter un projet » ouvre le sélecteur de dossier de Windows, dans l'app seulement. Tout ce que contient le dossier choisi est alors à ce projet, même hors des dossiers de rangement connus (`de_rangement`, dans `moteur/src/lieux.rs`). `Documents`, un disque entier ou le dossier de l'utilisateur sont refusés. La croix retire un projet ajouté, sans toucher au dossier. Ils sont gardés dans `taches.json` (`ajoutes`).
 
@@ -548,7 +556,7 @@ Elle se débloque seule (`app/Secours.cs`). La fenêtre demande deux fois par se
 - **Page plantée** : elle revient, avec le même thème.
 - **Moteur arrêté ou bloqué**. L’app relance un moteur arrêté. Avant même de lancer un agent, le moteur prévient la fenêtre. S’il cesse de répondre pendant le travail, elle lui laisse deux minutes de plus pour reprendre avant de le relancer, car une relance arrêterait les agents. Dès que le dernier agent a fini, le délai habituel s’applique à nouveau.
 - **Juste après une mise à jour** : l'ancienne version revient.
-- **Une mise à jour est déjà prête** : elle est posée, elle corrige peut-être la panne.
+- **Une mise à jour est déjà prête** : l’app vérifie la dernière publication avant de l’installer, elle corrige peut-être la panne.
 
 Les réglages et les tâches ne changent pas, sauf le thème.
 
@@ -570,7 +578,7 @@ Dans les deux modes, les flèches du clavier permettent de passer d’une rubriq
 
 Dans « Réglages » → « Aide » → « Nouveautés », les deux modes affichent un sommaire quand plusieurs versions sont disponibles. Clique sur un numéro pour rejoindre ses notes. Dans le sommaire, les flèches changent de version, Début et Fin rejoignent la première et la dernière. Le repère suit aussi le défilement du texte.
 
-Si une mise à jour est prête, la fenêtre présente ses changements avant le redémarrage. Après la mise à jour, elle affiche seulement les nouveautés depuis la version précédente.
+Si une mise à jour est prête, la fenêtre présente tous les changements depuis la version installée, y compris ceux des versions intermédiaires. Le même récapitulatif s’affiche après le redémarrage.
 
 ## Thèmes
 

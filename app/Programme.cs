@@ -33,7 +33,7 @@ static class Programme
         using var reveil = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\LeBureau.Reveil" + (Environment.GetEnvironmentVariable("BUREAU_DONNEES") is { } essai ? "." + essai.Replace('\\', '_') : ""), out bool premier); // une copie d'essai peut tourner à côté de la vraie
         if (!premier) { reveil.Set(); return; }
         var temoin = args is ["--apres-maj", var nom] ? nom : null; // première ouverture d'une version qui vient de se poser
-        if (temoin == null && !DemoIris && !DemoVersions && !args.Contains("--sans-maj") && MiseAJour.Lancer()) return; // une version attend : elle se pose, puis rouvre l'app
+        if (temoin == null && !DemoIris && !DemoVersions && !args.Contains("--sans-maj") && MiseAJour.AuDemarrage()) return;
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Pannes.Noter("App arrêtée : " + (e.ExceptionObject as Exception)?.GetType().Name);
         Identite.Declarer();
         ApplicationConfiguration.Initialize(); if (temoin != null) Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException); // une panne arrête l'app au lieu d'ouvrir une fenêtre d'erreur : l'ancienne version revient
@@ -247,7 +247,8 @@ sealed partial class Fenetre : Form
         p.OutputDataReceived += (_, e) =>
         {
             var d = e.Data ?? ""; if (d.StartsWith("NOTIF ")) { SurFenetre(() => Notifier(d[6..])); return; } if (d.StartsWith("THEME ")) { SurFenetre(() => Habiller(d[6..])); return; } if (d.StartsWith("SON ")) { SurFenetre(() => Ecouter(d[4..])); return; } if (d == "CHOISIRSON") { SurFenetre(ChoisirSon); return; } if (d == "CHOISIRPROJET") { SurFenetre(ChoisirProjet); return; } if (d.StartsWith("PROJET ")) { SurFenetre(() => vue.CoreWebView2?.PostWebMessageAsString("projet " + d[7..])); return; } if (d.StartsWith("OUVRIR ")) { SurFenetre(() => Ouvrir(d[7..])); return; }
-            if (d == "REDEMARRER") { SurFenetre(() => { if (!FermerQuandMeme("Mettre à jour")) return; entendu = MiseAJour.Lancer(); if (entendu) Close(); }); return; } // demandé avant de lancer la mise à jour, qui attend la fermeture
+            if (d.StartsWith("REDEMARRER ")) { SurFenetre(() => { if (!FermerQuandMeme("Mettre à jour")) return; entendu = MiseAJour.Lancer(d[11..]); if (entendu) Close(); }); return; }
+            if (d.StartsWith("SECOURS ")) { SurFenetre(() => { if (!fermeture && vivants == 0 && MiseAJour.Lancer(d[8..])) Close(); }); return; }
             if (d.StartsWith("VIVANTS ")) { if (int.TryParse(d[8..], out var n)) SurFenetre(() => vivants = n); return; }
             var m = Regex.Match(d, @"^PORT (\d+)$");
             if (m.Success) SurFenetre(async () => { absent = false; origine = $"http://localhost:{m.Groups[1].Value}/"; DonnerCle(vue.CoreWebView2.CookieManager); if (mauvaises > 1 && !saine && temoin == null) { mauvaises = 0; await Sobre(); } vue.CoreWebView2.Navigate(origine + (Programme.DemoVersions ? "?demo=calme&theme=geek&replie&versions" : Programme.DemoIris ? "?demo=charge&choix&theme=iris" : "")); });
@@ -553,20 +554,42 @@ static class MiseAJour
     static readonly string Dossier = Path.Combine(Fenetre.Donnees, "maj"), FichierPrete = Path.Combine(Dossier, "prete.txt");
     static string Ici => Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
 
-    static string? Prete()
+    internal static string? Prete()
     {
         try
         {
             var v = File.ReadAllText(FichierPrete).Trim(); if (!Regex.IsMatch(v, @"^\d{1,6}\.\d{1,6}\.\d{1,6}$")) return null;
             var moi = typeof(MiseAJour).Assembly.GetName().Version!; var exe = Path.Combine(Dossier, v, "Open Space", Exe);
-            return Version.Parse(v) > new Version(moi.Major, moi.Minor, moi.Build) && File.Exists(exe) ? exe : null;
+            return Version.Parse(v) > new Version(moi.Major, moi.Minor, moi.Build) && File.Exists(exe) ? v : null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; } // le plus souvent : rien n'attend
     }
 
-    internal static bool Lancer()
+    // Ne jamais poser le cache sur la seule foi de prete.txt. En cas de réseau lent,
+    // ouvrir la version installée : le moteur reprendra le téléchargement en arrière-plan.
+    internal static bool AuDemarrage()
     {
-        if (Prete() is not { } exe) return false;
+        if (Prete() == null) return false;
+        var dossier = Path.Combine(Ici, "moteur");
+        var info = new ProcessStartInfo(Path.Combine(dossier, "moteur.exe"), "--verifier-maj")
+        {
+            WorkingDirectory = dossier, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true
+        };
+        info.Environment["BUREAU_APP"] = "1";
+        try
+        {
+            using var p = Process.Start(info);
+            if (p == null) return false;
+            if (!p.WaitForExit(12_000)) { p.Kill(true); p.WaitForExit(1000); return false; }
+            return p.ExitCode == 0 && Lancer(p.StandardOutput.ReadToEnd().Trim());
+        }
+        catch (Exception e) when (e is IOException or InvalidOperationException or System.ComponentModel.Win32Exception) { return false; }
+    }
+
+    internal static bool Lancer(string version)
+    {
+        if (Prete() != version) return false;
+        var exe = Path.Combine(Dossier, version, "Open Space", Exe);
         try { Demarrer(exe, "--poser", Ici, Environment.ProcessId.ToString()); return true; }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException) { return false; }
     }
